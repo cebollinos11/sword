@@ -136,6 +136,9 @@ export interface SpecialsTuning {
   readonly specials: Readonly<Record<string, SpecialTuning>>;
 }
 
+/** The Specials a Weapon may have, in file order: every one but the bare hands' (`unarmed`), which is theirs alone. */
+export const weaponSpecialNames = ({ unarmed, specials }: SpecialsTuning): string[] => Object.keys(specials).filter((name) => name !== unarmed);
+
 /** The flags of the effect at `where`, at least one; a switch that is off is left out. */
 function effectFlags(s: Record<string, unknown>, where: string): EffectFlags {
   const numbers = (['swingSpeed', 'lifeSteal'] as const).flatMap((key) => (s[key] === undefined ? [] : [[key, positiveNumber(s, key, where)]]));

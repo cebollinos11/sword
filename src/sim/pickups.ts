@@ -5,7 +5,7 @@
  * its inventory. What each holds is a pure pick of (Run seed, Floor, slot), so every peer agrees with nothing sent. They are plain data, hashed
  * and snapshotted with the Run, and gone when the Floor changes. The AI allies never take loot: only `runPlayers`' Fighters do.
  */
-import { atLeast, dropBase, dropBonusRow, type Grade, type GradeTuning, type TuningData } from '../tuning';
+import { atLeast, dropBase, dropBonusRow, weaponSpecialNames, type Grade, type GradeTuning, type TuningData } from '../tuning';
 import { runPick } from './runPick';
 import { inDuel } from './duel';
 import { presentPlayers, standsWithin } from './party';
@@ -117,12 +117,12 @@ export function pickItemAt(tuning: TuningData, seed: number, floor: number, slot
 
 /**
  * A dropped Weapon `item`, with another Special than its kind's by chance (docs/plans/specials.md, "A Weapon's own Special"): `dungeon.loot.otherSpecial`
- * percent, whatever the tier (`runPick`, salt 77), any other Special evenly (salt 78). Unchanged when the roll misses or there is no other. Pure.
+ * percent, whatever the tier (`runPick`, salt 77), any other Special a Weapon may have (`weaponSpecialNames`: never the bare hands') evenly (salt 78). Unchanged when the roll misses or there is no other. Pure.
  */
 function withLootSpecial(tuning: TuningData, seed: number, floor: number, slot: number, item: Item): Item {
   if (runPick(seed, floor, slot, SALT.otherSpecial, 100) >= tuning.dungeon.loot.otherSpecial) return item;
   const own = tuning.weapons[item.name]!.special;
-  const others = Object.keys(tuning.specials.specials).filter((name) => name !== own);
+  const others = weaponSpecialNames(tuning.specials).filter((name) => name !== own);
   return others.length === 0 ? item : { ...item, special: others[runPick(seed, floor, slot, SALT.special, others.length)]! };
 }
 

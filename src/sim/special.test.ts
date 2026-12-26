@@ -51,7 +51,7 @@ describe('specialOf', () => {
 
   it('is named in the data: `unarmed` is read, checked and kept', () => {
     const raw = { ...tuning, weapons: Object.values(tuning.weapons), motions: Object.values(tuning.motions), motionOverrides: Object.fromEntries(Object.entries(tuning.motionOverrides).map(([w, m]) => [w, Object.values(m)])) };
-    expect(parseTuningData({ ...raw, specials: { ...tuning.specials, unarmed: 'Primed Blade' } }).specials.unarmed).toBe('Primed Blade');
+    expect(parseTuningData({ ...raw, specials: { ...tuning.specials, unarmed: 'Fan of Knives' } }).specials.unarmed).toBe('Fan of Knives');
     expect(parseTuningData(raw).specials.unarmed).toBe('Suplex');
     expect('unarmed' in parseTuningData({ ...raw, specials: handless.specials }).specials).toBe(false);
   });

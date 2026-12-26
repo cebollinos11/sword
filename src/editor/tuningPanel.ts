@@ -13,7 +13,7 @@
  */
 import type { FolderApi, Pane } from 'tweakpane';
 import { DIRECTIONS } from '../sim';
-import { AI_DIFFICULTY_EXTRAS, AI_STYLE_KEYS, GAIT_FIELDS, HIT_ZONES, styleEntry, styleParts, WEAPON_GRIPS, WEAPON_LOOKS, type AiStyleEntry } from '../tuning';
+import { AI_DIFFICULTY_EXTRAS, AI_STYLE_KEYS, GAIT_FIELDS, HIT_ZONES, styleEntry, styleParts, weaponSpecialNames, WEAPON_GRIPS, WEAPON_LOOKS, type AiStyleEntry } from '../tuning';
 import { saveJsonFile } from './save';
 import type { EditorSession, RepoFile, TuningSection } from './session';
 
@@ -86,9 +86,9 @@ export function addTuningPanels(pane: Pane, session: EditorSession, onApplied: (
     on(f.addBinding(w, 'head', { min: 0.01, max: 2.5, step: 0.01, label: 'head (m)' }));
     on(f.addBinding(w, 'shaftDamage', { min: 0, max: 1, step: 0.05, label: 'shaft damage ×' }));
     on(f.addBinding(w, 'cuts', { label: 'cuts (Dismemberment)' }));
-    // Any Special for any Weapon (docs/plans/specials.md); none leaves the field out of the file.
+    // Any Special but the bare hands' for any Weapon (docs/plans/specials.md); none leaves the field out of the file.
     const own = { special: w.special ?? '' };
-    f.addBinding(own, 'special', { label: 'Special (Q)', options: { none: '', ...Object.fromEntries(Object.keys(session.tuning.specials.specials).map((s) => [s, s])) } }).on('change', () => {
+    f.addBinding(own, 'special', { label: 'Special (Q)', options: { none: '', ...Object.fromEntries(weaponSpecialNames(session.tuning.specials).map((s) => [s, s])) } }).on('change', () => {
       if (own.special) w.special = own.special;
       else delete w.special;
       applyWeapon();
@@ -151,7 +151,7 @@ export function addTuningPanels(pane: Pane, session: EditorSession, onApplied: (
     troopField?.dispose();
     const { weapon, special } = session.troopSpecials().find((t) => t.name === troop.name)!;
     const own = { special: special ?? '' };
-    const names = Object.keys(session.tuning.specials.specials);
+    const names = weaponSpecialNames(session.tuning.specials);
     troopField = troops
       .addBinding(own, 'special', { index: 1, label: 'Special (Q)', options: { [`${weapon}'s own`]: '', ...Object.fromEntries(names.map((s) => [s, s])) } })
       .on('change', () => commit(troop.name, () => session.setTroopSpecial(troop.name, own.special || undefined), false));

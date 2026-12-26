@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'vitest';
 import { EditorSession, withTroopSpecial } from '../editor/session';
 import delverText from '../../data/delver.json?raw';
-import { loadTuningData, parseBattle, parseDelver, type TuningData } from '../tuning';
+import { loadTuningData, parseBattle, parseDelver, checkSpecials, weaponSpecialNames, type TuningData } from '../tuning';
 import { floorTroops, resolveTroop } from './delver/troops';
 import { companionFighter } from './delverPrisoner';
 import { IDLE_INTENT, type Intent, type InventoryRef } from './intent';
@@ -31,14 +31,14 @@ describe('loot', () => {
   const weaponsOnly: TuningData = { ...tuning, dungeon: { ...tuning.dungeon, loot: { ...tuning.dungeon.loot, weights: { Relic: 0, Weapon: 1, Consumable: 0, Throwable: 0 } } } };
   const drops = (t: TuningData, tier: number, rank: 'Fight' | 'Boss') => Array.from({ length: 2000 }, (_, slot) => pickItemAt(t, 3, 2, slot, [], { tier, rank }).item);
 
-  it('has another Special half the time on every tier, any but its kind\'s', () => {
+  it('has another Special half the time on every tier, any but its kind\'s and the bare hands\'', () => {
     expect(tuning.dungeon.loot.otherSpecial).toBe(50);
     for (const tier of [1, 2, 3]) {
       const other = drops(weaponsOnly, tier, 'Fight').filter((d) => d.special !== undefined);
       expect(other.length / 2000).toBeGreaterThan(0.46);
       expect(other.length / 2000).toBeLessThan(0.54);
       for (const d of other) expect(d.special).not.toBe(tuning.weapons[d.name]!.special);
-      expect(new Set(other.map((d) => d.special))).toEqual(new Set(Object.keys(tuning.specials.specials)));
+      expect(new Set(other.map((d) => d.special))).toEqual(new Set(Object.keys(tuning.specials.specials).filter((name) => name !== 'Suplex')));
     }
   });
 
@@ -112,7 +112,7 @@ describe('combining two', () => {
 });
 
 describe('Troops', () => {
-  const names = { weapons: Object.keys(tuning.weapons), difficulties: Object.keys(tuning.ai.difficulties), styles: Object.keys(tuning.ai.styles), quirks: Object.keys(tuning.ai.quirks), relics: tuning.relics.map((r) => r.name), specials: Object.keys(tuning.specials.specials) };
+  const names = { weapons: Object.keys(tuning.weapons), difficulties: Object.keys(tuning.ai.difficulties), styles: Object.keys(tuning.ai.styles), quirks: Object.keys(tuning.ai.quirks), relics: tuning.relics.map((r) => r.name), specials: weaponSpecialNames(tuning.specials) };
   type Raw = { troops: { name: string; special?: string; unarmed?: true; variants: { special?: string }[] }[] };
   const delver = (edit: (raw: Raw) => void) => {
     const raw = JSON.parse(delverText) as Raw;
@@ -134,6 +134,9 @@ describe('Troops', () => {
 
   it('refuse an unknown one, and one on an unarmed Prefab', () => {
     expect(() => delver((raw) => { sellsword(raw).special = 'Nap'; })).toThrow(/special/);
+    // The Suplex is the bare hands' alone, on a Troop's Weapon or any other.
+    expect(() => delver((raw) => { sellsword(raw).special = 'Suplex'; })).toThrow(/special/);
+    expect(() => checkSpecials({ ...tuning, weapons: { ...tuning.weapons, [LS]: { ...tuning.weapons[LS]!, special: 'Suplex' } } })).toThrow(/bare hands/);
     expect(() => delver((raw) => { raw.troops.find((p) => p.unarmed)!.special = 'Flurry'; })).toThrow(/unarmed/);
     const battle = { ...tuning.battle, troops: [{ ...tuning.battle.troops[0]!, special: 'Nap' }] };
     expect(() => parseBattle(battle, undefined, undefined, undefined, undefined, names.specials)).toThrow(/troops\[0\]\.special/);
