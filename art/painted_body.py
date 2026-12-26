@@ -458,8 +458,8 @@ THREE_FINGERS = [(-0.026, 0.0135, 1.0), (0.0, 0.0142, 1.05), (0.026, 0.0125, 0.9
 
 class Model:
     """
-    One Body: add its pieces, then `finish()`. `ps1`: made as a PlayStation character (Metal Gear Solid's), a small unfiltered atlas of
-    15-bit colour; its pieces are to be few, angular and broadly painted.
+    One Body: add its pieces, then `finish()`. `ps1`: made as a PlayStation character (Metal Gear Solid's), a small atlas;
+    its pieces are to be few, angular and nearly flat in colour.
     """
 
     def __init__(self, name, ps1=False):
@@ -647,9 +647,6 @@ class Model:
         for p in self.pieces:
             counts[p.name] = self._build(B, p, False) + (self._build(B, p, True) if p.mirror else 0)
         img = self._bake(ao)
-        if self.ps1:  # 15-bit colour, dithered as the console did it
-            bayer = np.array([[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]]) / 16 - 0.47
-            img = np.clip(np.round(img * 31 + 0.3 * np.tile(bayer, (self.atlas // 4,) * 2)[..., None]), 0, 31) / 31
         im = bpy.data.images.get(f'{title}_Tex')
         if im:
             bpy.data.images.remove(im)
@@ -661,8 +658,6 @@ class Model:
             nodes = m.node_tree.nodes
             tex = nodes.get('Tex') or nodes.new('ShaderNodeTexImage')
             tex.name, tex.image = 'Tex', im
-            if self.ps1:
-                tex.interpolation = 'Closest'
             m.node_tree.links.new(tex.outputs['Color'], nodes['Principled BSDF'].inputs['Base Color'])
             nodes.active = tex
         if out:
