@@ -196,6 +196,11 @@ export class Renderer {
     return this.stage.camera;
   }
 
+  /** Widen (or, negative, narrow) the game camera's view by `degrees`, until told otherwise. */
+  shiftFov(degrees: number): void {
+    this.stage.shiftFov(degrees);
+  }
+
   get canvas(): HTMLCanvasElement {
     return this.stage.canvas;
   }

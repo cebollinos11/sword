@@ -360,6 +360,10 @@ _Avoid_: Kill cam
 While the player's own Fighter is in a Bind, either side of it, its third-person camera swings round to a low view from the side of the two (`camera.bindDistance`, `bindHeight`, `bindAngle`; 0 distance turns it off), and back behind it as the Weapon is torn away, home before it can act (`src/render/bindCamera.ts`). With no room to swing on either side (a Passage) it stays behind; a Bind that ends early (a blow, a Death) sends it back at once. In real time, with no cut. Render only: the player's aim stays where the mouse points. In first person the view stays in the head, and nobody else's camera moves.
 _Avoid_: Cutscene, disarm cam
 
+**FOV Shift**:
+The player's own view narrowing or widening by a few degrees, eased, with what its Fighter does (`src/render/fovShift.ts`). It narrows while it aims (`camera.fovAim`): a Throw's or a wave's Wind-up, a Fan of Knives, a Whirlwind's coil, a body carried to be flung; and in a Bind (`fovBind`), either side of it. It widens on a burst of power (`fovPower`): a Whirlwind's Spin, an Earthshaker. 0 turns each off. Render only; the crosshair stays on what it was on. Not for a player whose system asks for reduced motion.
+_Avoid_: Zoom, scope
+
 **Damage Numbers**:
 The damage a Fighter takes, floated up over where it landed for about a second and fading: red when the hurt Fighter is the local Player's, gold for anyone else. A Heavy Blow's number ends in "!" ("26!"). Every blow that deals damage counts (Hit, Throwable Hit, Kick, Chain Knockdown, a hurting Landing); a blow that deals none (a Block, a teammate) shows nothing. The player's **Damage Numbers** setting (in-game and title menu, on by default, remembered) turns them off. Render-only, read from each Tick's events: peers may differ.
 _Avoid_: Damage popups, floating text
