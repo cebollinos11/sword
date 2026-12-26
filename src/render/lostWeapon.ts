@@ -37,7 +37,7 @@ const PAIR_SPLAY = 0.22;
 /** The gap (m) between a sword and the shield lying by it. */
 const SHIELD_GAP = 0.1;
 /** A shield's rim, as a share of its radius: what it lies on (`placeShield`). */
-const SHIELD_RIM = 0.06;
+const SHIELD_RIM = 0.1;
 /** How far (radians) a flail's chain lies curled away from its shaft, and what share of its reach it lies out. */
 const CHAIN_CURL = 0.95;
 const CHAIN_SLACK = 0.86;

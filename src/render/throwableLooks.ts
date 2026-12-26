@@ -52,8 +52,8 @@ interface ThrowableModel {
 /** The Throwing Dagger: a flat leaf of a blade, broadest near its shoulders, on a bound handle with an iron end; its tip at z = DAGGER_BLADE, the origin where they meet. */
 function daggerModel(): ThrowableModel {
   return {
-    steel: pointingForward(blade([[-0.005, -0.009, 0.009, 0.013], [0.045, -0.02, 0.02, 0.013], [0.11, -0.017, 0.017, 0.012], [DAGGER_BLADE, 0, 0, 0]], 'double')),
-    fittings: pointingForward(merged(turned([[-DAGGER_HANDLE + 0.02, 0.011], [0.002, 0.0125]], 5, LEATHER), turned([[-DAGGER_HANDLE, 0.009], [-DAGGER_HANDLE + 0.012, 0.0175], [-DAGGER_HANDLE + 0.024, 0.01]], 5, IRON))),
+    steel: pointingForward(blade([[-0.005, -0.016, 0.016, 0.022], [0.045, -0.034, 0.034, 0.022], [0.12, -0.028, 0.028, 0.021], [DAGGER_BLADE, 0, 0, 0]], 'double')),
+    fittings: pointingForward(merged(turned([[-DAGGER_HANDLE + 0.02, 0.016], [0.002, 0.019]], 5, LEATHER), turned([[-DAGGER_HANDLE, 0.016], [-DAGGER_HANDLE + 0.016, 0.028], [-DAGGER_HANDLE + 0.034, 0.016]], 5, IRON))),
   };
 }
 
@@ -61,13 +61,13 @@ function daggerModel(): ThrowableModel {
 function spearModel(): ThrowableModel {
   const neck = SPEAR_TIP - SPEAR_HEAD;
   return {
-    steel: pointingForward(blade([[neck, -0.01, 0.01, 0.018], [neck + 0.05, -0.03, 0.03, 0.02], [neck + 0.11, -0.025, 0.025, 0.018], [SPEAR_TIP, 0, 0, 0]], 'double')),
+    steel: pointingForward(blade([[neck, -0.018, 0.018, 0.03], [neck + 0.05, -0.052, 0.052, 0.034], [neck + 0.11, -0.042, 0.042, 0.03], [SPEAR_TIP, 0, 0, 0]], 'double')),
     fittings: pointingForward(
       merged(
-        turned([[-SPEAR_BUTT + 0.05, 0.015], [0, 0.0175], [neck - 0.05, 0.0145]], 6, WOOD),
-        turned([[neck - 0.09, 0.0175], [neck - 0.075, 0.021], [neck + 0.01, 0.013]], 6, IRON),
-        turned([[-0.07, 0.0195], [0.07, 0.0195]], 6, LEATHER),
-        turned([[-SPEAR_BUTT, 0.004], [-SPEAR_BUTT + 0.07, 0.0185]], 6, IRON),
+        turned([[-SPEAR_BUTT + 0.085, 0.0205], [0, 0.0235], [neck - 0.05, 0.0205]], 6, WOOD),
+        turned([[neck - 0.1, 0.025], [neck - 0.075, 0.034], [neck + 0.015, 0.02]], 6, IRON),
+        turned([[-0.09, 0.0265], [0.09, 0.0265]], 6, LEATHER),
+        turned([[-SPEAR_BUTT, 0.006], [-SPEAR_BUTT + 0.09, 0.029]], 6, IRON),
       ),
     ),
   };
@@ -79,9 +79,9 @@ function fumaModel(): ThrowableModel {
   const back = -0.13;
   const tip = Math.sqrt(FUMA_REACH ** 2 - back ** 2);
   const blades = [0, 1, 2, 3].map((k) =>
-    pointingForward(blade([[FUMA_RING, -0.08, 0.08, 0.03], [0.24, -0.105, 0.09, 0.03], [0.46, -0.135, 0.02, 0.024], [tip, back, back, 0]], 'double')).rotateY((k * Math.PI) / 2),
+    pointingForward(blade([[FUMA_RING, -0.1, 0.1, 0.046], [0.25, -0.135, 0.12, 0.046], [0.48, -0.17, 0.045, 0.038], [tip, back, back, 0]], 'double')).rotateY((k * Math.PI) / 2),
   );
-  return { steel: merged(...blades), fittings: plain(new THREE.TorusGeometry(FUMA_RING, 0.032, 4, 8).rotateX(Math.PI / 2), IRON) };
+  return { steel: merged(...blades), fittings: plain(new THREE.TorusGeometry(FUMA_RING, 0.045, 4, 8).rotateX(Math.PI / 2), IRON) };
 }
 
 const BUILD: Readonly<Record<ThrowableLook, () => ThrowableModel>> = { dagger: daggerModel, spear: spearModel, fuma: fumaModel };

@@ -111,9 +111,9 @@ export function blade(stations: readonly BladeStation[], kind: 'double' | 'singl
     // Half the outline, front to back: how far across (0 back, 1 front) and how thick there.
     const half: readonly (readonly [number, number])[] =
       kind === 'double'
-        ? [[1, 0], [0.92, h * (0.86 + 0.14 * fuller)], [0.5, h * (1 - 0.75 * fuller)], [0.08, h * (0.86 + 0.14 * fuller)], [0, 0]]
+        ? [[1, 0], [0.82, h * (0.86 + 0.14 * fuller)], [0.5, h * (1 - 0.75 * fuller)], [0.18, h * (0.86 + 0.14 * fuller)], [0, 0]]
         : kind === 'single'
-          ? [[1, 0], [0.86, h * 0.95], [0, h]]
+          ? [[1, 0], [0.72, h * 0.95], [0, h]]
           : [[1, 0], [0.72, h], [0, h]];
     const corner = ([u, x]: readonly [number, number], side: number): Corner => [x * side, y, back + (front - back) * u, u];
     // (A middle corner on both sides; one at the axis only once.)

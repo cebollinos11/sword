@@ -715,7 +715,7 @@ function placeFlail(m: FlailMeshes, b: BladeTransform, w: WeaponTuning, chain?: 
   const drawn = chain ?? { ball: rigidBall(b, w), links: chainLinks(from, rigidBall(b, w), w, reach) };
   // The links from the cap to the ball, each along the chain where it is and turned a quarter from the last, so they read as interlocked.
   const size = Math.max(linkSpacing(reach, w).size, 0.005);
-  linkScale.set(size * 0.45, size, size * 0.45);
+  linkScale.set(size * 0.62, size, size * 0.62);
   for (let k = 0; k < FLAIL_LINKS; k++) {
     const at = drawn.links[k]!;
     const before = k === 0 ? from : drawn.links[k - 1]!;

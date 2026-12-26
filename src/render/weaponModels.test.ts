@@ -47,12 +47,14 @@ describe('the Weapons’ models', () => {
     }
   });
 
-  it('tells the three swords apart, and keeps their blades as narrow as they were', () => {
+  it('tells the three swords apart, their blades broad enough to read from afar and no broader than a hand', () => {
     const swords = weapons.filter((w) => w.look === 'sword');
     expect(new Set(swords.map(weaponModel)).size).toBe(3);
     for (const w of swords) {
       const middle = points(weaponModel(w).steel!).filter((p) => p.y > w.length * 0.25);
-      for (const p of middle) expect(Math.abs(p.z)).toBeLessThanOrEqual(0.0226);
+      const broadest = Math.max(...middle.map((p) => Math.abs(p.z)));
+      expect(broadest).toBeGreaterThan(0.035);
+      expect(broadest).toBeLessThanOrEqual(0.0501);
     }
   });
 
