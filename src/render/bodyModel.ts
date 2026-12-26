@@ -36,7 +36,6 @@ export type BodyModelName = (typeof ALL_BODIES)[number];
 const MODEL_FILES: Partial<Record<BodyModelName, BodyModelName>> = {
   invisible: 'wraith_psx',
   wraith: 'wraith_psx',
-  uruk: 'uruk_psx',
 };
 
 /** The Bodies drawn dithered almost wholly see-through (alpha hashing: no sorting needed), so only their Weapons plainly show. */
