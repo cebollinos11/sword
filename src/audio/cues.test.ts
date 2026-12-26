@@ -8,13 +8,11 @@ import { stockFor } from './stock';
 import { speechFor } from './voices';
 
 const tuning = swordWhirls(loadTuningData(), 'Halberd');
-/** The cues but for the footsteps of a swing's step in and back. */
-const noSteps = (cues: SoundCue[]): SoundCue[] => cues.filter((c) => c.sound !== 'Footstep');
 
 describe('soundCues', () => {
   it('an Attack entering Release plays the swing sound, and a Block plays the Block sound', () => {
     const run = runDuel(tuning, { distance: 1.3, a: attack('Overhead'), b: hold(120, { block: true, direction: 'Overhead' }) });
-    const cues = noSteps(run.states.flatMap((s) => soundCues(s.events)));
+    const cues = run.states.flatMap((s) => soundCues(s.events));
     expect(cues.map((c) => c.sound)).toEqual(['Swing', 'Block']);
   });
 
@@ -36,8 +34,8 @@ describe('soundCues', () => {
       a: attack('Overhead'),
       b: [],
     });
-    const headCues = noSteps(head.states.flatMap((s) => soundCues(s.events)));
-    const limbCues = noSteps(limb.states.flatMap((s) => soundCues(s.events)));
+    const headCues = head.states.flatMap((s) => soundCues(s.events));
+    const limbCues = limb.states.flatMap((s) => soundCues(s.events));
     expect(headCues).toEqual([
       { sound: 'Swing', fighter: 0, direction: 'Overhead', weight: expect.any(Number) },
       { sound: 'Hit', defender: 1, zone: 'head', strength: expect.any(Number), by: 'Edge', at: expect.any(Object) },
@@ -153,7 +151,7 @@ describe('Kicks, Knockdowns and Deaths', () => {
 
   it('the blow that ends a Duel sounds before the Death, and the Death before the Duel ends', () => {
     const run = runDuel(withWeapon(tuning, { damage: 10_000 }), { distance: 1.2, a: attack('Overhead'), b: [] });
-    const cues = noSteps(run.states.flatMap((s) => soundCues(s.events, s))).map((c) => c.sound);
+    const cues = run.states.flatMap((s) => soundCues(s.events, s)).map((c) => c.sound);
     expect(cues).toEqual(['Swing', 'Hit', 'Death', 'DuelEnd']);
   });
 });

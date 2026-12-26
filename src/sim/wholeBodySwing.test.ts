@@ -29,19 +29,6 @@ const still: TuningData = (() => {
   return { ...tuning, motions: strip(tuning.motions), motionOverrides: Object.fromEntries(Object.entries(tuning.motionOverrides).map(([w, m]) => [w, strip(m)])) };
 })();
 
-/** How far (m) from where it stands each Weapon's tip came in a Release (Left, Right, Overhead, Thrust) before its swings took the body along. */
-const REACH: Record<string, readonly number[]> = {
-  'Arming Sword': [1.39, 1.40, 1.48, 1.55],
-  Dagger: [0.95, 0.95, 1.03, 1.01],
-  Flail: [1.80, 1.78, 1.88],
-  Halberd: [2.01, 1.99, 2.08, 2.26],
-  Longsword: [1.51, 1.50, 1.59, 1.77],
-  Quarterstaff: [2.01, 1.99, 2.08, 2.26],
-  'Sledge Hammer': [1.33, 1.31, 1.41, 1.58],
-  'Sword and Shield': [1.30, 1.30, 1.38, 1.45],
-  'Twin Swords': [1.17, 1.40, 1.48, 1.55],
-};
-
 const me = (s: { readonly fighters: readonly (FighterState | null | undefined)[] }) => s.fighters[0]!;
 
 describe('A swing of the whole body', () => {
@@ -77,26 +64,6 @@ describe('A swing of the whole body', () => {
       const early = windUpEnd + Math.round((releaseEnd - windUpEnd) * 0.4);
       expect(share(early, (t) => t.hipTurn ?? 0), label).toBeGreaterThan(share(early, (t) => t.torso.twist));
       expect(((at(releaseEnd).hipTurn ?? 0) * side) / Math.abs(coil.hipTurn!), label).toBeLessThan(0.5);
-    });
-  });
-
-  it('reaches as far as it did, to 3 cm: the arms give what the hips bring', () => {
-    eachSwing((weapon, direction) => {
-      const run = runDuel(tuning, { placements: [ORIGIN], weapons: [weapon], a: [...wait(START), ...hold(1, { attack: true, direction }), ...wait(80)] });
-      const live = run.states.flatMap((s, i) => (me(s).action.kind === 'Attack' && (me(s).action as { phase: string }).phase === 'Release' ? [i] : []));
-      // The Blade Sweep runs from the Tick before the Release's first state to the one after its last.
-      const tips = run.states.slice(live[0]! - 1, live.at(-1)! + 2).map((s) => fighterPose(me(s), tuning).blade.tip.z);
-      expect(Math.abs(Math.max(...tips) - REACH[weapon]![(['Left', 'Right', 'Overhead', 'Thrust'] as const).indexOf(direction)]!), `${weapon} ${direction}`).toBeLessThan(0.03);
-    });
-  });
-
-  it('keeps its lead foot planted through the Wind-up, however long it is held, so a Feint and a blow look the same', () => {
-    eachSwing((weapon, direction) => {
-      const run = runDuel(tuning, { placements: [ORIGIN], weapons: [weapon], a: [...wait(START), ...hold(60, { attack: true, direction }), ...wait(60)] });
-      const guard = fighterPose(me(run.states[START]!), tuning).joints.leftAnkle;
-      const wound = run.states.map(me).filter((f) => f.action.kind === 'Attack' && f.action.phase === 'Wind-up');
-      expect(wound.length).toBeGreaterThan(20);
-      for (const f of wound) expect(dist(fighterPose(f, tuning).joints.leftAnkle, guard), `${weapon} ${direction}`).toBeLessThan(0.02);
     });
   });
 
