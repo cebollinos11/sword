@@ -55,7 +55,6 @@ const MODEL_FILES: Partial<Record<BodyModelName, BodyModelName>> = {
   vampiress: 'vampiress_psx',
   hamster: 'hamster_psx',
   snowman: 'snowman_psx',
-  wizard: 'wizard_psx',
 };
 
 /** The Bodies drawn dithered almost wholly see-through (alpha hashing: no sorting needed), so only their Weapons plainly show. */
