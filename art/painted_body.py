@@ -469,8 +469,8 @@ class Model:
     def mitts(self, paint, size=(26, 40), weights=bc.rigid('hand_L')):
         """Both hands as a PlayStation game has them: one block of fingers curled round the grip, and a thumb."""
         path = [(0.755, 0, 1.522), (0.785, 0, 1.543), (0.815, 0, 1.549), (0.840, 0, 1.530), (0.836, 0, 1.502), (0.812, 0, 1.493)]
-        self.add('mitt', tube(path, [(0.024, 0.020), (0.036, 0.016), (0.040, 0.013), (0.038, 0.012), (0.035, 0.011), (0.030, 0.006)], (0, 0, 1), sup=4), 6, 5, size, paint, weights, mirror=True)
-        self.add('thumb', tube([(0.782, -0.028, 1.535), (0.798, -0.048, 1.512), (0.822, -0.042, 1.494)], [(0.012, 0.012), (0.012, 0.011), (0.004, 0.004)], (0, 1, 0.3)), 4, 2, (10, 14), paint, weights, mirror=True)
+        self.add('mitt', tube(path, [(0.024, 0.020), (0.036, 0.016), (0.040, 0.013), (0.038, 0.012), (0.035, 0.011), (0.030, 0.006)], (0, 0, 1), sup=4), 6, 5, size, paint, weights, mirror=True, ao=0)
+        self.add('thumb', tube([(0.782, -0.028, 1.535), (0.798, -0.048, 1.512), (0.822, -0.042, 1.494)], [(0.012, 0.012), (0.012, 0.011), (0.004, 0.004)], (0, 1, 0.3)), 4, 2, (10, 14), paint, weights, mirror=True, ao=0)
 
     def add(self, *a, **k):
         """See `Piece`."""
