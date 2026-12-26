@@ -37,7 +37,7 @@ function delverResync(ticks: number): { state: MatchState; ai: unknown[] } {
 const DOORS = [{ ticks: 0, way: 1 }, { ticks: -5, way: -1 }, { ticks: 120, way: 1, party: true }];
 
 describe('Peer message validation: a Delver Run', () => {
-  it('is protocol 81', () => {
+  it('is protocol 83', () => {
     expect(PROTOCOL_VERSION).toBe(83);
   });
 
