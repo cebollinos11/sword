@@ -263,6 +263,8 @@ export interface TroopTuning {
    * who takes one over throws it.
    */
   readonly throwable?: string;
+  /** The Special (a name of data/specials.json) a promoted Soldier's Weapon has in place of its kind's. Absent: its kind's. */
+  readonly special?: string;
   /** A Delver Floor's Boss Troop only. */
   readonly boss?: true;
   /** A Delver Floor's Troop only (docs/plans/delver-troops.md): its Prefab (an index into `delver.troops`), whose one look it wears. */
@@ -571,7 +573,7 @@ export function parseBattleMap(raw: unknown, where: string, b: Pick<BattleTuning
  * The Troops of `raw` (`battle.troops`), each field it leaves out the generic soldier's (`soldier`, `crowd`): `body` or `bodies` (one or
  * more; `teamBodies` for a different list per Team), `height` and `width` (`[min, max]` Size ranges), `weapon`, `difficulty`, `hp`, `damage`, `hitChance`, `engageReach` and `mods`. Absent: the one generic soldier.
  */
-function parseTroops(raw: unknown, soldier: SoldierTuning, crowd: CrowdTuning, weapons?: readonly string[], difficulties?: readonly string[], throwables?: readonly string[]): TroopTuning[] {
+function parseTroops(raw: unknown, soldier: SoldierTuning, crowd: CrowdTuning, weapons?: readonly string[], difficulties?: readonly string[], throwables?: readonly string[], specials?: readonly string[]): TroopTuning[] {
   const generic: TroopTuning = {
     name: 'Soldier',
     weight: 1,
@@ -627,6 +629,8 @@ function parseTroops(raw: unknown, soldier: SoldierTuning, crowd: CrowdTuning, w
     if (difficulties && !difficulties.includes(difficulty)) throw new TuningDataError(`${where}.difficulty "${difficulty}" is not an AI difficulty (${difficulties.join(', ')})`);
     const throwable = t.throwable === undefined ? undefined : nonEmptyString(t, 'throwable', where);
     if (throwable !== undefined && throwables && !throwables.includes(throwable)) throw new TuningDataError(`${where}.throwable "${throwable}" is not a Throwable (${throwables.join(', ')})`);
+    const special = t.special === undefined ? undefined : nonEmptyString(t, 'special', where);
+    if (special !== undefined && specials && !specials.includes(special)) throw new TuningDataError(`${where}.special "${special}" is not a Special (${specials.join(', ')})`);
     let damage = generic.damage;
     if (t.damage !== undefined) {
       const dmg = array(t.damage, `${where}.damage`);
@@ -656,6 +660,7 @@ function parseTroops(raw: unknown, soldier: SoldierTuning, crowd: CrowdTuning, w
       mods,
       // The Throwing Daggers are left out, as on a Fighter.
       ...(throwable !== undefined && throwable !== THROWING_DAGGERS ? { throwable } : {}),
+      ...(special !== undefined ? { special } : {}),
     };
   });
 }
@@ -870,8 +875,8 @@ function parseMaps(b: Record<string, unknown>, layout: { readonly field: Battlef
  * Validate the raw Battle Tuning Data (with the Weapon roster's names, to check the soldier's Weapon, when given). Accepts its own output.
  * Its sections are read in order, so the first error reported is the first in that order.
  */
-/** `throwables`: every Throwable's name (`throwableNames`), which a Troop's `throwable` must be one of (absent: not checked). */
-export function parseBattle(raw: unknown, weapons?: readonly string[], difficulties?: readonly string[], styleKeys?: readonly string[], throwables?: readonly string[]): BattleTuning {
+/** `throwables`, `specials`: every Throwable's name (`throwableNames`) and every Special's, which a Troop's `throwable` and `special` must be one of (absent: not checked). */
+export function parseBattle(raw: unknown, weapons?: readonly string[], difficulties?: readonly string[], styleKeys?: readonly string[], throwables?: readonly string[], specials?: readonly string[]): BattleTuning {
   const b = record(raw, 'battle');
   const f = record(b.field, 'battle.field');
   const d = record(b.deploy, 'battle.deploy');
@@ -903,7 +908,7 @@ export function parseBattle(raw: unknown, weapons?: readonly string[], difficult
   };
   const commander = parseCommander(cm);
   const soldier = parseSoldier(s, weapons, difficulties, styleKeys);
-  const troops = parseTroops(b.troops, soldier, crowd, weapons, difficulties, throwables);
+  const troops = parseTroops(b.troops, soldier, crowd, weapons, difficulties, throwables, specials);
   const bubble = parseBubble(u);
   const slots = parseSlots(sl, bubble);
   const ring = parseRing(rg);

@@ -7,9 +7,9 @@ import type { FighterState } from './state';
 
 type SpecialsData = Pick<TuningData, 'weapons' | 'specials'>;
 
-/** The Special of `f`'s Weapon, in its hand or not; null when it has none. */
-export function weaponSpecial(f: Pick<FighterState, 'weapon'>, tuning: SpecialsData): SpecialTuning | null {
-  const { special } = weaponByName(tuning, f.weapon);
+/** The Special of `f`'s Weapon, in its hand or not: its own (`FighterState.weaponSpecial`), else its kind's; null when it has none. */
+export function weaponSpecial(f: Pick<FighterState, 'weapon' | 'weaponSpecial'>, tuning: SpecialsData): SpecialTuning | null {
+  const special = f.weaponSpecial ?? weaponByName(tuning, f.weapon).special;
   return special === undefined ? null : specialByName(tuning, special);
 }
 
@@ -18,9 +18,17 @@ export function weaponSpecial(f: Pick<FighterState, 'weapon'>, tuning: SpecialsD
  * the bare hands' (`specials.unarmed`). While the Tuning Data names none for bare hands, its Weapon's counts on: the Fighter cannot start one that
  * needs the Weapon, but its Rage is saved for it and shown by it.
  */
-export function specialOf(f: Pick<FighterState, 'weapon' | 'sheathed'>, tuning: SpecialsData): SpecialTuning | null {
+export function specialOf(f: Pick<FighterState, 'weapon' | 'weaponSpecial' | 'sheathed'>, tuning: SpecialsData): SpecialTuning | null {
   const { unarmed } = tuning.specials;
   return f.sheathed && unarmed !== undefined ? specialByName(tuning, unarmed) : weaponSpecial(f, tuning);
+}
+
+/** `f` whose Weapon has the Special `name` in place of its kind's; undefined, or its kind's own: as any Weapon of its kind. */
+export function withWeaponSpecial(f: FighterState, name: string | undefined, tuning: SpecialsData): FighterState {
+  const own = name === weaponByName(tuning, f.weapon).special ? undefined : name;
+  if (own === f.weaponSpecial) return f;
+  const { weaponSpecial: _old, ...rest } = f;
+  return own === undefined ? rest : { ...rest, weaponSpecial: specialByName(tuning, own).name };
 }
 
 /** Whether `f` has a Special of `kind` switched on (`FighterState.special`). */

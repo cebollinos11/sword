@@ -24,6 +24,8 @@ export interface DungeonLoot {
   readonly pedestals: number;
   /** How good an item is (its Grade, docs/plans/item-grades.md): what its effects scale by, and how drops roll it. */
   readonly grade: GradeTuning;
+  /** The chance (whole percent, 0 to 100), on every tier, that a Weapon found has another Special than its kind's, any of data/specials.json evenly. 0 when the file leaves it out. */
+  readonly otherSpecial: number;
 }
 
 export interface DungeonTuning {
@@ -93,6 +95,7 @@ export function parseDungeon(raw: unknown): DungeonTuning {
       },
       pedestals: wholeNumber(loot, 'pedestals', 'dungeon.loot', 1, MAX_LOOT_SPOTS),
       grade: parseGrade(loot.grade, 'dungeon.loot.grade'),
+      otherSpecial: loot.otherSpecial === undefined ? 0 : wholeNumber(loot, 'otherSpecial', 'dungeon.loot', 0, 100),
     },
   };
 }

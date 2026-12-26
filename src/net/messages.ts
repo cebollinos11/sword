@@ -5,8 +5,8 @@ import { isSize, MAX_FLOOR_TROOPS, MAX_OBJECTIVES, MAX_SQUAD_PLACES, MAX_TROOPS,
 import * as v from '../validate';
 import { isFiniteNumber, isInt, isObject, type Obj } from '../validate';
 
-/** Bumped whenever the wire format changes; peers with different protocols refuse each other. 54: the Intent's `combine` (two identical items made one a Rarity higher). 56: the Keys (docs/plans/keys.md: Key pickups, a Fighter's `keyBag`, the Run's `unlocked`). 57: an Item's `grade` (a whole number) in place of its `rarity` (docs/plans/item-grades.md). 58: Grades without a cap (1 to 999 on the wire), a combine of any two Grades of one name at the higher + 1, and the fail curves (docs/plans/item-grades.md, Stage 2). 59: a Relic raised in its Weapon socket, and a two-Weapon combine's Relics overflowing to the bag and floor in place of its refusal (the `ItemCombined` event's `socket`, `bagged` and `dropped`; docs/plans/item-grades.md, Stage 3). 60: drops roll a base Grade by tier plus a bonus, past Grade 3 (docs/plans/item-grades.md, Stage 4), so peers on older builds would roll different drops. 61: `kickPush` grows logarithmically past 3 times in place of stopping at 4 (Grades 4 and up of Steel Boots push differently; docs/plans/item-grades.md, Tuning results). 62: a push stops at the first Wall on its way (ADR 0035), so a move that went through a Wall plays differently. 63: a combine is won or lost by the Player's hammer strikes (the Intent's `combine.missed`), no longer rolled (docs/plans/item-grades.md, "Hammer strikes"). 64: the Grades branch joined with main's own 57 to 59: the Cartwheel (the Intent's `cartwheel`, the Action, the AI's `throwPlan.wheel`), the AI's Cartwheel Attack (`wheelPlan`) and `activities` in the Intents message. 66: a Player in a Run may have no Weapon, and combine any it has equipped, so an inventory's `weapons` may be empty. 67: an unarmed Troop (a Fighter's `noWeapon`, a Duel Troop's `unarmed`). 68: a Floor's Doors (docs/plans/doors.md: the Run's `doors`), and a Floor's fields no longer lead through a slanted Wall (`trace`). 69: Rage (docs/plans/rage.md: a Fighter's `rage`, the config's `metered`). 70: Disarming (a Fighter's `lost`, an Attack's `chamberedEarly`; docs/plans/disarm.md) and the Primed Blade (`primed`, `specialHeld`). 71: the Bind (the Action, the Stagger cause `Disarmed`; docs/plans/disarm.md). 72: an early Chamber Disarms by a Bind too (the Action's `chamber` and `torn`). 73: Specials by name (docs/plans/specials.md): the Intent's `special` in place of `whirlwind`, a Fighter's `special` in place of `primed`. 74: timed effects (docs/plans/specials.md, Stage 2): the last Tick and the Weapon of a Fighter's `special`, an Attack's `pace` and that of the Stagger it causes. 75: casts (docs/plans/specials.md, Stage 3): the Cast Action, a Slow's own `factor`, which `shot` of a cast one in flight is. 76: holds (docs/plans/specials.md, Stage 4): the Hold Action of both sides, a Fighter's `thrown`. 77: a thrown body's `bowled`, and the AI's Specials (docs/plans/specials.md, Stage 5): the `special` it sees on a Fighter, its `special` and `specialReads`. 78: a wave in flight (docs/plans/specials.md, Stage 6: a thrown thing's `wave`, an AI's Attack plan's), and a Special of that kind switched on. 79: Mods have `rageGain` (the Wreath of Wrath) in place of `healOnClear`. 80: an AI's Attack plan that is a leg `sweep`. */
-export const PROTOCOL_VERSION = 81;
+/** Bumped whenever the wire format changes; peers with different protocols refuse each other. 54: the Intent's `combine` (two identical items made one a Rarity higher). 56: the Keys (docs/plans/keys.md: Key pickups, a Fighter's `keyBag`, the Run's `unlocked`). 57: an Item's `grade` (a whole number) in place of its `rarity` (docs/plans/item-grades.md). 58: Grades without a cap (1 to 999 on the wire), a combine of any two Grades of one name at the higher + 1, and the fail curves (docs/plans/item-grades.md, Stage 2). 59: a Relic raised in its Weapon socket, and a two-Weapon combine's Relics overflowing to the bag and floor in place of its refusal (the `ItemCombined` event's `socket`, `bagged` and `dropped`; docs/plans/item-grades.md, Stage 3). 60: drops roll a base Grade by tier plus a bonus, past Grade 3 (docs/plans/item-grades.md, Stage 4), so peers on older builds would roll different drops. 61: `kickPush` grows logarithmically past 3 times in place of stopping at 4 (Grades 4 and up of Steel Boots push differently; docs/plans/item-grades.md, Tuning results). 62: a push stops at the first Wall on its way (ADR 0035), so a move that went through a Wall plays differently. 63: a combine is won or lost by the Player's hammer strikes (the Intent's `combine.missed`), no longer rolled (docs/plans/item-grades.md, "Hammer strikes"). 64: the Grades branch joined with main's own 57 to 59: the Cartwheel (the Intent's `cartwheel`, the Action, the AI's `throwPlan.wheel`), the AI's Cartwheel Attack (`wheelPlan`) and `activities` in the Intents message. 66: a Player in a Run may have no Weapon, and combine any it has equipped, so an inventory's `weapons` may be empty. 67: an unarmed Troop (a Fighter's `noWeapon`, a Duel Troop's `unarmed`). 68: a Floor's Doors (docs/plans/doors.md: the Run's `doors`), and a Floor's fields no longer lead through a slanted Wall (`trace`). 69: Rage (docs/plans/rage.md: a Fighter's `rage`, the config's `metered`). 70: Disarming (a Fighter's `lost`, an Attack's `chamberedEarly`; docs/plans/disarm.md) and the Primed Blade (`primed`, `specialHeld`). 71: the Bind (the Action, the Stagger cause `Disarmed`; docs/plans/disarm.md). 72: an early Chamber Disarms by a Bind too (the Action's `chamber` and `torn`). 73: Specials by name (docs/plans/specials.md): the Intent's `special` in place of `whirlwind`, a Fighter's `special` in place of `primed`. 74: timed effects (docs/plans/specials.md, Stage 2): the last Tick and the Weapon of a Fighter's `special`, an Attack's `pace` and that of the Stagger it causes. 75: casts (docs/plans/specials.md, Stage 3): the Cast Action, a Slow's own `factor`, which `shot` of a cast one in flight is. 76: holds (docs/plans/specials.md, Stage 4): the Hold Action of both sides, a Fighter's `thrown`. 77: a thrown body's `bowled`, and the AI's Specials (docs/plans/specials.md, Stage 5): the `special` it sees on a Fighter, its `special` and `specialReads`. 78: a wave in flight (docs/plans/specials.md, Stage 6: a thrown thing's `wave`, an AI's Attack plan's), and a Special of that kind switched on. 79: Mods have `rageGain` (the Wreath of Wrath) in place of `healOnClear`. 80: an AI's Attack plan that is a leg `sweep`. 82: a Weapon's own Special (an Item's `special`, a Fighter's `weaponSpecial`, a Duel Troop's `special`) and the one a combine keeps (the Intent's `combine.special`). */
+export const PROTOCOL_VERSION = 82;
 
 /** The most Fighters a Duel or a Run fields: two full teams. */
 const MAX_FIGHTERS = 2 * MAX_TEAM_SIZE;
@@ -356,12 +356,13 @@ function inventoryPlace(x: unknown, path: string): void {
   if (o.to !== 'drop' && o.to !== 'destroy') inventoryRef(o.to, v.at(path, 'to'));
 }
 
-/** An inventory combine (Intent `combine`): two slots, and whether a hammer strike was missed. */
+/** An inventory combine (Intent `combine`): two slots, whether a hammer strike was missed, and the slot whose Special is kept. */
 function inventoryCombine(x: unknown, path: string): void {
   const o = v.object(x, path);
   inventoryRef(o.a, v.at(path, 'a'));
   inventoryRef(o.b, v.at(path, 'b'));
   v.optional(o.missed, v.at(path, 'missed'), v.bool);
+  v.optional(o.special, v.at(path, 'special'), (s, p) => v.oneOf(['a', 'b'] as const, s, p));
 }
 
 /** An Intent's optional flags. */
@@ -728,6 +729,7 @@ function fighter(x: unknown, path: string): void {
   v.count(o.daggers, at('daggers'));
   v.optional(o.throwKills, at('throwKills'), v.count);
   v.optional(o.throwable, at('throwable'), v.string);
+  v.optional(o.weaponSpecial, at('weaponSpecial'), filled);
   v.bool(o.sheathed, at('sheathed'));
   v.string(o.weapon, at('weapon'));
   v.optional(o.size, at('size'), size);
@@ -832,7 +834,7 @@ function enchant(x: unknown, path: string): Obj {
 
 /**
  * An Item: a name, its Grade, and (a Weapon's only) its enchantments, absent when none, at most `enchantCap` of its Grade
- * (docs/plans/delver.md, "Enchanting Weapons"). Whether the names exist and name a Weapon and Relics is for Tuning Data to say.
+ * (docs/plans/delver.md, "Enchanting Weapons"), and its own Special, absent when its kind's. Whether the names exist and name a Weapon, Relics and a Special is for Tuning Data to say.
  */
 function item(x: unknown, path: string): Obj {
   const o = v.object(x, path);
@@ -842,6 +844,7 @@ function item(x: unknown, path: string): Obj {
     const list = v.arrayOf(e, p, enchant);
     v.length(list, p, 1, enchantCap(g));
   });
+  v.optional(o.special, v.at(path, 'special'), filled);
   return o;
 }
 
@@ -1262,11 +1265,12 @@ function playerList(x: unknown, path: string): number[] {
 function duelTroop(x: unknown, path: string): void {
   if (x === null) return;
   const o = v.object(x, path);
-  v.onlyKeys(o, path, ['body', 'maxHp', 'mods', 'unarmed']);
+  v.onlyKeys(o, path, ['body', 'maxHp', 'mods', 'unarmed', 'special']);
   v.text(o.body, v.at(path, 'body'), 1, MAX_TROOP_NAME);
   v.positive(o.maxHp, v.at(path, 'maxHp'));
   v.optional(o.mods, v.at(path, 'mods'), mods);
   trueIfThere(o.unarmed, v.at(path, 'unarmed'));
+  v.optional(o.special, v.at(path, 'special'), filled);
 }
 
 /** A Duel's `config.fighterMods`: one entry per Fighter, each null or Mods (as a Fighter's), some not null, and null for every Fighter with a Troop. */

@@ -15,13 +15,14 @@
  * starts the forge, and `.inv-combine-why` why it is greyed. An item dragged to a Combine slot stays in its
  * own slot (marked `.staged`); a click on a filled Combine slot empties it. With both filled and the Simulation willing, the box is `.armed`.
  * Pressing the button starts the forge over the panel (`ForgeShow`, `.inv-forge-box`): three hammer strikes to time with a click or Space, after which
- * the slots go to `onCombine` with whether one was missed. The inventory is not drawn again until the forge has revealed the result; the made item's slot is then `.fresh` for a moment.
+ * the slots go to `onCombine` with whether one was missed. Two Weapons of different Specials first ask which to keep (`.inv-choice` over the screen: an
+ * `.inv-choice-pick` each, `data-special` `a` or `b`, and `.inv-choice-cancel`), and `onCombine` gets that too. The inventory is not drawn again until the forge has revealed the result; the made item's slot is then `.fresh` for a moment.
  */
 import type { Activity } from '../net';
 import type { FighterState, InventoryCombine, InventoryPlace, InventoryRef, InventoryTarget, ItemCombinedEvent } from '../sim';
 import { destroyXp, type Grade, type TuningData } from '../tuning';
 import { gradeBadgeEl, setGrade } from './gradeLook';
-import { canPlace, canStageCombine, combineLock, combineNote, placeRefusal, stageRefusal, combineOutcome, type CombineOutcome, inventoryView, inventoryViewKey, upgradesView, upgradesViewKey, type ActionView, type DelverContext, type InventoryView, type ItemView, type SlotView, type UpgradesView, type UpgradeView } from './inventoryView';
+import { canPlace, canStageCombine, combineLock, combineNote, placeRefusal, stageRefusal, combineOutcome, type CombineOutcome, specialOptions, inventoryView, inventoryViewKey, upgradesView, upgradesViewKey, type ActionView, type SpecialOption, type DelverContext, type InventoryView, type ItemView, type SlotView, type UpgradesView, type UpgradeView } from './inventoryView';
 import { characterSheet, characterSheetKey, type StatView } from './characterSheet';
 import { cursor } from './cursors';
 import { namedItemSound, type ItemSound, type UiSound } from '../audio/ui';
@@ -106,6 +107,16 @@ export const INVENTORY_CSS = `
   .inv-cslot.pop .inv-icon, .inv-cslot.reject, .inv-combine.armed .inv-plus, .inv-combine.armed .inv-combine-go::after, .inv-combine.armed:has(.inv-combine-go:hover) .inv-cslot .inv-icon, .inv-slot.fresh .inv-icon { animation: none; }
 }
 ${FORGE_CSS}
+.inv-choice { position: absolute; inset: 0; z-index: 3; display: flex; align-items: center; justify-content: center; padding: 0.6rem; background: #0d0a14b0; }
+.inv-choice-box { box-sizing: border-box; width: min(40rem, 100%); max-height: 100%; overflow-y: auto; padding: 0.9rem 1rem; background: var(--panel); color: #fff; font: 1.2rem/1.2 var(--font-body);
+  border: calc(var(--px) * 2) solid #000; box-shadow: inset var(--px) var(--px) 0 var(--line-2), calc(var(--px) * 3) calc(var(--px) * 3) 0 #000; }
+.inv-choice-title { margin: 0 0 0.3rem; font-family: var(--font-display); font-size: 0.8rem; text-transform: uppercase; color: var(--gold-2); }
+.inv-choice-picks { display: flex; flex-wrap: wrap; gap: 0.6rem; margin: 0.7rem 0; }
+.inv-choice-pick { flex: 1 1 14rem; display: flex; flex-direction: column; gap: 0.3rem; padding: 0.7rem; text-align: left; font: 1.15rem/1.2 var(--font-body); color: #fff; background: var(--panel-2); border: calc(var(--px) * 2) solid #000; box-shadow: inset var(--px) var(--px) 0 var(--line-2); ${cursor('click')} }
+.inv-choice-pick:hover, .inv-choice-pick:focus-visible { border-color: #ffd56a; outline: none; }
+.inv-choice-name { font-size: 1.4rem; color: var(--gold-2); }
+.inv-choice-from { font-size: 1rem; color: var(--muted); }
+.inv-choice-cancel { min-height: 2.4rem; padding: 0.2rem 0.9rem; font: 1.15rem var(--font-body); color: #fff; background: #0d0a14; border: var(--px) solid #000; box-shadow: inset var(--px) var(--px) 0 var(--line-2); ${cursor('click')} }
 .inv-screen.dragging .no-drop { opacity: 0.3; }
 .inv-screen.dragging .can-drop { border-color: #8fe07a; border-style: solid; opacity: 1; }
 .inv-screen.dragging .can-drop.hover { background: #2f5a2a; }
@@ -209,6 +220,8 @@ export class InventoryScreen {
   private staged: [InventoryRef | null, InventoryRef | null] = [null, null];
   /** The Combine slot an item was just put in, popped on the next draw. */
   private popped: number | null = null;
+  /** The pop-up asking which Special the Weapon made keeps, and the slots it asks about (as `combineKey` had them). */
+  private choice: { readonly root: HTMLElement; readonly key: string } | null = null;
   /** The forge showing a combine (`ForgeShow`): while it runs, the inventory is not drawn again. */
   private forge: ForgeShow | null = null;
   /** What that forge is making, from which slots: should it change while the Player strikes, the forge goes cold (`forgeHolds`). */
@@ -294,6 +307,7 @@ export class InventoryScreen {
     this.screen.hidden = !on;
     this.shown = '';
     if (!on) {
+      this.endChoice();
       this.stopForge();
       this.staged = [null, null];
       this.endDrag();
@@ -304,7 +318,7 @@ export class InventoryScreen {
   /** What the player is doing here, as the other Players' name tags tell it (`PlayerTags`); null while the screen is closed. */
   get activity(): Activity | null {
     if (!this.isOpen) return null;
-    if (this.forge) return 'Combining';
+    if (this.forge || this.choice) return 'Combining';
     if (this.tabShown === 'upgrades') return 'Upgrades';
     if (this.press?.ghost) return 'Moving';
     return this.staged.some((ref) => ref !== null) ? 'Combining' : 'Items';
@@ -333,6 +347,8 @@ export class InventoryScreen {
       return;
     }
     this.keepStaged();
+    // An item moved, or the Fighter was hit: what the pop-up asks no longer stands.
+    if (this.choice && this.choice.key !== this.choiceKey()) this.endChoice();
     const upgrades = upgradesView(fighter, tuning, delver);
     const view = this.tabShown === 'items' ? inventoryView(fighter, tuning, delver) : null;
     const sheet = characterSheet(fighter, tuning);
@@ -720,11 +736,14 @@ export class InventoryScreen {
 
   /**
    * The Combine button, when the Simulation would act on the two Combine slots now: both are emptied, and the forge started over the panel, which holds the
-   * inventory as it is until it has shown the result. Once its strikes are over it hands the two slots to `onCombine`.
+   * inventory as it is until it has shown the result. Once its strikes are over it hands the two slots to `onCombine`. Two Weapons of different Specials
+   * first ask which of the two to keep (`askSpecial`), which presses it again with `special`.
    */
-  private combine(): void {
+  private combine(special?: 'a' | 'b'): void {
     const [a, b] = this.staged;
     if (this.forge || !a || !b || !this.last || combineLock(this.last.fighter, this.last.tuning, this.last.delver, { a, b }) !== null) return;
+    const options = special === undefined ? specialOptions(this.last.fighter, this.last.tuning, { a, b }) : null;
+    if (options) return this.askSpecial(options);
     const outcome = combineOutcome(this.last.fighter, this.last.tuning, { a, b });
     const items = [this.items.get(refKey(a)), this.items.get(refKey(b))] as const;
     const box = this.panel.querySelector<HTMLElement>('.inv-combine');
@@ -736,7 +755,7 @@ export class InventoryScreen {
     this.hideTip();
     const from = [0, 1].map((k) => box.querySelector(`.inv-cslot[data-combine="${k}"]`)?.getBoundingClientRect() ?? null) as [DOMRect | null, DOMRect | null];
     const reducedMotion = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const forge = new ForgeShow({ items: [items[0], items[1]], from, outcome, reducedMotion }, this.forgeEffects, (missed) => this.onCombine({ a, b, ...(missed && { missed }) }), (end) => this.forgeEnded(forge, end));
+    const forge = new ForgeShow({ items: [items[0], items[1]], from, outcome, reducedMotion }, this.forgeEffects, (missed) => this.onCombine({ a, b, ...(missed && { missed }), ...(special && { special }) }), (end) => this.forgeEnded(forge, end));
     this.forge = forge;
     this.forging = { combine: { a, b }, outcome };
     box.classList.remove('armed');
@@ -752,6 +771,54 @@ export class InventoryScreen {
     this.forgeBox.replaceChildren(forge.root);
     this.screen.append(this.forgeBox);
     forge.start();
+  }
+
+  /** The pop-up over the screen: a button for each Special the Weapon made may keep, and one to leave the two as they are. */
+  private askSpecial(options: readonly [SpecialOption, SpecialOption]): void {
+    this.endChoice();
+    this.hideTip();
+    this.sound('open');
+    const root = el('div', 'inv-choice');
+    root.setAttribute('role', 'dialog');
+    root.setAttribute('aria-modal', 'true');
+    root.setAttribute('aria-label', 'Choose a special move');
+    const box = el('div', 'inv-choice-box');
+    const picks = el('div', 'inv-choice-picks');
+    picks.append(
+      ...options.map((o) => {
+        const pick = el('button', 'inv-choice-pick');
+        pick.type = 'button';
+        pick.dataset.special = o.slot;
+        pick.append(el('span', 'inv-choice-name', o.name), el('span', 'inv-choice-words', o.words), el('span', 'inv-choice-from', `From your ${o.from}`));
+        pick.addEventListener('click', () => {
+          this.sound('click');
+          this.endChoice();
+          this.combine(o.slot);
+        });
+        return pick;
+      }),
+    );
+    const cancel = el('button', 'inv-choice-cancel', 'Cancel');
+    cancel.type = 'button';
+    cancel.addEventListener('click', () => {
+      this.sound('close');
+      this.endChoice();
+    });
+    box.append(el('h3', 'inv-choice-title', 'Which special move to keep?'), el('div', '', 'The new Weapon has only one. The other is lost.'), picks, cancel);
+    root.append(box);
+    this.choice = { root, key: this.choiceKey() };
+    this.screen.append(root);
+  }
+
+  /** What the pop-up asks about, as it stands: the two slots, whether they may be combined, and their Specials. */
+  private choiceKey(): string {
+    const [a, b] = this.staged;
+    return `${this.combineKey()}|${JSON.stringify(a && b && this.last ? specialOptions(this.last.fighter, this.last.tuning, { a, b }) : null)}`;
+  }
+
+  private endChoice(): void {
+    this.choice?.root.remove();
+    this.choice = null;
   }
 
   /**

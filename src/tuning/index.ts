@@ -1737,7 +1737,7 @@ export function parseTuningData(raw: unknown): TuningData {
   const projectiles = parseProjectiles(root.projectiles, throwableList);
   checkSpecials({ weapons, motions, motionOverrides, specials, projectiles });
   const ai = parseAi(root.ai);
-  const battle = parseBattle(root.battle, Object.keys(weapons), Object.keys(ai.difficulties), AI_STYLE_KEYS, throwableList);
+  const battle = parseBattle(root.battle, Object.keys(weapons), Object.keys(ai.difficulties), AI_STYLE_KEYS, throwableList, Object.keys(specials.specials));
   const delver = parseDelver(root.delver, battle.field.size, battle, {
     weapons: Object.keys(weapons),
     difficulties: Object.keys(ai.difficulties),
@@ -1745,6 +1745,7 @@ export function parseTuningData(raw: unknown): TuningData {
     quirks: Object.keys(ai.quirks),
     relics: relics.map((r) => r.name),
     throwables: throwableList,
+    specials: Object.keys(specials.specials),
   });
   // The Dungeon is parsed before the Delver, so the Grade's per-tier tables are checked against the tier count here.
   const { drop, carried } = dungeon.loot.grade;

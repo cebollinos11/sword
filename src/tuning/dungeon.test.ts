@@ -94,7 +94,7 @@ describe('Dungeon Tuning Data (data/dungeon.json)', () => {
     const { restRevive: _, ...old } = raw() as Record<string, unknown>;
     expect(parse(old).restRevive).toBe(0.25);
     expect(d.inventory).toEqual({ weapons: 2, relics: 3, belt: 3, bag: 8 });
-    expect(d.loot).toEqual({ weights: { Relic: 4, Weapon: 1.5, Consumable: 2, Throwable: 0.5 }, drops: { Fight: 1, Elite: 1, Boss: 2 }, pedestals: 3, grade: { effectStep: 0.5, damageStep: 0.15, drop: { base: [1, 1, 1], perTierPast: 1, bonus: [[80, 18, 2], [60, 32, 8], [40, 45, 15]] }, eliteTierStep: 1, bossMinBonus: 1, pedestalMinBonus: 1, carried: [1, 2, 3], bossCarriedStep: 1, strike: { window: 300, shrink: 0.91 }, enchanted: [0, 5, 12] } });
+    expect(d.loot).toEqual({ weights: { Relic: 4, Weapon: 1.5, Consumable: 2, Throwable: 0.5 }, drops: { Fight: 1, Elite: 1, Boss: 2 }, pedestals: 3, otherSpecial: 50, grade: { effectStep: 0.5, damageStep: 0.15, drop: { base: [1, 1, 1], perTierPast: 1, bonus: [[80, 18, 2], [60, 32, 8], [40, 45, 15]] }, eliteTierStep: 1, bossMinBonus: 1, pedestalMinBonus: 1, carried: [1, 2, 3], bossCarriedStep: 1, strike: { window: 300, shrink: 0.91 }, enchanted: [0, 5, 12] } });
     // Parsing its own output gives it back (the Editor reparses loaded Tuning Data).
     expect(parse(d)).toEqual(d);
     // The retired Hall graph's keys are gone.
@@ -116,6 +116,8 @@ describe('Dungeon Tuning Data (data/dungeon.json)', () => {
   });
 
   it('refuses a missing or bad loot: weights, drops per rank and pedestals', () => {
+    expect(parse(raw()).loot.otherSpecial).toBe(50);
+    expect(() => parse({ ...raw(), loot: { ...tuning.dungeon.loot, otherSpecial: 101 } })).toThrow(/otherSpecial/);
     const loot = (patch: object) => ({ ...raw(), loot: { weights: { Relic: 4, Weapon: 1 }, drops: { Fight: 1, Elite: 0, Boss: 2 }, pedestals: 3, grade: tuning.dungeon.loot.grade, ...patch } });
     expect(() => parse({ ...raw(), loot: undefined })).toThrow(/dungeon\.loot/);
     expect(() => parse(loot({ weights: { Relic: 0, Weapon: 0 } }))).toThrow(/weights/);

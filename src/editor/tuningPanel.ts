@@ -3,6 +3,7 @@
  * the Off-hand Grip and its Special included, and the Attack Directions and Spin-up of a Weapon that has them), Hit Zone
  * multipliers, AI difficulty (Reaction Time, mistake rate and the rest of each preset's repertoire, and each Style's multipliers and minimums) and the
  * Gait (every `gait` value, bound from GAIT_FIELDS so new fields appear here) and
+ * the Special of each Delver troop's Weapon (saved to data/delver.json) and
  * Block (the facing rule and the Block Impact's give and bounce) and Fall (gravity, the Jump, Landing damage, steps) and Camera (where the
  * third-person and orbit cameras sit; seen in a Player vs AI run, applied without a re-run).
  *
@@ -140,6 +141,24 @@ export function addTuningPanels(pane: Pane, session: EditorSession, onApplied: (
     f.addButton({ title: 'Save to data/weapons/' }).on('click', () => void save(() => session.weaponFile(ui.weapon)));
   };
   buildWeapon();
+
+  // The Delver's troops: the Special of each one's Weapon (docs/plans/specials.md, "A Weapon's own Special"). A Floor or a Lobby Troop shows it once saved.
+  const troops = root.addFolder({ title: 'Delver troops', expanded: false });
+  const troop = { name: session.troopSpecials()[0]!.name };
+  let troopField: { dispose(): void } | undefined;
+  const saveTroops = () => void save(() => session.delverFile());
+  const buildTroop = () => {
+    troopField?.dispose();
+    const { weapon, special } = session.troopSpecials().find((t) => t.name === troop.name)!;
+    const own = { special: special ?? '' };
+    const names = Object.keys(session.tuning.specials.specials);
+    troopField = troops
+      .addBinding(own, 'special', { index: 1, label: 'Special (Q)', options: { [`${weapon}'s own`]: '', ...Object.fromEntries(names.map((s) => [s, s])) } })
+      .on('change', () => commit(troop.name, () => session.setTroopSpecial(troop.name, own.special || undefined), false));
+  };
+  troops.addBinding(troop, 'name', { label: 'Troop', options: Object.fromEntries(session.troopSpecials().map((t) => [`${t.name} (${t.weapon})`, t.name])) }).on('change', buildTroop);
+  buildTroop();
+  troops.addButton({ title: 'Save delver.json' }).on('click', saveTroops);
 
   folder('hitZones', (f) => {
     const z = session.draftSection('hitZones');

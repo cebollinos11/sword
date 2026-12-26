@@ -785,12 +785,12 @@ export class Hud {
       const at = mark && view.project!(mark.at);
       tag.hidden = !at;
       if (!mark || !at) return;
-      const key = `${mark.kind}|${mark.text}|${mark.grade}|${(mark.enchants ?? []).map((e) => `${e.name}:${e.grade}`).join(',')}`;
+      const key = `${mark.kind}|${mark.text}|${mark.grade}|${(mark.enchants ?? []).map((e) => `${e.name}:${e.grade}`).join(',')}|${mark.special ?? ''}`;
       if (slot.key !== key) {
         slot.key = key;
         slot.name.textContent = itemLabel(mark.text, mark.grade, mark.enchants?.length ?? 0);
         slot.info.replaceChildren(
-          ...pickupInfoLines(tuning, mark.kind, mark.text, mark.grade, mark.enchants).map((line) => {
+          ...pickupInfoLines(tuning, mark.kind, mark.text, mark.grade, mark.enchants, mark.special).map((line) => {
             const el = document.createElement('div');
             el.textContent = line;
             return el;

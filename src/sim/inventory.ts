@@ -10,6 +10,7 @@ import { inDuel } from './duel';
 import type { InventoryCombine, InventoryPlace, InventoryRef, SlotArea } from './intent';
 import { daggerCapacity, foldMods, modsOf, scaleEffects, setMods, type Mods, type StoredMods } from './mods';
 import { withPose } from './pose';
+import { withWeaponSpecial } from './special';
 import type { FighterState } from './state';
 
 /** One thing held or lying on a Floor (docs/plans/loot-rarity.md): the Tuning Data name of a Weapon, Relic, Consumable or Throwable, and its Grade (docs/plans/item-grades.md). */
@@ -22,6 +23,11 @@ export interface Item {
    * Grade. Absent when it has none (every other Item), so an Item without any is as it always was.
    */
   readonly enchants?: readonly Item[];
+  /**
+   * A Weapon's own Special (a name of data/specials.json), in place of its kind's (docs/plans/specials.md, "A Weapon's own Special"). Absent when it has
+   * its kind's, never that one's name.
+   */
+  readonly special?: string;
 }
 
 /** `item`'s enchantments (none for any Item but an enchanted Weapon). */
@@ -317,7 +323,8 @@ export function holdInventory(f: FighterState, inventory: Inventory, tuning: Tun
   const weapon = held ?? f.weapon;
   const sheathed = held === null || f.sheathed;
   const modded = setMods({ ...carryThrowable(f, inventory.throwable?.name, tuning), inventory, weapon, sheathed }, inventoryMods(tuning, inventory), tuning.fighter.maxHp);
-  return weapon === f.weapon && sheathed === f.sheathed ? modded : withPose(modded, tuning);
+  const armed = withWeaponSpecial(modded, wieldedItem(inventory)?.special, tuning);
+  return weapon === f.weapon && sheathed === f.sheathed ? armed : withPose(armed, tuning);
 }
 
 /**
@@ -427,6 +434,16 @@ export function mergedEnchants(main: Item, fodder: Item, cap: number): { readonl
 export const mainSlot = (combine: InventoryCombine): InventoryRef => (combine.a.kind === 'bag' && combine.b.kind !== 'bag' ? combine.b : combine.a);
 
 /**
+ * The two Weapons `combine` makes one of, when they differ in Special (`Item.special`) and so one must be chosen (`InventoryCombine.special`): the Item in `a`
+ * and the one in `b`. Null when there is nothing to choose: another kind of Item, an enchant, or the same Special. Pure.
+ */
+export function specialChoice(inv: Inventory, combine: InventoryCombine): { readonly a: Item; readonly b: Item } | null {
+  const a = itemAt(inv, combine.a);
+  const b = itemAt(inv, combine.b);
+  return a && b && a.name === b.name && a.special !== b.special ? { a, b } : null;
+}
+
+/**
  * Why the Items in `combine`'s two slots may not be combined, or null when they may (the Fighter's state aside: `canChangeInventory` is the caller's).
  * `slot`: a slot is no slot or empty, or both name one slot; `different`: the two differ in name (their Grades may differ: any two combine);
  * `consumable`: Consumables have no Grade to raise; `key`: either is a Key (docs/plans/keys.md: Keys never combine). Two enchanted Weapons always combine: the Relics the Grade made cannot hold overflow to the bag or the
@@ -472,7 +489,8 @@ export interface Combined {
  * The inventory after combining the Items in `combine`'s slots (checked by `combineRefusal` first: nothing is checked here), and what it did. Both slots
  * empty; unless `failed`, the Item at the higher of the two Grades + 1 (`combinedGrade`) goes to the main slot (`mainSlot`: the equipped one of the two,
  * else `a`). Two Weapons' enchantments merge (`mergedEnchants`): the main Weapon's first, then the fodder's, highest Grade first; those that do not fit
- * go to the first free bag slots (of `sizes`), then to the floor. An enchant (`isEnchant`): the Weapon with the Relic added to its enchantments goes to
+ * go to the first free bag slots (of `sizes`), then to the floor. Two Weapons of different Specials keep the one of `combine.special`, else the main
+ * Weapon's. An enchant (`isEnchant`): the Weapon with the Relic added to its enchantments goes to
  * the Weapon's slot; or, when it already holds a Relic of that name (`raisedSocket`), with that socket's Relic at the higher Grade + 1 and no socket
  * added. The Weapon wielded stays wielded when it is made anew. Failed: both are lost (an enchant or socket raise: the Weapon with every Relic in it, and
  * the Relic), `result` is null, and a wielded Weapon lost leaves the other Weapon slot's wielded, or none (`keepWielding`). Pure.
@@ -498,7 +516,9 @@ export function combineItems(inv: Inventory, combine: InventoryCombine, failed: 
   const fodder = itemAt(inv, to === a ? b : a)!;
   const grade = combinedGrade(main.grade, fodder.grade);
   const { kept, overflow } = mergedEnchants(main, fodder, enchantCap(grade));
-  const result = withEnchants({ name: item.name, grade }, kept);
+  // Its Special is the one chosen, else the main one's.
+  const { special } = combine.special === undefined ? main : itemAt(inv, combine[combine.special])!;
+  const result = withEnchants({ name: item.name, grade, ...(special === undefined ? {} : { special }) }, kept);
   // The two Weapon slots combined leave one of them empty: the Weapon made is wielded, whichever it went to.
   let inventory = keepWielding(withItem(cleared, to, result));
   const bagged: Item[] = [];

@@ -43,7 +43,7 @@ export interface Pickup extends Dropped {
 export const PICKUP_RADIUS = 0.5;
 
 /** `runPick` salts of a pickup's item. */
-const SALT = { kind: 50, relic: 51, weapon: 52, consumable: 53, throwable: 54, grade: 73, enchanted: 74, enchant: 75, enchantGrade: 76 } as const;
+const SALT = { kind: 50, relic: 51, weapon: 52, consumable: 53, throwable: 54, grade: 73, enchanted: 74, enchant: 75, enchantGrade: 76, otherSpecial: 77, special: 78 } as const;
 
 /** Where a drop comes from: the tier (1-based) of its Floor and the rank of its source, which set how its Grade rolls (`rollGrade`). */
 export interface LootSource {
@@ -112,7 +112,18 @@ export function pickItemAt(tuning: TuningData, seed: number, floor: number, slot
   const name = from[runPick(seed, floor, slot, SALT[kind], from.length)]!;
   if (kind === 'consumable') return { kind, item: gradeOneItem(name) };
   const item: Item = { name, grade: rollGrade(tuning.dungeon.loot.grade, seed, floor, slot, source) };
-  return { kind, item: kind === 'weapon' ? withLootEnchant(tuning, seed, floor, slot, source, item) : item };
+  return { kind, item: kind === 'weapon' ? withLootSpecial(tuning, seed, floor, slot, withLootEnchant(tuning, seed, floor, slot, source, item)) : item };
+}
+
+/**
+ * A dropped Weapon `item`, with another Special than its kind's by chance (docs/plans/specials.md, "A Weapon's own Special"): `dungeon.loot.otherSpecial`
+ * percent, whatever the tier (`runPick`, salt 77), any other Special evenly (salt 78). Unchanged when the roll misses or there is no other. Pure.
+ */
+function withLootSpecial(tuning: TuningData, seed: number, floor: number, slot: number, item: Item): Item {
+  if (runPick(seed, floor, slot, SALT.otherSpecial, 100) >= tuning.dungeon.loot.otherSpecial) return item;
+  const own = tuning.weapons[item.name]!.special;
+  const others = Object.keys(tuning.specials.specials).filter((name) => name !== own);
+  return others.length === 0 ? item : { ...item, special: others[runPick(seed, floor, slot, SALT.special, others.length)]! };
 }
 
 /**

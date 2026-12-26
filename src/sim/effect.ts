@@ -24,17 +24,17 @@ import { hasRageFor } from './rage';
 import { effectOn, isSwitch, specialOf, switchedOn, weaponSpecial, withoutSpecial } from './special';
 import type { FighterState } from './state';
 
-/** Whether `f`'s running effect still has its Fighter and its Weapon, and Ticks left after Tick `tick`. */
-function lasts(f: FighterState, tick: number): boolean {
-  const { until, weapon } = f.special!;
-  return inDuel(f) && f.hp > 0 && until !== undefined && tick < until && (weapon === undefined || (weapon === f.weapon && !weaponless(f)));
+/** Whether `f`'s running effect still has its Fighter and its Weapon (for one with an inventory to change it from, another of the kind with another Special is not it), and Ticks left after Tick `tick`. */
+function lasts(f: FighterState, tick: number, tuning: TuningData): boolean {
+  const { name, until, weapon } = f.special!;
+  return inDuel(f) && f.hp > 0 && until !== undefined && tick < until && (weapon === undefined || (weapon === f.weapon && !weaponless(f) && (!f.inventory || weaponSpecial(f, tuning)?.name === name)));
 }
 
 /** The effects that are over by the end of Tick `tick`, ended (event `Effect`). The same Fighters when none is. */
 export function endEffects(fighters: readonly FighterState[], tick: number, tuning: TuningData, emit: Emit): readonly FighterState[] {
-  if (!fighters.some((f) => f.special && effectOn(f, tuning) && !lasts(f, tick))) return fighters;
+  if (!fighters.some((f) => f.special && effectOn(f, tuning) && !lasts(f, tick, tuning))) return fighters;
   return fighters.map((f, i) => {
-    if (!effectOn(f, tuning) || lasts(f, tick)) return f;
+    if (!effectOn(f, tuning) || lasts(f, tick, tuning)) return f;
     emit({ type: 'Effect', fighter: i, name: f.special!.name, on: false });
     return withoutSpecial(f);
   });
