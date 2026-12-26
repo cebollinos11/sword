@@ -28,7 +28,6 @@ const MODEL_FILES: Partial<Record<BodyModelName, BodyModelName>> = {
   invisible: 'wraith_old',
   // Still to be repainted: drawn from their old model until then.
   wraith: 'wraith_old',
-  uruk: 'uruk_old',
 };
 
 /** The Bodies drawn dithered almost wholly see-through (alpha hashing: no sorting needed), so only their Weapons plainly show. */
