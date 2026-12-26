@@ -132,7 +132,10 @@ export const MENU_CSS = `
   grid-template: 'head head head' auto 'note note note' auto 'you . match' minmax(0, 1fr) 'you look match' auto / 16.5rem minmax(0, 1fr) 18rem; overflow: hidden; }
 .lb-stage > * { position: relative; min-width: 0; min-height: 0; }
 .lb-stage > .menu-message { grid-area: note; justify-self: center; margin: 0; }
-.lb-stage > .lb-figure { position: absolute; inset: 0; pointer-events: none; display: flex; justify-content: center; }
+.lb-stage > :is(.lb-header, .lb-you, .lb-right, .lb-look), .lb-look-head, .lb-title, .lb-header-end, .lb-name { pointer-events: none; }
+/* The gaps between the choices are the Fighter's, to drag round. */
+:is(.lb-header, .lb-title, .lb-header-end, .lb-you, .lb-right, .lb-look, .lb-look-head) > :not(.lb-title, .lb-header-end, .lb-look-head, .lb-name, .card-title) { pointer-events: auto; }
+.lb-stage > .lb-figure { position: absolute; inset: 0; user-select: none; display: flex; justify-content: center; }
 .lb-figure canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
 .lb-figure img { height: 100%; }
 .lb-panel { background: #1b1626f0; border: var(--px) solid var(--ink); box-shadow: inset var(--px) var(--px) 0 var(--line-2); margin: 0; padding: 0.7rem; }

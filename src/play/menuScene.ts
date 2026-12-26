@@ -20,8 +20,8 @@ const MENU_ARENA = 'library';
 const CLOSE_UP = { orbitDistance: 3.2, orbitHeight: 1.3, lookHeight: 2.1 };
 /** ...turned this far (radians) to put your Fighter right of the Character card. */
 const CLOSE_UP_TURN = 0.38;
-/** Behind the Lobby: where the camera stands in the empty Library, what it looks at (m), and its narrower view (degrees off the usual). */
-const HALL = { from: [0, 1.4, 4.7], at: [0, 1.3, -1], fov: -18 } as const;
+/** Behind the Lobby: where your Fighter would stand in the empty Library (m, at the height the camera looks at), how far off the camera is, and its narrower view (degrees off the usual). */
+const HALL = { at: [0, 1.33, 0.9], back: 3.8, fov: -18 } as const;
 
 export class MenuScene {
   private previewKey = '';
@@ -53,11 +53,13 @@ export class MenuScene {
     const mine = duel.fighters[me];
     renderer.shiftFov(hall ? HALL.fov : 0);
     if (hall) {
-      // Along with your Fighter's walk, so the hall goes by behind it.
-      const { right, back } = portraitTravel();
-      const [x, y, z] = HALL.from;
-      renderer.camera.position.set(x + right, y, z + back);
-      renderer.camera.lookAt(HALL.at[0] + right, HALL.at[1], HALL.at[2] + back);
+      // Along with your Fighter's walk and the player's own camera round it, so the hall goes by behind it.
+      const { right, back, turn, tilt, zoom } = portraitTravel();
+      const [x, y, z] = [HALL.at[0] + right, HALL.at[1], HALL.at[2] + back];
+      const far = HALL.back * zoom;
+      const out = Math.cos(tilt) * far;
+      renderer.camera.position.set(x + Math.sin(turn) * out, y + 0.07 + Math.sin(tilt) * far, z + Math.cos(turn) * out);
+      renderer.camera.lookAt(x, y, z);
     } else if (menu.focus === 'character' && mine) {
       // Your Fighter close up, from a three-quarter angle off the line to the opponent (who would block a front view), swaying a little.
       const yaw = mine.facing + Math.PI + 1.05 + Math.sin(now / 2500) * 0.25;

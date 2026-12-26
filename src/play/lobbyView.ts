@@ -223,8 +223,8 @@ function portraitOf(tuning: TuningData): PortraitView | null {
   return portrait;
 }
 
-/** How far the hall behind your live portrait has gone by as it walks (`PortraitView.travel`), in metres. */
-export const portraitTravel = (): PortraitView['travel'] => portrait?.travel ?? { right: 0, back: 0 };
+/** How the hall behind your live portrait goes along with its walk and its camera (`PortraitView.travel`). */
+export const portraitTravel = (): PortraitView['travel'] => portrait?.travel ?? { right: 0, back: 0, turn: 0, tilt: 0, zoom: 1 };
 
 function section(title: string, ...children: (Node | null | false)[]): HTMLElement {
   return h('section', 'lb-section', null, h('h3', 'lb-heading', title), ...children);

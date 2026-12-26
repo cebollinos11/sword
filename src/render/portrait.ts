@@ -41,8 +41,30 @@ const MIN_LINES = 180;
 const EASE = 2.6;
 /** ...and turned this far round from the Fighter's front (radians). */
 const CLOSE_UP_TURN = 0.4;
+/** The player's own camera: radians turned per pixel dragged, how far up and down it tilts (radians), and how far in and out it zooms (times the close-up's distance). */
+const DRAG = 0.008;
+const TILT = { least: -0.15, most: 0.8 };
+const ZOOM = { least: 0.55, most: 1.7 };
+/** Zoom per pixel of wheel, and how much one wheel event may count for (px): a notch is about 100. */
+const WHEEL = 0.0012;
+const WHEEL_MOST = 150;
+/** The middle of the picture goes up toward the face zooming in, and down toward the feet zooming out (m per zoom of 1). */
+const ZOOM_RISE = 0.55;
+/** How fast the camera catches up with the mouse (per second). */
+const FOLLOW = 14;
 /** At most this many Ticks caught up in one frame (after the tab was hidden, say). */
 const MAX_CATCH_UP = 8;
+
+/** See `PortraitView.travel`: metres walked, radians turned and tilted, and the zoom (1 is the close-up's distance). */
+export interface PortraitTravel {
+  readonly right: number;
+  readonly back: number;
+  readonly turn: number;
+  readonly tilt: number;
+  readonly zoom: number;
+}
+
+const clamp = (v: number, least: number, most: number): number => Math.min(most, Math.max(least, v));
 
 export class PortraitView {
   readonly canvas: HTMLCanvasElement;
@@ -63,6 +85,9 @@ export class PortraitView {
   /** How far it has walked since its little Duel began (m), backwards taken off. */
   private walked = 0;
   private startX = 0;
+  /** The player's own camera: turned round from the close-up's angle, tilted up, and zoomed; `wanted` by the mouse, `own` as eased. */
+  private wanted = { turn: 0, tilt: 0, zoom: 1 };
+  private readonly own = { turn: 0, tilt: 0, zoom: 1 };
   private last = 0;
   private running = false;
   private shown = { w: 0, h: 0, lines: 0 };
@@ -84,12 +109,50 @@ export class PortraitView {
     const rim = new THREE.DirectionalLight(0x9fc0ff, 1.6);
     rim.position.copy(turned(-4, 3, -5));
     this.scene.add(key, rim);
+    this.listen();
     // Watched rather than asked each frame: asking would force a layout every frame of a Match, while the HUD changes.
     if (typeof ResizeObserver !== 'undefined') {
       new ResizeObserver(([entry]) => {
         this.boxed = !!entry && entry.contentRect.width > 0 && entry.contentRect.height > 0;
       }).observe(this.canvas);
     }
+  }
+
+  /** Drag to turn round the Fighter, wheel to zoom, double click for the close-up again. */
+  private listen(): void {
+    this.canvas.style.touchAction = 'pan-y';
+    let held: { id: number; x: number; y: number } | null = null;
+    this.canvas.addEventListener('pointerdown', (e) => {
+      if (e.button === 0 && !held) held = { id: e.pointerId, x: e.clientX, y: e.clientY };
+    });
+    // On the window, not captured: a Lobby redraw moves the canvas to a new box, which would end a capture mid-drag.
+    window.addEventListener('pointermove', (e) => {
+      if (held?.id !== e.pointerId) return;
+      this.wanted.turn -= (e.clientX - held.x) * DRAG;
+      this.wanted.tilt = clamp(this.wanted.tilt + (e.clientY - held.y) * DRAG, TILT.least, TILT.most);
+      held.x = e.clientX;
+      held.y = e.clientY;
+    });
+    const drop = (e: PointerEvent) => {
+      if (held?.id === e.pointerId) held = null;
+    };
+    window.addEventListener('pointerup', drop);
+    window.addEventListener('pointercancel', drop);
+    this.canvas.addEventListener(
+      'wheel',
+      (e) => {
+        e.preventDefault();
+        // Firefox counts a wheel in lines.
+        const pixels = clamp(e.deltaY * (e.deltaMode === WheelEvent.DOM_DELTA_PIXEL ? 1 : 33), -WHEEL_MOST, WHEEL_MOST);
+        this.wanted.zoom = clamp(this.wanted.zoom * Math.exp(pixels * WHEEL), ZOOM.least, ZOOM.most);
+      },
+      { passive: false },
+    );
+    this.canvas.addEventListener('dblclick', () => {
+      // The short way round, however many times it was turned.
+      this.own.turn = Math.atan2(Math.sin(this.own.turn), Math.cos(this.own.turn));
+      this.wanted = { turn: 0, tilt: 0, zoom: 1 };
+    });
   }
 
   /** Show the portrait in `container` (in place of whatever canvas it held), with `look`; it draws until taken out of the page. */
@@ -104,11 +167,11 @@ export class PortraitView {
   }
 
   /**
-   * Where the hall behind should have gone as this Fighter walks, seen from its camera: metres to the camera's right and back away from the
-   * scene. A camera moved by it keeps the floor under the feet.
+   * What the hall behind needs to go along: how far this Fighter has walked, seen from the close-up's angle (metres to its right and back away
+   * from the scene), and the player's own camera round it. A camera moved the same way keeps the floor under the feet.
    */
-  get travel(): { readonly right: number; readonly back: number } {
-    return { right: -Math.sin(CLOSE_UP_TURN) * this.walked, back: Math.cos(CLOSE_UP_TURN) * this.walked };
+  get travel(): PortraitTravel {
+    return { right: -Math.sin(CLOSE_UP_TURN) * this.walked, back: Math.cos(CLOSE_UP_TURN) * this.walked, ...this.own };
   }
 
   private readonly frame = (now: number): void => {
@@ -142,7 +205,10 @@ export class PortraitView {
     }
     const elapsed = Math.min((now - this.last) / 1000, MAX_CATCH_UP * TICK_SECONDS);
     this.carry += elapsed;
-    this.out += ((this.walking ? 1 : 0) - this.out) * (1 - Math.exp(-EASE * elapsed));
+    // Zoomed by the player, it stays at the distance they chose.
+    this.out += ((this.walking && this.wanted.zoom === 1 ? 1 : 0) - this.out) * (1 - Math.exp(-EASE * elapsed));
+    const follow = 1 - Math.exp(-FOLLOW * elapsed);
+    for (const k of ['turn', 'tilt', 'zoom'] as const) this.own[k] += (this.wanted[k] - this.own[k]) * follow;
     this.last = now;
     while (this.carry >= TICK_SECONDS) {
       this.prev = this.match;
@@ -182,11 +248,13 @@ export class PortraitView {
     const height = f.size?.height ?? 1;
     this.walked = x - this.startX;
     const shot = (k: 'tall' | 'middle') => (CLOSE_UP[k] + (WALKING[k] - CLOSE_UP[k]) * this.out) * Math.max(1, height);
-    const tall = shot('tall');
-    const yaw = YAW + CLOSE_UP_TURN;
+    const { turn, tilt, zoom } = this.own;
+    const tall = shot('tall') * zoom;
+    const yaw = YAW + CLOSE_UP_TURN + turn;
     const back = tall / 2 / Math.tan((this.camera.fov * Math.PI) / 360);
-    const target = new THREE.Vector3(x, f.y + shot('middle'), z);
-    this.camera.position.set(target.x + Math.sin(yaw) * back, target.y + 0.12, target.z + Math.cos(yaw) * back);
+    const target = new THREE.Vector3(x, f.y + shot('middle') + (1 - zoom) * ZOOM_RISE * Math.max(1, height), z);
+    const out = Math.cos(tilt) * back;
+    this.camera.position.set(target.x + Math.sin(yaw) * out, target.y + 0.12 + Math.sin(tilt) * back, target.z + Math.cos(yaw) * out);
     this.camera.lookAt(target);
     this.renderer.render(this.scene, this.camera);
   }
