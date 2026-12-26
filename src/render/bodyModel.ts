@@ -29,7 +29,6 @@ const MODEL_FILES: Partial<Record<BodyModelName, BodyModelName>> = {
   // Still to be repainted: drawn from their old model until then.
   wraith: 'wraith_old',
   uruk: 'uruk_old',
-  tinman: 'tinman_old',
   snowman: 'snowman_old',
 };
 
