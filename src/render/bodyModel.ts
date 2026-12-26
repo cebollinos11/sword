@@ -11,12 +11,13 @@ import { BodyRig } from './bodyRig';
 export const BODY_MODELS = ['female', 'monk', 'prince', 'brawler', 'librarian', 'duelist', 'snake', 'wraith', 'asturian', 'templar', 'uruk', 'croc', 'tinman', 'goblin', 'ranger', 'vampiress', 'hamster', 'snowman', 'wizard', 'invisible'] as const;
 
 /**
- * The models that those of today replaced: only for a Player to pick, listed last in the menu. They are never worn at random, nor loaded
- * before someone wears them.
+ * The models that those of today replaced: only for a Player to pick, listed last in the menu (`_detailed`: a richer version tried on
+ * the way). They are never worn at random, nor loaded before someone wears them.
  */
 export const OLD_BODIES = [
   'female_old', 'monk_old', 'prince_old', 'brawler_old', 'librarian_old', 'duelist_old', 'snake_old', 'wraith_old', 'asturian_old',
   'templar_old', 'uruk_old', 'croc_old', 'tinman_old', 'goblin_old', 'ranger_old', 'vampiress_old', 'hamster_old', 'snowman_old',
+  'templar_detailed', 'goblin_detailed', 'vampiress_detailed',
 ] as const;
 
 /** Every Body model there is, in the menu's order. */
@@ -81,6 +82,9 @@ const OLD_LABELS: Record<(typeof OLD_BODIES)[number], string> = {
   vampiress_old: 'Vampiress (old)',
   hamster_old: 'Hamster (old)',
   snowman_old: 'Snowman (old)',
+  templar_detailed: 'Templar (detailed)',
+  goblin_detailed: 'Goblin (detailed)',
+  vampiress_detailed: 'Vampiress (detailed)',
 };
 
 /** Each model's name in the menu. */

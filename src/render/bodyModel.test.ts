@@ -7,8 +7,8 @@ describe('the Body models', () => {
   it('lists the old models last, each beside the one that replaced it, and never picks one at random', () => {
     expect(ALL_BODIES.slice(BODY_MODELS.length)).toEqual(OLD_BODIES);
     for (const old of OLD_BODIES) {
-      expect(BODY_MODELS as readonly string[], old).toContain(old.replace('_old', ''));
-      expect(BODY_LABELS[old]).toMatch(/ \(old\)$/);
+      expect(BODY_MODELS as readonly string[], old).toContain(old.replace(/_(old|detailed)$/, ''));
+      expect(BODY_LABELS[old]).toMatch(/ \((old|detailed)\)$/);
       expect(isBody(old)).toBe(true);
     }
     const random = vi.spyOn(Math, 'random');
