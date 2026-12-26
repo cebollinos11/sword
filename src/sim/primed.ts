@@ -35,7 +35,7 @@ export function bindBlocked(before: readonly FighterState[], fighters: readonly 
 }
 
 /**
- * Fighter `i`'s switch, a Primed Blade or a wave (`wave.ts`), at the end of a fighting Tick (`stepSwitches`, `effect.ts`): a press of the Special button (`pressed`) turns it on, with the
+ * Fighter `i`'s switch, a Primed Blade, at the end of a fighting Tick (`stepSwitches`, `effect.ts`): a press of the Special button (`pressed`) turns it on, with the
  * Rage for it (`hasRageFor`; without, `stepRage` says so), or off. It goes off with the Weapon: lost, put down or changed for one without it. Sheathed it
  * stays as it was, and can be switched still unless bare hands have a Special of their own. Event `Primed`. A press counts from the next Tick's blows, and does nothing in a Bind.
  */
@@ -49,6 +49,6 @@ export function switchPrimed(f: FighterState, i: number, pressed: boolean, tunin
   // (Another Weapon's switch does not carry on the last one's.)
   const on = mine !== null && toggled !== was && (!was || current.name === mine.name);
   if (on === was) return f;
-  emit({ type: 'Primed', fighter: i, on, ...((on ? mine! : current!).kind === 'wave' && { wave: true as const }) });
+  emit({ type: 'Primed', fighter: i, on });
   return on ? { ...f, special: { name: mine!.name } } : withoutSpecial(f);
 }

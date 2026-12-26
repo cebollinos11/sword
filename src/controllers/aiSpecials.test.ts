@@ -86,9 +86,46 @@ describe('an AI uses its Special when the moment is right', () => {
     expect(usesIt('Hellfire', [{ x: 0, z: 1.6 }], blocks)).toBe(true);
   });
 
-  it('an Earthshaker at one in a Block, never at one out of its reach', () => {
+  it('an Earthshaker at one in a Block, never at one out of its reach, a leap and all', () => {
     expect(usesIt('Earthshaker', [{ x: 0, z: 2 }], blocks)).toBe(true);
-    expect(usesIt('Earthshaker', [{ x: 0, z: 9 }], blocks, { ticks: 40 })).toBe(false);
+    expect(usesIt('Earthshaker', [{ x: 0, z: 11.5 }], blocks, { ticks: 40 })).toBe(false);
+  });
+
+  /** What an AI with an Earthshaker does about one in a Block at `z`: its first cast, whether begun in the air, and whom it fells. */
+  const slam = (z: number, seed: number) => {
+    const t = armed('Earthshaker');
+    const run = runControllers(t, scene(t, [{ x: 0, z }], { seed }), [createAiController(t, calm()), blocks], 180);
+    const cast = run.events.find((e) => e.type === 'CastPhase' && e.phase === 'Wind-up');
+    const from = cast && run.states.find((s) => s.tick === cast.tick);
+    const jump = run.events.find((e) => e.type === 'Jump' && e.fighter === 0);
+    return { cast, jump, inAir: from?.fighters[0]!.air !== undefined && from.fighters[0]!.action.kind === 'Cast', hit: run.events.some((e) => e.type === 'ShockHit') };
+  };
+
+  it('an Earthshaker begun in a Jump, at one it would not reach from where it stands, that comes down on it', () => {
+    for (let seed = 1; seed <= 6; seed++) {
+      const { cast, jump, inAir, hit } = slam(5, seed);
+      expect(jump, `seed ${seed}`).toBeDefined();
+      expect(inAir, `seed ${seed}`).toBe(true);
+      expect(cast!.tick - jump!.tick, `seed ${seed}`).toBeLessThanOrEqual(2);
+      expect(hit, `seed ${seed}`).toBe(true);
+    }
+  });
+
+  it('an Earthshaker at one within its reach now standing, now out of a Jump', () => {
+    const ways = Array.from({ length: 16 }, (_, k) => slam(2, k + 1));
+    expect(ways.every(({ hit }) => hit)).toBe(true);
+    expect(ways.some(({ inAir }) => inAir)).toBe(true);
+    expect(ways.some(({ inAir }) => !inAir)).toBe(true);
+  });
+
+  it('no Earthshaker out of a Jump that would come down in Lava', () => {
+    const t = armed('Earthshaker');
+    for (let seed = 1; seed <= 6; seed++) {
+      const s = scene(t, [{ x: 2.5, z: 0 }], { seed, arena: 'shore' });
+      const run = runControllers(t, { ...s, fighters: s.fighters.map((f, i) => (i === 0 ? { ...f, position: { x: 0.8, z: 0 } } : f)) }, [createAiController(t, calm()), blocks], 180);
+      expect(run.events.some((e) => e.type === 'ShockHit'), `seed ${seed}`).toBe(true);
+      expect(run.final.fighters[0]!.hp, `seed ${seed}`).toBe(100);
+    }
   });
 
   it('a Fan of Knives at a group, or at one who flees; not at a lone one standing off', () => {
@@ -164,11 +201,11 @@ describe('an AI rests between uses', () => {
 });
 
 /** Fighter 0 uses `special` at the AI (Fighter 1), at `dist`, over some seeds: how often the AI, reading Specials at `read`, is caught by it. */
-function caught(special: string, read: number, type: SimEvent['type'], dist: number, tier: AiDifficulty = calm()): number {
+function caught(special: string, read: number, type: SimEvent['type'], dist: number, tier: AiDifficulty = calm(), user: Controller = uses(40), ticks = 140): number {
   const t = armed(special);
   let n = 0;
   for (let seed = 1; seed <= 12; seed++) {
-    const run = runControllers(t, scene(t, [{ x: 0, z: dist }], { seed }), [uses(40), createAiController(t, { ...tier, specialRate: 0, specialRead: read })], 140);
+    const run = runControllers(t, scene(t, [{ x: 0, z: dist }], { seed }), [user, createAiController(t, { ...tier, specialRate: 0, specialRead: read })], ticks);
     if (run.events.some((e) => e.type === type)) n++;
   }
   return n;
@@ -184,6 +221,13 @@ describe('an AI answers the Specials it sees', () => {
     const blind = caught(special, 0, type, dist);
     expect(blind).toBeGreaterThan(6);
     expect(caught(special, 1, type, dist)).toBeLessThan(blind / 2);
+  });
+
+  it('and of an Earthshaker begun in a Jump, that comes down as its wielder lands', () => {
+    const leaps = uses(43, 1, 1e9, (s) => ({ jump: s.tick === 40, jumpHeld: s.tick >= 40 && s.tick < 75 }));
+    const blind = caught('Earthshaker', 0, 'ShockHit', 2, calm(), leaps, 180);
+    expect(blind).toBeGreaterThan(6);
+    expect(caught('Earthshaker', 1, 'ShockHit', 2, calm(), leaps, 180)).toBeLessThan(blind / 2);
   });
 
   it('but not every time, played as an Expert does: a person can catch it', () => {
@@ -298,10 +342,26 @@ describe('the wave (Stage 6)', () => {
     const line = sends([{ x: 0.3, z: 4 }, { x: -0.3, z: 5.5 }]);
     expect(line.length).toBeGreaterThan(4);
     expect(new Set(line.map((e) => e.low)).size).toBe(2);
-    expect(new Set(line.map((e) => e.swing)).size).toBe(2);
     const flees: Controller = { intent: (s, i) => ({ ...uses(1e9, 0).intent(s, i), move: { x: 0, z: -0.7 } }) };
     expect(sends([{ x: 0, z: 3 }], flees, 200).length).toBeGreaterThan(1);
-    expect(sends([{ x: 0, z: 11 }], always({ move: { x: 0, z: -1 } }), 60)).toEqual([]);
+    expect(sends([{ x: 0, z: 40 }], idle, 120)).toEqual([]);
+  });
+
+  it('is sent from afar at a lone enemy, and finds one that stands or walks across', () => {
+    for (const foe of [idle, always({ move: { x: 0.4, z: 0 } })]) {
+      let [sent, hit] = [0, 0];
+      for (let seed = 1; seed <= 8; seed++) {
+        const run = runControllers(t, scene(t, [{ x: 0, z: 14, f: { hp: 1e6, maxHp: 1e6 } }], { seed }), [createAiController(t, calm()), foe], 330);
+        const first = run.events.find((e) => e.type === 'WaveSent') as Sent | undefined;
+        if (!first) continue;
+        const [a, b] = run.states[first.tick]!.fighters;
+        if (Math.hypot(a!.position.x - b!.position.x, a!.position.z - b!.position.z) < 7) continue;
+        sent++;
+        if (run.events.some((e) => e.type === 'DaggerHit')) hit++;
+      }
+      expect(sent).toBeGreaterThan(4);
+      expect(hit).toBeGreaterThan(sent / 2);
+    }
   });
 
   it('goes low under a crouch, and at one too short for a high one to meet', () => {
@@ -320,7 +380,7 @@ describe('the wave (Stage 6)', () => {
 
   /** Fighter 0 sends a wave, low or not, at the AI (Fighter 1) `dist` m off, over some seeds: how often it is cut, and what the AI did about it. */
   const met = (read: number, low: boolean, dist: number, opts: { weapon?: string; walled?: boolean; tier?: AiDifficulty } = {}) => {
-    const sender: Controller = { intent: (s, i) => ({ ...uses(20).intent(s, i), ...(low && s.tick > 40 && s.tick < 130 && { crouch: true }), ...(s.tick === 80 && { attack: true, direction: 'Left' }) }) };
+    const sender: Controller = { intent: (s, i) => ({ ...uses(1e9, 0).intent(s, i), ...(low && s.tick > 40 && s.tick < 130 && { crouch: true }), ...(s.tick >= 20 && s.tick < 82 && { special: true }) }) };
     let sent = 0;
     let [cut, ducked, jumped, aside, blocked] = [0, 0, 0, 0, 0];
     for (let seed = 1; seed <= 16; seed++) {

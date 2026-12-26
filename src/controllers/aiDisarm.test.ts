@@ -79,11 +79,20 @@ const ai = (tier: string, options: AiControllerOptions = {}) => createAiControll
 describe('a Disarmed AI and its Weapon', { timeout: 60_000 }, () => {
   it.each(TIERS)('in open ground runs to it and takes it up as it lands, then fights on with it (%s)', (tier) => {
     for (let seed = 1; seed <= 4; seed++) {
-      const got = play(lose(scene('flat', { x: 0, z: 1.3 }, seed)), [ai(tier), idle], 5);
+      const got = play(lose(scene('flat', { x: 0, z: 1.3 }, seed), 0, { x: 0, z: -3 }), [ai(tier), idle], 5);
       expect(got.returned).toBe(false);
       expect(got.back).toBeLessThan(1.5);
       expect(got.punches).toBe(0);
       expect(got.end.fighters[0]!.sheathed).toBe(false);
+    }
+  });
+
+  it.each(TIERS)('flung over the shoulder of an enemy that stands there, it boxes it, then goes round it to its Weapon (%s)', (tier) => {
+    for (let seed = 1; seed <= 4; seed++) {
+      const got = play(lose(scene('flat', { x: 0, z: 1.3 }, seed)), [ai(tier), idle], 8);
+      expect(got.returned).toBe(false);
+      expect(got.back).toBeGreaterThan(1);
+      expect(got.back).toBeLessThan(5);
     }
   });
 

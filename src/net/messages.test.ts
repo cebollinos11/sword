@@ -121,24 +121,25 @@ describe('Peer message validation', () => {
     expect(parseNetMessage(resync(state))).toEqual(resync(state));
   });
 
-  it('carries a wave switched on and one in flight through a resync, and refuses malformed ones', () => {
+  it('carries a wave charging and one in flight through a resync, and refuses malformed ones', () => {
     const t = withWeapon(tuning, { special: 'Crescent Wave' });
     let m = createMatch(t, { bestOf: 3, distance: 6, seed: 3 });
     const caught = (intent: Partial<Intent>, kept: (m: MatchState) => boolean): MatchState => {
-      for (let n = 0; n < 90 && !kept(m); n++) m = stepMatch(m, [n % 2 === 0 ? { ...IDLE_INTENT, ...intent } : IDLE_INTENT, IDLE_INTENT], t);
+      for (let n = 0; n < 90 && !kept(m); n++) m = stepMatch(m, [{ ...IDLE_INTENT, ...intent }, IDLE_INTENT], t);
       expect(kept(m)).toBe(true);
       return JSON.parse(JSON.stringify(m)) as MatchState;
     };
-    const on = caught({ special: true }, (s) => s.duel.fighters[0]!.special !== undefined);
-    const flying = caught({ attack: true, direction: 'Left' }, (s) => s.duel.daggers.length === 1);
-    for (const state of [on, flying]) expect(parseNetMessage(resync(state))).toEqual(resync(state));
+    const sight = { from: { x: 0, y: 2, z: 0 }, dir: { x: 0, y: 0, z: 1 } };
+    const charging = caught({ special: true, sight }, (s) => { const a = s.duel.fighters[0]!.action; return a.kind === 'Attack' && a.wave?.ticks === 60; });
+    const flying = caught({}, (s) => s.duel.daggers.length === 1);
+    for (const state of [charging, flying]) expect(parseNetMessage(resync(state))).toEqual(resync(state));
     const but = (more: object) => {
       const copy = JSON.parse(JSON.stringify(flying)) as { duel: { daggers: { wave: object }[] } };
       Object.assign(copy.duel.daggers[0]!.wave, more);
       return parseNetMessage(resync(copy));
     };
     expect(but({ span: [0, 3] })).not.toBeNull();
-    for (const more of [{ height: '1' }, { height: undefined }, { swing: 'Overhead' }, { span: [3, 1] }, { span: [0] }, { span: [0, 1, 2] }, { span: [-1, 2] }, { span: [0, 1.5] }]) expect(but(more), JSON.stringify(more)).toBeNull();
+    for (const more of [{ swing: 'Overhead' }, { span: [3, 1] }, { span: [0] }, { span: [0, 1, 2] }, { span: [-1, 2] }, { span: [0, 1.5] }]) expect(but(more), JSON.stringify(more)).toBeNull();
   });
 
   it('carries a cast, its knives in flight and their own Slow through a resync, and refuses malformed ones', () => {
@@ -945,8 +946,8 @@ describe('Peer message validation: a Gauntlet Run (docs/plans/delver.md)', () =>
     for (const g of [0, 1000, 2.5, -1, '3', null]) expect(parseNetMessage(resync(withGrade(g), ai)), String(g)).toBeNull();
   });
 
-  it('accepts an Intent that wields, places, uses a Consumable, buys an Upgrade, combines or chooses a Troop, refuses malformed ones, and the protocol is 80', () => {
-    expect(PROTOCOL_VERSION).toBe(81);
+  it('accepts an Intent that wields, places, uses a Consumable, buys an Upgrade, combines or chooses a Troop, refuses malformed ones, and the protocol is 82', () => {
+    expect(PROTOCOL_VERSION).toBe(82);
     const bag = { kind: 'bag', slot: 0 };
     for (const extra of [{ wield: 1 }, { wield: 0 }, { place: { from: bag, to: { kind: 'relic', slot: 2 } } }, { place: { from: { kind: 'weapon', slot: 1 }, to: 'drop' } }, { place: { from: bag, to: 'destroy' } }, { place: { from: { kind: 'throwable', slot: 0 }, to: { kind: 'belt', slot: 1 } } }, { troop: 2 }, { troop: -1 }, { soldier: 7 }, { soldier: -1 }, { use: { kind: 'belt', slot: 1 } }, { use: bag }, { buy: 0 }, { buy: 6 }, { combine: { a: bag, b: { kind: 'relic', slot: 1 } } }, { combine: { a: bag, b: { kind: 'relic', slot: 1 }, missed: true } }, { wield: 0, place: { from: bag, to: bag }, use: { kind: 'belt', slot: 0 } }]) {
       const m = intents([{ ...IDLE_INTENT, ...extra }]);
@@ -1111,7 +1112,8 @@ describe('Peer message validation: the AI memory of the Specials (docs/plans/spe
     for (const specialReads of [[], [read], [read, { ...read, fighter: 1, read: false }]]) expect(accepted({ ...good, specialReads })).toBe(true);
     for (const bad of [[read, read], [{ ...read, name: 5 }], [{ ...read, read: 1 }], [{ ...read, fighter: -1 }], [null], read, null]) expect(accepted({ ...good, specialReads: bad }), JSON.stringify(bad)).toBe(false);
     expect(accepted({ ...good, special: { rest: 90, press: 100 } })).toBe(true);
-    for (const bad of [{ rest: 1.5 }, {}, { rest: 5, press: 'x' }, 5, null]) expect(accepted({ ...good, special: bad }), JSON.stringify(bad)).toBe(false);
+    expect(accepted({ ...good, special: { rest: 90, leap: { heading: { x: 0, z: 1 }, holdUntil: 100 } } })).toBe(true);
+    for (const bad of [{ rest: 1.5 }, {}, { rest: 5, press: 'x' }, { rest: 5, leap: {} }, { rest: 5, leap: { heading: { x: 0, z: 1 }, holdUntil: 1.5 } }, { rest: 5, leap: { heading: { x: 0 }, holdUntil: 1 } }, 5, null]) expect(accepted({ ...good, special: bad }), JSON.stringify(bad)).toBe(false);
     const seen = good.seen as { fighters: Record<string, unknown>[] }[];
     const sees = (special: unknown) => ({ ...good, seen: seen.map((o) => ({ ...o, fighters: o.fighters.map((f) => ({ ...f, special })) })) });
     for (const special of [{ name: 'Aegis' }, { name: 'Aegis', fading: true }]) expect(accepted(sees(special))).toBe(true);

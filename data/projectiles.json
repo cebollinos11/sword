@@ -20,7 +20,7 @@
     "gravity": 0,
     "loft": 0,
     "radius": 0.04,
-    "maxTicks": 55,
+    "maxTicks": 240,
     "damage": 20,
     "blockImpact": 0.8,
     "onHit": "stagger",

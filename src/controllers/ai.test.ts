@@ -1659,8 +1659,9 @@ describe('AI Stage 2: team coordination (docs/plans/ai-behaviour.md)', { timeout
   });
 
   it('hardly any friendly fire: a team of two all but never Staggers each other in seeded fights against a Skilled enemy', () => {
-    // Recorded with three Throwing Daggers each: pinned, so a change to the shipped count does not reshuffle these seeded fights.
-    const t: TuningData = { ...repo, dagger: { ...repo.dagger, count: 3 } };
+    // Recorded with three Throwing Daggers each and a struck Weapon flying 3 m straight away: pinned, so a change to the shipped ones does not reshuffle
+    // these seeded fights (over 160 seeds a team Hits its own in 16 fights so, in 17 with it flying over the shoulder).
+    const t: TuningData = { ...repo, dagger: { ...repo.dagger, count: 3 }, disarm: { ...repo.disarm, distance: 3, shoulderAngle: 0 } };
     const teammateHits = (teamwork: number) => {
       let n = 0;
       for (let seed = 1; seed <= 8; seed++) {

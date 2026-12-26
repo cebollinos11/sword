@@ -1176,11 +1176,11 @@ export function drawnPose(from: SimState, to: SimState, i: number, alpha: number
   const pose = poseWithWeapon(from, to, i, alpha, tuning, dismember, sway);
   const f = to.fighters[i]!;
   if (!weaponless(f)) {
-    // A swing keeps its wave's light as the wave leaves it.
-    if (sendingWave(to, i)) return { ...pose, steelLight: WAVE_EMISSIVE };
+    // A Weapon burns with the wave it charges, and keeps its light as the wave leaves it.
+    if (sendingWave(f) || (carriesWave(f) && !f.sheathed)) return { ...pose, steelLight: WAVE_EMISSIVE };
     if (!f.special || f.sheathed || f.death) return pose;
     const effect = effectShown(f, from.tick + (to.tick - from.tick) * alpha, tuning);
-    const light = specialOn(f, 'primed', tuning) ? PRIMED_EMISSIVE : carriesWave(f, tuning) ? WAVE_EMISSIVE : effect && effect.strength === 1 ? effectSteel(effect.effect) : null;
+    const light = specialOn(f, 'primed', tuning) ? PRIMED_EMISSIVE : effect && effect.strength === 1 ? effectSteel(effect.effect) : null;
     return light === null ? pose : { ...pose, steelLight: light };
   }
   if (!f.lost) return { ...pose, weaponless: true };

@@ -240,7 +240,7 @@ export class BattleHud {
     container: HTMLElement,
     private readonly battle: BattleTuning,
     /** The Tuning Data the Rage bar reads. */
-    private readonly tuning: Pick<TuningData, 'weapons' | 'rage' | 'specials'>,
+    private readonly tuning: TuningData,
   ) {
     this.root.className = 'hud battle-hud';
     const strip = document.createElement('div');

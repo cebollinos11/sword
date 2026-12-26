@@ -1,6 +1,6 @@
 import type { HitZone } from '../tuning';
 import type { Direction } from './intent';
-import type { AttackPhase, DeathCause, Hand, HoldPhase, KnockdownPhase, StaggerCause, WhirlwindPhase } from './state';
+import type { AttackPhase, DeathCause, Hand, HoldPhase, KnockdownPhase, StaggerCause, WhirlwindPhase, WaveState } from './state';
 import type { Vec3 } from './vec';
 
 /**
@@ -219,7 +219,14 @@ export interface DaggerThrownEvent {
   readonly shots?: number;
 }
 
-/** A side swing let its wave go (`src/sim/wave.ts`): its Special, spent. */
+/** A Fighter began to charge a wave's swing, has held it long enough to send one (`Armed`), or let go too soon (`src/sim/wave.ts`). */
+export interface WaveChargeEvent {
+  readonly type: 'WaveCharge';
+  readonly fighter: number;
+  readonly phase: 'Charging' | 'Armed' | 'Cancelled';
+}
+
+/** A charged swing let its wave go (`src/sim/wave.ts`): its Special, spent. */
 export interface WaveSentEvent {
   readonly type: 'WaveSent';
   readonly fighter: number;
@@ -227,7 +234,7 @@ export interface WaveSentEvent {
   readonly name: string;
   readonly kind: string;
   readonly swing: 'Left' | 'Right';
-  /** Sent by a crouched swing, along the ground: to be jumped, not Ducked. */
+  /** Sent by a crouched swing, from low down: to be jumped, not Ducked. */
   readonly low: boolean;
 }
 
@@ -238,6 +245,9 @@ export interface WaveBrokenEvent {
   readonly point: Vec3;
   readonly direction: Vec3;
   readonly ended: boolean;
+  /** How many Ticks it had flown, and the wave it was. */
+  readonly ticks: number;
+  readonly wave: WaveState;
 }
 
 /** A thrown Throwable stuck in a Wall or Walk Surface at `point` (one that ran out of Ticks just drops out). */
@@ -441,13 +451,11 @@ export interface BindEvent {
   readonly point: Vec3;
 }
 
-/** A Fighter's Primed Blade, or its `wave`, was switched on or off (`src/sim/primed.ts`), or went off with its Weapon. Spent it says `Disarmed`, or `WaveSent`, instead. */
+/** A Fighter's Primed Blade was switched on or off (`src/sim/primed.ts`), or went off with its Weapon. Spent it says `Disarmed` instead. */
 export interface PrimedEvent {
   readonly type: 'Primed';
   readonly fighter: number;
   readonly on: boolean;
-  /** Present for a wave (`src/sim/wave.ts`). */
-  readonly wave?: true;
 }
 
 /** A Fighter's timed effect (a Special of kind `effect`, by name) began, or is over (`src/sim/effect.ts`): run out, or gone with its Weapon or its Fighter. */
@@ -518,7 +526,7 @@ export interface RageReadyEvent {
  * Everything observable that happened during one Tick, in order. Add new
  * members to this union; consumers switch on `type`.
  */
-export type SimEvent = AttackPhaseEvent | CastPhaseEvent | HoldPhaseEvent | GrabEvent | HoldEndEvent | SlamEvent | ShockwaveEvent | ShockHitEvent | BindEvent | EffectEvent | LifeStealEvent | KickPhaseEvent | PunchPhaseEvent | WhirlwindPhaseEvent | WhirlwindArmedEvent | KnockdownPhaseEvent | DeathEvent | HitEvent | KickLandedEvent | PunchLandedEvent | ChainKnockdownEvent | KnockdownResistedEvent | DaggerThrownEvent | WaveSentEvent | WaveBrokenEvent | DaggerStuckEvent | DaggerBouncedEvent | DaggerHitEvent | SoldierHitEvent | DaggerBlockedEvent | BlockEvent | WallStrikeEvent | ChamberEvent | StaggerEvent | PoiseEvent | RageDeniedEvent | RageReadyEvent | FeintEvent | StepEvent | JumpEvent | LandEvent | SheathedEvent | DrawnEvent | DisarmedEvent | PrimedEvent | WeaponRecoveredEvent | DuelEndEvent;
+export type SimEvent = AttackPhaseEvent | CastPhaseEvent | HoldPhaseEvent | GrabEvent | HoldEndEvent | SlamEvent | ShockwaveEvent | ShockHitEvent | BindEvent | EffectEvent | LifeStealEvent | KickPhaseEvent | PunchPhaseEvent | WhirlwindPhaseEvent | WhirlwindArmedEvent | KnockdownPhaseEvent | DeathEvent | HitEvent | KickLandedEvent | PunchLandedEvent | ChainKnockdownEvent | KnockdownResistedEvent | DaggerThrownEvent | WaveChargeEvent | WaveSentEvent | WaveBrokenEvent | DaggerStuckEvent | DaggerBouncedEvent | DaggerHitEvent | SoldierHitEvent | DaggerBlockedEvent | BlockEvent | WallStrikeEvent | ChamberEvent | StaggerEvent | PoiseEvent | RageDeniedEvent | RageReadyEvent | FeintEvent | StepEvent | JumpEvent | LandEvent | SheathedEvent | DrawnEvent | DisarmedEvent | PrimedEvent | WeaponRecoveredEvent | DuelEndEvent;
 
 /** The blow this Tick that last struck Fighter `fighter` (a Hit, Kick, Punch, Throwing Dagger, a cast's shock, a throw's Landing, or a Chain Knockdown) and whose it was: a Chain Knockdown's is the Fighter's whose blow started it. */
 export function lastBlow(events: readonly SimEvent[], fighter: number): { readonly by: number; readonly blow: SimEvent } | null {

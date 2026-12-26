@@ -264,6 +264,14 @@ export function addTuningPanels(pane: Pane, session: EditorSession, onApplied: (
     on(shot.addBinding(c, 'finalBlowDistance', { min: 1, max: 10, step: 0.1, label: 'distance (m)' }));
     on(shot.addBinding(c, 'finalBlowHeight', { min: 0, max: 6, step: 0.1, label: 'height (m)' }));
     on(shot.addBinding(c, 'finalBlowSpin', { min: -2, max: 2, step: 0.05, label: 'spin (rad/s)' }));
+    const bind = f.addFolder({ title: 'Bind Shot' });
+    on(bind.addBinding(c, 'bindDistance', { min: 0, max: 8, step: 0.1, label: 'distance (m, 0 = off)' }));
+    on(bind.addBinding(c, 'bindHeight', { min: 0.1, max: 5, step: 0.05, label: 'height (m)' }));
+    on(bind.addBinding(c, 'bindAngle', { min: 0, max: 180, step: 5, label: 'round (°)' }));
+    const fov = f.addFolder({ title: 'FOV Shift' });
+    on(fov.addBinding(c, 'fovAim', { min: 0, max: 25, step: 0.5, label: 'aiming: narrower (°)' }));
+    on(fov.addBinding(c, 'fovBind', { min: 0, max: 25, step: 0.5, label: 'bind: narrower (°)' }));
+    on(fov.addBinding(c, 'fovPower', { min: 0, max: 25, step: 0.5, label: 'power: wider (°)' }));
   });
 
   // Drawn only and read live every frame, like the camera.

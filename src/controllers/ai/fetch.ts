@@ -1,6 +1,6 @@
 /**
  * Disarmed (`FighterState.lost`, docs/plans/disarm.md): it goes and takes its Weapon up. Weaponless it runs (`sheathedWalkFactor`), far faster than
- * an enemy with its Weapon in hand walks after it, and its Weapon mostly flies away from whoever struck it: so it runs for it as soon as it has
+ * an enemy with its Weapon in hand walks after it, its Weapon mostly lying behind whoever struck it: so it runs for it as soon as it has
  * seen it fly (its Reaction Time), rather than back away or Punch, and waits on the spot should it come before the Weapon does. An enemy in its way
  * it boxes for a while (`BOX_FOR`), then goes round; one that stands on it, it boxes. What it meets on the way (an Attack, a Throwable, a
  * Whirlwind, a Kick) it answers as one with no Weapon does (`slip`), drifting on to its Weapon. It keeps nothing: every Tick is decided from the

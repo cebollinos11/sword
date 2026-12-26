@@ -288,8 +288,8 @@ export function flying(ctx: AiContext, state: SimState, self: FighterState, inte
   return { ...intent, move: link.heading, jump: false, jumpHeld: state.tick - run.flew < link.holdTicks, attack: false, kick: false, throw: false };
 }
 
-/** The holds (Ticks) a jumping Attack may use, shortest first: up to its `jumpNav`, or a tap without one. */
-function leapHolds(ctx: AiContext): readonly number[] {
+/** The holds (Ticks) a jumping Attack (or a slam begun in a Jump, `special.ts`) may use, shortest first: up to its `jumpNav`, or a tap without one. */
+export function leapHolds(ctx: AiContext): readonly number[] {
   return (ctx.holds ??= JUMP_HOLDS.filter((h) => h <= Math.max(0, ctx.skill.jumpNav)));
 }
 

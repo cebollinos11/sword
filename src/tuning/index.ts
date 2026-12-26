@@ -240,6 +240,8 @@ export interface DisarmTuning {
   readonly distance: number;
   /** The same, wrenched away by a Primed Blade (docs/plans/primed-blade.md). */
   readonly primedDistance: number;
+  /** How far round (degrees, 0 to 180) from straight away from the striker it flies: over 90, back past one of the striker's shoulders. */
+  readonly shoulderAngle: number;
   /** The Bind a Primed Blade's Block begins (`src/sim/bind.ts`). */
   readonly bind: {
     /** How long the blades stay locked where they met. */
@@ -569,6 +571,18 @@ export interface CameraTuning {
   readonly finalBlowHeight: number;
   /** ...and how fast it spins around it (radians per second, + anticlockwise seen from above). */
   readonly finalBlowSpin: number;
+  /** Bind Shot (the player's own Fighter in a Bind): the camera's distance (m) from the middle of the two (0: no shot, the camera stays behind)... */
+  readonly bindDistance: number;
+  /** ...its height (m) above their feet... */
+  readonly bindHeight: number;
+  /** ...and how far round (degrees) from behind the player's Fighter it swings: 90 is square to the side. */
+  readonly bindAngle: number;
+  /** FOV Shift: degrees the player's vertical field of view narrows while its Fighter aims (a Throw, a wave, a Whirlwind's coil...; 0: not at all)... */
+  readonly fovAim: number;
+  /** ...while it is in a Bind... */
+  readonly fovBind: number;
+  /** ...and degrees it widens on a burst of power (a Whirlwind's Spin, an Earthshaker). */
+  readonly fovPower: number;
   /** How hard the third-person camera shakes on a Hit, a Kick's Knockdown or a hurting Landing (1 = as designed, 0 = off). */
   readonly shake: number;
 }
@@ -1212,11 +1226,14 @@ function wholeTicks(obj: Record<string, unknown>, key: string, where: string): n
 function parseDisarm(raw: unknown): DisarmTuning {
   const d = record(raw, 'disarm');
   const b = record(d.bind, 'disarm.bind');
+  const shoulderAngle = nonNegativeNumber(d, 'shoulderAngle', 'disarm');
+  if (shoulderAngle > 180) throw new TuningDataError(`disarm.shoulderAngle must be at most 180 degrees, got ${shoulderAngle}`);
   return {
     flightSeconds: positiveNumber(d, 'flightSeconds', 'disarm'),
     arcHeight: nonNegativeNumber(d, 'arcHeight', 'disarm'),
     distance: nonNegativeNumber(d, 'distance', 'disarm'),
     primedDistance: nonNegativeNumber(d, 'primedDistance', 'disarm'),
+    shoulderAngle,
     bind: {
       lockSeconds: positiveNumber(b, 'lockSeconds', 'disarm.bind'),
       wrenchSeconds: positiveNumber(b, 'wrenchSeconds', 'disarm.bind'),
@@ -1672,6 +1689,12 @@ function parseCamera(cam: Record<string, unknown>): TuningData['camera'] {
     finalBlowDistance: positiveNumber(cam, 'finalBlowDistance', 'camera'),
     finalBlowHeight: finiteNumber(cam, 'finalBlowHeight', 'camera'),
     finalBlowSpin: finiteNumber(cam, 'finalBlowSpin', 'camera'),
+    bindDistance: nonNegativeNumber(cam, 'bindDistance', 'camera'),
+    bindHeight: finiteNumber(cam, 'bindHeight', 'camera'),
+    bindAngle: nonNegativeNumber(cam, 'bindAngle', 'camera'),
+    fovAim: nonNegativeNumber(cam, 'fovAim', 'camera'),
+    fovBind: nonNegativeNumber(cam, 'fovBind', 'camera'),
+    fovPower: nonNegativeNumber(cam, 'fovPower', 'camera'),
     shake: nonNegativeNumber(cam, 'shake', 'camera'),
   };
 }

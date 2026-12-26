@@ -139,7 +139,7 @@ export interface AttackPlan {
   readonly spinUntil?: number;
   /** Pressed from its own shield Block or while lowering it (`shield.lowerSeconds`): it holds attack until the Attack starts (`pendingSwing`). */
   readonly lowering?: true;
-  /** It means this swing to send its wave (`ai/wave.ts`), this high: for a low one it crouches through the Wind-up. */
+  /** It charges its wave with this swing (`ai/wave.ts`), to send it this high: for a low one it crouches through the Wind-up. */
   readonly wave?: 'high' | 'low';
   /** A leg sweep (`legSweepRate`): it swings this Left or Right at its target's legs (`aim`). */
   readonly sweep?: true;
@@ -333,6 +333,8 @@ export interface SpecialRead {
 export interface SpecialPlan {
   readonly rest: number;
   readonly press?: number;
+  /** The Jump it is in to come down with a shock (`leapSlam`), absent on the ground: it flies along `heading`, Jump held until Tick `holdUntil`. */
+  readonly leap?: { readonly heading: Vec2; readonly holdUntil: number };
 }
 
 /** The enemy it fights (`fighter`), kept whatever the others do until Tick `until` (-1: only while none is much nearer). */

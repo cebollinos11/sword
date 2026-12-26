@@ -5,7 +5,7 @@ Every Weapon's Special was the Whirlwind. The Arming Sword gets its own, an easi
 | # | Decision |
 |---|---|
 | Switch | Q / R1 turns it on or off (agreed with the user). No Action, no cooldown: it can be pressed at any time, mid-swing too, and counts from the next Tick. |
-| Effect | On, the next enemy blade the Fighter Blocks is caught in a Bind (below), wrenched from its wielder's hand, and flies `disarm.primedDistance` (5 m; an early Chamber's flies 3 m). A Whirlwind's turn counts, and ends the Spin. Then it is off. |
+| Effect | On, the next enemy blade the Fighter Blocks is caught in a Bind (below), wrenched from its wielder's hand, and flies `disarm.primedDistance` (5 m, as an early Chamber's does). A Whirlwind's turn counts, and ends the Spin. Then it is off. |
 | Rage | 50, spent only by that Disarm. Turning it on needs the 50 in hand (else "Not enough Rage"); turning it off is free. Rage never drains, so it can stay on. |
 | Not spent by | A Block in the wrong Direction (it is a Hit), a Chamber, a Kick, a Punch, a Throwable, a teammate's blade. |
 | Goes off | Spent, or with the Weapon (Disarmed, unequipped, changed for one without it). Sheathed it stays on, but cannot Block. A new Duel, Floor or revive starts it off. |

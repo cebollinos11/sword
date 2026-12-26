@@ -62,6 +62,7 @@ import { cameraSight } from '../render/sight';
 import { canThrow } from '../sim/actions/throw';
 import { ImpactEffects } from '../render/impacts';
 import { CameraShake } from '../render/cameraShake';
+import { FovShift } from '../render/fovShift';
 import { Stage } from '../render/stage';
 import { WhirlwindEffects } from '../render/whirlwindView';
 import { MARK_TICKS } from '../render/castView';
@@ -367,18 +368,17 @@ function holdDuel(tuning: TuningData): SandboxRun {
 }
 
 /**
- * A wave (docs/plans/specials.md, Stage 6): yellow, its Weapon's Special a wave (the Longsword, or any Weapon given one in "Tuning Data", Weapons), switches it on and sends
- * it with a Left at three blues in a line, then another, crouched, with a Right. The middle blue Ducks the high one and Jumps the low one.
+ * A wave (docs/plans/specials.md, Stage 6): yellow, its Weapon's Special a wave (the Longsword, or any Weapon given one in "Tuning Data", Weapons), charges a swing and
+ * sends it at three blues in a line, then another, crouched. A third it lets go of too soon, and a fourth it sends down aside, into the floor. The middle blue Ducks the high one and Jumps the low one.
  */
 function waveDuel(tuning: TuningData): SandboxRun {
   const placements: Placement[] = [{ position: { x: 0, z: 0 }, facing: 0 }, ...([[0.5, 3], [-0.4, 4.6], [0.2, 6.4]] as const).map(([x, z]) => ({ position: { x, z }, facing: Math.PI }))];
   const [yellow, blue] = pickedWeapons();
   const sizes = pickedSizes();
   const initial = createInitialState(tuning, 1, placements, [yellow!, blue!, blue!, blue!], [0, 1, 1, 1], undefined, [sizes[0], sizes[1], sizes[1], sizes[1]]);
-  const { windUpEnd } = attackTimings(tuning, yellow!, 'Left');
-  const G = hold(2, { special: true });
-  const a: Track = [...wait(20), ...G, ...wait(78), ...attack('Left'), ...wait(119), ...G, ...wait(58), ...hold(20, { crouch: true }), ...hold(1, { crouch: true, attack: true, direction: 'Right' }), ...hold(40, { crouch: true }), ...wait(140)];
-  const [high, low] = [100 + windUpEnd, 300 + windUpEnd];
+  const down = { face: -0.9, pitch: -0.35 };
+  const a: Track = [...wait(20), ...hold(80, { special: true }), ...wait(140), ...hold(80, { special: true, crouch: true }), ...hold(40, { crouch: true }), ...wait(120), ...hold(30, { special: true }), ...wait(60), ...hold(80, { special: true, ...down }), ...hold(120, down)];
+  const [high, low] = [100, 320];
   const dodges: Track = [...wait(high), ...hold(50, { crouch: true }), ...wait(low + 7 - high - 50), ...hold(1, { jump: true }), ...wait(1)];
   return precompute(duelSandbox(tuning), initial, [a, wait(1), dodges, wait(1)].map((t) => scriptedController(t)), trackLength(a));
 }
@@ -698,6 +698,8 @@ export function startSandbox(container: HTMLElement, loaded: TuningData): void {
   impacts.sways = sways;
   // Only a live run's third-person camera shakes, on your Fighter (yellow); the orbit camera stays still.
   const shake = new CameraShake();
+  // ...and only its view narrows and widens.
+  const fovShift = new FovShift();
   let heard = ui.tick;
   const hear = (t: number) => {
     audio.onTick(t, run.duel(t).events, run.duel(t), tuning);
@@ -961,6 +963,8 @@ saved ${file} (${result})`),
     // A live run is seen through the game's third-person camera on your Fighter; scripted runs use the orbit camera.
     input.enabled = !!run.local;
     controls.enabled = !run.local;
+    const seconds = ui.playing ? ((now - drawn) / 1000) * ui.speed : 0;
+    stage.shiftFov(run.local ? fovShift.update(seconds, to.fighters[0], tuning, session.tuning.camera) : fovShift.reset());
     if (run.local) {
       const f = to.fighters[0]!;
       const g = from.fighters[0]!;
@@ -970,7 +974,6 @@ saved ${file} (${result})`),
       shake.apply(stage.camera, session.tuning.camera.shake);
     } else controls.update();
 
-    const seconds = ui.playing ? ((now - drawn) / 1000) * ui.speed : 0;
     // Its strengths are read live, as the camera's are.
     sways.step(from, to, alpha, tuning);
     const solved = curr.fighters.map((_, i) => drawnPose(from, to, i, alpha, tuning, true, (p) => sways.apply(i, from, to, p, session.tuning.sway)));
@@ -1050,7 +1053,8 @@ saved ${file} (${result})`),
         if (e.type === 'Drawn') return `${e.tick} F${e.fighter} Drawn`;
         if (e.type === 'Poise') return `${e.tick} F${e.fighter} Poise ${e.broken ? 'broken' : `soaks (${e.left}/${e.max} left)`}`;
         if (e.type === 'Bind') return `${e.tick} F${e.fighter} Binds F${e.caught}`;
-        if (e.type === 'Primed') return `${e.tick} F${e.fighter} ${e.wave ? 'wave' : 'Primed Blade'} ${e.on ? 'on' : 'off'}`;
+        if (e.type === 'Primed') return `${e.tick} F${e.fighter} Primed Blade ${e.on ? 'on' : 'off'}`;
+        if (e.type === 'WaveCharge') return `${e.tick} F${e.fighter} wave ${e.phase}`;
         if (e.type === 'WaveSent') return `${e.tick} F${e.fighter} sends a ${e.low ? 'low' : 'high'} ${e.name} (${e.swing})`;
         if (e.type === 'WaveBroken') return `${e.tick} wave ${e.ended ? 'ends' : 'loses a side'} at (${e.point.x.toFixed(1)}, ${e.point.y.toFixed(1)}, ${e.point.z.toFixed(1)})`;
         if (e.type === 'Effect') return `${e.tick} F${e.fighter} ${e.name} ${e.on ? 'on' : 'off'}`;

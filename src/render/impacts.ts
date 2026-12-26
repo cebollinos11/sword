@@ -20,8 +20,8 @@ import { Strikes } from './strike';
  * are armour's Poise soaking a Hit or breaking under one; a `Soak` also rings out around the body, centred on `ring`.
  */
 export interface ImpactBurst {
-  /** `Spark`: a Fuma Shuriken striking a Wall or the floor (bouncing off it, or at full strength lodging in it), or a Weapon struck from the hand (Disarmed). `Soak` and `Break`: armour's Poise soaking a Hit, and breaking. `Kick`: a Kick landing. `Grind`: blades scraping in a Bind. `Wave`: a wave (a Crescent Wave) cutting, Blocked or broken. */
-  readonly kind: 'Hit' | 'Heavy' | 'Block' | 'Chamber' | 'Spark' | 'Soak' | 'Break' | 'Kick' | 'Grind' | 'Ward' | 'Wave';
+  /** `Spark`: a Fuma Shuriken striking a Wall or the floor (bouncing off it, or at full strength lodging in it), or a Weapon struck from the hand (Disarmed). `Soak` and `Break`: armour's Poise soaking a Hit, and breaking. `Kick`: a Kick landing. `Grind`: blades scraping in a Bind. `Wave`: a wave (a Crescent Wave) cutting, Blocked or losing a side. `Shatter`: one breaking on a Wall or the ground. */
+  readonly kind: 'Hit' | 'Heavy' | 'Block' | 'Chamber' | 'Spark' | 'Soak' | 'Break' | 'Kick' | 'Grind' | 'Ward' | 'Wave' | 'Shatter';
   readonly point: Vec3;
   readonly strength: number;
   /** Where a `Soak`'s or a `Ward`'s ring is centred: the struck Fighter's axis at the contact's height. */
@@ -116,7 +116,7 @@ export function impactBursts(duel: Pick<SimState, 'events' | 'fighters'>, tuning
       continue;
     }
     if (e.type === 'WaveBroken') {
-      bursts.push({ kind: 'Wave', point: e.point, strength: e.ended ? 1 : 0.6 });
+      bursts.push({ kind: e.ended ? 'Shatter' : 'Wave', point: e.point, strength: e.ended ? 1 : 0.6 });
       continue;
     }
     // Light where a wave cuts, over the blood, or is Blocked.
@@ -219,6 +219,9 @@ export function dustPuffs(tick: number, duel: Pick<SimState, 'events' | 'fighter
       if (point && !e.absorbed) puffs.push({ kind: 'Shove', point, strength: 1, kick: { x: push.x * KICK_DUST, z: push.z * KICK_DUST } });
     } else if (e.type === 'Slam') {
       if (e.damage > 0 || e.absorbed) puffs.push({ kind: 'Shove', point: e.point, strength: 1 });
+    } else if (e.type === 'WaveBroken') {
+      // Dust blown off what it shattered on.
+      if (e.ended) puffs.push({ kind: 'Down', point: e.point, strength: 1 });
     } else if (e.type === 'ChainKnockdown') {
       const point = feet(e.fighter);
       if (point) puffs.push({ kind: 'Shove', point, strength: 0.6 });
@@ -359,6 +362,18 @@ const LOOKS: Record<ImpactBurst['kind'], Look> = {
     gravity: 1.5,
     flashRadius: 0.55,
     flashLife: 0.18,
+  },
+  // A whole wave shattering on stone: a storm of shards of light flung wide, falling, under a flash as wide as a body is tall.
+  Shatter: {
+    colours: [0xffffff, 0xffd8f2, 0xff8fdc, 0xff4fc8, 0xc03cff],
+    flashColour: 0xffd0f2,
+    count: 90,
+    speed: 9.5,
+    size: [0.028, 0.24],
+    life: 0.85,
+    gravity: 7,
+    flashRadius: 1.15,
+    flashLife: 0.24,
   },
   // Steel scraping on steel in a Bind: a few fine sparks a time and hardly a flash, so the blades still show.
   Grind: {

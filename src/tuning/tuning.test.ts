@@ -17,7 +17,7 @@ function goodRaw() {
       legs: { multiplier: 0.6, radius: 0.09 },
     },
     chamber: { windowSeconds: 0.15, disarmSeconds: 0.05 },
-    disarm: { flightSeconds: 0.6, arcHeight: 1.2, distance: 3, primedDistance: 5, bind: { lockSeconds: 0.15, wrenchSeconds: 0.3, followSeconds: 0.2, radius: 0.25, arcHeight: 2, pushDistance: 0.7, pushSeconds: 0.3 }, reach: 0.6, returnSeconds: 10 },
+    disarm: { flightSeconds: 0.6, arcHeight: 1.2, distance: 5, primedDistance: 5, shoulderAngle: 150, bind: { lockSeconds: 0.15, wrenchSeconds: 0.3, followSeconds: 0.2, radius: 0.25, arcHeight: 2, pushDistance: 0.7, pushSeconds: 0.3 }, reach: 0.6, returnSeconds: 10 },
     punch: { damage: 10, fistRadius: 0.07, slowSeconds: 0.35, restSeconds: 1 },
     kick: { knockdownDamage: 5, shoveDamage: 1, knockdownSlide: 2.5, shoveSlide: 0.3, knockdownSlideTicks: 24, shoveSlideTicks: 6, knockdownTicks: 60, whiffRecovery: 24, legRadius: 0.08, rollDistance: 1.6, rollRiseFrom: 0.3, carryFactor: 1, carrySlideTicks: 10, lungeDistance: 0.2, lungeTicks: 10, assistAngle: 20, assistRange: 2 },
     whirlwind: { armSeconds: 1, holdWalkFactor: 0.4, turns: 5, turnSeconds: 0.3, driveSpeed: 3, steerSpeed: 90, damageFactor: 0.5, knockdownSlide: 1.5, knockdownSlideTicks: 24, blockSlide: 0.4, blockSlideTicks: 8, allySlide: 0.5, allySlideTicks: 12, recoverySeconds: 0.5, unavailableWeapons: [] as string[] },
@@ -58,7 +58,7 @@ function goodRaw() {
     },
     gait: { strideThreshold: 0.2, strideLength: 0.6, squareUp: 0.8, maxLead: 0.3, stepDuration: 0.1, stepHeight: 0.08, hipBob: 0.02, hipSway: 0.02, hipTwist: 8, toeRoll: 25, runSpeed: 3.2, runStepDuration: 0.2, runContact: 0.65, runStepHeight: 0.3, runBob: 0.04 },
     sway: { strength: 1, lean: 1, bank: 1, trail: 1, breath: 1, strain: 1, jolt: 1, carry: 0.6 },
-    camera: { back: 3, shoulder: 0.7, eyeHeight: 2, ahead: 2.5, lookHeight: 1.2, orbitDistance: 7, orbitHeight: 5, finalBlowLead: 0.35, finalBlowTail: 0.55, finalBlowSpeed: 0.3, finalBlowDistance: 3.4, finalBlowHeight: 1.6, finalBlowSpin: 0.35, shake: 1 },
+    camera: { back: 3, shoulder: 0.7, eyeHeight: 2, ahead: 2.5, lookHeight: 1.2, orbitDistance: 7, orbitHeight: 5, finalBlowLead: 0.35, finalBlowTail: 0.55, finalBlowSpeed: 0.3, finalBlowDistance: 3.4, finalBlowHeight: 1.6, finalBlowSpin: 0.35, bindDistance: 2.7, bindHeight: 1.15, bindAngle: 70, fovAim: 8, fovBind: 6, fovPower: 7, shake: 1 },
     skeleton: {
       pelvisHeight: 0.95,
       hipWidth: 0.2,
@@ -164,6 +164,7 @@ describe('Tuning Data', () => {
     expect(parseTuningData({ ...good, chamber: { windowSeconds: 0.15, disarmSeconds: 0 } }).chamber.disarmSeconds).toBe(0);
     expect(() => parseTuningData({ ...good, disarm: undefined })).toThrow(/disarm/);
     for (const key of ['flightSeconds', 'reach', 'returnSeconds'] as const) expect(() => parseTuningData({ ...good, disarm: { ...good.disarm, [key]: 0 } }), key).toThrow(new RegExp(`disarm\\.${key}`));
+    for (const shoulderAngle of [-1, 181, undefined]) expect(() => parseTuningData({ ...good, disarm: { ...good.disarm, shoulderAngle } })).toThrow(/disarm\.shoulderAngle/);
     for (const key of ['arcHeight', 'distance'] as const) expect(() => parseTuningData({ ...good, disarm: { ...good.disarm, [key]: -1 } }), key).toThrow(new RegExp(`disarm\\.${key}`));
     expect(() => parseTuningData({ ...good, skeleton: { ...good.skeleton, forearm: -1 } })).toThrow(/skeleton\.forearm/);
     expect(() => parseTuningData({ ...good, block: undefined })).toThrow(/block/);
@@ -209,7 +210,7 @@ describe('Tuning Data', () => {
       specials: {
         Whirlwind: { name: 'Whirlwind', kind: 'whirlwind', cost: 50, aiRestSeconds: 10 },
         'Primed Blade': { name: 'Primed Blade', kind: 'primed', cost: 50, aiRestSeconds: 4 },
-        'Crescent Wave': { name: 'Crescent Wave', kind: 'wave', cost: 50, aiRestSeconds: 10, projectile: 'Crescent' },
+        'Crescent Wave': { name: 'Crescent Wave', kind: 'wave', cost: 50, aiRestSeconds: 10, chargeSeconds: 1, projectile: 'Crescent' },
         Flurry: { name: 'Flurry', kind: 'effect', cost: 50, aiRestSeconds: 22, seconds: 5, swingSpeed: 1.8, noRecovery: true },
         'Life Link': { name: 'Life Link', kind: 'effect', cost: 50, aiRestSeconds: 14, seconds: 8, lifeSteal: 0.5 },
         Aegis: { name: 'Aegis', kind: 'effect', cost: 50, aiRestSeconds: 16, seconds: 4, invulnerable: true },
@@ -304,7 +305,7 @@ describe('Tuning Data', () => {
     const raw = (more: object, specials: object = t.specials) => () => parseTuningData({ ...t, weapons: Object.values(t.weapons), motions: Object.values(t.motions), motionOverrides: {}, projectiles: { 'Fan Knife': knife, Crescent: { ...crescent, ...more } }, specials });
     expect(raw({})).not.toThrow();
     for (const wrong of [{ look: 'dagger' }, { arc: undefined }, { pierces: false }, { gravity: 9 }, { loft: 2 }, { arc: { ...crescent!.arc, width: 0 } }, { arc: { ...crescent!.arc, staggerPace: 0 } }]) expect(raw(wrong), JSON.stringify(wrong)).toThrow(/Crescent/);
-    const wave = (projectile: string) => ({ ...t.specials, specials: { ...t.specials.specials, 'Crescent Wave': { kind: 'wave', cost: 50, aiRestSeconds: 10, projectile } } });
+    const wave = (projectile: string) => ({ ...t.specials, specials: { ...t.specials.specials, 'Crescent Wave': { kind: 'wave', cost: 50, aiRestSeconds: 10, chargeSeconds: 1, projectile } } });
     expect(raw({}, wave('Crescent'))).not.toThrow();
     for (const none of ['Fan Knife', 'Fuma Shuriken', 'Nothing']) expect(raw({}, wave(none)), none).toThrow(/arc/);
   });

@@ -2,7 +2,7 @@ import { defaultWeaponName, hasShield, projectileTuning, sizedTuning, storedSize
 import { advanceBlockImpact, backflip, castOf, castsNow, cartwheel, cartwheelPlayback, cartwheelSide, atRelease, holdOf, holdTimings, rightOf, BACKFLIP_MAX_CROUCH, fall, spinFacing, IDLE_MOTION, IDLE_ACTION, idleMotionFor, LAND_SOFT_MOTION, SHEATHED_IDLE_MOTION, SHEATHED_RUN_MOTION, updateAction, advancePunchSlow, punchSlowed, ROLL_MOTIONS, shieldLowering, sheatheTimings, type ActionUpdate } from './actions';
 import { advanceSlide, startSlide } from './slide';
 import { resolveChambers } from './chamber';
-import { advanceDaggers, kindOf, launchDagger, launchShots } from './dagger';
+import { advanceDaggers, kindOf, launchDagger, launchShots, sightTarget } from './dagger';
 import { resolveShocks } from './shock';
 import { findSoldierContacts, resolveSoldierHits, shareAlong, soldierCylinder, strikable } from './daggerCrowd';
 import { battlefieldOf } from './battlefield';
@@ -30,7 +30,6 @@ import type { Placement } from './skeleton';
 import type { Action, Airborne, Death, DeathBlow, FighterState, HoldAction, MotionPlayback, SimState, Vec2 } from './state';
 import { daggerCapacity, fighterTuning, walkSpeedOf } from './mods';
 import { stepRage } from './rage';
-import { withoutSpecial } from './special';
 import { absorbs, wound } from './wound';
 
 /** A lone Fighter at the Arena centre, facing +z. */
@@ -365,10 +364,10 @@ function grabLungeSlide(f: FighterState, action: Action, tuning: TuningData): Fi
  * at it, and a jumper can Attack or Block mid-air); a Fighter that walked off a ledge and has been
  * airborne for `fall.fallDelay` (or more) Falls, whatever it was doing, unless it is Staggered.
  */
-function stepFighter(was: FighterState, index: number, tick: number, intent: Intent, tuning: TuningData, emit: (e: SimEvent) => void, others: readonly FighterState[]): FighterState {
+function stepFighter(was: FighterState, index: number, tick: number, intent: Intent, tuning: TuningData, emit: (e: SimEvent) => void, others: readonly FighterState[], arena: ArenaGeometry): FighterState {
   let f = was;
   let air = f.air;
-  let update = updateAction(f, intent, { fighter: index, tick, tuning, emit });
+  let update = updateAction(f, intent, { fighter: index, tick, tuning, arena, emit });
   const driven = drive(f, update.action, tuning);
   const wheel = cartwheelSide(f, intent);
   if (jumps(f, intent, update.action) && flips(f, intent)) {
@@ -396,12 +395,9 @@ function stepFighter(was: FighterState, index: number, tick: number, intent: Int
   // A cast's shots leave it at the cast's moment, all at once, and cost it no Throwable.
   const { shots } = castsNow(f.action, update.action) ? castOf(update.action, tuning) : {};
   if (shots) emit({ type: 'DaggerThrown', thrower: index, kind: shots.projectile, shots: shots.count });
-  // A side swing lets a wave go as its Release begins: spent there and then.
+  // A charged swing lets its wave go as its Release begins: spent there and then.
   const sent = waveSent(f, update.action, tuning);
-  if (sent) {
-    emit({ type: 'WaveSent', fighter: index, ...sent });
-    f = withoutSpecial(f);
-  }
+  if (sent) emit({ type: 'WaveSent', fighter: index, ...sent });
   // The Block Impact rings down whatever the Fighter does next, so letting go of the Block never snaps the hand still.
   const { blockImpact, air: _air, slide: _slide, slow, punchSlow, knockedBy, bowled, shieldLoweredAt: _lowered, lastHand, ...rest } = f;
   const impact = blockImpact && advanceBlockImpact(blockImpact, tuning);
@@ -675,7 +671,7 @@ export function step(state: SimState, intents: readonly Intent[], tuning: Tuning
     state.fighters,
     holdBinds(
       state.fighters,
-      state.fighters.map((f, i) => (!inDuel(f) ? f : f.hitStop ? thaw(f) : stepFighter(f, i, tick, (fighting && intents[i]) || IDLE_INTENT, fighterTuning(tuning, f), emit, state.fighters))),
+      state.fighters.map((f, i) => (!inDuel(f) ? f : f.hitStop ? thaw(f) : stepFighter(f, i, tick, (fighting && intents[i]) || IDLE_INTENT, fighterTuning(tuning, f), emit, state.fighters, arena))),
       tuning,
     ),
     tuning,
@@ -691,7 +687,11 @@ export function step(state: SimState, intents: readonly Intent[], tuning: Tuning
   const soldierBodies = () => (crowd && field ? crowd.x.flatMap((_, i) => (strikable(crowd!, i) ? [soldierCylinder(crowd!, i, field, tuning)] : [])) : []);
   const thrown = events.flatMap((e) => {
     if (e.type === 'DaggerThrown') return launched(fighters, e.thrower, tick, tuning, arena, soldierBodies);
-    return e.type === 'WaveSent' ? (launchWave(fighters[e.fighter]!, e.fighter, tick, e, tuning, arena, emit) ?? []) : [];
+    if (e.type !== 'WaveSent') return [];
+    const { action } = fighters[e.fighter]!;
+    const sight = action.kind === 'Attack' ? action.wave?.sight : undefined;
+    const aim = sight && { sight, target: sightTarget(sight, e.fighter, fighters, arena, tuning, soldierBodies()) };
+    return launchWave(fighters[e.fighter]!, e.fighter, tick, e, aim, tuning, arena, emit) ?? [];
   });
   let flying = flight.daggers;
   if (fighting) fighters = resolveChambers(state.fighters, fighters, tuning);

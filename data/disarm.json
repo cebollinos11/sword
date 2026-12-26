@@ -1,8 +1,9 @@
 {
   "flightSeconds": 0.6,
   "arcHeight": 1.2,
-  "distance": 3,
+  "distance": 5,
   "primedDistance": 5,
+  "shoulderAngle": 150,
   "bind": {
     "lockSeconds": 0.15,
     "wrenchSeconds": 0.3,

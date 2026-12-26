@@ -30,6 +30,8 @@ import { bakeImpostorAtlases, portraitImage, type ImpostorAtlases } from '../ren
 import type { Body } from '../render/bodyModel';
 import type { Renderer } from '../render/renderer';
 import { firstPersonBlocked, type FirstPersonView } from '../render/firstPerson';
+import { BindCamera } from '../render/bindCamera';
+import { FovShift } from '../render/fovShift';
 import { cameraForHeight, followHeight, placeOrbitCamera, placeThirdPersonCamera } from '../render/thirdPersonCamera';
 import { soldierAt } from '../render/impostor';
 import { deathTint, flightCamera, flybyCamera, FLIGHT_SECONDS, TakeoverMark } from '../render/takeoverView';
@@ -102,6 +104,8 @@ export class BattleScreen {
   private readonly mark = new TakeoverMark();
   /** The camera's flight to a taken-over Soldier: where it set off from and how long it has flown; null when not flying. */
   private flight: { from: THREE.Vector3; fromQuat: THREE.Quaternion; elapsed: number } | null = null;
+  private readonly bindCamera = new BindCamera();
+  private readonly fovShift = new FovShift();
   /** The takeovers the camera has flown to. */
   private flownTo = 0;
   /** The flyby to the Soldier a fallen Player will take over: where the camera set off from; null when not flying by. */
@@ -293,8 +297,11 @@ export class BattleScreen {
       this.flownTo = record.taken;
       this.flight = { from: camera.position.clone(), fromQuat: camera.quaternion.clone(), elapsed: 0 };
     }
+    this.renderer.shiftFov(status === 'Fighting' ? this.fovShift.update(seconds, f, this.tuning, this.tuning.camera) : this.fovShift.reset());
     if (status === 'Fighting') {
       placeThirdPersonCamera(camera, cameraForHeight(this.tuning.camera, f.size?.height ?? 1), at, this.local.yaw, this.local.pitch, this.renderer.collider);
+      this.bindCamera.update(seconds, before, duel, me, alpha);
+      this.bindCamera.apply(camera, this.tuning.camera, this.renderer.collider);
       if (this.flight) {
         const to = camera.position.clone();
         const toQuat = camera.quaternion.clone();
@@ -317,6 +324,7 @@ export class BattleScreen {
       const y = battlefieldHeight(hf, this.focus.x, this.focus.z);
       placeOrbitCamera(camera, { ...this.tuning.camera, ...SPECTATOR }, { x: this.focus.x, y, z: this.focus.z }, this.local.yaw, this.renderer.collider);
     }
+    if (status !== 'Fighting') this.bindCamera.reset();
     // First person while the Player fights on its own feet; back out for a takeover's flight, a Whirlwind, a Knockdown, a fall.
     const fp = this.firstPerson;
     if (fp) {
@@ -365,6 +373,7 @@ export class BattleScreen {
     this.renderer.scene.remove(this.mark.root);
     this.mark.dispose();
     this.renderer.canvas.style.filter = '';
+    this.renderer.shiftFov(0);
     this.loading?.dispose();
     removeEventListener('keydown', this.onKey);
     if (this.crowdView) {

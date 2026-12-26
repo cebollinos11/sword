@@ -5,6 +5,7 @@ import { noHeights, noSkeleton } from './flat.testdata';
 import { apartBy } from './geometry';
 import { judgeAttempt } from './judge';
 import { planFloor, type FloorPlan } from './plan';
+import { hubCap } from './planner/grow';
 import { ARCH_LONG } from './planner/skeleton';
 import { floorTuningOf } from './troops';
 
@@ -36,12 +37,24 @@ describe('the skeleton', () => {
   });
 
   it('a hub has more Passages at one Hall than a warren, a spine a longer way through', () => {
-    const only = (growth: DelverSkeletonTuning['growth']) => SEEDS.map((s) => planOf(withSkeleton({ ...NONE, growth }), s, 2));
+    // On a full Floor's 20 Halls: a small Floor's hub is capped near a warren's most (`hubCap`).
+    const only = (growth: DelverSkeletonTuning['growth']) => SEEDS.map((s) => planOf(withSkeleton({ ...NONE, growth }), s, 8));
     const sum = (ps: FloorPlan[], f: (p: FloorPlan) => number) => ps.reduce((n, p) => n + f(p), 0);
     const [warren, spine, hub] = [only({ warren: 1, spine: 0, hub: 0 }), only({ warren: 0, spine: 1, hub: 0 }), only({ warren: 0, spine: 0, hub: 1 })];
     expect(sum(hub, most)).toBeGreaterThan(sum(warren, most));
     expect(sum(spine, (p) => p.mainPath.length)).toBeGreaterThan(sum(hub, (p) => p.mainPath.length));
-    for (const p of [...spine, ...hub]) expect(p.halls.length).toBe(shipped.delver.tierRooms![0]);
+    for (const p of [...spine, ...hub]) expect(p.halls.length).toBe(shipped.delver.tierRooms![2]);
+  });
+
+  it('a small Floor\'s hub has wings: it never joins every other Hall, and grows at most `hubCap` Passages', () => {
+    const t = withSkeleton({ growth: { warren: 0, spine: 0, hub: 1 } });
+    for (const floor of [1, 2, 4, 5])
+      for (const seed of SEEDS) {
+        const p = planOf(t, seed, floor);
+        expect(most(p), `Floor ${floor}, seed ${seed}`).toBeLessThan(p.halls.length - 1);
+        const tree = p.passages.filter((q) => !q.loop);
+        expect(tree.filter((q) => q.a === 0 || q.b === 0).length, `Floor ${floor}, seed ${seed}`).toBeLessThanOrEqual(hubCap(p.halls.length));
+      }
   });
 
   it('suites leave more archways between Halls, never under minPassage long, and every width is one of the list', () => {

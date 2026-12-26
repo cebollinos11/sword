@@ -1,4 +1,4 @@
-import type { TuningData } from '../../tuning';
+import type { ArenaGeometry, TuningData } from '../../tuning';
 import type { Emit } from '../events';
 import type { Intent } from '../intent';
 import type { Action, FighterState, MotionPlayback } from '../state';
@@ -10,6 +10,8 @@ export interface ActionContext {
   /** The Tick being produced (`SimState.tick` after this step): what an Action that must remember when it began records. */
   readonly tick: number;
   readonly tuning: TuningData;
+  /** The ground the Fighter is over, its shut Doors as Walls. */
+  readonly arena: ArenaGeometry;
   readonly emit: Emit;
 }
 

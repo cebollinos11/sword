@@ -7,6 +7,7 @@
  * And for `pow` (`src/math.ts`), which plays the same on Node 22 and 24 where `**` did not: only Hard's 2 v 2 moved.
  * And for the Sledge Hammer's Wind-up of 23 Ticks instead of 25 (docs/plans/specials.md): only the six Matches with one in them changed, and with 25 they
  * still played out as recorded.
+ * And for a struck Weapon flying over the striker's shoulder (docs/plans/disarm.md): only Hard's 2 v 2, the one with a Disarm, moved.
  * And for the Blocks that settle and are carried by the steps (docs/plans/animation-polish.md, Stage 6): all nine changed, from their first Block on; with
  * the Block Motions as they were and `block.walkCarry` 0 they still played out as recorded.
  * And for the swings of the whole body (the same plan, Stage 7): all nine changed; with the Attack Motions as they were they still played out as recorded.

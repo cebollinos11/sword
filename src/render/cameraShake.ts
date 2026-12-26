@@ -93,7 +93,7 @@ export function shakeFor(events: readonly SimEvent[], me: number, at?: { readonl
 }
 
 /** Whether the player's system asks for reduced motion. */
-const reducedMotion = (): boolean => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+export const reducedMotion = (): boolean => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /** A smooth wobble in -1..1: two sines at unrelated rates, so it never visibly repeats. */
 const wobble = (t: number, phase: number) => 0.6 * Math.sin(t * 47 + phase) + 0.4 * Math.sin(t * 29 + phase * 2.3);

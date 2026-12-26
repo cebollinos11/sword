@@ -50,7 +50,7 @@ function idleMotion(f: FighterState, tuning: TuningData): MotionPlayback {
 const HANDLERS: { readonly [K in ActionKind]: ActionHandler<Extract<Action, { kind: K }>> } = {
   Idle: updateIdle,
   // A Wind-up can be cancelled by a Feint before the Attack advances.
-  Attack: (f, intent, ctx) => feint(f, intent, ctx) ?? updateAttack(f, intent, ctx),
+  Attack: (f, intent, ctx) => updateCharge(f, intent, ctx) ?? feint(f, intent, ctx) ?? updateAttack(f, intent, ctx),
   Block: updateBlock,
   // Committed: its Intent is ignored until the Motion ends.
   Kick: updateKick,
@@ -89,8 +89,10 @@ export { advanceBlockImpact, applyBlockImpact, applyGuard, blockMotionName, bloc
 export { IDLE_ACTION, IDLE_MOTION, idleMotionFor, isIdleMotion, LAND_SOFT_MOTION, SHEATHED_IDLE_MOTION, SHEATHED_RUN_MOTION } from './idleAction';
 export { KICK_MAX_CROUCH, KICK_MOTION, kickSweepLive, kickTimings, type KickTimings } from './kick';
 export { advancePunchSlow, PUNCH_MOTION, punchHand, punchMotionName, punchSlowed, punchSweepLive, punchTimings, unarmed, type PunchTimings } from './punch';
+import { updateCharge } from './wave';
+export { waveArmTicks, waveSpecialOf } from './wave';
 export { isDual, spinFacing, spinSign, startWhirlwind, steerHeading, updateWhirlwind, whirlwindDirection, lastTick as whirlwindLastTick, whirlwindHoldMotion, whirlwindLowMotion, whirlwindSpinMotion, whirlwindSweepLive, whirlwindTimings, WHIRLWIND_HOLD_MOTIONS, WHIRLWIND_LOW_MOTIONS, WHIRLWIND_SPIN_MOTIONS, type WhirlwindTimings } from './whirlwind';
-export { castOf, castsNow, castTimings, type CastTimings } from './cast';
+export { castOf, castsNow, castTimings, slamWaits, type CastTimings } from './cast';
 export { canThrow, THROW_MOTION, throwMotionName, throwTimings, type ThrowTimings } from './throw';
 export { offHandFree, sheatheMotionName, sheatheTimings, weaponless, type SheatheKind, type SheatheTimings } from './sheathe';
 export { atRelease, holdOf, holdTimings, throwsNow, type HoldTimings } from './hold';

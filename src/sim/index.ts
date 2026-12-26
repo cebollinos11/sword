@@ -59,7 +59,7 @@ export type {
   WhirlwindPhase,
 } from './state';
 export { ATTACK_PHASES, HOLD_PHASES, WHIRLWIND_PHASES } from './state';
-export type { AttackPhaseEvent, BindEvent, BlockEvent, ChainKnockdownEvent, CastPhaseEvent, ChamberEvent, DeathEvent, DisarmedEvent, EffectEvent, LifeStealEvent, PrimedEvent, DuelEndEvent, FeintEvent, HitEvent, DaggerBlockedEvent, DaggerBouncedEvent, DaggerHitEvent, DaggerStuckEvent, DaggerThrownEvent, DrawnEvent, JumpEvent, KickLandedEvent, KickPhaseEvent, KnockdownPhaseEvent, KnockdownResistedEvent, LandEvent, PoiseEvent, PunchLandedEvent, PunchPhaseEvent, SheathedEvent, ShockHitEvent, ShockwaveEvent, SimEvent, SoldierHitEvent, StaggerEvent, StepEvent, StepPace, WallStrikeEvent, WeaponRecoveredEvent, WhirlwindArmedEvent, WhirlwindPhaseEvent } from './events';
+export type { AttackPhaseEvent, BindEvent, BlockEvent, ChainKnockdownEvent, CastPhaseEvent, ChamberEvent, DeathEvent, DisarmedEvent, EffectEvent, LifeStealEvent, PrimedEvent, DuelEndEvent, FeintEvent, HitEvent, DaggerBlockedEvent, DaggerBouncedEvent, DaggerHitEvent, DaggerStuckEvent, DaggerThrownEvent, DrawnEvent, JumpEvent, KickLandedEvent, KickPhaseEvent, KnockdownPhaseEvent, KnockdownResistedEvent, LandEvent, PoiseEvent, PunchLandedEvent, PunchPhaseEvent, SheathedEvent, ShockHitEvent, ShockwaveEvent, SimEvent, SoldierHitEvent, StaggerEvent, StepEvent, StepPace, WallStrikeEvent, WaveBrokenEvent, WaveChargeEvent, WeaponRecoveredEvent, WhirlwindArmedEvent, WhirlwindPhaseEvent } from './events';
 export type { Foot, FootState, GaitState } from './gait';
 export { armoured, poiseLeft } from './poise';
 export { hasRageFor, NO_RAGE, owedRage } from './rage';
@@ -72,7 +72,7 @@ export { absorbs } from './wound';
 export { bindPoint } from './bind';
 export { CROUCHED } from './gait';
 export { arenaOf } from './arena';
-export { blockedAt, deadlyGround, groundBelow, onSurface, surfaceHeight, surfacesAt, wallCrossing, wallHit, type Ground } from './ground';
+export { blockedAt, deadlyGround, groundBelow, lowestGround, onSurface, surfaceHeight, surfacesAt, wallsAround, WALLS_AROUND, wallCrossing, wallHit, type Ground } from './ground';
 export { JITTER_HEADING, JITTER_HOLD, JITTER_POS, jumpArc, jumpArcFrom, jumpHolds, jumpIsSafe, ledgeReach, levelJump, MAX_AIR_TICKS, type LevelJump, type ArcPoint, type FlightPlan, type JumpPlan, type JumpResult } from './jumpArc';
 export {
   assembleArena,
@@ -107,7 +107,7 @@ export { corners, DROP_DAMAGE_LIMIT, findPath, JUMP_HOLDS, JUMP_RUNUP, navMesh, 
 export type { RngState } from './rng';
 export { createRng, nextFloat } from './rng';
 export { CENTRE_PLACEMENT, createInitialState, defaultTeam, duelPlacements, standingFighter, step, teamPlacements } from './step';
-export { cartwheelFlightTicks } from './air';
+export { cartwheelFlightTicks, ticksToLand } from './air';
 export {
   attackMotionName,
   attackTimings,
@@ -153,6 +153,7 @@ export {
   castOf,
   castsNow,
   castTimings,
+  slamWaits,
   holdOf,
   holdTimings,
   type CastTimings,
@@ -171,7 +172,7 @@ export {
 } from './actions';
 export { advanceDaggers, launchDagger, sightTarget, throwVelocity, type DaggerSweep } from './dagger';
 export { hitDamage } from './combat';
-export { bindTicks } from './actions';
+export { bindTicks, waveArmTicks, waveSpecialOf } from './actions';
 export { chamberWindowTicks, disarmTicks } from './chamber';
 export { canBeDisarmed, disarmFighter, lostWeaponAt, type DisarmBlow, type LostWeaponPose } from './disarm';
 export { HIT_ZONE_BONES, hitZoneCapsules, type HitCapsule } from './hitZones';

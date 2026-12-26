@@ -24,8 +24,8 @@ const PROJECTILE_LOOKS = [...THROWABLE_LOOKS, 'crescent'] as const;
 export type ProjectileLook = (typeof PROJECTILE_LOOKS)[number];
 
 /**
- * What makes one in flight a wave (`src/sim/wave.ts`): not a point but a line across its way, bowed like a crescent, that keeps its height over the ground it
- * passes. Neither its thrower's Size nor its pitch changes it, so it always asks the same of whoever it comes at: to Duck a high one, to Jump a low one.
+ * What makes one in flight a wave (`src/sim/wave.ts`): not a point but a line across its way, bowed like a crescent, that flies straight
+ * the way it was aimed. Its thrower's Size does not change it: one sent level is to be Ducked if high, Jumped if low.
  */
 export interface ArcTuning {
   /** How wide (m) it is across its flight, from end to end: all of it cuts. */
@@ -34,7 +34,7 @@ export interface ArcTuning {
   readonly bow: number;
   /** How far (degrees) it leans, the end its swing began at the higher. */
   readonly tilt: number;
-  /** How high (m) over the ground its middle flies, sent by a swing made standing, and by a crouched one. */
+  /** How high (m) over its Fighter's feet its middle leaves, sent by a swing made standing, and by a crouched one. */
   readonly high: number;
   readonly low: number;
   /** Its victim is Staggered for this many times shorter than by a blade: it is struck from too far off for anyone to follow it up. */

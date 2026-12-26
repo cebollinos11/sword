@@ -3,7 +3,7 @@
  * Kick it gives one no blow hurts (`shoves`). A Whirlwind is `whirlwind.ts`'s, a running effect answered wherever it swings, Blocks and steps (`specialSeen.ts`).
  * It counts on what anyone who knows the game does (how long a Wind-up it sees still takes), never on more than it sees.
  */
-import { castOf, castTimings, type FighterState, holdOf, holdReach, holdTimings, type Intent, shockReaches, type SimState, TICK_SECONDS, type Vec2, weaponless } from '../../sim';
+import { castOf, castTimings, type FighterState, groundBelow, holdOf, holdReach, holdTimings, type Intent, shockReaches, type SimState, TICK_SECONDS, ticksToLand, type Vec2, weaponless } from '../../sim';
 import { atan2Angle } from '../../math';
 import type { CastSpecial, HoldSpecial } from '../../tuning';
 import type { Enemy, Sighting, TeamView } from './types';
@@ -43,6 +43,8 @@ interface Threat {
   readonly state: SimState;
   readonly self: FighterState;
   readonly o: Sighting;
+  /** It is level enough to be fought (`Enemy.near`). */
+  readonly near: boolean;
   readonly flat: number;
   readonly toward: Vec2;
   readonly base: Intent;
@@ -60,14 +62,17 @@ export function answerSpecial(ctx: AiContext, state: SimState, self: FighterStat
   const winding = own.kind === 'Attack' && own.phase === 'Wind-up';
   if (own.kind !== 'Idle' && own.kind !== 'Block' && !winding && own.kind !== 'Punch') return null;
   for (const { o, i, flat, near } of enemies) {
-    if (!near || !reads(ctx, i)) continue;
-    const t: Threat = { state, self, o, flat, toward: unit({ x: o.position.x - self.position.x, z: o.position.z - self.position.z }), base: aimAt(o, flat), team };
+    // One up in a Jump is out of the way of everything but its slam, that comes down with it.
+    const leaping = o.airborne && o.action.kind === 'Cast' && castOf(o.action, ctx.tuning).shock !== undefined;
+    if ((!near && !leaping) || !reads(ctx, i)) continue;
+    const t: Threat = { state, self, o, near, flat, toward: unit({ x: o.position.x - self.position.x, z: o.position.z - self.position.z }), base: aimAt(o, flat), team };
     const a = o.action;
     let met: Intent | null = null;
     if (a.kind === 'Cast') {
       const special = castOf(a, ctx.tuning);
       const left = castTimings(ctx.tuning, o.weapon, special).releaseEnd - o.motionTick - ctx.reactionTicks;
-      met = (special.shock && left > 0 ? fromShock(ctx, t, special, left) : null) ?? (special.shots ? fromShots(ctx, t, special, i, left) : null);
+      const slam = special.shock ? slamOf(ctx, t, left) : null;
+      met = (slam && slam.left > 0 ? fromShock(ctx, slam.t, special, slam.left, slam.ground) : null) ?? (special.shots ? fromShots(ctx, t, special, i, left) : null);
     } else if (reaching(a) && a.phase !== 'Recovery') met = fromHold(ctx, t, holdOf(a, ctx.tuning));
     if (!met) continue;
     ctx.memory.feintPlan = null;
@@ -81,7 +86,7 @@ export function answerSpecial(ctx: AiContext, state: SimState, self: FighterStat
 /** An Attack begun now that lands on `t.o` within `left` Ticks, or its own Wind-up going on, if that does; null when neither does. */
 function strikesFirst(ctx: AiContext, t: Threat, left: number): Intent | null {
   const { state, self, o, flat, toward, base, team } = t;
-  if (weaponless(self) || self.sheathed || answerTo(ctx, o)?.spare) return null;
+  if (!t.near || weaponless(self) || self.sheathed || answerTo(ctx, o)?.spare) return null;
   const reach = swingReach(ctx, self);
   const own = self.action;
   const lands = (direction: Parameters<typeof ownTimings>[2], done: number): boolean => {
@@ -100,12 +105,28 @@ const backedIn = (ctx: AiContext, ticks: number): number => Math.max(0, ticks) *
 
 const backOff = (ctx: AiContext, t: Threat): Intent => ({ ...t.base, move: retreat(ctx, t.state, t.self, { x: -t.toward.x, z: -t.toward.z }) });
 
-/** A shock `left` Ticks off. */
-function fromShock(ctx: AiContext, t: Threat, special: CastSpecial, left: number): Intent | null {
+/** Where and when a slam `left` Ticks off comes down: from the ground, where its wielder stands; from a Jump, as it lands, going on as it is seen to fly. */
+function slamOf(ctx: AiContext, t: Threat, left: number): { readonly t: Threat; readonly left: number; readonly ground: number } {
+  const { o, self, state } = t;
+  if (!o.airborne) return { t, left, ground: o.y };
+  const { tuning, arena } = world(ctx, state);
+  const under = groundBelow(arena, o.position.x, o.position.z, o.y)?.y ?? o.y;
+  const lands = Math.max(left, ticksToLand(o.y, o.rise / TICK_SECONDS, under, tuning) - ctx.reactionTicks);
+  const ahead = Math.max(0, lands + ctx.reactionTicks);
+  const position = { x: o.position.x + o.velocity.x * ahead, z: o.position.z + o.velocity.z * ahead };
+  const ground = groundBelow(arena, position.x, position.z, o.y)?.y;
+  // Off the edge of what it can stand on it does not get: where it is, then.
+  if (ground === undefined) return { t, left: lands, ground: under };
+  const to = { x: position.x - self.position.x, z: position.z - self.position.z };
+  return { t: { ...t, o: { ...o, position }, flat: Math.hypot(to.x, to.z), toward: unit(to) }, left: lands, ground };
+}
+
+/** A shock `left` Ticks off, from ground at height `ground`. */
+function fromShock(ctx: AiContext, t: Threat, special: CastSpecial, left: number, ground: number): Intent | null {
   const { state, self, o, flat, base } = t;
   const shock = special.shock!;
   const { tuning, arena } = world(ctx, state);
-  if (!shockReaches({ ...shock, radius: shock.radius + CLEAR }, { x: o.position.x, y: o.y, z: o.position.z }, self, arena, tuning)) return flat <= shock.radius + 1 ? { ...base, move: ZERO } : null;
+  if (!shockReaches({ ...shock, radius: shock.radius + CLEAR }, { x: o.position.x, y: ground, z: o.position.z }, self, arena, tuning)) return flat <= shock.radius + 1 ? { ...base, move: ZERO } : null;
   const strike = strikesFirst(ctx, t, left);
   if (strike) return strike;
   if (shock.radius + CLEAR - flat <= backedIn(ctx, left)) return backOff(ctx, t);

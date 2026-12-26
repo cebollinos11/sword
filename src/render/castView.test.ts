@@ -80,6 +80,15 @@ describe('a cast winding up', () => {
     expect(gathering(from, from, 0, 1).every((m) => m.alpha === 0)).toBe(true);
   });
 
+  it('begun in a Jump stands still while it waits for the ground, drawn between Ticks too, and never runs back', () => {
+    const s = createInitialState(tuning, 1, [{ position: { x: 0, z: 0 }, facing: 0 }, { position: { x: 0, z: 9 }, facing: Math.PI }], ['Sledge Hammer', 'Longsword'], [0, 1]);
+    const { states } = runScript(tuning, s, [Array.from({ length: 60 }, (_, k) => hold(1, { jump: k === 0, jumpHeld: k < 40, special: k === 2 })).flat()], 120);
+    const u = states.flatMap((d) => [0.75, 0.5, 0.25, 0].map((back) => castWindUp(d.fighters[0], d.tick - back, d.tick, tuning))).filter((x) => x !== null);
+    expect(u).toEqual([...u].sort((a, b) => a - b));
+    expect(u.filter((x) => x === u[4 * 40]).length).toBeGreaterThan(8);
+    expect(u.at(-1)).toBeGreaterThan(0.95);
+  });
+
   it('fans its knives out in the hand until they leave it, spread evenly and pointing up', () => {
     expect(fan.map((s) => heldShots(s.fighters[0]!, tuning)).lastIndexOf(FAN.shots!.count)).toBe(LEAVES - 1);
     expect(slam.every((s) => heldShots(s.fighters[0]!, tuning) === 0)).toBe(true);

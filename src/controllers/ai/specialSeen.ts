@@ -16,7 +16,7 @@ const RESCUE = 6;
 export const reaching = (a: Action): a is Extract<Action, { role: 'Holder' }> => a.kind === 'Hold' && a.role === 'Holder' && a.with === undefined;
 
 /** The Special `o` is seen in the middle of or to have switched on, by name, or null. */
-const usedBy = (o: Sighting): string | null => (o.action.kind === 'Cast' || (o.action.kind === 'Hold' && o.action.role === 'Holder') ? o.action.name : (o.special?.name ?? null));
+const usedBy = (o: Sighting): string | null => (o.action.kind === 'Cast' || (o.action.kind === 'Hold' && o.action.role === 'Holder') ? o.action.name : o.action.kind === 'Attack' && o.action.wave ? o.action.wave.name : (o.special?.name ?? null));
 
 /** The Special that sent the wave Fighter `i` has in the air, by name, or null: it is still in use until that is gone. */
 function waveOf(ctx: AiContext, state: SimState, i: number): string | null {
@@ -48,7 +48,7 @@ export function readSpecials(ctx: AiContext, state: SimState, self: FighterState
       ctx.memory.specialReads = [...ctx.memory.specialReads, known].sort((x, y) => x.fighter - y.fighter);
     }
     const special = ctx.tuning.specials.specials[name];
-    const answer = known.read && special && o.special?.name === name ? answerFor(special) : null;
+    const answer = known.read && special && (o.special?.name === name || special.kind === 'wave') ? answerFor(special) : null;
     if (answer) (ctx.answers ??= new Map()).set(o, answer);
   }
 }

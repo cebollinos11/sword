@@ -133,11 +133,12 @@ describe('a cast', () => {
     expect(scene({ tracks: [[...hold(5, { block: true }), ...hold(5, { block: true, ...G })]], ticks: 10 }).final.fighters[0]!.action.kind).toBe('Block');
   });
 
-  it('with only shots starts from a Jump\'s fall, and one with a shock on the ground alone', () => {
-    const jump = (weapon: string) => scene({ weapons: [weapon, 'Longsword'], tracks: [[...hold(1, { jump: true }), ...wait(8), ...hold(3, G)]], ticks: 12 }).final.fighters[0]!;
-    expect(jump('Longsword').action.kind).toBe('Cast');
-    expect(jump('Longsword').air).toBeDefined();
-    expect(jump('Sledge Hammer').action.kind).not.toBe('Cast');
+  it('starts from a Jump\'s fall, with shots or a shock', () => {
+    for (const weapon of ['Longsword', 'Sledge Hammer']) {
+      const f = scene({ weapons: [weapon, 'Longsword'], tracks: [[...hold(1, { jump: true }), ...wait(8), ...hold(3, G)]], ticks: 12 }).final.fighters[0]!;
+      expect(f.action.kind).toBe('Cast');
+      expect(f.air).toBeDefined();
+    }
   });
 
   it('is broken off by a Stagger, a Knockdown and a Disarm, before its moment and not after', () => {
@@ -283,6 +284,57 @@ describe('a shock', () => {
     const before = scene({ ticks: MOMENT - 1 }).final;
     const falling: SimState = { ...before, fighters: before.fighters.map((f, i) => (i === 0 ? { ...f, y: 1, air: { vx: 0, vz: 0, vy: 0, peakY: 1, ticks: 1, jumped: false } } : f)) };
     expect(of(runScript(tuning, falling, [], 10), 'Shockwave')).toHaveLength(0);
+  });
+
+  describe('begun in a Jump', () => {
+    /** A Jump on Tick 1, held for `held` Ticks, the button pressed on Tick `at_`. */
+    const leap = (at_: number, held: number, more: Scene = {}) =>
+      scene({ ticks: 160, tracks: [Array.from({ length: 100 }, (_, k) => hold(1, { jump: k === 0, jumpHeld: k < held, special: k === at_ - 1 })).flat()], ...more });
+    const landed = (run: ScriptRun) => of(run, 'Land').find((e) => e.fighter === 0)!.tick;
+    const slammed = (run: ScriptRun) => of(run, 'Shockwave').map((e) => e.tick);
+
+    it('comes down as its wielder lands, however long it flies: raised until then', () => {
+      for (const held of [25, 40, 60]) {
+        const run = leap(3, held);
+        expect(landed(run) - 3).toBeGreaterThan(T.releaseEnd);
+        expect(slammed(run)).toEqual([landed(run) + 1]);
+        expect(of(run, 'Shockwave')[0]!.from.y).toBe(0);
+        expect(reached(run)).toEqual([1]);
+        // The Release is played whole, straight on into the ground.
+        expect(run.states.filter((s) => s.fighters[0]!.action.kind === 'Cast' && (s.fighters[0]!.action as CastAction).phase === 'Release')).toHaveLength(T.releaseEnd - T.windUpEnd);
+      }
+    });
+
+    it('gives its whole warning though it lands sooner', () => {
+      for (const at_ of [10, 25, 38]) {
+        const run = leap(at_, 0);
+        expect(landed(run)).toBeLessThan(at_ + MOMENT - 1);
+        expect(slammed(run)).toEqual([at_ + MOMENT - 1]);
+        expect(reached(run)).toEqual([1]);
+      }
+    });
+
+    it('waits for the ground when it drops away under it, and slams there', () => {
+      // Jumping forward off the ledge (z = 1, 0.6 m high) onto the low ground.
+      const run = scene({
+        arena: 'ledge', ticks: 160, others: [at(0, -4)], change: (f, i) => (i === 0 ? { ...f, y: 0.6, position: { x: 0, z: 2.2 }, facing: Math.PI } : f),
+        tracks: [Array.from({ length: 100 }, (_, k) => hold(1, { jump: k === 0, jumpHeld: k < 40, special: k === 2, move: { x: 0, z: -1 } })).flat()],
+      });
+      expect(slammed(run)).toEqual([landed(run) + 1]);
+      expect(of(run, 'Shockwave')[0]!.from.y).toBe(0);
+    });
+
+    it('takes the rest of its Rage as it slams, and is broken off by a Hit in the air', () => {
+      const intent = (k: number): Partial<Intent> => ({ jump: k === 0, jumpHeld: k < 40, special: k === 2 });
+      let m = match(tuning, 'Sledge Hammer', 50);
+      for (let k = 0; k < 40; k++) m = run(tuning, m, 1, intent(k));
+      expect(me(m).air).toBeDefined();
+      expect(me(m).rage!.points).toBe(50 - QUAKE.startCost!);
+      expect(me(run(tuning, m, 80, {})).rage!.points).toBe(0);
+      const up = leap(3, 40, { ticks: 40 }).final;
+      const down: SimState = { ...up, fighters: up.fighters.map((f, i) => (i === 0 ? { ...f, ...knockdown() } : f)) };
+      expect(of(runScript(tuning, down, [], 120), 'Shockwave')).toHaveLength(0);
+    });
   });
 
   it('frees a Bind it reaches, and a felled Fighter knocks others down on its way, for the wielder', () => {

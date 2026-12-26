@@ -10,6 +10,8 @@ import { inDuel, inventorySees, parseGeneratedName, runSeed, secondsToTicks, tra
 import type { TuningData } from '../tuning';
 import { Vector3 } from 'three';
 import { firstPersonBlocked } from '../render/firstPerson';
+import { BindCamera } from '../render/bindCamera';
+import { FovShift } from '../render/fovShift';
 import { cameraForHeight, placeOrbitCamera, placeShotCamera, placeThirdPersonCamera } from '../render/thirdPersonCamera';
 import { pickupViews, type PickupView } from '../render/pickupView';
 import { footstepReadout } from '../render/footstepRings';
@@ -163,6 +165,8 @@ export class DuelScreen implements MatchScreen {
   /** A Run that ended, its results screen not shown yet (it waits for the Final Blow Shot). */
   private runResult: RunResult | null = null;
   private readonly announcer = new MatchAnnouncer();
+  private readonly bindCamera = new BindCamera();
+  private readonly fovShift = new FovShift();
   /** The Arenas built ahead for the Match (`warmNextArena`). */
   private readonly warmed = new Set<string>();
   /** The Floors whose drawn models were built ahead during the descent onto them (`prepareDescent`). */
@@ -273,6 +277,8 @@ export class DuelScreen implements MatchScreen {
       }
       const { camera } = tuning;
       this.traitorChoice?.hide();
+      this.bindCamera.reset();
+      renderer.shiftFov(this.fovShift.reset());
       firstPerson.reset();
       firstPerson.apply(renderer.camera, null, shot.centre, 0, 0);
       renderer.setFirstPerson(-1);
@@ -290,6 +296,8 @@ export class DuelScreen implements MatchScreen {
       // A watching traitor picks the very Soldier it takes over next on the Floor Map.
       if (traitor) hud.map.onSoldier = (soldier) => local.askSoldier(soldier);
       const onTarget = this.traitorChoice?.update(matchTuning, before, curr, me, alpha, frozen ? 0 : elapsed, renderer.camera, yaw, renderer.collider) ?? false;
+      // Before the camera is placed: its collider keeps the near plane, as wide as the view, out of the walls.
+      renderer.shiftFov(onTarget || followed >= 0 || spectating ? this.fovShift.reset() : this.fovShift.update(frozen ? 0 : elapsed, mine, matchTuning, tuning.camera));
       if (onTarget) {
         // (The traitor's view placed the camera.)
       } else if (followed >= 0) placeOrbitCamera(renderer.camera, tuning.camera, lerpPosition(before, curr.duel, followed, alpha), yaw, renderer.collider);
@@ -297,6 +305,12 @@ export class DuelScreen implements MatchScreen {
       else if (spectating && fallen) placeOrbitCamera(renderer.camera, tuning.camera, fightCentre(before, curr.duel, alpha), yaw, renderer.collider);
       else if (spectating) placeOrbitCamera(renderer.camera, tuning.camera, fightCentre(before, curr.duel, alpha, 0), yaw, renderer.collider);
       else placeThirdPersonCamera(renderer.camera, cameraForHeight(tuning.camera, curr.duel.fighters[me]?.size?.height ?? 1), lerpPosition(before, curr.duel, me, alpha), yaw, local.pitch, renderer.collider);
+      // Its own Fighter in a Bind: swung round to the side of the two (first person stays in the head).
+      if (onTarget || followed >= 0 || spectating) this.bindCamera.reset();
+      else {
+        this.bindCamera.update(frozen ? 0 : elapsed, before, curr.duel, me, alpha);
+        this.bindCamera.apply(renderer.camera, tuning.camera, renderer.collider);
+      }
       const feet = lerpPosition(before, curr.duel, me, alpha);
       // First person steps back out while the Fighter Whirlwinds, is knocked down, falls or is not its own (a traitor's Soldier, a watcher).
       const own = !spectating && followed < 0;
@@ -335,6 +349,7 @@ export class DuelScreen implements MatchScreen {
 
   leave(curr: MatchState): void {
     this.stopSteps();
+    this.shell.renderer.shiftFov(0);
     removeEventListener('keydown', this.onKey);
     this.traitorChoice?.dispose();
     this.traitorChoice = null;
