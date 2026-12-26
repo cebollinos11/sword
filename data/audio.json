@@ -94,8 +94,7 @@
         "croc_old": { "pack": "plastic", "pitch": 0.78, "volume": 1.25 },
         "asturian_old": { "pack": "boots" },
         "templar_old": { "pack": "boots", "armour": true },
-        "tinman_old": { "pack": "boots", "pitch": 0.95, "volume": 1.1, "armour": true },
-        "vampiress_detailed": { "pack": "tile", "pitch": 1.08, "volume": 0.85 }
+        "tinman_old": { "pack": "boots", "pitch": 0.95, "volume": 1.1, "armour": true }
       },
       "rate": { "crouch": 0.94, "walk": 1, "run": 1.06 },
       "muffle": { "crouch": 1800, "walk": 0, "run": 0 },
@@ -196,8 +195,7 @@
       "croc_old": { "pack": "monster", "pitch": 0.75 },
       "wraith_old": { "pack": "monster", "pitch": 1.1 },
       "snowman_old": { "pack": "monster", "pitch": 0.9 },
-      "hamster_old": { "pack": "monster", "pitch": 1.4 },
-      "vampiress_detailed": { "pack": "female", "pitch": 1.05 }
+      "hamster_old": { "pack": "monster", "pitch": 1.4 }
     }
   },
   "music": {

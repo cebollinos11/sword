@@ -21,13 +21,11 @@ export const PSX_BODIES = [
 ] as const;
 
 /**
- * The models from before both: only for a Player to pick, as the `PSX_BODIES`, and listed last in the menu (`_detailed`: a main
- * model still to be put in its place).
+ * The models from before both: only for a Player to pick, as the `PSX_BODIES`, and listed last in the menu.
  */
 export const OLD_BODIES = [
   'female_old', 'monk_old', 'prince_old', 'brawler_old', 'librarian_old', 'duelist_old', 'snake_old', 'wraith_old', 'asturian_old',
   'templar_old', 'uruk_old', 'croc_old', 'tinman_old', 'goblin_old', 'ranger_old', 'vampiress_old', 'hamster_old', 'snowman_old',
-  'vampiress_detailed',
 ] as const;
 
 /** Every Body model there is, in the menu's order. */
@@ -50,7 +48,6 @@ const MODEL_FILES: Partial<Record<BodyModelName, BodyModelName>> = {
   croc: 'croc_psx',
   tinman: 'tinman_psx',
   ranger: 'ranger_psx',
-  vampiress: 'vampiress_psx',
   hamster: 'hamster_psx',
   snowman: 'snowman_psx',
 };
@@ -131,7 +128,6 @@ const OLD_LABELS: Record<(typeof OLD_BODIES)[number], string> = {
   vampiress_old: 'Vampiress (old)',
   hamster_old: 'Hamster (old)',
   snowman_old: 'Snowman (old)',
-  vampiress_detailed: 'Vampiress (detailed)',
 };
 
 /** Each model's name in the menu. */

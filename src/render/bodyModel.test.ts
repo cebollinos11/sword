@@ -12,8 +12,8 @@ describe('the Body models', () => {
       expect(isBody(psx)).toBe(true);
     }
     for (const old of OLD_BODIES) {
-      expect(BODY_MODELS as readonly string[], old).toContain(old.replace(/_(old|detailed)$/, ''));
-      expect(BODY_LABELS[old]).toMatch(/ \((old|detailed)\)$/);
+      expect(BODY_MODELS as readonly string[], old).toContain(old.replace(/_old$/, ''));
+      expect(BODY_LABELS[old]).toMatch(/ \(old\)$/);
       expect(isBody(old)).toBe(true);
     }
     const random = vi.spyOn(Math, 'random');

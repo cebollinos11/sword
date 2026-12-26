@@ -2,7 +2,7 @@
 Generates the Vampiress Body: "The Bat Countess", a haughty duellist in a black
 gown, with a wide collar of two bat wings and a Team-coloured wing of a cloak.
 
-    python art/build_vampiress_detailed.py [--save] [--no-ao]
+    python art/build_vampiress.py [--save] [--no-ao]
 
 A painted Body: how it is made, and the flags, are in art/painted_body.py.
 """
@@ -13,7 +13,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from painted_body import *  # noqa: E402,F403
 import body_common as bc  # noqa: E402
 
-M = Model('vampiress_detailed')
+M = Model('vampiress')
 add = M.add
 
 
