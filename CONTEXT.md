@@ -364,6 +364,10 @@ _Avoid_: Cutscene, disarm cam
 The player's own view narrowing or widening by a few degrees, eased, with what its Fighter does (`src/render/fovShift.ts`). It narrows while it aims (`camera.fovAim`): a Throw's or a wave's Wind-up, a Fan of Knives, a Whirlwind's coil, a body carried to be flung; and in a Bind (`fovBind`), either side of it. It widens on a burst of power (`fovPower`): a Whirlwind's Spin, an Earthshaker. 0 turns each off. Render only; the crosshair stays on what it was on. Not for a player whose system asks for reduced motion.
 _Avoid_: Zoom, scope
 
+**Charge Ring**:
+The ring round the local Player's crosshair (`src/play/chargeRing.ts`) that fills while they hold a move that does nothing if let go too soon (a Whirlwind's coil, a Crescent Wave's charge), and flashes and turns gold once it is armed, staying so while it is held on. In a Battle too, which has no crosshair. Render only; not for a move that needs no hold (an Attack, a Throw, a Flail's Spin-up).
+_Avoid_: Loading circle, cooldown
+
 **Damage Numbers**:
 The damage a Fighter takes, floated up over where it landed for about a second and fading: red when the hurt Fighter is the local Player's, gold for anyone else. A Heavy Blow's number ends in "!" ("26!"). Every blow that deals damage counts (Hit, Throwable Hit, Kick, Chain Knockdown, a hurting Landing); a blow that deals none (a Block, a teammate) shows nothing. The player's **Damage Numbers** setting (in-game and title menu, on by default, remembered) turns them off. Render-only, read from each Tick's events: peers may differ.
 _Avoid_: Damage popups, floating text

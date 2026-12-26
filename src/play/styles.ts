@@ -1,4 +1,5 @@
 import { BATTLE_HUD_CSS } from './battleHud';
+import { CHARGE_RING_CSS } from './chargeRing';
 import { TROOP_CHOICE_CSS } from './troopChoice';
 import { PLAYER_TAGS_CSS } from './playerTags';
 import { DAMAGE_NUMBERS_CSS } from './damageNumbers';
@@ -224,6 +225,6 @@ export function ensurePlayStyles(): void {
   if (injected) return;
   injected = true;
   const style = document.createElement('style');
-  style.textContent = PIXEL_CSS + CURSOR_CSS + CSS + MENU_CSS + FLOOR_MAP_CSS + INVENTORY_CSS + BATTLE_HUD_CSS + TROOP_CHOICE_CSS + PLAYER_TAGS_CSS + DAMAGE_NUMBERS_CSS + SPOTTED_MARKS_CSS + GRADE_CSS;
+  style.textContent = PIXEL_CSS + CURSOR_CSS + CSS + MENU_CSS + FLOOR_MAP_CSS + INVENTORY_CSS + BATTLE_HUD_CSS + CHARGE_RING_CSS + TROOP_CHOICE_CSS + PLAYER_TAGS_CSS + DAMAGE_NUMBERS_CSS + SPOTTED_MARKS_CSS + GRADE_CSS;
   document.head.append(style);
 }

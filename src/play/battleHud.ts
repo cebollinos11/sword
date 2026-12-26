@@ -25,6 +25,7 @@ import { startingTickets, type BattleTuning, type TuningData } from '../tuning';
 import { Minimap } from '../render/minimap';
 import type { Ping } from '../net';
 import { disarmedLine, showLine } from './disarmedLine';
+import { ChargeRing } from './chargeRing';
 import { RageBar } from './rageBar';
 import { statsText } from './statsText';
 import { TroopChoice, type TroopCard } from './troopChoice';
@@ -235,6 +236,7 @@ export class BattleHud {
   private statsAt = 0;
   /** The local Player's Rage and Special, at the bottom centre. */
   private readonly rage = new RageBar();
+  private readonly charge = new ChargeRing();
 
   constructor(
     container: HTMLElement,
@@ -295,7 +297,7 @@ export class BattleHud {
     key.textContent = 'N: map';
     this.stats.className = 'hud-stats';
     this.troops.onPick = (troop) => this.onTroop(troop);
-    this.root.append(strip, me, this.rage.root, this.map, key, this.stats, this.disarmed, this.troops.root, this.banner, this.results);
+    this.root.append(strip, me, this.charge.root, this.rage.root, this.map, key, this.stats, this.disarmed, this.troops.root, this.banner, this.results);
     container.append(this.root);
   }
 
@@ -336,6 +338,7 @@ export class BattleHud {
     showLine(this.disarmed, disarmedLine(match, me));
     const f = duel.fighters[me];
     this.rage.update(f, this.tuning, duel.tick);
+    this.charge.update(f, this.tuning);
     const record = playerRecord(duel, me);
     const status = playerStatus(duel, me);
     let hp = f && inDuel(f) ? f.hp : 0;
