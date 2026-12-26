@@ -1,11 +1,11 @@
 import * as THREE from 'three';
-import type { BladeTransform, JointName, Vec3 } from '../sim';
+import { armTrail, TRAILING_POLE, type BladeTransform, type JointName, type Vec3 } from '../sim';
 import type { Size, SkeletonTuning } from '../tuning';
 import { headRotation, type HeadTurn } from './headLook';
 
 /**
  * Drives a skinned Body model's bones from a solved Skeleton. The model's
- * bones run between the Skeleton's joints (art/build_female.py), so each bone
+ * bones run between the Skeleton's joints (art/body_common.py), so each bone
  * is placed at its joint and turned by however far its frame (its direction
  * plus a second axis that fixes its roll) has turned from the rest pose.
  */
@@ -138,8 +138,14 @@ export function boneFrames(j: Joints, blade?: BladeTransform, offBlade?: BladeTr
     const shoulder = j[`${side}Shoulder`];
     const elbow = j[`${side}Elbow`];
     const hand = j[`${side}Hand`];
+    const reach = between(shoulder, hand);
     const pole = shoulderLeft.clone().multiplyScalar(0.6 * out).sub(spineUp).addScaledVector(chestForward, -0.4);
-    const hinge = new THREE.Vector3().crossVectors(between(shoulder, hand), pole);
+    const trail = armTrail(reach.dot(spineUp), reach.dot(chestForward), reach.length());
+    if (trail > 0) {
+      const t = TRAILING_POLE;
+      pole.lerp(shoulderLeft.clone().multiplyScalar(t.x * out).addScaledVector(spineUp, t.y).addScaledVector(chestForward, t.z), trail);
+    }
+    const hinge = new THREE.Vector3().crossVectors(reach, pole);
     const forearm = frame(between(elbow, hand), hinge);
     frames[`upperArm_${s}`] = { origin: vec(shoulder), rotation: frame(between(shoulder, elbow), hinge) };
     frames[`forearm_${s}`] = { origin: vec(elbow), rotation: forearm };

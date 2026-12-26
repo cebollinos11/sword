@@ -280,6 +280,38 @@ export function offHandPull(shoulder: Vec3, spot: Vec3, reach: number): Vec3 {
 /** Which way the sword arm's elbow bends with a one-handed Weapon (Fighter-local, before the spine turns it); the off arm's is its mirror. */
 const ONE_HANDED_POLE: Vec3 = { x: 0.6, y: -1, z: -0.4 };
 
+/**
+ * Which way an elbow bends while its arm trails down and behind the body (torso-local, like the poles above, the off arm's its mirror):
+ * out and back, so the elbow is the high point and the forearm folds down from it. The poles above, made for a hand in front, point
+ * under such an arm and would bend the elbow backward.
+ */
+export const TRAILING_POLE: Vec3 = { x: 0.6, y: 0, z: -1 };
+
+/** An arm starts to trail once its hand is this share of its shoulder-to-hand distance behind the torso, and wholly does by `TRAIL_FULL`. */
+const TRAIL_FROM = 0.3;
+const TRAIL_FULL = 0.5;
+/** ...provided the hand is below the shoulder: wholly by this share of the distance, not at all level with it or above. */
+const TRAIL_DOWN = 0.2;
+
+/** 0..1: how far an arm trails behind the body, its hand `up` and `ahead` (m, along the torso's own axes) of its shoulder and `reach` from it. */
+export function armTrail(up: number, ahead: number, reach: number): number {
+  if (reach < 1e-9) return 0;
+  const behind = Math.min(1, Math.max(0, (-ahead / reach - TRAIL_FROM) / (TRAIL_FULL - TRAIL_FROM)));
+  return behind * Math.min(1, Math.max(0, -up / reach / TRAIL_DOWN));
+}
+
+/**
+ * The Fighter-local pole of an arm reaching by (`dx`, `dy`, `dz`) from its shoulder, on a spine leaned and twisted as `spine` takes it:
+ * `pole` (`side` 1 for the sword arm, -1 its mirror), giving way to `TRAILING_POLE` as the arm trails. Left in `out*`.
+ */
+function armPole(pole: Vec3, side: number, dx: number, dy: number, dz: number, cl: number, sl: number, ct: number, st: number): void {
+  // The reach along the torso's own axes: `spine` undone.
+  const z1 = dx * st + dz * ct;
+  const trail = armTrail(dy * cl + z1 * sl, z1 * cl - dy * sl, Math.sqrt(dx * dx + dy * dy + dz * dz));
+  if (trail === 0) spine(side * pole.x, pole.y, pole.z, cl, sl, ct, st);
+  else spine(side * (pole.x + (TRAILING_POLE.x - pole.x) * trail), pole.y + (TRAILING_POLE.y - pole.y) * trail, pole.z + (TRAILING_POLE.z - pole.z) * trail, cl, sl, ct, st);
+}
+
 /** `v` leaned (about x, cosine `cl` and sine `sl`) and then twisted (about y, `ct` and `st`), as the spine turns it: left in `out*`. */
 function spine(x: number, y: number, z: number, cl: number, sl: number, ct: number, st: number): void {
   const y1 = y * cl - z * sl;
@@ -354,19 +386,11 @@ export function solveSkeleton(targets: PoseTargets, s: SkeletonTuning, weapon: W
   const hip = targets.hip;
   // Elbows bend down and back, out of the way of a one-handed sword; both hands on a two-handed grip in front of the body
   // bend them down and out instead, so the forearms reach round the body to the grip rather than through it.
-  // A shield's off arm bends its elbow down and out too, so its forearm lies across the chest with the shield on it.
+  // A shield's off arm bends its elbow down and out too, so its forearm lies across the chest with the shield on it. An arm trailing behind the body bends out and back (`armPole`).
   const twoHanded = weapon.grip === 'twoHanded';
   const pole = twoHanded ? TWO_HANDED_POLE : ONE_HANDED_POLE;
-  spine(pole.x, pole.y, pole.z, cl, sl, ct, st);
-  const rightPoleX = outX;
-  const rightPoleY = outY;
-  const rightPoleZ = outZ;
   // The off arm's pole is the sword arm's (or, with a shield, the two-handed one) mirrored in x.
   const offPole = weapon.shield ? TWO_HANDED_POLE : pole;
-  spine(-offPole.x, offPole.y, offPole.z, cl, sl, ct, st);
-  const leftPoleX = outX;
-  const leftPoleY = outY;
-  const leftPoleZ = outZ;
   // Aiming up/down swings hands and Weapon about the chest (rotateX is positive downward).
   const aimDeg = -((gait.aim ?? 0) * 180) / Math.PI;
   const aiming = aimDeg !== 0;
@@ -439,6 +463,10 @@ export function solveSkeleton(targets: PoseTargets, s: SkeletonTuning, weapon: W
     rightTargetY = rightTargetY + (out ? 0 : toY * pull) * (1 - free);
     rightTargetZ = rightTargetZ + (out ? 0 : toZ * pull) * (1 - free);
   }
+  armPole(pole, 1, rightTargetX - rightShoulderX, rightTargetY - rightShoulderY, rightTargetZ - rightShoulderZ, cl, sl, ct, st);
+  const rightPoleX = outX;
+  const rightPoleY = outY;
+  const rightPoleZ = outZ;
   ik(rightShoulderX, rightShoulderY, rightShoulderZ, rightTargetX, rightTargetY, rightTargetZ, s.upperArm, s.forearm, rightPoleX, rightPoleY, rightPoleZ);
   let rightElbowX = midX;
   let rightElbowY = midY;
@@ -474,6 +502,10 @@ export function solveSkeleton(targets: PoseTargets, s: SkeletonTuning, weapon: W
       leftTargetZ = outZ + (leftTargetZ - outZ) * free;
     }
   }
+  armPole(offPole, -1, leftTargetX - leftShoulderX, leftTargetY - leftShoulderY, leftTargetZ - leftShoulderZ, cl, sl, ct, st);
+  const leftPoleX = outX;
+  const leftPoleY = outY;
+  const leftPoleZ = outZ;
   ik(leftShoulderX, leftShoulderY, leftShoulderZ, leftTargetX, leftTargetY, leftTargetZ, s.upperArm, s.forearm, leftPoleX, leftPoleY, leftPoleZ);
   let leftElbowX = midX;
   let leftElbowY = midY;

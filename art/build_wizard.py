@@ -1,178 +1,20 @@
 """
 Generates the Wizard Body: an old wanderer in a grey robe, with a long beard, a
-tall crooked hat and a Team-coloured cloak.
+wide hat whose tall crown has folded over, and a Team-coloured cloak.
 
-    python art/build_wizard.py [--save] [--no-ao]      (needs `pip install bpy numpy scipy`)
+    python art/build_wizard.py [--save] [--no-ao]
 
-or exec it inside Blender with `SAVE = True`. `--save` writes art/wizard.blend and
-public/models/wizard.glb; without it the model is only built (e.g. to preview).
-
-Unlike the other generators, every piece here is a parametric surface P(u, v).
-It is sampled coarsely for the game's mesh and at every texel for the texture, so
-folds, strands and wrinkles far finer than the triangles (and the ray-cast ambient
-occlusion between the pieces) are baked into one painted atlas. Mirrored pieces
-(sleeves, hands, boots) share their texels.
-
-Rest pose and axes as in body_common.py: facing -Y, left on +X, T-pose, metres.
+A painted Body: how it is made, and the flags, are in art/painted_body.py.
 """
-import math
 import os
 import sys
 
-import bpy
-import numpy as np
-from mathutils import Vector
-from mathutils.bvhtree import BVHTree
-from scipy.interpolate import CubicSpline, PchipInterpolator
-from scipy.ndimage import gaussian_filter, map_coordinates, spline_filter, zoom
-
-HERE = os.path.dirname(os.path.abspath(__file__))
-if HERE not in sys.path:
-    sys.path.insert(0, HERE)
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from painted_body import *  # noqa: E402,F403
 import body_common as bc  # noqa: E402
 
-SAVE = globals().get('SAVE', '--save' in sys.argv)
-AO = globals().get('AO', '--no-ao' not in sys.argv)
-ATLAS = 1024
-SUPER = 2  # painted this many times larger, then box-filtered down
-PAD = 3  # texels of border round each piece's rectangle
-
-rng = np.random.default_rng(7)
-PI = math.pi
-
-# ---------------------------------------------------------------- small maths
-
-
-def sm(e0, e1, x):
-    t = np.clip((x - e0) / (e1 - e0), 0, 1)
-    return t * t * (3 - 2 * t)
-
-
-def gauss(x, w):
-    return np.exp(-(x / w) ** 2)
-
-
-def xyz(x, y, z):
-    return np.stack(np.broadcast_arrays(x, y, z), -1).astype(float)
-
-
-def profile(rows):
-    """Rows of (t, a, b, ...) as a smooth function t -> [a, b, ...], never overshooting the rows."""
-    rows = sorted(rows)
-    f = PchipInterpolator([r[0] for r in rows], np.array([r[1:] for r in rows], float))
-    return lambda t: np.moveaxis(f(np.clip(t, rows[0][0], rows[-1][0])), -1, 0)
-
-
-VOLUME = gaussian_filter(rng.random((48, 48, 48)), 0.8, mode='wrap')
-VOLUME = spline_filter((VOLUME - VOLUME.mean()) / (VOLUME.std() * 2.5), mode='grid-wrap')
-
-
-def noise(P, freq):
-    """Smooth noise of about -1..1 at the points P (any shape, last axis 3)."""
-    q = np.moveaxis(np.asarray(P, float) * freq, -1, 0)
-    return map_coordinates(VOLUME, q % 48, order=3, mode='grid-wrap', prefilter=False)
-
-
-def noise2(a, b, seed=0.0):
-    return noise(xyz(a, b, seed), 1.0)
-
-
-def rgb(h):
-    return np.array([(h >> 16) & 255, (h >> 8) & 255, h & 255]) / 255.0
-
-
-class Paint:
-    """A piece's colours: a base, then layers put over it by mask."""
-
-    def __init__(self, shape, base):
-        self.c = np.zeros(shape + (3,)) + rgb(base)
-
-    def put(self, mask, colour, alpha=1.0):
-        a = np.broadcast_to(np.asarray(mask, float) * alpha, self.c.shape[:2])[..., None]
-        self.c = self.c * (1 - a) + (rgb(colour) if np.isscalar(colour) else colour) * a
-        return self
-
-    def mul(self, k):
-        self.c = self.c * np.asarray(k)[..., None]
-        return self
-
-# ---------------------------------------------------------------- pieces
-
-
-class Piece:
-    """
-    A surface `fn(u, v, fine)` over the unit square, sampled at `us` x `vs` for the mesh. `paint(u, v, P, N)` gives its
-    colours, `weights(p)` a vertex's bones. `size` is its rectangle in the atlas (texels), `closed` whether u wraps round,
-    `mirror` whether the right side gets a copy, `team` whether it is drawn in the Team colour. `axis(P)`: the inside
-    its faces point away from (default: the middle of each ring).
-    """
-
-    def __init__(self, name, fn, us, vs, size, paint, weights, closed=True, mirror=False, team=False, axis=None, ao=1.0, bump=1.0):
-        self.name, self.fn, self.size, self.paint, self.weights = name, fn, size, paint, weights
-        self.us = np.linspace(0, 1, us + 1) if np.isscalar(us) else np.asarray(us, float)
-        self.vs = np.linspace(0, 1, vs + 1) if np.isscalar(vs) else np.asarray(vs, float)
-        self.closed, self.mirror, self.team, self.ao, self.bump = closed, mirror, team, ao, bump
-        self.sign = 1.0
-        u, v = np.meshgrid(np.linspace(0, 1, 41), np.linspace(0, 1, 41))
-        P = fn(u, v, False)
-        centre = axis(P) if axis else P[:, :-1].mean(1, keepdims=True)
-        if (self.normals(u, v, False) * (P - centre)).sum(-1).mean() < 0:
-            self.sign = -1.0
-
-    def normals(self, u, v, fine):
-        e = 1e-3 if fine else 6e-3
-        wrap = (lambda x: x % 1.0) if self.closed else (lambda x: np.clip(x, 0, 1))
-        clip = lambda x: np.clip(x, 0, 1)
-        # Just inside the ends, where a tube closed to a point has no direction round it.
-        v = np.clip(v, 0.004, 0.996)
-        du = self.fn(wrap(u + e), v, fine) - self.fn(wrap(u - e), v, fine)
-        dv = self.fn(u, clip(v + e), fine) - self.fn(u, clip(v - e), fine)
-        n = np.cross(du, dv)
-        return self.sign * n / np.maximum(np.linalg.norm(n, axis=-1, keepdims=True), 1e-12)
-
-
-PIECES = []
-
-
-def add(*a, **k):
-    PIECES.append(Piece(*a, **k))
-
-
-def ring(theta, rx, ry, y0, z):
-    """A point round the body: theta 0 in front, +pi/2 on its left."""
-    return xyz(rx * np.sin(theta), y0 - ry * np.cos(theta), z)
-
-
-def turn(u):
-    return (u - 0.5) * 2 * PI
-
-
-def tube(path, radii, ref, ridges=0.0, n_ridges=5, seed=0.0, sup=2.0):
-    """A tube along `path` (points), its `radii` (across, toward `ref`) given at the same points; `ridges` groove it lengthwise."""
-    t = np.linspace(0, 1, len(path))
-    c = CubicSpline(t, np.array(path, float))
-    r = PchipInterpolator(t, np.array(radii, float))
-    ref = np.array(ref, float)
-
-    def fn(u, v, fine):
-        a = c(v, 1)
-        a = a / np.linalg.norm(a, axis=-1, keepdims=True)
-        w = ref - a * (a @ ref)[..., None]
-        w = w / np.linalg.norm(w, axis=-1, keepdims=True)
-        s = np.cross(w, a)
-        ang = u * 2 * PI
-        k = 1.0
-        if ridges:
-            k = 1 + ridges * np.cos(ang * n_ridges + 2.5 * np.sin(v * 5 + seed)) * np.sin(PI * np.clip(v * 1.2, 0, 1))
-            if fine:
-                k = k + 0.10 * noise2(u * 40 + 1.5 * np.sin(v * 7 + seed), v * 3, seed + 3)
-        cs, sn = np.cos(ang), np.sin(ang)
-        q = (np.abs(cs) ** sup + np.abs(sn) ** sup) ** (-1 / sup)
-        rr = r(v)
-        return c(v) + s * (rr[..., 0] * cs * q * k)[..., None] + w * (rr[..., 1] * sn * q * k)[..., None]
-
-    return fn
-
+M = Model('wizard')
+add = M.add
 
 # ---- colours (sRGB)
 GREY = 0x85878a
@@ -186,25 +28,6 @@ HAIR = 0xc9c5bb
 HAIR_DARK = 0x77736d
 HAIR_LIGHT = 0xf0eee7
 SKIN = 0xd6a88a
-
-
-def cloth(p, P, amount=0.05, freq=110):
-    """Woven wool: a fine thread and slow blotches of wear."""
-    weave = noise(P, freq) * 0.6 + noise(P * np.array([1, 1, 0.12]), 260) * 0.6
-    return p.mul(1 + amount * weave + 0.07 * noise(P, 9))
-
-
-def runes(s, t, seed=0):
-    """A band of angular embroidery: `s` counts the figures along it, `t` runs 0..1 across it. A 0..1 mask."""
-    c = np.floor(s)
-    x = (s - c) * 2 - 1
-    y = t * 2 - 1
-    kind = (c.astype(int) * 7 + seed) % 3
-    dia = np.abs(np.abs(x) + np.abs(y) * 0.8 - 0.55) < 0.13
-    zig = np.abs(np.abs(x) * 1.1 - 0.55 - y * 0.45) < 0.13
-    bar = (np.abs(np.abs(x) - 0.3) < 0.1) | (np.abs(y - x * 0.8) < 0.14)
-    inside = (np.abs(x) < 0.8) & (np.abs(y) < 0.72)
-    return np.where(kind == 0, dia, np.where(kind == 1, zig, bar)) & inside
 
 
 # ================================================================ the robe
@@ -304,21 +127,6 @@ def paint_belt(u, v, P, N):
 add('belt', belt, 24, 2, (400, 26), paint_belt, bc.trunk_weights)
 
 
-def slab(centre, half, power=4.0, tilt=0.0):
-    """A rounded box with its front to -Y, turned `tilt` about the upright; v runs from its middle at the back to its middle in front."""
-    c, s = math.cos(tilt), math.sin(tilt)
-
-    def fn(u, v, fine):
-        a, b = u * 2 * PI, (v - 0.5) * PI
-        f = lambda x, e=2 / power: np.sign(x) * np.abs(x) ** e
-        x = half[0] * f(np.cos(b)) * f(np.cos(a))
-        z = half[2] * f(np.cos(b)) * f(np.sin(a))
-        y = -half[1] * f(np.sin(b))
-        return xyz(centre[0] + c * x - s * y, centre[1] + s * x + c * y, centre[2] + z)
-
-    return fn
-
-
 BUCKLE = (0.0, -0.127, 1.141)
 
 
@@ -331,7 +139,6 @@ def paint_buckle(u, v, P, N):
     return p.c
 
 
-SLAB_V = [0.25, 0.5, 0.72, 1.0]
 add('buckle', slab(BUCKLE, (0.031, 0.009, 0.031), 7), 8, SLAB_V, (44, 44), paint_buckle, bc.trunk_weights)
 POUCH = (0.128, -0.106, 1.075)
 
@@ -394,10 +201,6 @@ def mantle(u, v, fine):
     return P + out * d[..., None]
 
 
-# Team-coloured cloth is painted in light greys, which the game multiplies by the colour.
-TEAM, TEAM_DARK, TEAM_LIGHT = 0xc4c4c4, 0x6c6c6c, 0xffffff
-
-
 def paint_mantle(u, v, P, N):
     p = Paint(u.shape, TEAM)
     band = (v > 0.80) & (v < 0.96)
@@ -405,12 +208,6 @@ def paint_mantle(u, v, P, N):
     p.put(band & runes(u * 44, (v - 0.80) / 0.16, 2), TEAM_LIGHT, 0.9)
     p.put(v > 0.975, TEAM_DARK, 0.6)
     return cloth(p, P, 0.06).c
-
-
-def mantle_weights(p):
-    side = 'L' if p.x > 0 else 'R'
-    arm = bc.smooth(0.10, 0.24, abs(p.x)) * 0.92
-    return bc.blend(bc.trunk_weights(p, neck=(1.585, 1.68)), {f'upperArm_{side}': 1}, arm)
 
 
 add('mantle', mantle, 32, [0, 0.3, 0.55, 0.8, 1], (500, 120), paint_mantle, mantle_weights, team=True,
@@ -492,14 +289,8 @@ def paint_sleeve(u, v, P, N):
     return p.c
 
 
-def sleeve_weights(p):
-    fore = bc.smooth(0.44, 0.56, p.x)
-    w = {'upperArm_L': 1 - fore, 'forearm_L': fore}
-    return bc.blend(w, {'spine': 1}, bc.smooth(0.21, 0.12, p.x) * 0.7)
-
-
 SLEEVE_X = np.array([0.12, 0.20, 0.30, 0.40, 0.47, 0.53, 0.61, 0.69, 0.755])
-add('sleeve', sleeve, 12, np.concatenate([(SLEEVE_X - 0.12) / 0.635 * 0.8, [0.812, 1.0]]), (190, 300), paint_sleeve, sleeve_weights, mirror=True)
+add('sleeve', sleeve, 12, np.concatenate([(SLEEVE_X - 0.12) / 0.635 * 0.8, [0.812, 1.0]]), (190, 300), paint_sleeve, arm_weights, mirror=True)
 
 # The tight sleeve of the shirt under it.
 
@@ -516,7 +307,6 @@ add('wrist', tube([(0.54, 0, 1.52), (0.64, 0, 1.52), (0.72, 0, 1.522), (0.788, 0
     lambda p: bc.blend({'forearm_L': 1}, {'hand_L': 1}, bc.smooth(0.73, 0.79, p.x)), mirror=True)
 
 # ================================================================ hands: closed on a grip running along Y through GRIP
-GRIP = (bc.HAND_X + 0.03, 1.52)  # as FIST in src/render/bodyRig.ts
 
 
 def paint_hand(u, v, P, N):
@@ -528,18 +318,7 @@ def paint_hand(u, v, P, N):
     return p.c
 
 
-hand = bc.rigid('hand_L')
-add('palm', tube([(0.768, 0, 1.526), (0.786, 0.0, 1.536), (0.806, 0, 1.546), (0.818, -0.001, 1.546), (0.824, -0.001, 1.542)],
-                 [(0.024, 0.016), (0.034, 0.019), (0.041, 0.016), (0.036, 0.011), (0.002, 0.002)], (0, 0, 1), sup=2.6), 8, [0, 0.25, 0.5, 0.75, 1],
-    (56, 56), paint_hand, hand, mirror=True)
-for i, (y, r, size) in enumerate([(-0.030, 0.0100, 1.0), (-0.0105, 0.0105, 1.05), (0.0095, 0.0100, 1.0), (0.028, 0.0088, 0.92)]):
-    arc = []
-    for deg in (100, 58, 12, -38, -88, -128):
-        a = math.radians(deg)
-        arc.append((GRIP[0] + 0.0275 * size * math.cos(a), y * (1.0 if deg > 0 else 0.94), GRIP[1] + 0.0265 * size * math.sin(a)))
-    add(f'finger{i}', tube(arc, [(r, r)] * 4 + [(r * 0.95, r * 0.9), (r * 0.1, r * 0.1)], (0, 1, 0)), 5, 5, (24, 48), paint_hand, hand, mirror=True)
-add('thumb', tube([(0.778, -0.026, 1.532), (0.782, -0.044, 1.518), (0.796, -0.050, 1.500), (0.818, -0.046, 1.490), (0.832, -0.040, 1.492)],
-                  [(0.012, 0.012), (0.0125, 0.012), (0.0115, 0.011), (0.011, 0.010), (0.001, 0.001)], (0, 1, 0.3)), 6, 4, (32, 40), paint_hand, hand, mirror=True)
+M.hands(paint_hand)
 
 # ================================================================ boots and legs
 
@@ -560,18 +339,7 @@ add('shaft', tube([(0.1, 0.006, 0.055), (0.1, 0.006, 0.12), (0.1, 0.010, 0.28), 
                   [(0.043, 0.050), (0.042, 0.050), (0.054, 0.060), (0.060, 0.064)], (0, 1, 0)), 10, 4, (110, 120), paint_boot, bc.leg_weights, mirror=True)
 
 
-def foot(u, v, fine):
-    f = profile([(0, 0.001, 0.036, 0.034), (0.06, 0.042, 0.080, 0), (0.3, 0.046, 0.098, 0), (0.55, 0.050, 0.074, 0), (0.8, 0.052, 0.060, 0), (0.95, 0.038, 0.050, 0.006), (1.0, 0.001, 0.028, 0.026)])
-    w, top, bottom = f(v)
-    a = u * 2 * PI
-    c, s = np.cos(a), np.sin(a)
-    y = 0.066 - v * 0.285
-    q = np.sign(s) * np.abs(s) ** np.where(s < 0, 0.45, 0.9)
-    crease = 0.003 * np.cos(y * 220) * gauss(y + 0.09, 0.03) * (s > 0) if fine else 0.0
-    return xyz(0.1 + 0.010 * v * v + w * np.sign(c) * np.abs(c) ** 0.8, y, (top + bottom) / 2 + (top - bottom) / 2 * q + crease)
-
-
-add('foot', foot, 10, [0, 0.06, 0.35, 0.6, 0.9, 1.0], (110, 100), paint_boot, bc.foot_weights, mirror=True)
+M.feet(paint_boot)
 add('leg', tube([(0.098, 0, 0.98), (0.1, 0, 0.78), (0.1, 0, 0.56), (0.1, 0.004, 0.40)], [(0.066, 0.070), (0.062, 0.066), (0.050, 0.054), (0.046, 0.050)], (0, 1, 0)),
     8, 3, (48, 72), lambda u, v, P, N: cloth(Paint(u.shape, 0x3f3b39), P).c, bc.leg_weights, mirror=True)
 
@@ -581,12 +349,6 @@ HEAD = profile([  # z: half width, front, back
     (1.710, 0.072, 0.089, 0.100), (1.740, 0.073, 0.091, 0.102), (1.775, 0.068, 0.082, 0.096), (1.800, 0.050, 0.062, 0.075)])
 HEAD_ZS = np.array([1.56, 1.61, 1.640, 1.655, 1.667, 1.678, 1.690, 1.702, 1.713, 1.724, 1.734, 1.750, 1.785])
 EYE = (0.0315, 1.7085)
-
-
-def face_angle(u):
-    """Columns crowd toward the front, where the face is."""
-    t = turn(u)
-    return t - 0.80 * np.sin(t) + 0.06 * np.sin(2 * t)
 
 
 def head(u, v, fine):
@@ -659,25 +421,12 @@ add('head', head, 24, (HEAD_ZS - 1.56) / (1.785 - 1.56), (330, 250), paint_head,
 # ================================================================ beard, moustache, brows and hair
 
 
+HAIRS = (HAIR, HAIR_DARK, HAIR_LIGHT)
+
+
 def paint_hair(u, v, P, N, n=60, seed=0.0, dark=0.0):
-    wave = 1.6 * np.sin(v * 9 + seed) + 0.8 * np.sin(v * 23 + 2 * seed)
-    s = 0.6 * noise2(u * n + wave, v * 2.5, seed) + 0.5 * noise2(u * n * 3 + 2 * wave, v * 5, seed + 9)
-    p = Paint(u.shape, HAIR)
-    p.put(sm(0.0, -0.8, s), HAIR_DARK, 0.75)
-    p.put(sm(0.05, 0.8, s), HAIR_LIGHT, 0.85)
+    p = hair(u.shape, u, v, *HAIRS, n, seed)
     return p.put(1.0, HAIR_DARK, dark) if dark else p
-
-
-def strands(seed, n=60, root=0.0, grey=0.0):
-    def paint(u, v, P, N):
-        p = paint_hair(u, v, P, N, n, seed)
-        return p.put(sm(0.35, 0.0, v), HAIR_DARK, root).put(1.0, HAIR_DARK, grey).c
-    return paint
-
-
-def falling(lo, hi):
-    """Hair on the head at `hi` and above, lying on the chest and back at `lo` and below."""
-    return lambda p: (lambda h: {'head': h, 'spine': 1 - h})(bc.smooth(lo, hi, p.z))
 
 
 BEARD = profile([  # v from the jaw down to the tip: z, y, half width, half depth
@@ -708,8 +457,8 @@ def paint_beard(u, v, P, N):
 add('beard', beard, 18, [0, 0.07, 0.16, 0.28, 0.42, 0.58, 0.74, 0.88, 1.0], (270, 270), paint_beard, falling(1.42, 1.64), ao=0.7)
 
 
-def lock(name, path, radii, ref, sides=6, segs=5, size=(44, 90), weights=falling(1.42, 1.64), mirror=True, seed=0.0, root=0.0, grey=0.0, **k):
-    add(name, tube(path, radii, ref, ridges=0.10, n_ridges=3, seed=seed), sides, segs, size, strands(seed, 14, root, grey), weights, mirror=mirror, ao=0.7, **k)
+def lock(name, path, radii, ref, **k):
+    M.lock(name, path, radii, ref, HAIRS, **k)
 
 
 lock('moustache', [(0.002, -0.106, 1.660), (0.020, -0.110, 1.657), (0.043, -0.101, 1.636), (0.057, -0.106, 1.595), (0.060, -0.140, 1.535), (0.054, -0.180, 1.470)],
@@ -751,6 +500,9 @@ HAT = profile([  # v: radius, height
     (0.52, 0.125, 0.085), (0.62, 0.100, 0.175), (0.72, 0.075, 0.270), (0.82, 0.052, 0.375), (0.92, 0.029, 0.490), (1.0, 0.002, 0.595)])
 HAT_VS = [0.0, 0.1, 0.2, 0.25, 0.31, 0.38, 0.45, 0.53, 0.61, 0.69, 0.76, 0.83, 0.90, 0.955, 1.0]
 HAT_BASE = 1.752
+SLUMP = profile([  # up the cone: where its middle has sunk to (x, y, z), how far it is tipped to his right (radians), how flat it lies
+    (0.03, 0.0, 0.0, 0.024, 0.0, 1.0), (0.085, -0.012, 0.004, 0.038, 0.36, 0.80), (0.175, -0.092, 0.022, 0.042, 1.20, 0.42), (0.27, -0.190, 0.040, 0.040, 1.50, 0.46),
+    (0.375, -0.300, 0.062, 0.022, 1.95, 0.62), (0.49, -0.395, 0.092, -0.048, 2.25, 0.85), (0.595, -0.475, 0.120, -0.085, 1.60, 1.0)])
 
 
 def hat(u, v, fine):
@@ -767,11 +519,11 @@ def hat(u, v, fine):
         c = xyz(np.sin(t) * 3, np.cos(t) * 3, h * 26)
         r = r + (v > 0.44) * (0.0045 * noise(c, 1.7) + 0.0018 * noise(c, 5)) * sm(0.0, 0.05, r)
         h = h + (v < 0.46) * brim * (0.004 * noise2(np.sin(t) * 5, np.cos(t) * 5 + r * 20, 61))
-    # The crown leans back, kinks, and its tip folds over to his right, clear of the aim of the camera behind.
-    lean_y = 0.050 * sm(0.05, 0.35, h) + 0.105 * sm(0.28, 0.60, h)
-    lean_x = -0.045 * sm(0.05, 0.32, h) - 0.185 * sm(0.22, 0.60, h)
-    drop = 0.170 * sm(0.32, 0.60, h) ** 1.4
-    x, y, z = r * np.sin(t) + lean_x * (v > 0.44), -1.08 * r * np.cos(t) + lean_y * (v > 0.44), h - drop * (v > 0.44)
+    # The crown has given way: it folds over to his right, lies across the brim and hangs its crooked tip past the edge, so the hat is no taller than anyone's head.
+    cone = v > 0.44
+    x, y, z = r * np.sin(t), -1.08 * r * np.cos(t), h
+    bx, by, bz, tilt, flat = SLUMP(np.clip(h, 0.03, 0.595))
+    x, y, z = np.where(cone, x * flat * np.cos(tilt) + bx, x), np.where(cone, y + by, y), np.where(cone, x * flat * np.sin(tilt) + bz, z)
     a = math.radians(7)  # pushed back off the brow
     return xyz(x, 0.006 + y * math.cos(a) + z * math.sin(a), HAT_BASE + 0.004 - y * math.sin(a) + z * math.cos(a))
 
@@ -814,184 +566,4 @@ def paint_band(u, v, P, N):
 
 add('band', band, 26, [0, 0.5, 1], (300, 24), paint_band, bc.rigid('head'), team=True)
 
-# ================================================================ atlas, paint and bake
-
-
-def pack():
-    """Pack every piece's rectangle on a skyline, each as low as it will go; all scaled together by the most that fits."""
-    order = sorted(PIECES, key=lambda p: (-p.size[1], -p.size[0]))
-    scale = 1.6
-    while True:
-        top = np.zeros(ATLAS, int)  # how high each column of texels is filled
-        for p in order:
-            w, h = (max(6, int(round(s * scale))) + 2 * PAD for s in p.size)
-            if w > ATLAS:
-                break
-            y, x = min((int(top[x:x + w].max()), x) for x in range(0, ATLAS - w + 1, 2))
-            if y + h > ATLAS:
-                break
-            p.rect = (x, y, w, h)
-            top[x:x + w] = y + h
-        else:
-            return scale
-        scale *= 0.985
-
-
-def grid_faces(nu, nv):
-    i = np.arange(nv - 1)[:, None] * nu + np.arange(nu - 1)[None]
-    return np.stack([i, i + 1, i + nu + 1, i + nu], -1).reshape(-1, 4)
-
-
-def occluders():
-    verts, faces, n = [], [], 0
-    for p in PIECES:
-        nu, nv = max(13, len(p.us) * 2), max(9, len(p.vs) * 2)
-        u, v = np.meshgrid(np.linspace(0, 1, nu), np.linspace(0, 1, nv))
-        P = p.fn(u, v, False).reshape(-1, 3)
-        for m in ((1, -1) if p.mirror else (1,)):
-            verts.append(P * np.array([m, 1, 1]))
-            faces.append(grid_faces(nu, nv) + n)
-            n += len(P)
-    return BVHTree.FromPolygons(np.concatenate(verts).tolist(), np.concatenate(faces).tolist())
-
-
-def hemisphere(n):
-    i = np.arange(n) + 0.5
-    r, a = np.sqrt(i / n), PI * (1 + 5 ** 0.5) * i
-    return np.stack([r * np.cos(a), r * np.sin(a), np.sqrt(1 - i / n)], -1)
-
-
-def ambient(tree, P, N, rays=40, reach=0.30):
-    """How open each point is to the light round it (0..1), nearer blockers counting for more; light from above for more than from below."""
-    dirs = hemisphere(rays)
-    out = np.ones(len(P))
-    for k, (p, n) in enumerate(zip(P, N)):
-        a = np.array([1.0, 0, 0]) if abs(n[0]) < 0.8 else np.array([0, 1.0, 0])
-        t = np.cross(n, a)
-        t /= max(np.linalg.norm(t), 1e-9)
-        D = dirs @ np.stack([t, np.cross(n, t), n])
-        o = Vector(p + n * 0.004)
-        got = total = 0.0
-        for d in D:
-            w = 1 + 0.5 * d[2]
-            total += w
-            dist = tree.ray_cast(o, Vector(d), reach)[3]
-            got += w * (1.0 if dist is None else (dist / reach) ** 1.2)
-        out[k] = got / total
-    return out
-
-
-KEY = np.array([0.25, -0.55, 0.80])
-KEY = KEY / np.linalg.norm(KEY)
-
-
-def bake():
-    """The atlas as sRGB in 0..1, row 0 at the bottom (Blender's way up)."""
-    img = np.zeros((ATLAS, ATLAS, 3))
-    tree = occluders() if AO else None
-    for p in PIECES:
-        x0, y0, w, h = p.rect
-        iw, ih = w - 2 * PAD, h - 2 * PAD
-        gu = np.clip(((np.arange(w * SUPER) + 0.5) / SUPER - PAD) / iw, 0, 1)
-        gv = np.clip(((np.arange(h * SUPER) + 0.5) / SUPER - PAD) / ih, 0, 1)
-        u, v = np.meshgrid(gu, gv)
-        P, N = p.fn(u, v, True), p.normals(u, v, True)
-        c = p.paint(u, v, P, N)
-        # The relief the triangles cannot show, lit from above in front: how the fine surface faces that light beside the coarse one.
-        relief = (N - p.normals(u, v, False)) @ KEY
-        light = 1 + 0.62 * p.bump * np.clip(relief, -0.8, 0.5)
-        if AO:
-            step = 5
-            su, sv = np.meshgrid(np.linspace(0, 1, max(4, w // step)), np.linspace(0, 1, max(4, h // step)))
-            a = ambient(tree, p.fn(su, sv, False).reshape(-1, 3), p.normals(su, sv, False).reshape(-1, 3)).reshape(su.shape)
-            a = zoom(gaussian_filter(a, 0.9, mode='nearest'), (h * SUPER / a.shape[0], w * SUPER / a.shape[1]), order=1, mode='nearest', grid_mode=True)[:h * SUPER, :w * SUPER]
-            light = light * (1 - p.ao * (1 - np.clip(0.42 + 0.78 * a, 0.42, 1.06)))
-        c = np.clip(c * light[..., None], 0, 1)
-        img[y0:y0 + h, x0:x0 + w] = c.reshape(h, SUPER, w, SUPER, 3).mean((1, 3))
-    return img
-
-# ---------------------------------------------------------------- the mesh
-
-
-def build(B, p, mirror):
-    """The piece as an object of Body `B`: seams and points welded, UVs into the atlas, normals from the true surface."""
-    nu, nv = len(p.us), len(p.vs)
-    u, v = np.meshgrid(p.us, p.vs)
-    P = p.fn(u, v, False).reshape(-1, 3)
-    N = p.normals(u, v, False).reshape(-1, 3)
-    x0, y0, w, h = p.rect
-    UV = np.stack([(x0 + PAD + u * (w - 2 * PAD)) / ATLAS, (y0 + PAD + v * (h - 2 * PAD)) / ATLAS], -1).reshape(-1, 2)
-    keys, index, first = {}, [], []
-    for i, q in enumerate(P):
-        k = tuple(np.round(q, 5))
-        if k not in keys:
-            keys[k] = len(first)
-            first.append(i)
-        index.append(keys[k])
-    quads = grid_faces(nu, nv)
-    if (p.sign < 0) != mirror:
-        quads = quads[:, ::-1]
-    faces, corners = [], []
-    for q in quads:
-        vs, cs = [], []
-        for c in q:
-            if index[c] not in vs:
-                vs.append(index[c])
-                cs.append(c)
-        if len(vs) >= 3 and len({tuple(np.round(P[c], 5)) for c in cs}) >= 3:
-            faces.append(vs)
-            corners += cs
-    V, VN = P[first], N[first]
-    weights = [p.weights(Vector(q)) for q in V]
-    if mirror:
-        V, VN = V * [-1, 1, 1], VN * [-1, 1, 1]
-        swap = {'_L': '_R', '_R': '_L'}
-        weights = [{(n[:-2] + swap[n[-2:]] if n[-2:] in swap else n): x for n, x in ws.items()} for ws in weights]
-    name = p.name + ('_R' if mirror else '')
-    me = bpy.data.meshes.new(name)
-    me.from_pydata(V.tolist(), [], faces)
-    for m in B.mats:
-        me.materials.append(m)
-    me.uv_layers.new(name='UVMap').data.foreach_set('uv', UV[corners].astype(np.float32).ravel())
-    me.polygons.foreach_set('material_index', [B.mat_index['Skirt' if p.team else 'Body']] * len(faces))
-    me.polygons.foreach_set('use_smooth', [True] * len(faces))
-    me.normals_split_custom_set_from_vertices(VN.tolist())
-    obj = bpy.data.objects.new(f'{B.name}.{name}', me)
-    B.collection.objects.link(obj)
-    for i, ws in enumerate(weights):
-        top = sorted(ws.items(), key=lambda kv: -kv[1])[:4]
-        total = sum(x for _, x in top)
-        for n, x in top:
-            if x / total >= 0.01:
-                (obj.vertex_groups.get(n) or obj.vertex_groups.new(name=n)).add([i], x / total, 'REPLACE')
-    B.parts.append(obj)
-    return sum(len(f) - 2 for f in faces)
-
-
-def main():
-    B = bc.Body('Wizard', {'Body': (0xffffff, 0.0, 0.85, True), 'Skirt': (0xffffff, 0.0, 0.85, True)})
-    scale = pack()
-    counts = {}
-    for p in PIECES:
-        counts[p.name] = build(B, p, False) + (build(B, p, True) if p.mirror else 0)
-    img = bake()
-    im = bpy.data.images.get('Wizard_Tex')
-    if im:
-        bpy.data.images.remove(im)
-    im = bpy.data.images.new('Wizard_Tex', ATLAS, ATLAS, alpha=False)
-    im.pixels.foreach_set(np.concatenate([img, np.ones((ATLAS, ATLAS, 1))], 2).astype(np.float32).ravel())
-    im.file_format = 'PNG'
-    im.pack()
-    for m in B.mats:
-        nodes = m.node_tree.nodes
-        tex = nodes.get('Tex') or nodes.new('ShaderNodeTexImage')
-        tex.name, tex.image = 'Tex', im
-        m.node_tree.links.new(tex.outputs['Color'], nodes['Principled BSDF'].inputs['Base Color'])
-        nodes.active = tex
-    report = B.finish(SAVE, os.path.join(HERE, 'wizard.blend'), os.path.join(bc.REPO, 'public', 'models', 'wizard.glb'))
-    return {**report, 'atlas_scale': round(scale, 3), 'parts': counts}
-
-
-result = main()
-if __name__ == '__main__':
-    print(result)
+result = M.finish()

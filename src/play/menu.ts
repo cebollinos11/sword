@@ -1,5 +1,5 @@
 import { clampSize, MAX_SIZE, MIN_SIZE, SIZE_STEP, storedSize, STANDARD_SIZE, type Size, type TuningData } from '../tuning';
-import { BODY_LABELS, BODY_MODELS, type BodyModelName } from '../render/bodyModel';
+import { ALL_BODIES, BODY_LABELS, type BodyModelName } from '../render/bodyModel';
 import { cleanName, MAX_NAME, member, startProblem, type Lobby } from '../lobby';
 import { devMode } from '../devMode';
 import { button, h, select, thumb, thumbImage } from './dom';
@@ -118,7 +118,7 @@ function storedBroker(): string {
 
 function storedBody(): BodyModelName {
   const saved = stored(BODY_STORAGE_KEY);
-  return BODY_MODELS.find((b) => b === saved) ?? 'female';
+  return ALL_BODIES.find((b) => b === saved) ?? 'female';
 }
 
 function storedSizePick(): Size {
@@ -760,7 +760,7 @@ export class Menu {
    */
   private lookControls(): { grid: HTMLElement; sliders: HTMLElement } {
     const grid = h('div', 'body-grid');
-    for (const b of BODY_MODELS) {
+    for (const b of ALL_BODIES) {
       const card = button('body-card', '', () => {
         this.body = b;
         store(BODY_STORAGE_KEY, b);

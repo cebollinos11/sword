@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { allFootingClips, footingOf, loadTuningData, MAX_SIZE, MIN_SIZE } from '../tuning';
 import { parseFooting } from '../tuning/footing';
 import { runDuel, walk, type CrowdState } from '../sim';
-import { BODY_MODELS } from '../render/bodyModel';
+import { ALL_BODIES } from '../render/bodyModel';
 import { soundCues, type FootstepCue, type SoundCue } from './cues';
 import { crowdSteps } from './crowdSteps';
 import { DUCKS_STEPS, stepSound } from './footsteps';
@@ -32,7 +32,7 @@ describe('Footing (Tuning Data audio.steps.footing)', () => {
   });
 
   it('names only real Bodies', () => {
-    for (const body of Object.keys(footing.bodies)) expect(BODY_MODELS as readonly string[], body).toContain(body);
+    for (const body of Object.keys(footing.bodies)) expect(ALL_BODIES as readonly string[], body).toContain(body);
   });
 
   it('every clip a footfall plays is in public/sfx/ and credited', () => {

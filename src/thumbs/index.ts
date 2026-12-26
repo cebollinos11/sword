@@ -16,7 +16,7 @@ import { weaponByName, type TuningData } from '../tuning';
 import { Stage } from '../render/stage';
 import { bakeSkies } from '../render/sky';
 import { drawnPose, FighterView, teamColour } from '../render/fighterView';
-import { BODY_MODELS, preloadBody, type BodyModelName } from '../render/bodyModel';
+import { ALL_BODIES, preloadBody, type BodyModelName } from '../render/bodyModel';
 import { arenaThumbName } from '../play/dom';
 import { battleMaps } from '../play/lobbyView';
 import { battleNameFor, OPEN_FIELD } from '../sim';
@@ -29,8 +29,8 @@ const SUPERSAMPLE = 2;
 const ARENA_BODIES: readonly [BodyModelName, BodyModelName] = ['female', 'brawler'];
 /** Where the camera stands for a Body's picture: `back` metres off, looking `at` metres up. */
 const BODY_SHOT = { back: 4.6, at: 0.92 };
-/** Bodies too tall for it: the Wizard's hat. */
-const BODY_SHOTS: Partial<Record<BodyModelName, typeof BODY_SHOT>> = { wizard: { back: 5.1, at: 1.02 } };
+/** Bodies too wide or tall for it. */
+const BODY_SHOTS: Partial<Record<BodyModelName, typeof BODY_SHOT>> = {};
 /** A neutral colour for the Bodies' Team-coloured parts in their own pictures. */
 const NEUTRAL = 0x8a8f99;
 
@@ -82,7 +82,7 @@ export async function startThumbs(container: HTMLElement, tuning: TuningData): P
     await save('arenas/random.webp', await arenaShot(container, random.tuning, RANDOM_SHOT, random.layout));
   }
   for (const map of battleMaps(tuning)) if (wanted(`battlemaps/${map.id}`)) await save(`battlemaps/${map.id}.webp`, await battleShot(container, tuning, map.id));
-  for (const body of BODY_MODELS) if (wanted(`bodies/${body}`)) await save(`bodies/${body}.webp`, await bodyShot(tuning, body));
+  for (const body of ALL_BODIES) if (wanted(`bodies/${body}`)) await save(`bodies/${body}.webp`, await bodyShot(tuning, body));
   say('done');
   document.title = 'Thumbnails done';
 }
