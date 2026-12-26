@@ -11,17 +11,25 @@ import { BodyRig } from './bodyRig';
 export const BODY_MODELS = ['female', 'monk', 'prince', 'brawler', 'librarian', 'duelist', 'snake', 'wraith', 'asturian', 'templar', 'uruk', 'croc', 'tinman', 'goblin', 'ranger', 'vampiress', 'hamster', 'snowman', 'wizard', 'invisible'] as const;
 
 /**
- * The models that those of today replaced: only for a Player to pick, listed last in the menu (`_detailed`: a richer version tried on
- * the way). They are never worn at random, nor loaded before someone wears them.
+ * The same characters in a simpler, PlayStation 1 style (about 1,200 triangles, nearly flat colours): only for a Player to pick. They are
+ * never worn at random, nor loaded before someone wears them.
+ */
+export const PSX_BODIES = [
+  'female_psx', 'monk_psx', 'prince_psx', 'brawler_psx', 'librarian_psx', 'duelist_psx', 'snake_psx', 'wraith_psx', 'asturian_psx',
+  'templar_psx', 'uruk_psx', 'croc_psx', 'tinman_psx', 'goblin_psx', 'ranger_psx', 'vampiress_psx', 'hamster_psx', 'snowman_psx',
+  'wizard_psx',
+] as const;
+
+/**
+ * The models from before both: only for a Player to pick, as the `PSX_BODIES`, and listed last in the menu.
  */
 export const OLD_BODIES = [
   'female_old', 'monk_old', 'prince_old', 'brawler_old', 'librarian_old', 'duelist_old', 'snake_old', 'wraith_old', 'asturian_old',
   'templar_old', 'uruk_old', 'croc_old', 'tinman_old', 'goblin_old', 'ranger_old', 'vampiress_old', 'hamster_old', 'snowman_old',
-  'templar_detailed', 'goblin_detailed', 'vampiress_detailed',
 ] as const;
 
 /** Every Body model there is, in the menu's order. */
-export const ALL_BODIES = [...BODY_MODELS, ...OLD_BODIES] as const;
+export const ALL_BODIES = [...BODY_MODELS, ...PSX_BODIES, ...OLD_BODIES] as const;
 export type BodyModelName = (typeof ALL_BODIES)[number];
 
 /** The Bodies drawn from another Body's model file rather than one of their own. */
@@ -62,6 +70,29 @@ const LABELS: Record<(typeof BODY_MODELS)[number], string> = {
   invisible: 'Invisible Man',
 };
 
+/** The PlayStation-style models' names. */
+const PSX_LABELS: Record<(typeof PSX_BODIES)[number], string> = {
+  female_psx: 'Warrior (PS1)',
+  monk_psx: 'Monk (PS1)',
+  prince_psx: 'Prince (PS1)',
+  brawler_psx: 'Brawler (PS1)',
+  librarian_psx: 'Librarian (PS1)',
+  duelist_psx: 'Duelist (PS1)',
+  snake_psx: 'Snake (PS1)',
+  wraith_psx: 'Wraith (PS1)',
+  asturian_psx: 'Asturian (PS1)',
+  templar_psx: 'Templar (PS1)',
+  uruk_psx: 'Uruk (PS1)',
+  croc_psx: 'Croc (PS1)',
+  tinman_psx: 'TinMan (PS1)',
+  goblin_psx: 'Goblin (PS1)',
+  ranger_psx: 'Ranger (PS1)',
+  vampiress_psx: 'Vampiress (PS1)',
+  hamster_psx: 'Hamster (PS1)',
+  snowman_psx: 'Snowman (PS1)',
+  wizard_psx: 'Wizard (PS1)',
+};
+
 /** The old models' names, kept as they were whatever the ones that replaced them are called. */
 const OLD_LABELS: Record<(typeof OLD_BODIES)[number], string> = {
   female_old: 'Warrior (old)',
@@ -82,13 +113,10 @@ const OLD_LABELS: Record<(typeof OLD_BODIES)[number], string> = {
   vampiress_old: 'Vampiress (old)',
   hamster_old: 'Hamster (old)',
   snowman_old: 'Snowman (old)',
-  templar_detailed: 'Templar (detailed)',
-  goblin_detailed: 'Goblin (detailed)',
-  vampiress_detailed: 'Vampiress (detailed)',
 };
 
 /** Each model's name in the menu. */
-export const BODY_LABELS: Record<BodyModelName, string> = { ...LABELS, ...OLD_LABELS };
+export const BODY_LABELS: Record<BodyModelName, string> = { ...LABELS, ...PSX_LABELS, ...OLD_LABELS };
 
 /** A Body this game knows (e.g. one named over the wire). */
 export const isBody = (s: string | null): s is Body => s === 'skeleton' || (ALL_BODIES as readonly string[]).includes(s ?? '');
@@ -105,7 +133,7 @@ export function defaultBody(): Body {
   return forcedBody() ?? 'female';
 }
 
-/** Any one of the models but the old ones, at random (render-only, so not from the Simulation's RNG). */
+/** Any one of the main models (`BODY_MODELS`), at random (render-only, so not from the Simulation's RNG). */
 export function randomBody(): BodyModelName {
   return BODY_MODELS[Math.floor(Math.random() * BODY_MODELS.length)]!;
 }
@@ -128,7 +156,7 @@ export function preloadBody(body: BodyModelName): Promise<void> {
 }
 
 /**
- * Fetch every Body model but the old ones in the background, those in `first` first, `parallel` at a time, so they do not crowd out what the
+ * Fetch every main Body model (`BODY_MODELS`) in the background, those in `first` first, `parallel` at a time, so they do not crowd out what the
  * page needs now (the menu's Arena). Nothing waits on it: a Fighter drawn before its model is in is drawn as its Skeleton
  * until it arrives, and a model drawn before its turn here is fetched at once.
  */

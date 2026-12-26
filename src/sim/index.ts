@@ -197,7 +197,7 @@ export { hashState, hashValue } from './hash';
 export { inDuel } from './duel';
 export type { Vec3 } from './vec';
 export type { BladeTransform, JointName, KickLeg, Placement, SkeletonPose } from './skeleton';
-export { BONES, JOINT_NAMES, kickLegOf } from './skeleton';
+export { armTrail, BONES, JOINT_NAMES, kickLegOf, TRAILING_POLE } from './skeleton';
 export { shieldFrame, type ShieldFrame } from './shield';
 export { disarmed, fighterPose, motionPose, playbackPose, swingingBlade } from './pose';
 export { channelValue, ease, motionTime, restTargets, sampleMotion, type PoseTargets } from './motion';
