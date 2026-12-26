@@ -1,11 +1,11 @@
 import { clampSize, MAX_SIZE, MIN_SIZE, SIZE_STEP, storedSize, STANDARD_SIZE, type Size, type TuningData } from '../tuning';
-import { ALL_BODIES, BODY_LABELS, type BodyModelName } from '../render/bodyModel';
+import { ALL_BODIES, BODY_GROUPS, BODY_LABELS, type BodyModelName } from '../render/bodyModel';
 import { cleanName, MAX_NAME, member, startProblem, type Lobby } from '../lobby';
 import { devMode } from '../devMode';
 import { button, h, select, thumb, thumbImage } from './dom';
 import type { FeatureRun } from './duelScreen';
 import { isBossFloor } from '../sim/delver/troops';
-import { arenaLabel, lobbyBody } from './lobbyView';
+import { arenaLabel, formatTabs, lobbyParts } from './lobbyView';
 import { ensurePlayStyles } from './styles';
 import { isTouchDevice } from './touch';
 
@@ -253,9 +253,10 @@ export class Menu {
     return !this.root.hidden;
   }
 
-  /** What the camera behind the menu should look at: your Fighter close up on the Character screen, else the scene. */
-  get focus(): 'character' | 'scene' {
-    return this.visible && this.screen === 'settings' ? 'character' : 'scene';
+  /** What the camera behind the menu should look at: your Fighter close up on the Character screen, an empty hall behind the Lobby's portrait of you, else the scene. */
+  get focus(): 'character' | 'lobby' | 'scene' {
+    if (!this.visible) return 'scene';
+    return this.screen === 'settings' ? 'character' : this.screen === 'lobby' && this.lobby?.state ? 'lobby' : 'scene';
   }
 
   /** In a Match, the in-game menu is up (it dims the Match instead of hiding it). */
@@ -378,6 +379,7 @@ export class Menu {
     this.root.hidden = false;
     this.root.classList.toggle('menu-in-game', this.inGame);
     this.root.classList.toggle('menu-on-title', screen === 'title');
+    this.root.classList.toggle('menu-on-stage', screen === 'lobby');
     this.render();
   }
 
@@ -389,11 +391,11 @@ export class Menu {
 
   private render(): void {
     // Keep the focused field's text and caret when the Lobby re-renders under it.
-    const scrollers = [...this.frame.querySelectorAll('.menu-scroll')].map((e) => e.scrollTop);
+    const scrollers = [...this.frame.querySelectorAll('.menu-scroll')].map((e) => [e.scrollTop, e.scrollLeft] as const);
     const content = this.build();
     this.frame.className = `menu-frame menu-screen-${this.screen}`;
     this.frame.replaceChildren(content);
-    this.frame.querySelectorAll('.menu-scroll').forEach((e, i) => (e.scrollTop = scrollers[i] ?? 0));
+    this.frame.querySelectorAll('.menu-scroll').forEach((e, i) => ([e.scrollTop, e.scrollLeft] = scrollers[i] ?? [0, 0]));
   }
 
   private build(): HTMLElement {
@@ -673,7 +675,7 @@ export class Menu {
     );
     const you = button('you-chip', '', () => this.open('settings'));
     const face = h('span', 'you-avatar');
-    face.style.backgroundImage = `url("${thumb('bodies', this.body)}"), linear-gradient(135deg, #f5cd7a, #a8742a)`;
+    face.style.backgroundImage = `url("${thumb('heads', this.body)}"), linear-gradient(135deg, #f5cd7a, #a8742a)`;
     you.append(face, h('span', 'you-text', null, h('b', '', this.name), h('span', '', BODY_LABELS[this.body])));
     return h(
       'div',
@@ -753,25 +755,47 @@ export class Menu {
 
   // --- Character ---
 
+  /** The group of Bodies the look picker shows, once one is picked; until then, your Body's own. */
+  private bodyGroup: number | null = null;
+
   /**
-   * Your look (a grid of Bodies) and build (Height and Weight sliders), for the Character screen and the Lobby's portrait.
+   * Your look (a grid of heads, one group of Bodies at a time) and build (Height and Weight sliders), for the Character screen and the Lobby.
    * A slider sends its value to the Lobby when let go (the Lobby redraws on every change, which would end a drag), and
    * meanwhile only moves its own number and your stored pick.
    */
-  private lookControls(): { grid: HTMLElement; sliders: HTMLElement } {
-    const grid = h('div', 'body-grid');
-    for (const b of ALL_BODIES) {
-      const card = button('body-card', '', () => {
+  private lookControls(): { groups: HTMLElement; grid: HTMLElement; sliders: HTMLElement } {
+    const grid = h('div', 'body-grid menu-scroll');
+    const groups = h('div', 'segmented body-groups');
+    groups.setAttribute('role', 'radiogroup');
+    groups.setAttribute('aria-label', 'Which characters');
+    const show = (group: number) => {
+      grid.replaceChildren(...BODY_GROUPS[group]!.bodies.map(card));
+      [...groups.children].forEach((b, i) => b.setAttribute('aria-checked', String(i === group)));
+    };
+    const card = (b: BodyModelName): HTMLElement => {
+      const label = BODY_LABELS[b];
+      const c = button('body-card', '', () => {
         this.body = b;
         store(BODY_STORAGE_KEY, b);
-        grid.querySelectorAll('.body-card').forEach((c) => c.setAttribute('aria-pressed', String(c === card)));
+        grid.querySelectorAll('.body-card').forEach((o) => o.setAttribute('aria-pressed', String(o === c)));
         this.lobby?.setMine({ body: b });
       });
-      card.append(h('span', 'body-picture', null, thumbImage('', 'bodies', b, BODY_LABELS[b])), h('span', 'body-name', BODY_LABELS[b]));
-      card.setAttribute('aria-pressed', String(b === this.body));
-      card.title = BODY_LABELS[b];
-      grid.append(card);
-    }
+      // The Invisible Man has no face to show.
+      c.append(h('span', 'body-picture', null, b === 'invisible' ? h('span', 'body-unseen', '?') : thumbImage('', 'heads', b)), h('span', 'body-name', label));
+      c.setAttribute('aria-pressed', String(b === this.body));
+      c.setAttribute('aria-label', label);
+      c.title = label;
+      return c;
+    };
+    BODY_GROUPS.forEach((g, i) => {
+      const b = button('', g.name, () => {
+        this.bodyGroup = i;
+        show(i);
+      });
+      b.setAttribute('role', 'radio');
+      groups.append(b);
+    });
+    show(this.bodyGroup ?? Math.max(0, BODY_GROUPS.findIndex((g) => g.bodies.includes(this.body))));
     const sizeSlider = (label: string, part: keyof Size) => {
       const input = h('input', 'size-slider');
       input.type = 'range';
@@ -789,16 +813,16 @@ export class Menu {
       input.addEventListener('change', () => this.lobby?.setMine({ size: storedSize(this.size) }));
       return h('label', 'lb-row', null, h('span', 'field-label', label), input, value);
     };
-    return { grid, sliders: h('div', '', null, sizeSlider('Height', 'height'), sizeSlider('Weight', 'thick')) };
+    return { groups, grid, sliders: h('div', '', null, sizeSlider('Height', 'height'), sizeSlider('Weight', 'thick')) };
   }
 
   private settingsScreen(): HTMLElement {
-    const { grid, sliders } = this.lookControls();
+    const { groups, grid, sliders } = this.lookControls();
     const display = h('div', 'lb-row', null, h('span', 'field-label', 'Display'), this.fullscreenButton() ?? h('span', 'menu-help', 'Fullscreen is not available here.'));
     return this.card(
       'Character',
       this.nameField(),
-      h('div', 'field', null, h('span', 'field-label', 'Look'), grid),
+      h('div', 'field', null, h('span', 'field-label', 'Look'), groups, grid),
       h('div', 'field', null, h('span', 'field-label', 'Build'), sliders),
       h('p', 'menu-help', 'Height lengthens your body and your Weapon; weight widens you. Taller reaches further, wider is harder to miss and takes more room. Everyone sees it.'),
       h('p', 'menu-help', 'Only you see your look: everyone else is drawn in a random one, and it never changes how a Fighter fights.'),
@@ -872,7 +896,6 @@ export class Menu {
     const state = lobby.state;
     const title = !lobby.online ? 'Skirmish' : this.inGame ? 'Match setup' : lobby.isHost ? 'Your Room' : 'Room';
     const leaveLabel = this.inGame ? 'Back' : lobby.online ? (lobby.isHost ? 'Close Room' : 'Leave Room') : 'Back';
-    const head = h('div', 'lb-header', null, h('div', 'lb-title', null, this.backButton(leaveLabel), h('h2', 'card-title', title)), this.inviteBlock());
 
     const me = lobby.me === null ? undefined : member(state, lobby.me);
     let status = '';
@@ -904,16 +927,16 @@ export class Menu {
       const toggle = button(ready ? 'cta secondary' : 'cta', ready ? 'Not ready' : 'Ready', () => lobby.setMine({ ready: !ready }));
       actions.push(toggle);
     }
-    const foot = h('div', 'lb-footer', null, h('p', 'lb-status', status), h('div', 'lb-actions', null, ...actions));
-    return h(
-      'div',
-      'menu-card wide lobby',
-      null,
-      head,
-      this.messageLine(),
-      h('div', 'menu-scroll', null, lobbyBody({ tuning: this.tuning, lobby, inGame: this.inGame, played: this.arenaInPlay, look: () => this.lookControls(), dev: devMode() })),
-      foot,
-    );
+    const ctx = { tuning: this.tuning, lobby, inGame: this.inGame, played: this.arenaInPlay, dev: devMode() };
+    const { figure, name, arms, match } = lobbyParts(ctx);
+    const head = h('header', 'lb-header', null, h('div', 'lb-title', null, this.backButton(leaveLabel), h('h2', 'card-title', title)), formatTabs(ctx), h('div', 'lb-header-end', null, this.inviteBlock()));
+    const go = h('div', 'lb-go', null, status ? h('p', 'lb-status', status) : null, ...actions);
+    // Watching (no Member of your own here): nothing of yours to show or pick.
+    if (!me) return h('div', 'lb-stage lb-stage-watching', null, head, this.messageLine(), h('div', 'lb-right', null, match, go));
+    const { groups, grid, sliders } = this.lookControls();
+    sliders.className = 'lb-build';
+    const look = h('div', 'lb-look', null, h('div', 'lb-look-head', null, name, groups), grid);
+    return h('div', 'lb-stage', null, figure, head, this.messageLine(), h('div', 'lb-you', null, arms, sliders), look, h('div', 'lb-right', null, match, go));
   }
 
   // --- In-game menu ---

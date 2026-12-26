@@ -1,12 +1,14 @@
 /**
  * The scene behind the menus (the 'menu' and 'loading' screens, docs/plans/refactor.md, Stage 5): the Lobby's Fighters standing ready in the
- * Library, or a plain Duel there, the camera circling them; on the Character screen, your Fighter close up.
+ * Library, or a plain Duel there, the camera circling them; on the Character screen, your Fighter close up; behind the
+ * Lobby, which draws your Fighter itself (`PortraitView`), only the hall.
  */
 import { createMatch, type MatchOptions, type MatchState } from '../sim';
 import { lineupMatch, playerFighter, type Lineup, type PlayerNumber } from '../controllers';
 import { lobbyLineup, runTuning } from '../lobby';
 import { placeOrbitCamera } from '../render/thirdPersonCamera';
 import { fighterBodies, fightCentre } from './framing';
+import { portraitTravel } from './lobbyView';
 import { stored, WEAPON_STORAGE_KEY } from './lobbyFlow';
 import type { LobbyView, Shell } from './screen';
 
@@ -18,6 +20,8 @@ const MENU_ARENA = 'library';
 const CLOSE_UP = { orbitDistance: 3.2, orbitHeight: 1.3, lookHeight: 2.1 };
 /** ...turned this far (radians) to put your Fighter right of the Character card. */
 const CLOSE_UP_TURN = 0.38;
+/** Behind the Lobby: where the camera stands in the empty Library, what it looks at (m), and its narrower view (degrees off the usual). */
+const HALL = { from: [0, 1.4, 4.7], at: [0, 1.3, -1], fov: -18 } as const;
 
 export class MenuScene {
   private previewKey = '';
@@ -44,9 +48,17 @@ export class MenuScene {
     partyTags.root.hidden = true;
     renderer.setPickups([]);
     const { match, me, bodies: chosen } = this.previewMatch();
-    const duel = match.duel;
+    const hall = menu.focus === 'lobby';
+    const duel = hall ? { ...match.duel, fighters: [] } : match.duel;
     const mine = duel.fighters[me];
-    if (menu.focus === 'character' && mine) {
+    renderer.shiftFov(hall ? HALL.fov : 0);
+    if (hall) {
+      // Along with your Fighter's walk, so the hall goes by behind it.
+      const { right, back } = portraitTravel();
+      const [x, y, z] = HALL.from;
+      renderer.camera.position.set(x + right, y, z + back);
+      renderer.camera.lookAt(HALL.at[0] + right, HALL.at[1], HALL.at[2] + back);
+    } else if (menu.focus === 'character' && mine) {
       // Your Fighter close up, from a three-quarter angle off the line to the opponent (who would block a front view), swaying a little.
       const yaw = mine.facing + Math.PI + 1.05 + Math.sin(now / 2500) * 0.25;
       placeOrbitCamera(renderer.camera, { ...tuning.camera, ...CLOSE_UP }, { x: mine.position.x, y: mine.y, z: mine.position.z }, yaw, renderer.collider);
