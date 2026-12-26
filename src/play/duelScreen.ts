@@ -90,7 +90,7 @@ class DuelWarm {
   }
 }
 
-/** Dev mode only: a Feature Run's choices (the title screen's "Feature Run (dev)"): the free Brushes it forces, and its start Floor (from 1). */
+/** Dev mode only: a Feature Run's choices (the Options' "Feature Run (dev)"): the free Brushes it forces, and its start Floor (from 1). */
 export interface FeatureRun {
   readonly forced: ForcedFeatures;
   readonly start: number;
@@ -120,8 +120,8 @@ export function beginDuel(shell: Shell, flow: LobbyView, l: Lobby, s: LobbyState
     // A Skirmish, or a host playing the AIs alone while the Room waits for a player.
     // In dev mode a Run may start deeper in (`?dev=1&delverStart=F`), for tuning: only a Run stepped here, never an online one.
     // ...and the player's Fighter may be on the Delver pilot (`?dev=1&autopilot=1`), to check a Run in a headless browser.
-    // ...or be the Set Piece Gallery (the main menu's dev button), one Floor from Floor 1.
-    // ...or be a Feature Run (the main menu's dev button), from the Floor it picked.
+    // ...or be the Set Piece Gallery (the Options' dev button), one Floor from Floor 1.
+    // ...or be a Feature Run (the Options' dev button), from the Floor it picked.
     const isGallery = run && gallery;
     const start = run && featureRun ? (featureRun.start > 1 ? { delverStart: featureRun.start } : {}) : devDelverStart();
     return screen(playerVsAi(matchTuning, { lineup, weapon: picks[0]!, ...match, ...(isGallery ? { delverGallery: true as const, ...devRunRelics() } : run ? { ...start, ...devRunRelics() } : {}), ...(run && devAutopilot() ? { autopilot: true } : {}), ...(run && devImmortal() ? { immortal: true } : {}), ...(run ? devRunXp() : {}) }));

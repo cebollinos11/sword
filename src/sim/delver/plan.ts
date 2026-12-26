@@ -448,7 +448,7 @@ export function onlyPassage(tuning: TuningData, shape: 'angled' | 'rect'): Tunin
 const ANGLED_TURNS = 60;
 
 /**
- * The free Brushes a dev Feature Run forces (the title screen's "Feature Run (dev)"): each one given is forced into every Hall that may take it, as the
+ * The free Brushes a dev Feature Run forces (the Options' "Feature Run (dev)"): each one given is forced into every Hall that may take it, as the
  * checks' `only*` looks do; one left out is dealt as a Run deals it.
  */
 export interface ForcedFeatures {

@@ -112,7 +112,7 @@ export interface MatchConfig {
    */
   readonly delverStart?: number;
   /**
-   * Dev mode only (the main menu's Set Piece Gallery, solo): the Run is the Set Piece Gallery's Floors (`galleryFloorTuning`, Arenas
+   * Dev mode only (the Options' Set Piece Gallery, solo): the Run is the Set Piece Gallery's Floors (`galleryFloorTuning`, Arenas
    * `battle:delver<F>g<S>`): every set piece one after another, `GALLERY_FLOOR_PIECES` a Floor (`galleryFloors`). Absent otherwise. Refused outside a Gauntlet, with a start Floor, and online.
    */
   readonly delverGallery?: true;
