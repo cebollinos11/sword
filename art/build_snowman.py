@@ -1,7 +1,7 @@
 """
 Generates the Snowman Body, the Winter King: a snowman that has stood on a battlefield for a hundred winters and grown cruel and royal.
 Three lopsided balls of packed, dirty snow under a wide crown of ice shards, an icicle beard, a huge ragged Team-coloured scarf with its
-ends flying out behind, a torn Team-coloured cloak, and somebody's sword still snapped off in his back.
+ends flying out behind, and a torn Team-coloured cloak.
 
     python art/build_snowman.py [--save] [--no-ao]
 
@@ -461,9 +461,6 @@ def paint_cloak(u, v, P, N):
     p.mul(1 + 0.14 * sm(1.10, 0.60, z) * sm(0.65, 1.0, cloak_fold(u, z)))
     # Holes worn and cut through it, mended with big stitches; frost and mud up from the hem.
     p.put(sm(0.6, 1.3, noise(P, 14) + 0.6 * noise(P, 50)), 0x6c6c6c, 0.40)
-    sx, sz = P[..., 0] + 0.10, P[..., 2] - 1.31  # where the sword went in
-    slit = np.abs(sx * 0.7 + sz * 0.7) / 0.020 + np.abs(sx * 0.7 - sz * 0.7) / 0.095
-    p.put((P[..., 1] > 0) * sm(1.35, 1.0, slit), 0xf0f0f0, 0.7).put((P[..., 1] > 0) * sm(1.0, 0.8, slit), 0x101010)
     for a, h, n in ((0.36, 0.98, 0.10), (0.70, 1.02, 0.08), (0.62, 0.72, 0.09)):
         q = (u - a) * 1.9 + 0.35 * (z - h)
         p.put((np.abs(z - h) < n) & (np.abs(q) < 0.0035), 0x202020, 0.8)
@@ -707,75 +704,5 @@ P, n = on(BELLY, -0.50, 0.545)
 twig('twig_d', [P - n * 0.02, P + n * 0.05 + (-0.01, 0, -0.01), P + n * 0.11 + (-0.03, 0, 0.02)], 0.009, belly_weights)
 
 M.hands(lambda u, v, P, N: paint_bark(u, v, P, N, 4).c, size=1.30, fingers=THREE_FINGERS, segs=5, texels=0.9)
-
-# ================================================================ the sword that broke in his back
-
-
-def broken(name, path, half, thick, ref, rag, size, frost_at):
-    """A length of blade along `path`, its flat toward `ref`, snapped off at the end along the saw-tooth `rag` (m short of the end, across)."""
-    n = len(path)
-    t = np.linspace(0, 1, n)
-    c = CubicSpline(t, np.array(path, float))
-    ref = np.array(ref, float)
-    long = sum(np.linalg.norm(np.subtract(path[i + 1], path[i])) for i in range(n - 1))
-    at = np.linspace(0, 1, 9)
-
-    def across(u):
-        return np.interp(u, at, [1, 0.5, 0, -0.5, -1, -0.5, 0, 0.5, 1]), np.interp(u, at, [0, 0.8, 1, 0.8, 0, -0.8, -1, -0.8, 0])
-
-    def end_at(x):
-        return 1 - np.interp(x, np.linspace(-1, 1, len(rag)), rag) / long
-
-    def fn(u, v, fine):
-        x, y = across(u)
-        w = np.minimum(v / 0.94, 1) * end_at(x)
-        a = c(w, 1)
-        a = a / np.linalg.norm(a, axis=-1, keepdims=True)
-        up = ref - a * (a @ ref)[..., None]
-        up = up / np.linalg.norm(up, axis=-1, keepdims=True)
-        side = np.cross(up, a)
-        return c(w) + side * (half * x)[..., None] + up * (thick * y * np.where(v > 0.94, (1 - v) / 0.06, 1))[..., None]
-
-    def paint(u, v, P, N):
-        x, _ = across(u)
-        p = metal(Paint(u.shape, 0x596069), P, N, 1.0, 0.42)
-        p.put(np.abs(x) > 0.80, 0xc6ccd2, 0.65).put(np.abs(x) < 0.17, 0x2c3036, 0.75)
-        p.put(sm(0.5, 0.9, noise(P, 34) + 0.9 * sm(frost_at, 0.0, v)), 0xd3ecf4, 0.65)
-        return p.put(sm(0.90, 0.935, v), 0xf2f6f8, 0.95).c  # the bright metal of the break
-
-    add(name, fn, 8, [0, 0.35, 0.65, 0.94, 1.0], size, paint, SPINE_W, ao=0.5)
-
-
-def paint_hilt(u, v, P, N):
-    p = leather(Paint(u.shape, 0x4e3524), P)
-    p.put(gauss(((v * 8 + u) % 1) - 0.5, 0.16), 0x1e130d, 0.8)
-    return p.put(sm(0.4, 0.9, noise(P, 34) + 0.3 * N[..., 2]), 0xd3ecf4, 0.6).c
-
-
-def paint_guard(u, v, P, N):
-    p = metal(Paint(u.shape, BRASS), P, N, 1.1, 0.25)
-    return p.put(sm(0.45, 0.9, noise(P, 34) + 0.4 * N[..., 2]), 0xe4f4fa, 0.75).c
-
-
-# The blade, bent by the blow and snapped off short...
-broken('blade', [(-0.070, 0.120, 1.270), (-0.150, 0.225, 1.420), (-0.225, 0.310, 1.540), (-0.330, 0.385, 1.640)], 0.056, 0.011, (0.45, 1.0, -0.35),
-       [0.075, 0.0, 0.060, 0.020, 0.115, 0.085], (76, 130), 0.55)
-for i, (p0, n) in enumerate((((-0.190, 0.262, 1.462), 0.090), ((-0.262, 0.330, 1.560), 0.120))):
-    q = np.array(p0)
-    icicle(f'drip{i}', [q + (0, 0, 0.012), q + (0, 0.004, -n * 0.45), q + (0, 0.006, -n)], [(0.013, 0.013), (0.009, 0.009), (0.001, 0.001)], SPINE_W, 4, (16, 30), 7 + i)
-# ...and its hilt, hung from it by the frozen sword knot.
-H0, H1 = np.array([-0.205, 0.330, 1.300]), np.array([-0.262, 0.345, 1.030])
-H_DIR = (H1 - H0) / np.linalg.norm(H1 - H0)
-H_REF = np.array([-0.35, 1.0, 0.0])
-hilt_at = lambda k: H0 + (H1 - H0) * k
-add('strap', tube([(-0.165, 0.250, 1.425), (-0.195, 0.315, 1.400), (-0.200, 0.330, 1.350), hilt_at(0.05)], [(0.010, 0.005)] * 4, H_REF), 4, 3, (16, 40), paint_hilt, SPINE_W)
-add('pommel', tube([hilt_at(0), hilt_at(0.03), hilt_at(0.10), hilt_at(0.17)], [(0.000001, 0.000001), (0.020, 0.017), (0.031, 0.024), (0.010, 0.010)], H_REF), 7, 3, (40, 30), paint_guard, SPINE_W)
-add('hilt', tube([hilt_at(0.14), hilt_at(0.32), hilt_at(0.52)], [(0.015, 0.013), (0.020, 0.017), (0.016, 0.014)], H_REF), 6, 2, (40, 50), paint_hilt, SPINE_W)
-_side = np.cross(H_REF, H_DIR)
-_side = _side / np.linalg.norm(_side)
-G = hilt_at(0.53)
-add('guard', tube([G - _side * 0.110 + H_DIR * 0.022, G - _side * 0.095 + H_DIR * 0.014, G, G + _side * 0.095 + H_DIR * 0.014, G + _side * 0.110 + H_DIR * 0.022],
-                  [(0.001, 0.001), (0.019, 0.015), (0.014, 0.014), (0.019, 0.015), (0.001, 0.001)], H_REF), 6, 4, (36, 70), paint_guard, SPINE_W)
-broken('stump', [hilt_at(0.54), hilt_at(0.80), hilt_at(1.10)], 0.040, 0.010, H_REF, [0.0, 0.060, 0.020, 0.075, 0.040, 0.085], (50, 60), 0.0)
 
 result = M.finish()

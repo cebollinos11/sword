@@ -1,6 +1,6 @@
 """
-Generates the female Body ("Warrior"), the game's default character: "The Sellsword", a tough, wry veteran with a battle-worn round
-shield strapped on her left shoulder, a wolf's pelt over both and a thick blond braid, in rust leather and a Team-coloured gambeson.
+Generates the female Body ("Warrior"), the game's default character: "The Sellsword", a tough, wry veteran with a wolf's pelt over
+both shoulders and a thick blond braid, in rust leather and a Team-coloured gambeson.
 
     python art/build_female.py [--save] [--no-ao]
 
@@ -55,12 +55,6 @@ def seams(t, z):
     return np.minimum(a * 0.10, np.abs(a - 0.62 - 0.55 * sm(1.36, 1.50, z) + 0.12 * sm(1.25, 1.10, z)) * 0.12)
 
 
-def strap_off(t, z):
-    """How far off the middle of the shield's strap, from her left shoulder down to her right side (m)."""
-    x = np.sin(t) * 0.145
-    return np.where(np.cos(t) > -0.1, (x * 0.80 - (z - 1.345) * 0.62), 9.0)
-
-
 def trunk(u, v, fine, out=0.0):
     z = Z0 + v * (Z1 - Z0)
     t = turn(u)
@@ -68,9 +62,9 @@ def trunk(u, v, fine, out=0.0):
     front = sm(0.0, 0.7, np.cos(t))
     d = 0.031 * front * gauss(np.abs(t) - 0.56, 0.36) * gauss(z - 1.385, 0.062) + 0.012 * front * gauss(t, 0.35) * gauss(z - 1.385, 0.07)
     if fine:
-        s, o = seams(t, z), np.abs(strap_off(t, z))
+        s = seams(t, z)
         d = d - 0.004 * gauss(s, 0.004) + 0.003 * gauss(s - 0.010, 0.006)
-        d = d + 0.0045 * gauss(z - 1.17, 0.045) * noise2(t * 5, z * 42, 3) + 0.006 * sm(0.030, 0.025, o)
+        d = d + 0.0045 * gauss(z - 1.17, 0.045) * noise2(t * 5, z * 42, 3)
         d = d + 0.004 * sm(1.045, 1.035, np.abs(z - 1.2) + 0.9)
     return ring(t, rx + d + out, ry + d + out, y0, z)
 
@@ -93,14 +87,6 @@ def paint_trunk(u, v, P, N):
         p.put(cut * gauss(off, 0.0022), 0x2c1812, 0.95).put(cut * gauss(off - 0.004, 0.0020), 0xd19a72, 0.7)
         if x0 < 0:
             p.put(cut & (np.abs(off) < 0.009) & ((along / 0.010) % 1 < 0.3), 0xe0c69a, 0.9)
-    # The shield's strap.
-    o = strap_off(t, z)
-    p.put(gauss(np.abs(o) - 0.031, 0.006), 0x28160f, 0.75)
-    b = leather(Paint(u.shape, HIDE), P)
-    b.put(np.abs(np.abs(o) - 0.022) < 0.0016, HIDE_LIGHT, 0.8).put(np.abs(o) > 0.0255, HIDE_DARK, 0.7)
-    run = P[..., 0] * 0.62 + z * 0.80
-    hole = np.hypot(o, ((run / 0.030) % 1 - 0.5) * 0.030)
-    p.put(np.abs(o) < 0.028, b.c).put((np.abs(o) < 0.02) & (hole < 0.0042), BRASS_LIGHT).put((np.abs(o) < 0.02) & (np.abs(hole - 0.0055) < 0.0013), HIDE_DARK, 0.8)
     return p.put(z > 1.535, cloth(Paint(u.shape, 0xcbbd9f), P, 0.1).c).put(z > 1.572, SKIN).put(np.abs(z - 1.535) < 0.003, RUST_DARK, 0.8).c
 
 
@@ -510,8 +496,7 @@ def pelt(tufts, rows, seed, shade, across, down):
         tooth, long = tufts(u)
         if even:
             tooth, long = 0.5 + 0 * u, 1.0 + 0 * u
-        guard = 1 - 0.75 * sm(0.55, 0.95, np.sin(t))  # short under the shield
-        guard = guard * (1 + 0.25 * sm(0.3, 0.9, -np.sin(t)))
+        guard = 1 + 0.25 * sm(0.3, 0.9, np.abs(np.sin(t)))  # longest over the shoulders
         R = rows(t, tooth * guard, long)
         k = [r[0] for r in R]
         rx, ry, z = (sum(np.interp(v, k, np.eye(len(R))[i]) * r[j] for i, r in enumerate(R)) for j in (1, 2, 3))
@@ -620,70 +605,6 @@ def paint_brooch(u, v, P, N):
 
 
 add('brooch', brooch, 10, [0, 0.3, 0.6, 0.72, 1.0], (60, 50), paint_brooch, bc.rigid('spine'), axis=lambda P: np.array([0, 0.1, 1.5]))
-
-# ================================================================ the round shield, worn as a pauldron: it stands upright beside the shoulder and hardly follows the arm, which swings inside it
-CENTRE = np.array([0.338, 0.030, 1.480])
-OUT = np.array([0.76, 0.58, 0.28])
-OUT = OUT / np.linalg.norm(OUT)
-ALONG = np.cross([0, 1.0, 0], OUT)
-ALONG = ALONG / np.linalg.norm(ALONG)
-ACROSS = np.cross(OUT, ALONG)
-FACE_ROWS = [(0, 0.0, 0.124), (0.07, 0.034, 0.112), (0.15, 0.064, 0.072), (0.18, 0.090, 0.066), (0.32, 0.160, 0.050), (0.45, 0.226, 0.022), (0.47, 0.230, 0.034), (0.56, 0.272, 0.022), (0.60, 0.280, 0.000), (0.64, 0.268, -0.020),
-             (0.72, 0.226, -0.004), (1.0, 0.0, 0.030)]
-FACE = lambda v: [np.interp(v, [r[0] for r in FACE_ROWS], [r[i] for r in FACE_ROWS]) for i in (1, 2)]
-SIDES = 22
-NOTCHES = ((0.9, 0.024), (2.35, 0.030), (4.3, 0.020))
-
-
-def shield(u, v, fine):
-    r, h = FACE(v)
-    a = u * 2 * PI
-    if fine:
-        x, y = r * np.cos(a), r * np.sin(a)
-        plank = np.abs(((y / 0.062) % 1) - 0.5)
-        wood = ((v > 0.18) & (v < 0.45)) | (v > 0.72)
-        h = h - 0.005 * sm(0.46, 0.49, plank) * wood * np.where(v > 0.7, -1, 1) + 0.002 * noise2(x * 9, y * 90, 3) * wood
-        for at, deep in NOTCHES:
-            r = r - deep * 0.35 * gauss(((a - at + PI) % (2 * PI)) - PI, 0.035) * (v > 0.5) * (v < 0.68)
-    return CENTRE + ALONG * (r * np.cos(a))[..., None] + ACROSS * (r * np.sin(a))[..., None] + OUT * h[..., None]
-
-
-def paint_shield(u, v, P, N):
-    x, y = (P - CENTRE) @ ALONG, (P - CENTRE) @ ACROSS
-    r, a = np.hypot(x, y), np.arctan2(y, x)
-    grain = noise(xyz(x * 8, y * 110, 0 * x), 1.0) + 0.5 * noise(xyz(x * 20, y * 260, 0 * x), 1.0)
-    bare = Paint(u.shape, WOOD).mul(1 + 0.16 * grain + 0.10 * np.sin(np.floor(y / 0.062) * 2.4))
-    seam = np.abs(((y / 0.062) % 1) - 0.5) > 0.475
-    # The painted face: four curling arms, slate on cream, flaked to the wood.
-    swirl = ((a / (2 * PI) * 4 + r * 5.2) % 1)
-    edge = np.minimum(np.abs(swirl - 0.5), np.minimum(swirl, 1 - swirl)) * r * 1.57
-    p = Paint(u.shape, CREAM).put(swirl > 0.5, SLATE).put(edge < 0.0045, 0x2d2a28, 0.85)
-    p.mul(1 + 0.07 * grain + 0.10 * noise2(x * 14, y * 14, 6))
-    flake = sm(0.55, 0.75, noise2(x * 26, y * 34, 2) + 0.5 * noise2(x * 80, y * 110, 5) + 0.7 * sm(0.19, 0.235, r))
-    p.put(flake, bare.c)
-    for x0, y0, lean, half in ((0.09, 0.12, 0.6, 0.075), (-0.13, 0.06, -0.9, 0.055), (0.02, -0.15, 0.25, 0.065), (0.15, -0.05, -1.4, 0.045), (-0.09, -0.12, 1.1, 0.04)):  # sword cuts
-        c, s = math.cos(lean), math.sin(lean)
-        al, off = (x - x0) * c + (y - y0) * s, (y - y0) * c - (x - x0) * s
-        w = 0.0042 * np.clip(1 - (al / half) ** 2, 0, 1)
-        p.put((np.abs(off) < w), 0x2a1c14, 0.95).put((np.abs(off - 1.5 * w) < 0.6 * w), 0xe2cda0, 0.8)
-    p.put(seam, 0x241a14, 0.85)
-    m = iron(u.shape, P, N)
-    ring_mark = ((np.abs(v - 0.165) < 0.008) | (np.abs(v - 0.458) < 0.007))
-    rivet = np.hypot(((u * 16) % 1 - 0.5) * 2 * PI * 0.25 / 16, r - 0.252)
-    m.put(rivet < 0.0085, 0xd6d3c8).put(np.abs(rivet - 0.0105) < 0.0022, 0x26262a, 0.8)
-    for at, deep in NOTCHES:
-        m.put(gauss(((a - at + PI) % (2 * PI)) - PI, 0.022), 0x1e1e22, 0.9)
-    m.put((v < 0.14) & (np.abs((u * 6) % 1 - 0.5) < 0.05) & (v > 0.03), 0x333439, 0.55)
-    p.put((v < 0.18) | (v > 0.45), m.c).put(ring_mark, 0x1d1b1b, 0.9)
-    p.put(gauss(v - 0.19, 0.012) * (v > 0.18), 0x2a201a, 0.7)
-    # Inside: bare planks, an iron bar and her arm's straps.
-    inside = v > 0.665
-    bare.put(seam, 0x20150f, 0.9).put(np.abs(x) < 0.018, HIDE_DARK).put(np.abs(x) < 0.013, HIDE_LIGHT, 0.6)
-    bare.put(np.abs(np.abs(x) - 0.13) < 0.016, leather(Paint(u.shape, HIDE), P).c)
-    return p.put(inside, bare.c).c
-
-
-add('shield', shield, SIDES, [r[0] for r in FACE_ROWS if r[0] not in (0.32, 0.07)], (460, 250), paint_shield, lambda p: {'upperArm_L': 0.10, 'spine': 0.90}, axis=lambda P: CENTRE - OUT * 0.004, ao=0.8)
 
 # ================================================================ the head
 BIG = 1.045
