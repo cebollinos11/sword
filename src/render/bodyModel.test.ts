@@ -3,10 +3,13 @@ import { resolve } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { ALL_BODIES, BODY_LABELS, BODY_MODELS, isBody, OLD_BODIES, PSX_BODIES, randomBody, type BodyModelName } from './bodyModel';
 
+/** The main models made after the PS1 set, which have no version in it. */
+const NO_PSX: readonly BodyModelName[] = ['bones', 'cinder', 'invisible'];
+
 describe('the Body models', () => {
   it('lists the main models, then the PS1 ones, then the old ones, and only ever picks a main one at random', () => {
     expect(ALL_BODIES).toEqual([...BODY_MODELS, ...PSX_BODIES, ...OLD_BODIES]);
-    expect(PSX_BODIES).toEqual(BODY_MODELS.filter((b) => b !== 'invisible').map((b) => `${b}_psx`));
+    expect(PSX_BODIES).toEqual(BODY_MODELS.filter((b) => !NO_PSX.includes(b)).map((b) => `${b}_psx`));
     for (const psx of PSX_BODIES) {
       expect(BODY_LABELS[psx]).toBe(`${BODY_LABELS[psx.replace(/_psx$/, '') as BodyModelName]} (PS1)`);
       expect(isBody(psx)).toBe(true);
