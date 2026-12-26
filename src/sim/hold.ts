@@ -17,7 +17,7 @@ import { FALL_ACTION, FALL_MOTION, holdOf, holdTimings, IDLE_ACTION, idleMotionF
 import { landing } from './air';
 import { resists, rewardKill } from './combat';
 import { inDuel } from './duel';
-import type { Emit, SimEvent } from './events';
+import { hurt, type Emit, type SimEvent } from './events';
 import { footHome } from './gait';
 import { blockedAt, ceilingAbove, deadlyGround, groundBelow, outOfArena, pushOutOfWalls, sweepOutOfWalls, wallCrossing } from './ground';
 import { bareMods } from './inventory';
@@ -293,12 +293,6 @@ export function placeHeld(before: readonly FighterState[], fighters: readonly Fi
 
 /** `h` with nothing in its hold any more: Idle. */
 const idled = (h: FighterState, tuning: TuningData): FighterState => withPose({ ...h, action: IDLE_ACTION, motion: followMotion(fighterTuning(tuning, h), h.weapon, h.motion, { name: idleMotionFor(h), tick: 0 }) }, tuning);
-
-/** Whether this Tick's `events` did damage to Fighter `i` (armour may soak it without a Stagger). */
-const hurt = (events: readonly SimEvent[], i: number): boolean =>
-  events.some((e) =>
-    e.type === 'ChainKnockdown' ? e.fighter === i && e.damage > 0 : (e.type === 'Hit' || e.type === 'DaggerHit' || e.type === 'PunchLanded' || e.type === 'KickLanded' || e.type === 'ShockHit') && e.defender === i && e.damage > 0,
-  );
 
 /**
  * The holds that end with this Tick, after its blows (`events`) and Deaths: one whose Holder was wounded, whatever that did to it, or that either side is no

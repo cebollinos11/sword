@@ -14,7 +14,7 @@
  * Duel or Floor starts without it.
  */
 import type { TuningData } from '../tuning';
-import { weaponless } from './actions';
+import { ropeOut, weaponless } from './actions';
 import { secondsToTicks } from './constants';
 import type { Emit } from './events';
 import type { Intent } from './intent';
@@ -43,7 +43,7 @@ export function endEffects(fighters: readonly FighterState[], tick: number, tuni
 /** `f` (Fighter `i`) with the effect it has starting on Tick `tick`, paid for: it runs from the next Tick. A Slow does not outlast an invulnerable one's start. */
 function startEffect(f: FighterState, i: number, tick: number, tuning: TuningData, emit: Emit): FighterState {
   const special = specialOf(f, tuning);
-  if (special?.kind !== 'effect' || f.action.kind === 'Bind' || f.action.kind === 'Hold' || f.action.kind === 'Stagger' || f.action.kind === 'Knockdown' || !hasRageFor(f, tuning)) return f;
+  if (special?.kind !== 'effect' || f.action.kind === 'Bind' || f.action.kind === 'Hold' || f.action.kind === 'Stagger' || f.action.kind === 'Knockdown' || ropeOut(f) || !hasRageFor(f, tuning)) return f;
   const { name, seconds, cost, invulnerable } = special;
   const was = switchedOn(f, tuning);
   if (was) emit({ type: 'Primed', fighter: i, on: false });

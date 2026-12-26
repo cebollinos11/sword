@@ -3,6 +3,7 @@ import { castOf, fighterPose, groundBelow, roundIn, TICK_SECONDS, wallCrossing, 
 import { projectileTuning, type ArenaGeometry, type ThrowableLook, type TuningData } from '../tuning';
 import { KNIFE_COLOUR } from './effectColours';
 import { bladeSteel } from './steel';
+import { ROPE_SAG, RopeLine } from './ropeLine';
 import { Ribbon, ribbonMaterial, type RibbonStyle } from './swingTrail';
 import {
   bodyFrame,
@@ -23,6 +24,8 @@ import {
   stuckCentre,
   throwableMesh,
   FUMA_REACH,
+  HOOK_RING,
+  whirledHook,
   type FumaTilt,
   type SpearEmbed,
   type ThrowableMaterials,
@@ -50,6 +53,7 @@ const TRAIL_STYLE: RibbonStyle = { life: 0.22, tipAlpha: 0.6, innerAlpha: 0.2, c
 const TRAIL_STYLES: Readonly<Record<ThrowableLook, RibbonStyle>> = {
   dagger: TRAIL_STYLE,
   spear: { life: 0.18, tipAlpha: 0.45, innerAlpha: 0.45, colour: new THREE.Color(0xf4f8ff) },
+  hook: { life: 0.1, tipAlpha: 0.3, innerAlpha: 0.3, colour: new THREE.Color(0xf4f8ff) },
   fuma: { life: 0.16, tipAlpha: 0.22, innerAlpha: 0.22, colour: new THREE.Color(0xf4f8ff) },
 };
 
@@ -213,6 +217,7 @@ function placeAt(look: ThrowableLook, mesh: THREE.Object3D, centre: Vec3): void 
 function trailEdge(look: ThrowableLook, mesh: THREE.Object3D, velocity?: Vec3): { inner: Vec3; tip: Vec3 } {
   const at = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z).applyQuaternion(mesh.quaternion).add(mesh.position);
   if (look === 'spear') return { inner: at(0, -0.025, -SPEAR_BUTT), tip: at(0, 0.025, -SPEAR_BUTT) };
+  if (look === 'hook') return { inner: at(-0.03, 0, 0), tip: at(0.03, 0, 0) };
   if (look === 'fuma') {
     const flat = velocity ? Math.hypot(velocity.x, velocity.z) : 0;
     const side = flat > 1e-6 ? { x: velocity!.z / flat, z: -velocity!.x / flat } : { x: 1, z: 0 };
@@ -298,6 +303,8 @@ export class DaggerViews {
   private readonly held: ({ look: ThrowableLook; mesh: THREE.Group } | undefined)[] = [];
   /** The knives fanned out in each Fighter's hand (`heldShots`), as `held`. */
   private readonly fans: THREE.Group[][] = [];
+  /** The rope each Fighter has a hook on, and the hook in whom it caught, by Fighter index (made on first use, hidden when there is none). */
+  private readonly ropes: ({ line: RopeLine; caught: THREE.Group } | undefined)[] = [];
   private lastTick = -Infinity;
 
   constructor(scene: THREE.Scene) {
@@ -359,7 +366,7 @@ export class DaggerViews {
       if (look === 'dagger') {
         mesh.quaternion.setFromUnitVectors(FORWARD, new THREE.Vector3(d.velocity.x, d.velocity.y, d.velocity.z).normalize());
         if (d.shot === undefined) mesh.quaternion.multiply(spin.setFromAxisAngle(SIDE, spinAngle(d.ticks, a - 1)));
-      } else if (look === 'spear') orientAlong(mesh, v);
+      } else if (look === 'spear' || look === 'hook') orientAlong(mesh, v);
       else {
         const tilt = flight.tilt;
         orientFuma(mesh, v, fumaSpin(d.ticks, a - 1), tilt && fumaFlightNormal(v, fumaFlightBank((d.ticks + a - 1) * TICK_SECONDS, tilt.bank), tilt));
@@ -435,6 +442,11 @@ export class DaggerViews {
         const { centre, tip } = heldSpear(pose, lerpAngle(g.facing, f.facing, alpha), g.pitch + (f.pitch - g.pitch) * alpha);
         orientAlong(mesh, tip);
         mesh.position.set(centre.x, centre.y, centre.z);
+      } else if (look === 'hook') {
+        const g = prev.fighters[i] ?? f;
+        const { centre, way } = whirledHook(pose, lerpAngle(g.facing, f.facing, alpha), f.action.kind === 'Throw' ? curr.tick - 1 - f.action.startTick : 0, alpha);
+        orientAlong(mesh, way);
+        mesh.position.set(centre.x, centre.y, centre.z);
       } else {
         const { centre, toward, normal } = heldFuma(pose);
         // Spinning up in the hand through the Wind-up, so its opponent sees the whirl coming.
@@ -444,6 +456,8 @@ export class DaggerViews {
         mesh.position.set(centre.x, centre.y, centre.z);
       }
     }
+
+    this.drawRopes(curr, poses);
 
     for (let i = this.embedded.length - 1; i >= 0; i--) {
       const { embed, mesh } = this.embedded[i]!;
@@ -495,6 +509,8 @@ export class DaggerViews {
    * where it was nor a `DaggerBlocked` of its thrower's this Tick (those draw themselves).
    */
   private ranOut(was: DaggerState, curr: SimState): boolean {
+    // A hook drops at the end of its rope, or as its thrower lets go of it, wherever that is.
+    if (this.lookOf(was.kind) === 'hook') return !curr.events.some((e) => (e.type === 'DaggerHit' || e.type === 'DaggerBlocked' || e.type === 'SoldierHit' ? e.thrower === was.owner : e.type === 'DaggerStuck' && e.kind === was.kind));
     const max = was.kind !== undefined && this.tuning && (was.kind in this.tuning.throwables || was.kind in this.tuning.projectiles) ? projectileTuning(this.tuning, was.kind).maxTicks : undefined;
     if (max === undefined || was.ticks + 1 < max) return false;
     const reach = Math.hypot(was.velocity.x, was.velocity.y, was.velocity.z) * TICK_SECONDS + 0.5;
@@ -538,7 +554,7 @@ export class DaggerViews {
       if (f.look === 'dagger') {
         f.mesh.quaternion.setFromUnitVectors(FORWARD, f.velocity.clone().normalize());
         f.mesh.quaternion.multiply(spin.setFromAxisAngle(SIDE, f.spin));
-      } else if (f.look === 'spear') orientAlong(f.mesh, v);
+      } else if (f.look === 'spear' || f.look === 'hook') orientAlong(f.mesh, v);
       else orientFuma(f.mesh, v, f.spin);
       placeAt(f.look, f.mesh, next);
       f.trail.update(trailEdge(f.look, f.mesh, v), this.clock);
@@ -571,6 +587,49 @@ export class DaggerViews {
     return throwableMesh(look, this.materials);
   }
 
+  /** The rope from the left hand of each Fighter whirling, flying or hauling on a hook to that hook, and the hook itself in the body it caught. */
+  private drawRopes(curr: SimState, poses: readonly (SkeletonPose | undefined)[]): void {
+    curr.fighters.forEach((f, i) => {
+      const hand = poses[i]?.joints.leftHand;
+      const a = f.action;
+      const hook = hand && !f.death && a.kind === 'Throw' && this.lookOf(f.throwable) === 'hook' ? this.hookOf(f, i, curr, poses, hand) : undefined;
+      let rope = this.ropes[i];
+      if (!hand || !hook) {
+        if (rope) rope.line.mesh.visible = rope.caught.visible = false;
+        return;
+      }
+      if (!rope) {
+        rope = this.ropes[i] = { line: new RopeLine(), caught: this.meshOf('hook') };
+        this.root.add(rope.line.mesh, rope.caught);
+      }
+      const hauling = a.kind === 'Throw' && a.rope?.with !== undefined;
+      rope.caught.visible = hauling;
+      if (hauling) {
+        rope.caught.position.copy(hook.position);
+        rope.caught.quaternion.copy(hook.quaternion);
+      }
+      const end = new THREE.Vector3(0, 0, -HOOK_RING).applyQuaternion(hook.quaternion).add(hook.position);
+      // Slack behind a hook in flight, taut on a body.
+      rope.line.mesh.visible = true;
+      rope.line.stretch(new THREE.Vector3(hand.x, hand.y, hand.z), end, hauling || holdsDagger(f) ? 0 : ROPE_SAG);
+    });
+  }
+
+  /** Where the hook of Fighter `i` (`f`) is drawn this frame: whirling in its hand, in flight, or fast in the chest of whom it caught, its claws in from the thrower's side. */
+  private hookOf(f: FighterState, i: number, curr: SimState, poses: readonly (SkeletonPose | undefined)[], hand: Vec3): { position: THREE.Vector3; quaternion: THREE.Quaternion } | undefined {
+    if (holdsDagger(f)) return this.held[i]?.mesh;
+    const caught = f.action.kind === 'Throw' ? f.action.rope?.with : undefined;
+    if (caught === undefined) {
+      const d = curr.daggers.find((o) => o.owner === i && this.lookOf(o.kind) === 'hook');
+      return d && this.flying.get(key(d))?.mesh;
+    }
+    const chest = poses[caught]?.joints.chest;
+    if (!chest) return undefined;
+    const way = new THREE.Vector3(chest.x - hand.x, chest.y - hand.y, chest.z - hand.z).normalize();
+    const position = new THREE.Vector3(chest.x, chest.y, chest.z).addScaledVector(way, -0.2);
+    return { position, quaternion: new THREE.Quaternion().setFromUnitVectors(FORWARD, way) };
+  }
+
   /** Shows `n` knives fanned out in the hand of Fighter `i`. */
   private fan(i: number, pose: SkeletonPose | undefined, n: number): void {
     const fan = (this.fans[i] ??= []);
@@ -588,7 +647,7 @@ export class DaggerViews {
     }
   }
 
-  /** A Throwable of `look` Hit `defender` at `point`, flying `incoming`: a dagger stays in it while the Slow lasts, a Spear while it is down; a Fuma cuts on through. */
+  /** A Throwable of `look` Hit `defender` at `point`, flying `incoming`: a dagger stays in it while the Slow lasts, a Spear while it is down; a Fuma cuts on through (a hook: `drawRopes`). */
   private hit(look: ThrowableLook, defender: number, point: Vec3, incoming: Vec3, curr: SimState): void {
     const fighter = curr.fighters[defender];
     if (!fighter) return;
@@ -685,7 +744,7 @@ export class DaggerViews {
       mesh.quaternion.setFromUnitVectors(FORWARD, dir);
     } else {
       // A Spear's head, or a Fuma's leading blade, is driven in; the rest stands out along its flight.
-      if (look === 'spear') orientAlong(mesh, dir);
+      if (look === 'spear' || look === 'hook') orientAlong(mesh, dir);
       else orientFuma(mesh, dir, 0);
       const c = stuckCentre(look, point, dir);
       mesh.position.set(c.x, c.y, c.z);
@@ -719,5 +778,6 @@ export class DaggerViews {
     for (const trail of this.fading.splice(0)) this.dropTrail(trail);
     // Sparse: only Fighters that have held a dagger have one.
     for (const hand of this.held) if (hand) hand.mesh.visible = false;
+    for (const rope of this.ropes) if (rope) rope.line.mesh.visible = rope.caught.visible = false;
   }
 }

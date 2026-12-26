@@ -138,11 +138,11 @@ describe('a Fighter swapping Throwables in a Run', () => {
 });
 
 describe('Throwables as loot', () => {
-  it('drops a Throwing Spear or a Fuma Shuriken by the Throwable weight, each with a Grade, never the Throwing Daggers', () => {
+  it('drops a Throwing Spear, a Fuma Shuriken or a Grappling Hook by the Throwable weight, each with a Grade, never the Throwing Daggers', () => {
     const only: TuningData = { ...repo, dungeon: { ...repo.dungeon, loot: { ...repo.dungeon.loot, weights: { Relic: 0, Weapon: 0, Consumable: 0, Throwable: 1 } } } };
     const picks = Array.from({ length: 60 }, (_, k) => pickItemAt(only, 7, 3, k, [], { tier: 3, rank: 'Fight' }));
     expect(new Set(picks.map((p) => p.kind))).toEqual(new Set(['throwable']));
-    expect(new Set(picks.map((p) => p.item.name))).toEqual(new Set([SPEAR, FUMA]));
+    expect(new Set(picks.map((p) => p.item.name))).toEqual(new Set([SPEAR, FUMA, 'Grappling Hook']));
     expect(picks.some((p) => p.item.grade !== 1)).toBe(true);
     const none: TuningData = { ...repo, dungeon: { ...repo.dungeon, loot: { ...repo.dungeon.loot, weights: { ...repo.dungeon.loot.weights, Throwable: 0 } } } };
     expect(Array.from({ length: 200 }, (_, k) => pickItemAt(none, 7, 3, k, [], { tier: 1, rank: 'Fight' })).some((p) => p.kind === 'throwable')).toBe(false);

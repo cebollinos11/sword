@@ -20,11 +20,16 @@ const HAND: Readonly<Record<ProjectileLook, { readonly left: number; readonly he
   dagger: { left: 0.12, height: 1.65 },
   spear: { left: 0.27, height: 1.55 },
   fuma: { left: 0.24, height: 1.87 },
+  hook: { left: 0.23, height: 1.66 },
   // (A wave leaves the swing, before its Fighter: `ai/wave.ts`.)
   crescent: { left: 0, height: 1.5 },
 };
 
-/** A Throwable whose Hit knocks down (the Spear) it throws at a standing target too, at least at this share of its throws (`throwStanding`). */
+/** A hook is thrown only from this far (m) within its rope, and only with no other enemy this near (m) to strike the thrower as it hauls. */
+const HOOK_WITHIN = 1.5;
+const HOOK_ALONE = 4;
+
+/** A Throwable whose Hit knocks down (the Spear, the hook) it throws at a standing target too, at least at this share of its throws (`throwStanding`). */
 const KNOCKDOWN_STANDING = 0.5;
 
 /** One that keeps its place on its Warband's ground (`AiController.guard`) throws at a standing or coming target at least at this share of its throws. */
@@ -62,7 +67,7 @@ export const ownThrowable = (ctx: AiContext, f: Pick<FighterState, 'throwable'>)
  * Whether to throw its Throwable at `target` this Tick: it has one left, the target is beyond its reach and
  * within `throwRange`, in line of sight, and was last seen walking away (or, at `throwStanding`, not; a Throwable that knocks down at
  * least at KNOCKDOWN_STANDING). Not a Spear or a Fuma at a shield raised or not that faces it (`shieldOnly`: the shield Blocks it); a Fuma
- * only down a line no ally stands near (`fumaLine`), FUMA_LINE_BONUS times as readily with another enemy along it. At `throwRate`
+ * only down a line no ally stands near (`fumaLine`; a hook too, and only with no other enemy near: it hauls defenceless), FUMA_LINE_BONUS times as readily with another enemy along it. At `throwRate`
  * per Tick, lost at `mistakeRate`. Rolls the aim error for the throw. Draws from the generator only when a throw is possible.
  * `posted`: it keeps its place on its Warband's ground, and throws at a coming target too (POSTED_STANDING).
  * `enemies` and `mates` (as seen) matter only to a Throwable that cuts on through Fighters (`pierces`).
@@ -79,9 +84,15 @@ export function toss(ctx: AiContext, state: SimState, self: FighterState, target
   const walkingAway = (target.velocity.x * toward.x + target.velocity.z * toward.z) / (ctx.tuning.fighter.walkSpeed * TICK_SECONDS);
   // A target not walking away: only at `throwStanding` (a Skirmisher; a Throwable that knocks down, at least KNOCKDOWN_STANDING), rolled once the throw is.
   const standing = walkingAway < FLEEING;
-  const throwStanding = Math.max(ctx.skill.throwStanding, kind.onHit === 'knockdown' ? KNOCKDOWN_STANDING : 0, posted ? POSTED_STANDING : 0);
+  const throwStanding = Math.max(ctx.skill.throwStanding, kind.onHit === 'knockdown' || kind.onHit === 'hook' ? KNOCKDOWN_STANDING : 0, posted ? POSTED_STANDING : 0);
   if ((standing && throwStanding <= 0) || !clearLine(ctx, state, self, target)) return false;
   let rate = throwRate;
+  if (kind.tether) {
+    if (dist > kind.tether.reach - HOOK_WITHIN) return false;
+    if (enemies.some(({ o }) => o !== target && !o.fallen && Math.hypot(o.position.x - self.position.x, o.position.z - self.position.z) < HOOK_ALONE)) return false;
+    // Whom it drags in bowls over anyone on the way, its mates too.
+    if (!fumaLine(ctx, self, kind, target, dist, enemies, mates).clear) return false;
+  }
   if (kind.pierces) {
     const line = fumaLine(ctx, self, kind, target, dist, enemies, mates);
     if (!line.clear) return false;

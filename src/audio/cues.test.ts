@@ -292,6 +292,20 @@ describe('Spear and Fuma sounds (docs/plans/throwables.md, Stage 2)', () => {
     expect(winding('Throwing Daggers')).toEqual([]);
   });
 
+  it('a Grappling Hook whirrs as it is whirled, knocks down with a thud, and scrapes its victim along till it is let go', () => {
+    let s = createInitialState(tuning, 1, duelPlacements(8));
+    s = { ...s, fighters: s.fighters.map((f, i) => (i === 0 ? withThrowable(f, 'Grappling Hook', tuning) : f)) };
+    const heard: { sound: string; dragged: boolean }[] = [];
+    for (let n = 0; n < 220; n++) {
+      s = step(s, [{ ...IDLE_INTENT, throw: n === 0 }, IDLE_INTENT], tuning);
+      for (const c of soundCues(s.events, s, tuning)) heard.push({ sound: c.sound, dragged: s.fighters[1]!.hookedBy !== undefined });
+    }
+    const sounds = heard.map((h) => h.sound);
+    const [whirr, thrown, knocked, drag] = ['Whirr', 'Throw', 'Knockdown', 'Drag'].map((x) => sounds.indexOf(x)) as [number, number, number, number];
+    expect([whirr, thrown, knocked, drag].every((k, i, all) => k >= 0 && (i === 0 || k > all[i - 1]!))).toBe(true);
+    expect(heard.filter((h) => h.sound === 'Drag').every((h) => h.dragged)).toBe(true);
+  });
+
   it('a Fuma’s thrower calls out once, on the first Tick of its Wind-up, however long it holds; a dagger’s and a Spear’s never do', () => {
     const cries = (kind: string): { n: number; fighter: number; phase: string }[] => {
       let s = createInitialState(tuning, 1, duelPlacements(30));

@@ -358,6 +358,8 @@ export class WebAudioPlayer implements SoundPlayer {
         return this.sheathe(cue);
       case 'Draw':
         return this.draw(cue);
+      case 'Drag':
+        return this.drag();
       case 'Clink':
         return this.clink(cue.look);
       case 'Ricochet':
@@ -1316,8 +1318,8 @@ export class WebAudioPlayer implements SoundPlayer {
   // --- Daggers ------------------------------------------------------------------------------
 
   /** A Throwable leaves the hand: a dagger's whoosh fluttering with its spin; a Spear's lower, longer and heavier, with no spin; a Fuma's a broad whirl. */
-  private throwDagger(look?: 'spear' | 'fuma'): void {
-    if (look === 'spear') {
+  private throwDagger(look?: 'spear' | 'fuma' | 'hook'): void {
+    if (look === 'spear' || look === 'hook') {
       const out = this.bus(0.1, 1.5);
       const p = vary(0.06);
       this.hiss(out, { filter: 'bandpass', freq: 500 * p, to: 1900 * p, q: 2.2, dur: 0.3, peak: 0.7, attack: 0.08 });
@@ -1372,9 +1374,15 @@ export class WebAudioPlayer implements SoundPlayer {
     this.hiss(out, { filter: 'bandpass', freq: 900, q: 4, at: 0.02, dur: 0.45, peak: 0.12, attack: 0.01, flutter: 22 });
   }
 
-  private clink(look?: 'spear' | 'fuma'): void {
+  /** A body scraping along the floor: a low, rough hiss. */
+  private drag(): void {
+    const out = this.bus(0.12, 0.6);
+    this.hiss(out, { filter: 'bandpass', freq: 420 * vary(0.15), q: 1.1, dur: 0.24, peak: 0.55, attack: 0.05, flutter: 30 * vary(0.2) });
+  }
+
+  private clink(look?: 'spear' | 'fuma' | 'hook'): void {
     if (look) {
-      // A Spear or a Fuma on a shield: a heavy clank and the shield's boom.
+      // A Spear or a Fuma on a shield, or an iron hook: a heavy clank and the shield's boom.
       const out = this.bus(0.3, 0.9);
       this.hiss(out, { filter: 'highpass', freq: 3000, q: 0.7, dur: 0.04, peak: 0.8, attack: 0.001 });
       this.ring(out, { base: (look === 'spear' ? 900 : 1500) * vary(0.06), partials: STEEL.slice(0, 3), peak: 0.18, decay: 0.5 });

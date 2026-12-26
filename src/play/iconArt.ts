@@ -572,6 +572,15 @@ export const THROWABLE_ART = {
     c.part(circle(32, 32, 3.6), IRON, { shade: 'flat', tone: -1 });
     c.fill(circle(32, 32, 2.2), INK);
   }),
+  // An iron grapnel, its claws turned up, on a coiled rope.
+  hook: draw((c) => {
+    const f = frame(12, 54, DIAG);
+    c.part(circle(17, 47, 11), LEATHER, { shade: 'round', depth: 3 });
+    c.part(circle(17, 47, 5), LEATHER, { shade: 'flat', tone: -2 });
+    c.part(seg(f(6, 0), f(26, 0), 2), LEATHER, { shade: 'round' });
+    c.part(seg(f(26, 0), f(54, 0), 3), IRON, { shade: 'round' });
+    for (const s of [1, -1]) c.part(fpoly(f, [[56, -2 * s], [60, 2 * s], [54, 13 * s], [38, 18 * s], [48, 9 * s], [52, 2 * s]]), STEEL, { depth: 2 });
+  }),
 } as const;
 
 // ---------------------------------------------------------------------------------------------------------------------------

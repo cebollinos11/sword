@@ -80,8 +80,8 @@ export const updateKnockdown: ActionHandler<KnockdownAction> = (f, intent, ctx) 
       return { action: { ...a, guard: null }, motion: advance(f.motion) };
     }
     case 'Down': {
-      // In the air the time lying waits for the ground.
-      if (f.air) return { action: { ...a, guard: null }, motion: f.motion };
+      // In the air, or dragged along by a hook, the time lying waits for the ground.
+      if (f.air || f.hookedBy !== undefined) return { action: { ...a, guard: null }, motion: f.motion };
       // On the ground with its push over, it can roll away instead of lying on; propped up against a Wall (its Wall Lean), or bearing a drawn shield, it cannot.
       const side = f.slide || (f.motion.wall ?? 0) > 0 || (hasShield(ctx.tuning, f.weapon) && !f.sheathed) ? null : rollSide(f, intent);
       if (side) {

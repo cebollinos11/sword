@@ -201,7 +201,7 @@ export interface WhirlwindAction {
  * A Throw: the off (left) hand takes a Throwing Dagger by its point, draws it back behind the head and throws it, driven by the Throw Motion's
  * `windUpEnd` / `releaseEnd` markers like an Attack. Like an Attack's, its Wind-up holds at its held pose while throw is held (up to
  * `dagger.maxHoldTicks`). The dagger leaves the hand on the first Tick of Release. The Fighter can still walk, turn and crouch, but not Attack,
- * Block, Kick, Feint or cancel.
+ * Block, Kick, Feint or cancel. A Throwable on a rope (a `tether`: the Grappling Hook) keeps it in its Release for as long as the rope is out (`src/sim/hook.ts`).
  */
 export interface ThrowAction {
   readonly kind: 'Throw';
@@ -212,6 +212,13 @@ export interface ThrowAction {
   readonly held?: number;
   /** The thrower's latest Intent `sight` during this Throw (a Player's), which it is thrown at; absent: along its facing and pitch. */
   readonly sight?: Sight;
+  /** Present from the Release on while the hook it threw is out on its rope: in flight, or (`with`) fast in the Fighter it drags in. */
+  readonly rope?: Rope;
+}
+
+/** The rope of a thrown hook (`src/sim/hook.ts`), and the Fighter on the end of it once it has caught one. */
+export interface Rope {
+  readonly with?: number;
 }
 
 /**
@@ -545,7 +552,9 @@ export interface FighterState {
   readonly knockedBy?: number;
   /** Present beside `knockedBy` while the push goes back to a hold's throw: the thrown body in the air and as it skids on, and whomever it bowls over (their `ChainKnockdown` says `thrown`, and earns no Rage). */
   readonly bowled?: true;
-  /** Present on a Fighter thrown by a hold until it lands (`src/sim/hold.ts`): whose throw it is, and what the Landing costs it on top of the fall. Absent otherwise. */
+  /** Present on a Fighter in a Knockdown caught by a hook, while it is dragged in (`src/sim/hook.ts`): the thrower, whose `rope` names it back. Absent otherwise. */
+  readonly hookedBy?: number;
+  /** Present on a Fighter thrown by a hold, or let go of by a hook over a drop, until it lands (`src/sim/hold.ts`): whose throw it is, and what the Landing costs it on top of the fall. Absent otherwise. */
   readonly thrown?: Thrown;
   /** Present while a dagger Hit's Slow lasts; absent once it has run out. A new dagger Hit restarts it at the same strength. */
   readonly slow?: Slow;

@@ -41,5 +41,31 @@
     "friendlyFire": true,
     "bounces": 3,
     "look": "fuma"
+  },
+  "Grappling Hook": {
+    "count": 1,
+    "delveKills": 4,
+    "speed": 22,
+    "gravity": 9.8,
+    "loft": 3,
+    "homingCone": 15,
+    "homingRange": 15,
+    "homingTurn": 20,
+    "radius": 0.1,
+    "maxTicks": 90,
+    "damage": 5,
+    "blockImpact": 0.4,
+    "motion": "ThrowHook",
+    "onHit": "hook",
+    "shieldOnly": false,
+    "pierces": false,
+    "friendlyFire": false,
+    "look": "hook",
+    "tether": {
+      "reach": 15,
+      "walkFactor": 0.35,
+      "haulSpeed": 12,
+      "gap": 0.15
+    }
   }
 }
