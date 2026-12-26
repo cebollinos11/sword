@@ -165,6 +165,10 @@ describe('Peer message validation', () => {
     };
     for (const more of [{ name: '' }, { name: undefined }, { phase: 'Spin' }, { heading: 1 }, { sight: 1 }]) expect(bad(casting, (s) => Object.assign(s.duel.fighters[0]!.action as object, more)), JSON.stringify(more)).toBeNull();
     for (const shot of [-1, 0.5, '1', null]) expect(bad(flying, (s) => (s.duel.daggers[0]!.shot = shot)), `shot ${shot}`).toBeNull();
+    // A later round says when the first left.
+    const later = caught((s) => s.duel.daggers.some((d) => d.castAt !== undefined));
+    expect(parseNetMessage(resync(later))).toEqual(resync(later));
+    for (const castAt of [-1, 0.5, '1', null]) expect(bad(later, (s) => (s.duel.daggers[0]!.castAt = castAt)), `castAt ${castAt}`).toBeNull();
     for (const factor of [0, 1.1, -1, '0.5', null]) expect(bad(slowed, (s) => (s.duel.fighters[1]!.slow = { ticks: 5, factor })), `factor ${factor}`).toBeNull();
   });
 
@@ -946,8 +950,8 @@ describe('Peer message validation: a Gauntlet Run (docs/plans/delver.md)', () =>
     for (const g of [0, 1000, 2.5, -1, '3', null]) expect(parseNetMessage(resync(withGrade(g), ai)), String(g)).toBeNull();
   });
 
-  it('accepts an Intent that wields, places, uses a Consumable, buys an Upgrade, combines or chooses a Troop, refuses malformed ones, and the protocol is 84', () => {
-    expect(PROTOCOL_VERSION).toBe(84);
+  it('accepts an Intent that wields, places, uses a Consumable, buys an Upgrade, combines or chooses a Troop, refuses malformed ones, and the protocol is 85', () => {
+    expect(PROTOCOL_VERSION).toBe(85);
     const bag = { kind: 'bag', slot: 0 };
     for (const extra of [{ wield: 1 }, { wield: 0 }, { place: { from: bag, to: { kind: 'relic', slot: 2 } } }, { place: { from: { kind: 'weapon', slot: 1 }, to: 'drop' } }, { place: { from: bag, to: 'destroy' } }, { place: { from: { kind: 'throwable', slot: 0 }, to: { kind: 'belt', slot: 1 } } }, { troop: 2 }, { troop: -1 }, { soldier: 7 }, { soldier: -1 }, { use: { kind: 'belt', slot: 1 } }, { use: bag }, { buy: 0 }, { buy: 6 }, { combine: { a: bag, b: { kind: 'relic', slot: 1 } } }, { combine: { a: bag, b: { kind: 'relic', slot: 1 }, missed: true } }, { combine: { a: bag, b: { kind: 'weapon', slot: 0 }, special: 'b' } }, { wield: 0, place: { from: bag, to: bag }, use: { kind: 'belt', slot: 0 } }]) {
       const m = intents([{ ...IDLE_INTENT, ...extra }]);

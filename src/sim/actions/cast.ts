@@ -1,7 +1,8 @@
 /**
  * The Cast Action (docs/plans/specials.md, kind `cast`): Wind-up → Release → Recovery, driven by the Motion its Special names (`CastSpecial.motion`) and its
  * `windUpEnd` and `releaseEnd` markers, as a Kick is. Its moment is the first Tick of Recovery, as the playhead reaches `releaseEnd`: the ground is shaken
- * (`shock`, `src/sim/shock.ts`), its projectiles leave the off hand (`shots`, `launchShots`), or both. What a cast does is all in its data, so any Weapon can have any.
+ * (`shock`, `src/sim/shock.ts`), its projectiles leave the off hand (`shots`, `launchShots`), or both. Shots in several `rounds` go on leaving through the Recovery, and
+ * what breaks the cast off stops those still to come. What a cast does is all in its data, so any Weapon can have any.
  *
  * It starts from where a Whirlwind does: Idle, or the Fall of a Jump. One with a shock slams as
  * its Fighter lands (`slamTick`): in the air the Weapon stays raised until the ground is near, and it comes down on it; landing sooner than it is raised, the Wind-up just
@@ -51,6 +52,22 @@ export function castTimings(tuning: TuningData, weapon: string, special: CastSpe
 /** Whether this Tick, which took a Fighter from Action `was` to `now`, is its cast's moment. */
 export const castsNow = (was: Action, now: Action): now is CastAction => now.kind === 'Cast' && now.phase === 'Recovery' && was.kind === 'Cast' && was.phase === 'Release';
 
+/** The Ticks from playhead `tick` of a cast to the next round of its shots, 0 as one leaves; null when none is left (or it has no shots). */
+export function nextRound({ shots }: CastSpecial, { releaseEnd }: CastTimings, tick: number): number | null {
+  if (!shots) return null;
+  if (tick <= releaseEnd) return releaseEnd - tick;
+  const { rounds = 1, roundTicks = 0 } = shots;
+  for (let k = 1; k < rounds; k++) if (tick <= releaseEnd + k * roundTicks) return releaseEnd + k * roundTicks - tick;
+  return null;
+}
+
+/** ...of the cast Fighter `f` is in; null too when it is in none. */
+export function roundIn(f: Pick<FighterState, 'action' | 'motion' | 'weapon'>, tuning: TuningData): number | null {
+  if (f.action.kind !== 'Cast') return null;
+  const special = castOf(f.action, tuning);
+  return nextRound(special, castTimings(tuning, f.weapon, special), f.motion.tick);
+}
+
 /** The Special button starts the cast of a Fighter whose Special is one: with its Weapon in hand (or, Sheathed, the bare hands' own), and the Rage for it. */
 export const startCast: ActionStarter = (f, intent, ctx) => {
   if (intent.special !== true || f.specialHeld || (f.sheathed && ctx.tuning.specials.unarmed === undefined)) return null;
@@ -87,9 +104,9 @@ export function slamWaits(f: Pick<FighterState, 'action' | 'air' | 'motion' | 'w
 
 export const updateCast: ActionHandler<CastAction> = (f, intent, ctx) => {
   const special = castOf(f.action, ctx.tuning);
-  // Until its shots leave the hand they follow the Player's latest sight, as a Throw's does.
-  const a = special.shots && intent.sight && f.action.phase !== 'Recovery' ? { ...f.action, sight: intent.sight } : f.action;
   const t = castTimings(ctx.tuning, f.weapon, special);
+  // Until the last of its shots leave the hand they follow the Player's latest sight, as a Throw's does.
+  const a = intent.sight && nextRound(special, t, f.motion.tick + 1) !== null ? { ...f.action, sight: intent.sight } : f.action;
   const tick = special.shock ? slamTick(f, f.motion.tick + 1, t, ctx) : f.motion.tick + 1;
   switch (a.phase) {
     case 'Wind-up':

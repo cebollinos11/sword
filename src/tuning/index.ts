@@ -1175,6 +1175,11 @@ export function checkSpecials(tuning: Pick<TuningData, 'weapons' | 'motions' | '
     if (special.kind !== 'cast') continue;
     plays(special.motion, ['windUpEnd', 'releaseEnd']);
     if (special.shots && !tuning.projectiles[special.shots.projectile]) throw new TuningDataError(`${at}.shots.projectile: no projectile "${special.shots.projectile}" in data/projectiles.json`);
+    const { rounds = 1, roundTicks = 0 } = special.shots ?? {};
+    for (const motion of [tuning.motions[special.motion]!, ...Object.values(tuning.motionOverrides).flatMap((own) => own[special.motion] ?? [])]) {
+      const last = secondsToTicks(motion.markers.releaseEnd!) + (rounds - 1) * roundTicks;
+      if (last >= secondsToTicks(motion.duration)) throw new TuningDataError(`${at}.shots.rounds: the last leaves on Tick ${last}, after the Motion "${special.motion}" is over`);
+    }
   }
   for (const [weapon, { special }] of Object.entries(tuning.weapons)) {
     if (special !== undefined && special === unarmed) throw new TuningDataError(`weapons/${weapon}.special: the ${special} is the bare hands' alone (specials.unarmed)`);

@@ -196,7 +196,7 @@
  * every AI decides exactly as it would working it all out alone, so its Intents and its memory are the same either way.
  */
 import { pow } from '../math';
-import { type Action, arenaOf, bubblePlayer, canThrow, createRng, type FighterState, IDLE_INTENT, type Intent, jumpIsSafe, type JumpLink, navMesh, poiseLeft, rightOf, type RollSide, secondsToTicks, type SimState, TICK_SECONDS, type Vec2, weaponless } from '../sim';
+import { type Action, arenaOf, bubblePlayer, canThrow, createRng, type FighterState, IDLE_INTENT, type Intent, jumpIsSafe, type JumpLink, navMesh, poiseLeft, rightOf, roundIn, type RollSide, secondsToTicks, type SimState, TICK_SECONDS, type Vec2, weaponless } from '../sim';
 import { arenaTuning } from '../sim/delver';
 import { type AiDifficulty, type AiQuirk, type AiStyle, DEFAULT_STYLE, hasShield, type TuningData } from '../tuning';
 import type { Controller } from './controller';
@@ -371,8 +371,8 @@ function decide(ctx: AiContext, state: SimState, fighter: number, posted = false
     ctx.memory.defencePlan = null;
     return charge;
   }
-  // So is a cast of its own, until its moment.
-  if (self.action.kind === 'Cast' && self.action.phase !== 'Recovery') {
+  // So is a cast of its own, until its moment, or the last round of its shots.
+  if (self.action.kind === 'Cast' && (self.action.phase !== 'Recovery' || roundIn(self, ctx.tuning) !== null)) {
     dropPlans(ctx);
     return ownCast(ctx, m);
   }

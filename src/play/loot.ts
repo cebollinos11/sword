@@ -58,7 +58,7 @@ const SPECIAL_WORDS: Readonly<Record<string, string>> = {
   Earthshaker: 'slam the ground: every enemy standing within 4 m is knocked down, Blocking or not',
   'Hook and Fling': 'hook an enemy, Blocking or not, and heave them over your head to crash down behind you',
   Suplex: 'grab an enemy, Blocking or not, carry them for up to 3 seconds and throw them',
-  'Fan of Knives': 'fling five knives in a wide fan; what they hit is Slowed',
+  'Fan of Knives': 'fling three fans of five knives, one after another; what they hit is Slowed',
 };
 
 /** What Special `name` does, in words (one without words: its name alone); empty for none. */

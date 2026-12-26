@@ -55,7 +55,9 @@ function scene({ t = tuning, weapons = ['Sledge Hammer', 'Longsword', 'Longsword
   const placed = createInitialState(t, 1, [at(0, 0, 0), ...others], weapons.slice(0, others.length + 1), teams.slice(0, others.length + 1), arena);
   return runScript(t, { ...placed, fighters: placed.fighters.map(change) }, tracks, ticks);
 }
-const fan = (more: Scene = {}): ScriptRun => scene({ weapons: ['Longsword', 'Longsword', 'Longsword', 'Longsword'], ticks: LEAVES + 60, ...more });
+/** The Fan of Knives in one round, that does not home: what a single throw does. */
+const once: TuningData = { ...tuning, specials: { ...tuning.specials, specials: { ...tuning.specials.specials, 'Fan of Knives': { ...FAN, shots: { projectile: shots.projectile, count: shots.count, spread: shots.spread } } } }, projectiles: { ...tuning.projectiles, [shots.projectile]: { ...knife, homingCone: 0, homingRange: 0, homingTurn: 0 } } };
+const fan = (more: Scene = {}): ScriptRun => scene({ t: once, weapons: ['Longsword', 'Longsword', 'Longsword', 'Longsword'], ticks: LEAVES + 60, ...more });
 const of = <K extends SimEvent['type']>(run: ScriptRun, type: K) => run.events.filter((e): e is Extract<SimEvent, { type: K }> & { tick: number } => e.type === type);
 const felled = (run: ScriptRun) => run.final.fighters.flatMap((_, i) => (run.states.some((s) => s.fighters[i]!.action.kind === 'Knockdown') ? [i] : []));
 const reached = (run: ScriptRun) => of(run, 'ShockHit').map((e) => e.defender);
@@ -370,7 +372,7 @@ describe('shots', () => {
     expect(thrown(fan({ change: (f) => ({ ...f, daggers: 0 }) }))).toHaveLength(5);
   });
 
-  it('go straight: no Homing', () => {
+  it('go straight without Homing', () => {
     const run = fan({ others: [at(1.5, 8)], ticks: LEAVES + 15 });
     const middle = (s: SimState) => s.daggers.find((d) => d.shot === 2)!;
     for (const s of run.states.slice(LEAVES, LEAVES + 14)) expect(middle(s).velocity.x).toBeCloseTo(0);
@@ -438,6 +440,73 @@ describe('shots', () => {
     expect(Math.atan2(middle.velocity.x, middle.velocity.z)).toBeGreaterThan(0.4);
     expect('sight' in run.final.fighters[0]!.action).toBe(true);
     expect('sight' in (scene({ tracks: [hold(9, { ...G, sight })], ticks: 9 }).final.fighters[0]!.action as CastAction)).toBe(false);
+  });
+
+  describe('in rounds', () => {
+    const { rounds, roundTicks } = shots as Required<typeof shots>;
+    const LAST = LEAVES + (rounds - 1) * roundTicks;
+    const volley = (more: Scene = {}) => fan({ t: tuning, ticks: LAST + 40, ...more });
+
+    it('leave one round after another, each a throw of its own, for one Rage', () => {
+      const run = volley({ others: [at(0, 20)] });
+      expect(of(run, 'DaggerThrown').map((e) => [e.tick, e.shots])).toEqual(Array.from({ length: rounds }, (_, k) => [LEAVES + k * roundTicks, shots.count]));
+      const near = volley({ others: [at(0, 1.2)] });
+      expect(of(near, 'DaggerHit')).toHaveLength(2 * rounds);
+    });
+
+    it('follow the sight, or the facing, from round to round', () => {
+      const look = (x: number, z: number) => ({ from: { x: 0, y: 1.6, z: 0 }, dir: { x, y: 0, z } }) as unknown as NonNullable<Intent['sight']>;
+      const run = volley({ others: [at(0, 20)], tracks: [[...press, ...hold(LEAVES, { sight: look(0, 1) }), ...hold(60, { sight: look(0.8, 0.6) })]] });
+      const yaw = (tick: number) => { const v = run.states[tick]!.daggers.at(-3)!.velocity; return Math.atan2(v.x, v.z); };
+      expect(yaw(LEAVES)).toBeCloseTo(0, 1);
+      expect(yaw(LAST)).toBeGreaterThan(0.8);
+    });
+
+    it('are stopped by what breaks the cast off, those still to come', () => {
+      const before = volley({ others: [at(0, 20)], ticks: LEAVES + 2 }).final;
+      const down = { ...before, fighters: before.fighters.map((f, i) => (i === 0 ? { ...f, ...knockdown() } : f)) };
+      expect(of(runScript(tuning, down, [], 60), 'DaggerThrown')).toHaveLength(0);
+      expect(of(runScript(tuning, before, [], 60), 'DaggerThrown')).toHaveLength(rounds - 1);
+    });
+
+    it('are all stopped by one Block, raised as the first leaves; not by one from before', () => {
+      const blocked = (from: number) => volley({ others: [at(0, 1.5)], tracks: [press, [...wait(from), ...hold(200, { block: true, direction: 'Left' })]] });
+      expect(of(blocked(LEAVES), 'DaggerHit')).toHaveLength(0);
+      expect(of(blocked(LEAVES), 'DaggerBlocked')).toHaveLength(2 * rounds);
+      expect(of(blocked(5), 'DaggerHit').length).toBeGreaterThan(0);
+    });
+  });
+
+  describe('thrown at a sight on no enemy', () => {
+    const level = { from: { x: 0, y: 1.6, z: 0 }, dir: { x: 0, y: 0, z: 1 } } as unknown as NonNullable<Intent['sight']>;
+    const looking = (more: Scene) => fan({ tracks: [[...press, ...hold(LEAVES, { sight: level })]], ...more });
+    const beside = (d: number, deg = 15) => at(Math.sin((deg * Math.PI) / 180) * d, Math.cos((deg * Math.PI) / 180) * d);
+
+    it('reach an enemy beside the crosshair, near or far, and not over its head', () => {
+      for (const d of [2, 4, 6, 8]) expect(of(looking({ others: [beside(d)] }), 'DaggerHit').length, `${d} m`).toBeGreaterThan(0);
+    });
+
+    it('are levelled on the nearest enemy, no teammate, and none outside the fan or behind a Wall', () => {
+      const up = (run: ScriptRun) => thrown(run)[2]!.velocity.y;
+      const alone = up(looking({ others: [at(0, -5)] }));
+      expect(alone).toBeCloseTo(knife.speed * Math.sin((knife.loft * Math.PI) / 180), 1);
+      const near = up(looking({ others: [beside(2)] }));
+      expect(near).toBeLessThan(alone);
+      expect(up(looking({ others: [beside(9, -15), beside(2)] }))).toBeCloseTo(near, 1);
+      expect(up(looking({ others: [beside(2), at(0, -5)], teams: [0, 0, 1] }))).toBeCloseTo(alone, 6);
+      expect(up(looking({ others: [beside(3, 60)] }))).toBeCloseTo(alone, 6);
+      expect(up(looking({ others: [beside(4)], arena: 'wall' }))).toBeCloseTo(alone, 6);
+    });
+  });
+
+  it('home a little: onto one between two knives, and never the whole fan onto one', () => {
+    const between = at(Math.sin(0.13) * 8, Math.cos(0.13) * 8);
+    expect(of(fan({ others: [between] }), 'DaggerHit')).toHaveLength(0);
+    const homing: TuningData = { ...once, projectiles: tuning.projectiles };
+    expect(of(fan({ t: homing, others: [between] }), 'DaggerHit').length).toBeGreaterThan(0);
+    const flying = fan({ t: homing, others: [between], ticks: LEAVES + 15 }).final.daggers;
+    const yaw = (shot: number) => { const d = flying.find((k) => k.shot === shot)!; return Math.round((Math.atan2(d.velocity.x, d.velocity.z) * 180) / Math.PI); };
+    expect([yaw(0), yaw(4)]).toEqual([-30, 30]);
   });
 });
 

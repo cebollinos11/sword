@@ -3,7 +3,7 @@
  * the moment is right), how long it rests in between (`keepRest`), and how it fights on under an effect of its own (`flurry`, `pressesOn`). A Whirlwind's hold and
  * Spin are `whirlwind.ts`'s, a caught enemy `hold.ts`'s.
  */
-import { castOf, castTimings, effectOn, type FighterState, hasRageFor, holdReach, holdTimings, type Intent, jumpArc, jumpIsSafe, secondsToTicks, shockReaches, type SimState, specialOf, TICK_SECONDS, type Vec2, type Vec3, weaponless } from '../../sim';
+import { castOf, castTimings, effectOn, type FighterState, hasRageFor, holdReach, holdTimings, type Intent, jumpArc, jumpIsSafe, roundIn, secondsToTicks, shockReaches, type SimState, specialOf, TICK_SECONDS, type Vec2, type Vec3, weaponless } from '../../sim';
 import { atan2Angle } from '../../math';
 import { type CastSpecial, type EffectSpecial, type HoldSpecial, projectileTuning, type SpecialTuning, spinUpChargeTicks, type WaveSpecial, weaponByName } from '../../tuning';
 import type { Ally, Enemy, Sighting, TeamView } from './types';
@@ -313,6 +313,6 @@ export function ownCast(ctx: AiContext, f: Fight): Intent {
   if (leap) return leap;
   const special = castOf(a, ctx.tuning);
   const left = castTimings(ctx.tuning, self.weapon, special).releaseEnd - self.motion.tick;
-  if (special.shots) return { ...base, ...aimShots(ctx, self, target, dist, projectileTuning(ctx.tuning, special.shots.projectile), Math.max(0, left)) };
+  if (special.shots) return { ...base, ...aimShots(ctx, self, target, dist, projectileTuning(ctx.tuning, special.shots.projectile), roundIn(self, ctx.tuning) ?? 0) };
   return left > 0 && special.shock && dist > special.shock.radius - 1 ? { ...base, move: safeMove(ctx, state, self, toward) } : base;
 }

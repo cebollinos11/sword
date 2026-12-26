@@ -90,7 +90,11 @@ describe('a cast winding up', () => {
   });
 
   it('fans its knives out in the hand until they leave it, spread evenly and pointing up', () => {
-    expect(fan.map((s) => heldShots(s.fighters[0]!, tuning)).lastIndexOf(FAN.shots!.count)).toBe(LEAVES - 1);
+    const { count, rounds, roundTicks } = FAN.shots!;
+    const held = fan.map((s) => heldShots(s.fighters[0]!, tuning));
+    // Full until each round leaves, empty as it does, and empty for good after the last.
+    for (let k = 0; k < rounds!; k++) expect([-1, 0].map((d) => held[LEAVES + k * roundTicks! + d])).toEqual([count, 0]);
+    expect(held.lastIndexOf(count)).toBe(LEAVES + (rounds! - 1) * roundTicks! - 1);
     expect(slam.every((s) => heldShots(s.fighters[0]!, tuning) === 0)).toBe(true);
     const pose = fighterPose(fan[LEAVES - 8]!.fighters[0]!, tuning);
     const tips = [0, 1, 2, 3, 4].map((k) => fannedKnife(pose, k, 5).tip);

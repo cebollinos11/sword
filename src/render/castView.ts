@@ -4,7 +4,7 @@
  * - a `shock` (an Earthshaker) warns while it is wound up: a ring on the ground exactly as wide as it will fell, closed by the light that runs in to its
  *   wielder as the moment nears, and grit rising. At its moment a wave of light and dust runs out along the ground to that ring and no further, over
  *   cracks that stay a while, and stones jump. Both follow the ground as the shock itself does (`shockRay`): behind a Wall or over a ledge there is none.
- * - `shots` (a Fan of Knives) glint in the hand, fanned out, until they leave it (`daggerView.ts` draws the knives), each with a streak of cold light behind it.
+ * - `shots` (a Fan of Knives) glint in the hand, fanned out, until they leave it, before each round (`daggerView.ts` draws the knives), each with a streak of cold light behind it.
  * - a thrown body coming down (a hold's `Slam`) cracks the ground under it as a small shock does.
  *
  * Render only and pure functions of the state, the drawn Tick and the Tick each shock fell on (as `effectView.ts`), so a scrub, a Rollback or a replay draws the same.

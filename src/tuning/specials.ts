@@ -75,11 +75,17 @@ export interface CastShock {
   readonly slideTicks: number;
 }
 
-/** A cast's shots: `count` of `projectile` (data/projectiles.json) at once, at even angles across `spread` degrees about its wielder's aim. */
+/**
+ * A cast's shots: `count` of `projectile` (data/projectiles.json) at once, at even angles across `spread` degrees about its wielder's aim; and with `rounds`, as many
+ * again every `roundTicks` Ticks until that many rounds have left, each where its wielder aims by then.
+ */
 export interface CastShots {
   readonly projectile: string;
   readonly count: number;
   readonly spread: number;
+  /** How many times it throws them, the first at its moment, and the Ticks from each to the next. Absent: once. */
+  readonly rounds?: number;
+  readonly roundTicks?: number;
 }
 
 /**
@@ -179,7 +185,7 @@ function castMoment(s: Record<string, unknown>, where: string): Pick<CastSpecial
     const k = record(s.shots, at);
     const spread = nonNegativeNumber(k, 'spread', at);
     if (spread > 360) throw new TuningDataError(`${at}.spread must be at most 360, got ${spread}`);
-    parts.shots = { projectile: nonEmptyString(k, 'projectile', at), count: wholeNumber(k, 'count', at), spread };
+    parts.shots = { projectile: nonEmptyString(k, 'projectile', at), count: wholeNumber(k, 'count', at), spread, ...(k.rounds !== undefined && { rounds: wholeNumber(k, 'rounds', at), roundTicks: wholeNumber(k, 'roundTicks', at) }) };
   }
   return parts;
 }
