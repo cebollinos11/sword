@@ -2,7 +2,7 @@
 Generates the Ranger Body, made as a PlayStation character (Metal Gear Solid's level of detail): the stag warden of the deep wood,
 a lean man in a bone mask, with a stag's antlers (one of them broken) growing from his hood, and a cape and cloak cut like leaves.
 
-    python art/build_ranger.py [--save] [--no-ao]
+    python art/build_ranger_psx.py [--save] [--no-ao]
 
 How it is made, and the flags, are in art/painted_body.py.
 """
@@ -13,7 +13,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from painted_body import *  # noqa: E402,F403
 import body_common as bc  # noqa: E402
 
-M = Model('ranger', ps1=True)
+M = Model('ranger_psx', ps1=True)
 
 BONE, HORN = 0xd6c8a4, 0xc2ab80
 MOSS, BARK, LEATHER = 0x72804a, 0x49372a, 0x6e4a2c

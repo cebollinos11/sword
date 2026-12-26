@@ -2,7 +2,7 @@
 Generates the Snake Body, made as a PlayStation character (Metal Gear Solid's level of detail): a cobra assassin of the desert, with a
 wide flared hood, a small sleek head leaning out of it, a long thin tail and a Team-coloured wrapped coat split at the front.
 
-    python art/build_snake.py [--save] [--no-ao]
+    python art/build_snake_psx.py [--save] [--no-ao]
 
 How it is made, and the flags, are in art/painted_body.py.
 """
@@ -13,7 +13,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from painted_body import *  # noqa: E402,F403
 import body_common as bc  # noqa: E402
 
-M = Model('snake', ps1=True)
+M = Model('snake_psx', ps1=True)
 
 SAND, PALE, LINEN = 0xb98f52, 0xe8d8b0, 0xc4b48e
 DARK, EMERALD = 0x2c262b, 0x18b070

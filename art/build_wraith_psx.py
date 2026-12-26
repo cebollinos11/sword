@@ -2,7 +2,7 @@
 Generates the Wraith Body, made as a PlayStation character (Metal Gear Solid's level of detail): "the Gibbeted", the ghost of a hanged
 man, an empty hood lolling in the iron gibbet cage he still carries, over a Team-coloured shroud that falls to rags and has no feet.
 
-    python art/build_wraith.py [--save] [--no-ao]
+    python art/build_wraith_psx.py [--save] [--no-ao]
 
 How it is made, and the flags, are in art/painted_body.py.
 """
@@ -13,7 +13,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from painted_body import *  # noqa: E402,F403
 import body_common as bc  # noqa: E402
 
-M = Model('wraith', ps1=True)
+M = Model('wraith_psx', ps1=True)
 
 GREY, BONE, IRON = 0x7a8083, 0xb9bbae, 0x4e3d38
 VOID, TEAL = 0x0b1013, 0x58e6d6

@@ -3,7 +3,7 @@ Generates the Hamster Body, made as a PlayStation character (Metal Gear Solid's 
 cheeks, a black kabuto with a flaring neck guard and a golden crescent, square shoulder plates, a plain cuirass, and a Team-coloured
 surcoat over wide Team-coloured hakama.
 
-    python art/build_hamster.py [--save] [--no-ao]
+    python art/build_hamster_psx.py [--save] [--no-ao]
 
 How it is made, and the flags, are in art/painted_body.py. He is drawn at Size 0.7: preview him with `--size 0.7 --weapon "Twin Swords"`.
 """
@@ -14,7 +14,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from painted_body import *  # noqa: E402,F403
 import body_common as bc  # noqa: E402
 
-M = Model('hamster', ps1=True)
+M = Model('hamster_psx', ps1=True)
 
 FUR, CREAM, PINK = 0xc98f45, 0xefdcb4, 0xc97f78
 LACQUER, LACQUER_LIGHT, GOLD = 0x2f2d38, 0x474453, 0xe0ac34

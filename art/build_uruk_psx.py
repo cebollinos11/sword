@@ -2,7 +2,7 @@
 Generates the Uruk Body, made as a PlayStation character (Metal Gear Solid's level of detail): a hunched siege brute under a black iron
 yoke with bone spikes, an iron jaw with boar's tusks, and his warband's torn banner (Team colour) worn as cape, sash and loincloth.
 
-    python art/build_uruk.py [--save] [--no-ao]
+    python art/build_uruk_psx.py [--save] [--no-ao]
 
 How it is made, and the flags, are in art/painted_body.py.
 """
@@ -13,7 +13,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from painted_body import *  # noqa: E402,F403
 import body_common as bc  # noqa: E402
 
-M = Model('uruk', ps1=True)
+M = Model('uruk_psx', ps1=True)
 
 HIDE, HIDE_DARK = 0x838a70, 0x4a4c40
 IRON, IRON_LIGHT, STEEL = 0x3a3c45, 0x5b5e69, 0x7c7e87

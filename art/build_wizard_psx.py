@@ -2,7 +2,7 @@
 Generates the Wizard Body, made as a PlayStation character (Metal Gear Solid's level of detail): an old wanderer in a grey robe, with one
 great beard down to his belt, a wide sagging hat whose crown has folded over to his right, and a Team-coloured cloak.
 
-    python art/build_wizard.py [--save] [--no-ao]
+    python art/build_wizard_psx.py [--save] [--no-ao]
 
 How it is made, and the flags, are in art/painted_body.py.
 """
@@ -13,7 +13,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from painted_body import *  # noqa: E402,F403
 import body_common as bc  # noqa: E402
 
-M = Model('wizard', ps1=True)
+M = Model('wizard_psx', ps1=True)
 
 GREY, CREAM, HAT = 0x7f8288, 0xbdb39c, 0x5c5f68
 BEARD, HAIR, LEATHER, SKIN = 0xd8d4c8, 0xb3afa6, 0x573a27, 0xd3a588

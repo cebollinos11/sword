@@ -3,7 +3,7 @@ Generates the Croc Body, made as a PlayStation character (Metal Gear Solid's lev
 Egypt who judges the dead. A long heavy snout, a wide striped head cloth, a flat gold collar, a pleated Team-coloured kilt and cape,
 and a thick tail curving down to his left.
 
-    python art/build_croc.py [--save] [--no-ao]
+    python art/build_croc_psx.py [--save] [--no-ao]
 
 How it is made, and the flags, are in art/painted_body.py.
 """
@@ -14,7 +14,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from painted_body import *  # noqa: E402,F403
 import body_common as bc  # noqa: E402
 
-M = Model('croc', ps1=True)
+M = Model('croc_psx', ps1=True)
 
 GREEN, PALE, DEEP = 0x64834a, 0xc6c08e, 0x3f5636
 GOLD, TURQUOISE, TOOTH = 0xcc9d3c, 0x2c8f8c, 0xeae0bd

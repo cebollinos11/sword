@@ -2,7 +2,7 @@
 Generates the TinMan Body, made as a PlayStation character (Metal Gear Solid's level of detail): a walking furnace, a pot-bellied
 stove with a glowing grate, a bent chimney over his right shoulder, one giant arm and an iron funnel for a hat.
 
-    python art/build_tinman.py [--save] [--no-ao]
+    python art/build_tinman_psx.py [--save] [--no-ao]
 
 How it is made, and the flags, are in art/painted_body.py.
 """
@@ -13,7 +13,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from painted_body import *  # noqa: E402,F403
 import body_common as bc  # noqa: E402
 
-M = Model('tinman', ps1=True)
+M = Model('tinman_psx', ps1=True)
 
 SOOT, IRON, COPPER, EMBER, DARK = 0x3d3a40, 0x85868e, 0xb06a3c, 0xff7d1a, 0x17141a
 

@@ -2,7 +2,7 @@
 Generates the Templar Body, "the Candle Knight", made as a PlayStation character (Metal Gear Solid's level of detail): a grim crusader
 in a squat great helm that carries a ring of burning candles, with wide bell-shaped pauldrons and a long Team-coloured surcoat.
 
-    python art/build_templar.py [--save] [--no-ao]
+    python art/build_templar_psx.py [--save] [--no-ao]
 
 How it is made, and the flags, are in art/painted_body.py.
 """
@@ -13,7 +13,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from painted_body import *  # noqa: E402,F403
 import body_common as bc  # noqa: E402
 
-M = Model('templar', ps1=True)  # nothing may rise above z 1.84, flames included
+M = Model('templar_psx', ps1=True)  # nothing may rise above z 1.84, flames included
 
 STEEL, STEEL_DARK, MAIL = 0x8a8d94, 0x666970, 0x44464d
 IVORY, BRASS, LEATHER, FLAME = 0xe4dac0, 0xa88240, 0x4e3828, 0xf08a24

@@ -2,7 +2,7 @@
 Generates the female Body ("Warrior"), made as a PlayStation character: a veteran sellsword with a round shield strapped on her left
 shoulder, a wolf-fur mantle, a thick blond braid, a rust leather cuirass and a Team-coloured gambeson.
 
-    python art/build_female.py [--save] [--no-ao]
+    python art/build_female_psx.py [--save] [--no-ao]
 
 How it is made, and the flags, are in art/painted_body.py.
 """
@@ -13,7 +13,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from painted_body import *  # noqa: E402,F403
 import body_common as bc  # noqa: E402
 
-M = Model('female', ps1=True)
+M = Model('female_psx', ps1=True)
 
 SKIN, SKIN_SHADE = 0xdcb79f, 0xac8069
 RUST, BOOT, TROUSERS = 0x6a412f, 0x3a3634, 0x5a5450

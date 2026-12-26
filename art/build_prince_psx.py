@@ -3,7 +3,7 @@ Generates the Prince Body, made as a PlayStation character (Metal Gear Solid's l
 millstone ruff as wide as his shoulders, under a crown too big for him; a Team-coloured doublet, puffed sleeves, pumpkin breeches
 and short cape over legs like sticks.
 
-    python art/build_prince.py [--save] [--no-ao]
+    python art/build_prince_psx.py [--save] [--no-ao]
 
 How it is made, and the flags, are in art/painted_body.py.
 """
@@ -14,7 +14,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from painted_body import *  # noqa: E402,F403
 import body_common as bc  # noqa: E402
 
-M = Model('prince', ps1=True)
+M = Model('prince_psx', ps1=True)
 
 SKIN, HAIR = 0xecd8cb, 0xdcbf78
 IVORY, LINEN = 0xd9caa8, 0xf0e9d8

@@ -2,7 +2,7 @@
 Generates the Goblin Body, "the Looter", made as a PlayStation character (Metal Gear Solid's level of detail): a sly thief with
 enormous drooping ears and a long nose, sunk into the turned-up collar of a dead officer's Team-coloured greatcoat, far too big for him.
 
-    python art/build_goblin.py [--save] [--no-ao]
+    python art/build_goblin_psx.py [--save] [--no-ao]
 
 How it is made, and the flags, are in art/painted_body.py. He is drawn at Size 0.7 in the Delver, so his shapes are bold.
 """
@@ -13,7 +13,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from painted_body import *  # noqa: E402,F403
 import body_common as bc  # noqa: E402
 
-M = Model('goblin', ps1=True)
+M = Model('goblin_psx', ps1=True)
 
 SKIN, SKIN_DARK, INNER_EAR = 0x83914a, 0x3c4224, 0xa3785a
 CREAM, BROWN, SACKING, TOOTH = 0xc0b28e, 0x5f4530, 0x9a7c50, 0xd8cda4

@@ -2,7 +2,7 @@
 Generates the Monk Body, made as a PlayStation character: a faceless wandering komuso under a great straw basket hat, one arm bare and
 the other in a wide sleeve, a Team-coloured robe wrapped over an ochre one, and a string of giant prayer beads.
 
-    python art/build_monk.py [--save] [--no-ao]
+    python art/build_monk_psx.py [--save] [--no-ao]
 
 How it is made, and the flags, are in art/painted_body.py.
 """
@@ -13,7 +13,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from painted_body import *  # noqa: E402,F403
 import body_common as bc  # noqa: E402
 
-M = Model('monk', ps1=True)
+M = Model('monk_psx', ps1=True)
 
 STRAW, STRAW_DARK, OCHRE, SKIN, SKIN_SHADE, LINEN, SLOT, WOOD, ROPE, SANDAL = 0xc09a58, 0x8a6436, 0xa8702c, 0xb98562, 0x8a5c44, 0x7c7264, 0x17120f, 0x6e4024, 0x2a1a14, 0x6a4c2c
 

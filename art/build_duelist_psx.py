@@ -2,7 +2,7 @@
 Generates the Duelist Body, made as a PlayStation character (Metal Gear Solid's level of detail): a masked swashbuckler in a tilted
 cavalier hat with one giant plume, a Team-coloured half cape on her left shoulder, Team breeches and bucket-topped thigh boots.
 
-    python art/build_duelist.py [--save] [--no-ao]
+    python art/build_duelist_psx.py [--save] [--no-ao]
 
 How it is made, and the flags, are in art/painted_body.py.
 """
@@ -13,7 +13,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from painted_body import *  # noqa: E402,F403
 import body_common as bc  # noqa: E402
 
-M = Model('duelist', ps1=True)
+M = Model('duelist_psx', ps1=True)
 
 SKIN, BLACK, HAIR = 0xdcb59c, 0x34313a, 0x3b2722
 CREAM, BOOT, LINING = 0xe2d6bc, 0x75604f, 0x54443a

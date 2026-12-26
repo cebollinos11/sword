@@ -2,7 +2,7 @@
 Generates the Brawler Body, made as a PlayStation character (Metal Gear Solid's level of detail): a fairground strongwoman turned pit
 fighter, with huge rope-wrapped forearms, ballooning Team-coloured trousers and a thick copper braid over her shoulder.
 
-    python art/build_brawler.py [--save] [--no-ao]
+    python art/build_brawler_psx.py [--save] [--no-ao]
 
 How it is made, and the flags, are in art/painted_body.py.
 """
@@ -13,7 +13,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from painted_body import *  # noqa: E402,F403
 import body_common as bc  # noqa: E402
 
-M = Model('brawler', ps1=True)
+M = Model('brawler_psx', ps1=True)
 
 SKIN, SKIN_SHADE = 0xc89068, 0x8e5c42
 WRAP, LEATHER, COPPER, BRASS = 0xd9cfb8, 0x5a3c2c, 0xa04a20, 0xaa853e

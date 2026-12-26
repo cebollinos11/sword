@@ -2,7 +2,7 @@
 Generates the Asturian Body, made as a PlayStation character (Metal Gear Solid's level of detail): a broad mountain man of Asturias
 wearing the bear that killed the king, its head for a hood and its hide over his shoulders, on a Team-coloured woollen tunic.
 
-    python art/build_asturian.py [--save] [--no-ao]
+    python art/build_asturian_psx.py [--save] [--no-ao]
 
 How it is made, and the flags, are in art/painted_body.py.
 """
@@ -13,7 +13,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from painted_body import *  # noqa: E402,F403
 import body_common as bc  # noqa: E402
 
-M = Model('asturian', ps1=True)
+M = Model('asturian_psx', ps1=True)
 
 SKIN, SKIN_SHADE = 0xc99a78, 0x8a5a44
 FUR, FUR_LIGHT, DARK = 0x5e4230, 0x94704e, 0x281c18

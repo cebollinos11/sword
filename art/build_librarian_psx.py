@@ -2,7 +2,7 @@
 Generates the Librarian Body, made as a PlayStation character (Metal Gear Solid's level of detail): a severe lorekeeper in huge round
 spectacles and a long Team-coloured gown, who carries her archive, big books and rolled scrolls, on a wooden frame on her back.
 
-    python art/build_librarian.py [--save] [--no-ao]
+    python art/build_librarian_psx.py [--save] [--no-ao]
 
 How it is made, and the flags, are in art/painted_body.py.
 """
@@ -27,7 +27,7 @@ class Boxy(Model):
         return n
 
 
-M = Boxy('librarian', ps1=True)
+M = Boxy('librarian_psx', ps1=True)
 
 SKIN, SKIN_SHADE = 0xd3ab92, 0x9a7264
 INK, INK_DARK, PARCHMENT, OXBLOOD, WOOD, HAIR = 0x2b3a58, 0x1a2133, 0xd2c19a, 0x5e2227, 0x68452b, 0x73675d

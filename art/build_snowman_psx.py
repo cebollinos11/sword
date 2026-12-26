@@ -2,7 +2,7 @@
 Generates the Snowman Body, the Winter King, made as a PlayStation character: three lopsided faceted snowballs rolled up from a
 battlefield, a snapped sword still stuck in them, an icicle beard, a low ice crown, and a Team-coloured scarf and open coat.
 
-    python art/build_snowman.py [--save] [--no-ao]
+    python art/build_snowman_psx.py [--save] [--no-ao]
 
 How it is made, and the flags, are in art/painted_body.py.
 """
@@ -13,7 +13,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from painted_body import *  # noqa: E402,F403
 import body_common as bc  # noqa: E402
 
-M = Model('snowman', ps1=True)
+M = Model('snowman_psx', ps1=True)
 
 SNOW, SNOW_SHADE = 0xc3d0dc, 0x8298b0
 ICE, ICE_DEEP = 0xb4e0f0, 0x74b4d6

@@ -2,7 +2,7 @@
 Generates the Vampiress Body, made as a PlayStation character (Metal Gear Solid's level of detail): a pale countess with long black
 hair, bare shoulders, long gloves, a bat-wing collar and a Team-coloured gown slit up her left leg.
 
-    python art/build_vampiress.py [--save] [--no-ao]
+    python art/build_vampiress_psx.py [--save] [--no-ao]
 
 How it is made, and the flags, are in art/painted_body.py.
 """
@@ -13,7 +13,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from painted_body import *  # noqa: E402,F403
 import body_common as bc  # noqa: E402
 
-M = Model('vampiress', ps1=True)
+M = Model('vampiress_psx', ps1=True)
 
 SKIN, SKIN_SHADE = 0xe6dad6, 0xab9094
 BLACK, HAIR, GARNET = 0x322830, 0x1d1b25, 0x6e1624
