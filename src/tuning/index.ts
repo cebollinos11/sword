@@ -572,6 +572,12 @@ export interface CameraTuning {
   readonly bindHeight: number;
   /** ...and how far round (degrees) from behind the player's Fighter it swings: 90 is square to the side. */
   readonly bindAngle: number;
+  /** FOV Shift: degrees the player's vertical field of view narrows while its Fighter aims (a Throw, a wave, a Whirlwind's coil...; 0: not at all)... */
+  readonly fovAim: number;
+  /** ...while it is in a Bind... */
+  readonly fovBind: number;
+  /** ...and degrees it widens on a burst of power (a Whirlwind's Spin, an Earthshaker). */
+  readonly fovPower: number;
   /** How hard the third-person camera shakes on a Hit, a Kick's Knockdown or a hurting Landing (1 = as designed, 0 = off). */
   readonly shake: number;
 }
@@ -1678,6 +1684,9 @@ function parseCamera(cam: Record<string, unknown>): TuningData['camera'] {
     bindDistance: nonNegativeNumber(cam, 'bindDistance', 'camera'),
     bindHeight: finiteNumber(cam, 'bindHeight', 'camera'),
     bindAngle: nonNegativeNumber(cam, 'bindAngle', 'camera'),
+    fovAim: nonNegativeNumber(cam, 'fovAim', 'camera'),
+    fovBind: nonNegativeNumber(cam, 'fovBind', 'camera'),
+    fovPower: nonNegativeNumber(cam, 'fovPower', 'camera'),
     shake: nonNegativeNumber(cam, 'shake', 'camera'),
   };
 }

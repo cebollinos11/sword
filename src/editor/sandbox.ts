@@ -61,6 +61,7 @@ import { cameraSight } from '../render/sight';
 import { canThrow } from '../sim/actions/throw';
 import { ImpactEffects } from '../render/impacts';
 import { CameraShake } from '../render/cameraShake';
+import { FovShift } from '../render/fovShift';
 import { Stage } from '../render/stage';
 import { WhirlwindEffects } from '../render/whirlwindView';
 import { MARK_TICKS } from '../render/castView';
@@ -694,6 +695,8 @@ export function startSandbox(container: HTMLElement, loaded: TuningData): void {
   impacts.effects = effects;
   // Only a live run's third-person camera shakes, on your Fighter (yellow); the orbit camera stays still.
   const shake = new CameraShake();
+  // ...and only its view narrows and widens.
+  const fovShift = new FovShift();
   let heard = ui.tick;
   const hear = (t: number) => {
     audio.onTick(t, run.duel(t).events, run.duel(t), tuning);
@@ -957,6 +960,8 @@ saved ${file} (${result})`),
     // A live run is seen through the game's third-person camera on your Fighter; scripted runs use the orbit camera.
     input.enabled = !!run.local;
     controls.enabled = !run.local;
+    const seconds = ui.playing ? ((now - drawn) / 1000) * ui.speed : 0;
+    stage.shiftFov(run.local ? fovShift.update(seconds, to.fighters[0], tuning, session.tuning.camera) : fovShift.reset());
     if (run.local) {
       const f = to.fighters[0]!;
       const g = from.fighters[0]!;
@@ -966,7 +971,6 @@ saved ${file} (${result})`),
       shake.apply(stage.camera, session.tuning.camera.shake);
     } else controls.update();
 
-    const seconds = ui.playing ? ((now - drawn) / 1000) * ui.speed : 0;
     const solved = curr.fighters.map((_, i) => drawnPose(from, to, i, alpha, tuning, true));
     const looks = heads.step(to, solved, arenaOf(tuning, to.arena), seconds, from.tick + (to.tick - from.tick) * alpha);
     const poses = solved.map((p, i) => ({ ...p, look: looks[i]! }));

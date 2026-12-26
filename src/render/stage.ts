@@ -260,6 +260,9 @@ export class Stage {
   /** The camera's far plane (m): the setting's own if it has one (`Setting.far`), else `defaultFar`. */
   private far: (() => number | undefined) | undefined;
   private defaultFar = FAR;
+  /** The vertical field of view (degrees) this screen's shape gives, and what `shiftFov` adds to it. */
+  private baseFov = VERTICAL_FOV;
+  private fovShift = 0;
   /** The collision geometry drawn over a see-through model (see setColliders). */
   private colliders = false;
   private overlay: THREE.Object3D | undefined;
@@ -370,7 +373,16 @@ export class Stage {
     this.camera.aspect = w / h;
     // A tall (portrait) screen keeps at least MIN_HORIZONTAL_FOV across, so the opponent stays in view.
     const minVertical = 2 * Math.atan(Math.tan((MIN_HORIZONTAL_FOV * Math.PI) / 360) / this.camera.aspect) * (180 / Math.PI);
-    this.camera.fov = Math.max(VERTICAL_FOV, minVertical);
+    this.baseFov = Math.max(VERTICAL_FOV, minVertical);
+    this.camera.fov = this.baseFov + this.fovShift;
+    this.camera.updateProjectionMatrix();
+  }
+
+  /** Widen the view by `degrees` (vertical; negative: narrow it) from the screen's own, until told otherwise (`FovShift`). */
+  shiftFov(degrees: number): void {
+    if (degrees === this.fovShift) return;
+    this.fovShift = degrees;
+    this.camera.fov = this.baseFov + degrees;
     this.camera.updateProjectionMatrix();
   }
 
