@@ -457,10 +457,20 @@ THREE_FINGERS = [(-0.026, 0.0135, 1.0), (0.0, 0.0142, 1.05), (0.026, 0.0125, 0.9
 
 
 class Model:
-    """One Body: add its pieces, then `finish()`."""
+    """
+    One Body: add its pieces, then `finish()`. `ps1`: made as a PlayStation character (Metal Gear Solid's), a small unfiltered atlas of
+    15-bit colour; its pieces are to be few, angular and broadly painted.
+    """
 
-    def __init__(self, name):
-        self.name, self.pieces = name, []
+    def __init__(self, name, ps1=False):
+        self.name, self.pieces, self.ps1 = name, [], ps1
+        self.atlas, self.pad = (256, 1) if ps1 else (ATLAS, PAD)
+
+    def mitts(self, paint, size=(26, 40), weights=bc.rigid('hand_L')):
+        """Both hands as a PlayStation game has them: one block of fingers curled round the grip, and a thumb."""
+        path = [(0.755, 0, 1.522), (0.785, 0, 1.543), (0.815, 0, 1.549), (0.840, 0, 1.530), (0.836, 0, 1.502), (0.812, 0, 1.493)]
+        self.add('mitt', tube(path, [(0.024, 0.020), (0.036, 0.016), (0.040, 0.013), (0.038, 0.012), (0.035, 0.011), (0.030, 0.006)], (0, 0, 1), sup=4), 6, 5, size, paint, weights, mirror=True)
+        self.add('thumb', tube([(0.782, -0.028, 1.535), (0.798, -0.048, 1.512), (0.822, -0.042, 1.494)], [(0.012, 0.012), (0.012, 0.011), (0.004, 0.004)], (0, 1, 0.3)), 4, 2, (10, 14), paint, weights, mirror=True)
 
     def add(self, *a, **k):
         """See `Piece`."""
@@ -515,13 +525,13 @@ class Model:
         order = sorted(self.pieces, key=lambda p: (-p.size[1], -p.size[0]))
         scale = 1.6
         while True:
-            top = np.zeros(ATLAS, int)  # how high each column of texels is filled
+            top = np.zeros(self.atlas, int)  # how high each column of texels is filled
             for p in order:
-                w, h = (max(6, int(round(s * scale))) + 2 * PAD for s in p.size)
-                if w > ATLAS:
+                w, h = (max(6, int(round(s * scale))) + 2 * self.pad for s in p.size)
+                if w > self.atlas:
                     break
-                y, x = min((int(top[x:x + w].max()), x) for x in range(0, ATLAS - w + 1, 2))
-                if y + h > ATLAS:
+                y, x = min((int(top[x:x + w].max()), x) for x in range(0, self.atlas - w + 1, 2))
+                if y + h > self.atlas:
                     break
                 p.rect = (x, y, w, h)
                 top[x:x + w] = y + h
@@ -543,13 +553,13 @@ class Model:
 
     def _bake(self, ao):
         """The atlas as sRGB in 0..1, row 0 at the bottom (Blender's way up)."""
-        img = np.zeros((ATLAS, ATLAS, 3))
+        img = np.zeros((self.atlas, self.atlas, 3))
         tree = self._occluders() if ao else None
         for p in self.pieces:
             x0, y0, w, h = p.rect
-            iw, ih = w - 2 * PAD, h - 2 * PAD
-            gu = np.clip(((np.arange(w * SUPER) + 0.5) / SUPER - PAD) / iw, 0, 1)
-            gv = np.clip(((np.arange(h * SUPER) + 0.5) / SUPER - PAD) / ih, 0, 1)
+            iw, ih = w - 2 * self.pad, h - 2 * self.pad
+            gu = np.clip(((np.arange(w * SUPER) + 0.5) / SUPER - self.pad) / iw, 0, 1)
+            gv = np.clip(((np.arange(h * SUPER) + 0.5) / SUPER - self.pad) / ih, 0, 1)
             u, v = np.meshgrid(gu, gv)
             P, N = p.fn(u, v, True), p.normals(u, v, True)
             c = p.paint(u, v, P, N)
@@ -577,7 +587,7 @@ class Model:
         N = p.normals(u, v, False).reshape(-1, 3)
         assert np.isfinite(P).all() and np.isfinite(N).all(), f'{p.name}: a point is not a number'
         x0, y0, w, h = p.rect
-        UV = np.stack([(x0 + PAD + u * (w - 2 * PAD)) / ATLAS, (y0 + PAD + v * (h - 2 * PAD)) / ATLAS], -1).reshape(-1, 2)
+        UV = np.stack([(x0 + self.pad + u * (w - 2 * self.pad)) / self.atlas, (y0 + self.pad + v * (h - 2 * self.pad)) / self.atlas], -1).reshape(-1, 2)
         keys, index, first = {}, [], []
         for i, q in enumerate(P):
             k = tuple(np.round(q, 5))
@@ -637,17 +647,22 @@ class Model:
         for p in self.pieces:
             counts[p.name] = self._build(B, p, False) + (self._build(B, p, True) if p.mirror else 0)
         img = self._bake(ao)
+        if self.ps1:  # 15-bit colour, dithered as the console did it
+            bayer = np.array([[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]]) / 16 - 0.47
+            img = np.clip(np.round(img * 31 + 0.3 * np.tile(bayer, (self.atlas // 4,) * 2)[..., None]), 0, 31) / 31
         im = bpy.data.images.get(f'{title}_Tex')
         if im:
             bpy.data.images.remove(im)
-        im = bpy.data.images.new(f'{title}_Tex', ATLAS, ATLAS, alpha=False)
-        im.pixels.foreach_set(np.concatenate([img, np.ones((ATLAS, ATLAS, 1))], 2).astype(np.float32).ravel())
+        im = bpy.data.images.new(f'{title}_Tex', self.atlas, self.atlas, alpha=False)
+        im.pixels.foreach_set(np.concatenate([img, np.ones((self.atlas, self.atlas, 1))], 2).astype(np.float32).ravel())
         im.file_format = 'PNG'
         im.pack()
         for m in B.mats:
             nodes = m.node_tree.nodes
             tex = nodes.get('Tex') or nodes.new('ShaderNodeTexImage')
             tex.name, tex.image = 'Tex', im
+            if self.ps1:
+                tex.interpolation = 'Closest'
             m.node_tree.links.new(tex.outputs['Color'], nodes['Principled BSDF'].inputs['Base Color'])
             nodes.active = tex
         if out:

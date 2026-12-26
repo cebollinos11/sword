@@ -100,7 +100,7 @@ class Glb:
                 P = read(at['POSITION'])
                 self.materials.append(mat['name'])
                 part = {'P': P, 'N': read(at['NORMAL']), 'uv': read(at['TEXCOORD_0']) if 'TEXCOORD_0' in at else np.zeros((len(P), 2)), 'J': read(at['JOINTS_0']), 'W': read(at['WEIGHTS_0']),
-                        'F': read(p['indices']).reshape(-1, 3), 'team': mat['name'].endswith('_Skirt'), 'double': mat.get('doubleSided', False),
+                        'F': read(p['indices']).reshape(-1, 3), 'team': mat['name'].endswith('_Skirt'), 'near': bool(tex) and g.get('samplers', [{}])[g['textures'][tex['index']].get('sampler', 0)].get('magFilter') == 9728, 'double': mat.get('doubleSided', False),
                         'colour': np.array(pbr.get('baseColorFactor', (1, 1, 1, 1))[:3]), 'image': images[g['textures'][tex['index']]['source']] if tex else np.ones((1, 1, 3))}
                 self.triangles += len(part['F'])
                 self.parts.append(part)
@@ -178,7 +178,7 @@ def bone_frames(j, blade, off_blade):
 
 
 @njit(cache=True)
-def _fill(S, W, N, UV, F, tex, tint, black, eye_side, image, depth, lights, colours, sky, ground):
+def _fill(S, W, N, UV, F, tex, tint, black, eye_side, image, depth, lights, colours, sky, ground, near):
     H, Wd = depth.shape
     th, tw = tex.shape[0], tex.shape[1]
     for f in range(F.shape[0]):
@@ -215,6 +215,8 @@ def _fill(S, W, N, UV, F, tex, tint, black, eye_side, image, depth, lights, colo
                 tv = (ka * UV[a, 1] + kb * UV[b, 1] + kc * UV[c, 1]) * th - 0.5
                 iu, iv = int(np.floor(tu)), int(np.floor(tv))
                 fu, fv = tu - iu, tv - iv
+                if near:
+                    fu, fv = 1.0 if fu >= 0.5 else 0.0, 1.0 if fv >= 0.5 else 0.0
                 h = 0.5 + 0.5 * ny
                 for i in range(3):
                     t = 0.0
@@ -250,12 +252,12 @@ class View:
         self.colours = np.stack([colour(0xffe8cc) * 2.2, colour(0x9fc0ff) * 1.6])
         self.sky, self.ground = colour(0xdde6ff) * 1.4, colour(0x3a3226) * 1.4
 
-    def mesh(self, P, N, UV, F, tex, tint, shift=(0, 0, 0)):
+    def mesh(self, P, N, UV, F, tex, tint, shift=(0, 0, 0), near=False):
         q = (P + np.array(shift) - self.eye) @ self.axes.T
         w = q[:, 2]
         safe = np.maximum(w, 1e-3)
         S = np.stack([self.w / 2 + q[:, 0] / safe * self.focal, self.h / 2 - q[:, 1] / safe * self.focal], 1)
-        _fill(S, w, N, UV, F, tex, np.asarray(tint, float), self.black, -1.0, self.image, self.depth, self.lights, self.colours, self.sky, self.ground)
+        _fill(S, w, N, UV, F, tex, np.asarray(tint, float), self.black, -1.0, self.image, self.depth, self.lights, self.colours, self.sky, self.ground, near)
 
     def body(self, glb, pose, team=NEUTRAL, size=1.0, yaw=0.0, x=0.0, z=0.0, weapon=True):
         """A Body in `pose` (a name in poses.json), turned `yaw` degrees to its left, standing at (x, z)."""
@@ -263,7 +265,7 @@ class View:
         a = math.radians(yaw)
         R = np.array([[math.cos(a), 0, math.sin(a)], [0, 1, 0], [-math.sin(a), 0, math.cos(a)]])
         for part, (P, N) in zip(glb.parts, glb.posed(pose, size)):
-            self.mesh(P @ R.T, N @ R.T, part['uv'], part['F'], part['image'], colour(team) if part['team'] else part['colour'], (x, 0, z))
+            self.mesh(P @ R.T, N @ R.T, part['uv'], part['F'], part['image'], colour(team) if part['team'] else part['colour'], (x, 0, z), part['near'])
         for k in ('blade', 'offBlade'):
             if weapon and k in pose:
                 hilt, tip = np.array(pose[k], float) * size

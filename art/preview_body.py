@@ -100,8 +100,9 @@ def check(glb, path):
         faults.append(f'needs exactly one *_Skirt material, has {team}')
     if len(glb.names) != 15:
         faults.append(f'{len(glb.names)} bones in its skin, not 15')
-    if not 3500 <= glb.triangles <= 6500:
-        faults.append('outside the budget of 4,000 to 6,500 triangles')
+    low, high = (500, 1300) if glb.parts[0]['near'] else (3500, 6500)
+    if not low <= glb.triangles <= high:
+        faults.append(f'outside the budget of {low} to {high} triangles')
     top = max(p['P'][:, 1].max() for p in glb.parts)
     if top > MAX_HEIGHT + 0.004:
         faults.append(f'too tall: nothing may rise above {MAX_HEIGHT} m, hats and all')
