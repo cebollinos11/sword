@@ -24,7 +24,7 @@ function goodRaw() {
     specials: { specials: { Whirlwind: { kind: 'whirlwind', cost: 50, aiRestSeconds: 10 } } },
     rage: { max: 100, gains: { kill: 4, chamber: 2, hit: 1, block: 1, light: 0.5, damageTaken: 0.2 }, floorKeeps: 0.5 },
     dagger: { count: 3, speed: 18, gravity: 9.8, loft: 4, homingCone: 25, homingRange: 20, homingTurn: 60, radius: 0.04, maxTicks: 90, damage: 5, slowFactor: 0.6, slowTicks: 180, throwWalkFactor: 1, maxHoldTicks: 120, blockImpact: 0.3 },
-    block: { facingHalfAngle: 60, bladeRadius: 0.05, impactDistance: 0.12, impactTilt: 15, impactLean: 5, impactFrequency: 4, impactDuration: 0.2, correctionWindow: 0.15 },
+    block: { facingHalfAngle: 60, bladeRadius: 0.05, impactDistance: 0.12, impactTilt: 15, impactLean: 5, impactFrequency: 4, impactDuration: 0.2, correctionWindow: 0.15, walkCarry: 0.5 },
     match: { duelDistance: 2, interDuelSeconds: 2, lineSpacing: 1.5 },
     dungeon: {
       stairsSeconds: 1.5,
@@ -57,6 +57,7 @@ function goodRaw() {
       levels: { stepUp: 0.35, drop: 3, height: 1.8, promote: 2.5 },
     },
     gait: { strideThreshold: 0.2, strideLength: 0.6, squareUp: 0.8, maxLead: 0.3, stepDuration: 0.1, stepHeight: 0.08, hipBob: 0.02, hipSway: 0.02, hipTwist: 8, toeRoll: 25, runSpeed: 3.2, runStepDuration: 0.2, runContact: 0.65, runStepHeight: 0.3, runBob: 0.04 },
+    sway: { strength: 1, lean: 1, bank: 1, trail: 1, breath: 1, strain: 1, jolt: 1, carry: 0.6 },
     camera: { back: 3, shoulder: 0.7, eyeHeight: 2, ahead: 2.5, lookHeight: 1.2, orbitDistance: 7, orbitHeight: 5, finalBlowLead: 0.35, finalBlowTail: 0.55, finalBlowSpeed: 0.3, finalBlowDistance: 3.4, finalBlowHeight: 1.6, finalBlowSpin: 0.35, bindDistance: 2.7, bindHeight: 1.15, bindAngle: 70, fovAim: 8, fovBind: 6, fovPower: 7, shake: 1 },
     skeleton: {
       pelvisHeight: 0.95,
@@ -169,6 +170,7 @@ describe('Tuning Data', () => {
     expect(() => parseTuningData({ ...good, block: undefined })).toThrow(/block/);
     expect(() => parseTuningData({ ...good, block: { ...good.block, facingHalfAngle: 0 } })).toThrow(/block\.facingHalfAngle/);
     expect(() => parseTuningData({ ...good, block: { ...good.block, facingHalfAngle: 181 } })).toThrow(/block\.facingHalfAngle/);
+    expect(() => parseTuningData({ ...good, block: { ...good.block, walkCarry: 1.1 } })).toThrow(/block\.walkCarry/);
     expect(() => parseTuningData({ ...good, match: undefined })).toThrow(/match/);
     expect(() => parseTuningData({ ...good, match: { duelDistance: 0, interDuelSeconds: 2, lineSpacing: 1.5 } })).toThrow(/match\.duelDistance/);
     expect(() => parseTuningData({ ...good, match: { duelDistance: 2, interDuelSeconds: 0, lineSpacing: 1.5 } })).toThrow(/match\.interDuelSeconds/);
@@ -487,6 +489,16 @@ describe('Tuning Data', () => {
     expect(gait.hipBob).toBeLessThan(0.1);
     expect(gait.hipSway).toBeGreaterThan(0);
     expect(gait.hipSway).toBeLessThan(0.1);
+  });
+
+  it('rejects invalid Sway Tuning Data, naming the full path, and takes a strength of 0 (off)', () => {
+    const good = goodRaw();
+    const withSway = (s: object) => ({ ...good, sway: { ...good.sway, ...s } });
+    expect(() => parseTuningData({ ...good, sway: undefined })).toThrow(/sway/);
+    expect(() => parseTuningData(withSway({ lean: -0.1 }))).toThrow(/sway\.lean/);
+    expect(() => parseTuningData(withSway({ carry: 1.1 }))).toThrow(/sway\.carry/);
+    expect(() => parseTuningData(withSway({ jolt: 'hard' }))).toThrow(/sway\.jolt/);
+    expect(parseTuningData(withSway({ strength: 0 })).sway.strength).toBe(0);
   });
 
   it('rejects invalid Gait Tuning Data, naming the full path', () => {

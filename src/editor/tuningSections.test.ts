@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import aiJson from '../../data/ai.json';
 import blockJson from '../../data/block.json';
 import cameraJson from '../../data/camera.json';
+import swayJson from '../../data/sway.json';
 import fallJson from '../../data/fall.json';
 import gaitJson from '../../data/gait.json';
 import hitZonesJson from '../../data/hitZones.json';
@@ -102,7 +103,7 @@ describe('EditorSession: the Flail’s Spin-up and Attack Directions', () => {
 describe('EditorSession Tuning Data sections (Hit Zones, AI, Gait, Block)', () => {
   it('saves every section unchanged when nothing was edited', () => {
     const session = new EditorSession(tuning);
-    const repo = { hitZones: hitZonesJson, ai: aiJson, gait: gaitJson, block: blockJson, fall: fallJson, camera: cameraJson };
+    const repo = { hitZones: hitZonesJson, ai: aiJson, gait: gaitJson, block: blockJson, fall: fallJson, camera: cameraJson, sway: swayJson };
     expect(TUNING_SECTIONS).toContain('gait');
     for (const section of TUNING_SECTIONS) {
       const file = session.sectionFile(section);

@@ -684,7 +684,7 @@ function floorStep(match: MatchState, run: RunState, intents: readonly Intent[],
   }
   const map = battleMapOf(t0.battle, duel.arena);
   const homes = warbandHomes(plan);
-  duel = { ...duel, crowd: stepCrowd(duel.crowd!, duel.tick, t0.battle, crowdFighters(duel, bubbled, k, () => false, map.field.layered), map, warbandBrain(homes, tuning.delver, shut)) };
+  duel = { ...duel, crowd: stepCrowd(duel.crowd!, duel.tick, t0.battle, crowdFighters(duel, bubbled, k, () => false, map.field.layered, tuning.fighter.crouchDepth), map, warbandBrain(homes, tuning.delver, shut)) };
   const { score, nextDuelTick, status } = match;
   let next: RunState = traitors === run.traitors && counted === run.stats && xp === run.xp ? run : { ...run, ...(traitors ? { traitors } : {}), stats: counted, xp };
   if (run.doors) {

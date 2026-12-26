@@ -7,7 +7,8 @@ import { secondsToTicks } from './constants';
 import { stepCrowd, walkDistance, walkField, type CrowdFighter, type CrowdState } from './crowd';
 import { battleMapOf, clearanceAt, fieldDistance, fieldToward, inSight, oneField } from './destinations';
 import { brainTicks, COLUMN, LOOSE, stepWarbands, warbandBrain } from '.';
-import { CHASE, GUARD, inView as inCone, PATROL, RETURN, type WarbandState } from './warband';
+import { inView as inCone, riseTo, seesBody } from './sight';
+import { CHASE, GUARD, PATROL, RETURN, type WarbandState } from './warband';
 import { flatFloors, flatRooms, fullFloors, noSetPieces } from './delver/flat.testdata';
 
 const tuning = flatFloors(flatRooms(loadTuningData()));
@@ -104,7 +105,7 @@ function homeField(s: Scene, crowd: CrowdState, q: number) {
 /** Walking distance (m) from the anchor of Warband q to its home. */
 const fromHome = (s: Scene, crowd: CrowdState, q: number, x = crowd.squads.x[q]!, z = crowd.squads.z[q]!): number => walkDistance(homeField(s, crowd, q), x, z, groundOf(s.battle, s.field, x, z, 0));
 
-/** Whether any living Soldier of Warband q in the Crowd sees a party Fighter at (x, z): the brain's rule (flat within `sight`, feet no more than `levels.promote` apart, in sight past the Walls). */
+/** Whether any living Soldier of Warband q in the Crowd sees a party Fighter at (x, z): the brain's rule (`inView` and `seesBody`). */
 function seen(s: Scene, crowd: CrowdState, q: number, x: number, z: number, all = false): boolean {
   const f = party(s, x, z);
   return members(crowd, q).some((i) => {
@@ -112,7 +113,9 @@ function seen(s: Scene, crowd: CrowdState, q: number, x: number, z: number, all 
     const sy = soldierHeight(s.field, crowd.surface[i]!, crowd.x[i]!, crowd.z[i]!);
     // An unaware Warband sees only in its Soldiers' view cones (and `sense` all round).
     const cone = !all && (crowd.warbands!.mode[q] === GUARD || crowd.warbands!.mode[q] === PATROL);
-    return inCone(s.rules, crowd.x[i]!, crowd.z[i]!, crowd.heading[i]!, x, z, cone) && Math.abs(sy - f.y!) <= s.battle.levels.promote && inSight(s.map.fields, crowd.x[i]!, crowd.z[i]!, x, z, 0, sy, f.y!);
+    const eye = { x: crowd.x[i]!, y: sy, z: crowd.z[i]!, tall: crowd.sizeHeight[i]!, low: 0 };
+    const body = { x, y: f.y!, z, tall: 1, low: 0 };
+    return inCone(s.rules, eye.x, eye.z, crowd.heading[i]!, x, z, cone, riseTo(eye, body)) && seesBody(s.field.arena, [], eye, body);
   });
 }
 

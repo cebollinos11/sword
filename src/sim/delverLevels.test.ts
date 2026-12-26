@@ -214,7 +214,7 @@ describe('Warbands on levelled Floors', { timeout: 120_000 }, () => {
   };
   const anchorY = (s: Scene, c: CrowdState, q: number): number => soldierHeight(s.field, c.squads.surface[q]!, c.squads.x[q]!, c.squads.z[q]!);
 
-  it('sees a Player standing on its Hall\'s gallery Deck above it, and not one 4 m up', () => {
+  it('sees a Player standing on its Hall\'s gallery Deck above it, one 4 m up too, and none beyond its sight straight up', () => {
     // A Warband on the floor of a Hall with a gallery, whose Deck's centre is within reach of its sight.
     let hit: { arena: string; q: number; at: { x: number; z: number }; hall: DelverHall } | undefined;
     for (let n = 1; n <= SEARCH && !hit; n++) {
@@ -239,8 +239,9 @@ describe('Warbands on levelled Floors', { timeout: 120_000 }, () => {
     const watch = (y: number) => run(s, s.crowd, brainTicks(s.t.battle) * 3, () => [{ x: hit!.at.x, z: hit!.at.z, y, team: 0, slot: 0 }]);
     expect(s.crowd.warbands!.mode[hit.q]).not.toBe(CHASE);
     expect(watch(g.y).warbands!.mode[hit.q]).toBe(CHASE);
-    // 4 m over the Hall's floor (2 m over the Deck, falling too little in the Ticks watched to matter): out of the 2.5 m reach.
-    expect(watch(hit.hall.y + 4).warbands!.mode[hit.q]).not.toBe(CHASE);
+    // 4 m over the Hall's floor (2 m over the Deck), it is seen as well; higher than `sight` reaches, it is not.
+    expect(watch(hit.hall.y + 4).warbands!.mode[hit.q]).toBe(CHASE);
+    expect(watch(hit.hall.y + s.t.delver.sight + 3).warbands!.mode[hit.q]).not.toBe(CHASE);
   });
 
   it('walks home on a Hall that is not at level 0: a Warband walked off returns to its post', () => {

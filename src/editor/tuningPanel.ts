@@ -5,7 +5,8 @@
  * Gait (every `gait` value, bound from GAIT_FIELDS so new fields appear here) and
  * the Special of each Delver troop's Weapon (saved to data/delver.json) and
  * Block (the facing rule and the Block Impact's give and bounce) and Fall (gravity, the Jump, Landing damage, steps) and Camera (where the
- * third-person and orbit cameras sit; seen in a Player vs AI run, applied without a re-run).
+ * third-person and orbit cameras sit; seen in a Player vs AI run, applied without a re-run) and Body sway (how much a drawn body
+ * leans, breathes and is jolted, bound from SWAY_FIELDS; drawn only, applied without a re-run).
  *
  * Fields edit `EditorSession` drafts; every change is validated with
  * `commitSection` (or `commitWeapon`) and, if valid, made live (`onApplied` re-runs the sandbox).
@@ -13,11 +14,22 @@
  */
 import type { FolderApi, Pane } from 'tweakpane';
 import { DIRECTIONS } from '../sim';
-import { AI_DIFFICULTY_EXTRAS, AI_STYLE_KEYS, GAIT_FIELDS, HIT_ZONES, styleEntry, styleParts, weaponSpecialNames, WEAPON_GRIPS, WEAPON_LOOKS, type AiStyleEntry } from '../tuning';
+import { AI_DIFFICULTY_EXTRAS, AI_STYLE_KEYS, GAIT_FIELDS, HIT_ZONES, styleEntry, styleParts, SWAY_FIELDS, weaponSpecialNames, WEAPON_GRIPS, WEAPON_LOOKS, type AiStyleEntry } from '../tuning';
 import { saveJsonFile } from './save';
 import type { EditorSession, RepoFile, TuningSection } from './session';
 
-const TITLES: Record<TuningSection, string> = { hitZones: 'Hit Zones', ai: 'AI difficulty', gait: 'Gait', block: 'Block', fall: 'Fall', camera: 'Camera' };
+const TITLES: Record<TuningSection, string> = { hitZones: 'Hit Zones', ai: 'AI difficulty', gait: 'Gait', block: 'Block', fall: 'Fall', camera: 'Camera', sway: 'Body sway' };
+
+const SWAY_LABELS: Record<keyof typeof SWAY_FIELDS, string> = {
+  strength: 'strength (0 = off)',
+  lean: 'lean (starts, stops)',
+  bank: 'bank (strafes, turns)',
+  trail: 'chest trails turns',
+  breath: 'breath',
+  strain: 'strain (heavy, held)',
+  jolt: 'jolt (hit, Block)',
+  carry: 'hands go along (0..1)',
+};
 
 export function addTuningPanels(pane: Pane, session: EditorSession, onApplied: () => void): void {
   const ui = { status: 'Edit a value: the sandbox re-runs with it. Save writes data/<section>.json.', weapon: session.weaponNames()[0]! };
@@ -226,6 +238,7 @@ export function addTuningPanels(pane: Pane, session: EditorSession, onApplied: (
     f.addBinding(b, 'impactFrequency', { min: 1, max: 15, step: 0.5, label: 'bounce (Hz)' }).on('change', () => apply('block'));
     f.addBinding(b, 'impactDuration', { min: 0.05, max: 1.5, step: 0.05, label: 'settle (s)' }).on('change', () => apply('block'));
     f.addBinding(b, 'correctionWindow', { min: 0.02, max: 0.5, step: 0.01, label: 'direction correction (s)' }).on('change', () => apply('block'));
+    f.addBinding(b, 'walkCarry', { min: 0, max: 1, step: 0.05, label: 'walk carry (share of Idle)' }).on('change', () => apply('block'));
   });
 
   folder('fall', (f) => {
@@ -278,6 +291,14 @@ export function addTuningPanels(pane: Pane, session: EditorSession, onApplied: (
     on(fov.addBinding(c, 'fovAim', { min: 0, max: 25, step: 0.5, label: 'aiming: narrower (°)' }));
     on(fov.addBinding(c, 'fovBind', { min: 0, max: 25, step: 0.5, label: 'bind: narrower (°)' }));
     on(fov.addBinding(c, 'fovPower', { min: 0, max: 25, step: 0.5, label: 'power: wider (°)' }));
+  });
+
+  // Drawn only and read live every frame, like the camera.
+  folder('sway', (f) => {
+    const s = session.draftSection('sway');
+    for (const key of Object.keys(SWAY_FIELDS) as (keyof typeof SWAY_FIELDS)[]) {
+      f.addBinding(s, key, { min: 0, max: SWAY_FIELDS[key].max, step: 0.05, label: SWAY_LABELS[key] }).on('change', () => commit(TITLES.sway, () => session.commitSection('sway'), false));
+    }
   });
 
   root.addBinding(ui, 'status', { readonly: true, label: 'status', multiline: true, rows: 2 });

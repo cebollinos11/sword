@@ -166,6 +166,26 @@ export function groundBelow(arena: ArenaGeometry, x: number, z: number, maxY: nu
   return best;
 }
 
+/**
+ * Whether a Walk Surface (a Deck, a ledge's floor, a ramp, a roof) lies across the straight line from (x, y, z) to (tx, ty, tz): the line passes
+ * through its plane, from either side, inside its outline. Only the surfaces the line's bounds overlap, with an end on each side, are looked into.
+ */
+export function floorBetween(arena: ArenaGeometry, x: number, y: number, z: number, tx: number, ty: number, tz: number): boolean {
+  const minX = Math.min(x, tx);
+  const maxX = Math.max(x, tx);
+  const minZ = Math.min(z, tz);
+  const maxZ = Math.max(z, tz);
+  for (const s of indexOf(arena).surfaces) {
+    if (maxX < s.minX || minX > s.maxX || maxZ < s.minZ || minZ > s.maxZ) continue;
+    const over = y - (s.a * x + s.c * z + s.d);
+    const under = ty - (s.a * tx + s.c * tz + s.d);
+    if (over * under >= 0) continue;
+    const t = over / (over - under);
+    if (inside(s, x + (tx - x) * t, z + (tz - z) * t)) return true;
+  }
+  return false;
+}
+
 /** The height of the lowest point of any Walk Surface: a body falling below it will never land. */
 export const lowestGround = (arena: ArenaGeometry): number => indexOf(arena).lowest;
 
