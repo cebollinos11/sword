@@ -1,5 +1,5 @@
 import { defaultWeaponName, hasShield, projectileTuning, sizedTuning, storedSize, weaponByName, weaponMotion, type ArenaGeometry, type Size, type TuningData, type WallSegment } from '../tuning';
-import { advanceBlockImpact, backflip, castOf, castsNow, cartwheel, cartwheelPlayback, cartwheelSide, atRelease, holdOf, holdTimings, rightOf, BACKFLIP_MAX_CROUCH, fall, spinFacing, IDLE_MOTION, IDLE_ACTION, idleMotionFor, LAND_SOFT_MOTION, SHEATHED_IDLE_MOTION, SHEATHED_RUN_MOTION, updateAction, advancePunchSlow, punchSlowed, ROLL_MOTIONS, shieldLowering, sheatheTimings, type ActionUpdate } from './actions';
+import { advanceBlockImpact, backflip, castOf, roundIn, cartwheel, cartwheelPlayback, cartwheelSide, atRelease, holdOf, holdTimings, rightOf, BACKFLIP_MAX_CROUCH, fall, spinFacing, IDLE_MOTION, IDLE_ACTION, idleMotionFor, LAND_SOFT_MOTION, SHEATHED_IDLE_MOTION, SHEATHED_RUN_MOTION, updateAction, advancePunchSlow, punchSlowed, ROLL_MOTIONS, shieldLowering, sheatheTimings, type ActionUpdate } from './actions';
 import { advanceSlide, startSlide } from './slide';
 import { resolveChambers } from './chamber';
 import { advanceDaggers, kindOf, launchDagger, launchShots, sightTarget } from './dagger';
@@ -392,8 +392,8 @@ function stepFighter(was: FighterState, index: number, tick: number, intent: Int
   // The dagger leaves the hand on the first Tick of Release: one fewer to throw.
   const released = update.action.kind === 'Throw' && update.action.phase === 'Release' && !(f.action.kind === 'Throw' && f.action.phase === 'Release');
   if (released) emit({ type: 'DaggerThrown', thrower: index, ...(f.throwable === undefined ? {} : { kind: f.throwable }) });
-  // A cast's shots leave it at the cast's moment, all at once, and cost it no Throwable.
-  const { shots } = castsNow(f.action, update.action) ? castOf(update.action, tuning) : {};
+  // A round of a cast's shots leaves it at the cast's moment, all at once, and any others after it; they cost it no Throwable.
+  const { shots } = update.action.kind === 'Cast' && roundIn({ ...f, action: update.action, motion: update.motion }, tuning) === 0 ? castOf(update.action, tuning) : {};
   if (shots) emit({ type: 'DaggerThrown', thrower: index, kind: shots.projectile, shots: shots.count });
   // A charged swing lets its wave go as its Release begins: spent there and then.
   const sent = waveSent(f, update.action, tuning);
@@ -642,7 +642,7 @@ function pushOf(f: FighterState, tuning: TuningData): Vec2 | undefined {
   return v && (v.vx !== 0 || v.vz !== 0) ? { x: v.vx * seconds, z: v.vz * seconds } : undefined;
 }
 
-/** What left Fighter `i`'s hand on Tick `tick` (it raised `DaggerThrown`): its Throwable, or its cast's shots. */
+/** What left Fighter `i`'s hand on Tick `tick` (it raised `DaggerThrown`): its Throwable, or a round of its cast's shots. */
 function launched(fighters: readonly FighterState[], i: number, tick: number, tuning: TuningData, arena: ArenaGeometry, soldiers: Parameters<typeof launchDagger>[6]): SimState['daggers'] {
   const f = fighters[i]!;
   const shots = f.action.kind === 'Cast' ? castOf(f.action, tuning).shots : undefined;
@@ -684,7 +684,7 @@ export function step(state: SimState, intents: readonly Intent[], tuning: Tuning
   // In a Battle or on a Floor, the Soldiers still in the Crowd: a Player's sight meets them, and a thrown one Hits them (`daggerCrowd.ts`).
   const field = (state.crowd && battlefieldOf(tuning.battle, state.arena)) || undefined;
   let crowd = state.crowd;
-  const soldierBodies = () => (crowd && field ? crowd.x.flatMap((_, i) => (strikable(crowd!, i) ? [soldierCylinder(crowd!, i, field, tuning)] : [])) : []);
+  const soldierBodies = () => (crowd && field ? crowd.x.flatMap((_, i) => (strikable(crowd!, i) ? [{ ...soldierCylinder(crowd!, i, field, tuning), team: crowd!.team[i]! }] : [])) : []);
   const thrown = events.flatMap((e) => {
     if (e.type === 'DaggerThrown') return launched(fighters, e.thrower, tick, tuning, arena, soldierBodies);
     if (e.type !== 'WaveSent') return [];

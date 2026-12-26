@@ -66,7 +66,7 @@ const OVERSHOT = { sword: { position: v(0.1, 1.185, 0.155), rotation: v(-60, -48
 const BLOCK_DRAWN = { time: 0.05, position: v(0.2, 1.04, 0.1) };
 
 /** The sword hand through a FanThrow, `[time, place]`: drawn back out of the way before the turning body brings the shield across, and forward again behind it. */
-const FAN_SWORD = [[0.1, v(0.27, 1.05, 0.12)], [0.42, v(0.29, 1.05, 0.08)]];
+const FAN_SWORD = [[0.1, v(0.27, 1.05, 0.12)], [0.42, v(0.29, 1.05, 0.08)], [0.95, v(0.29, 1.05, 0.08)]];
 
 /**
  * The shield's keys for each Attack, `[time, place]`, place in the torso's frame (as `GUARD`), eased in and out between keys. Each keeps the
@@ -108,8 +108,8 @@ const CARRY_SHIELD = {
   BindCaught: [[0, v(-0.2, 1.16, 0.32)], [0.15, v(-0.22, 1.14, 0.32)], [0.4, v(-0.32, 1.17, 0.31)], [0.45, v(-0.32, 1.17, 0.31)]],
   // Slamming the sword into the ground (an Earthshaker): lifted over the opened chest as the sword goes up, then swung out left as it comes down.
   Earthshaker: [[0, GUARD], [0.42, v(-0.08, 1.16, 0.32)], [0.55, v(-0.1, 1.16, 0.32)], [0.64, v(-0.24, 1.13, 0.3)], [0.7, v(-0.3, 1.16, 0.34)], [0.92, v(-0.3, 1.16, 0.34)], [1.3, GUARD]],
-  // Flinging a Fan of Knives from the hand behind the shield: drawn in across the chest, then the whole shield arm swings open to the left.
-  FanThrow: [[0, GUARD], [0.08, v(-0.14, 1.13, 0.28)], [0.34, v(-0.20, 1.11, 0.28)], [0.45, v(-0.31, 1.22, 0.36)], [0.56, v(-0.38, 1.24, 0.26)], [0.95, GUARD]],
+  // Flinging a Fan of Knives from the hand behind the shield: drawn in across the chest, then the whole shield arm swings open to the left, three times.
+  FanThrow: [[0, GUARD], [0.08, v(-0.14, 1.13, 0.28)], [0.34, v(-0.20, 1.11, 0.28)], [0.45, v(-0.31, 1.22, 0.36)], [0.52, v(-0.36, 1.23, 0.3)], [0.62, v(-0.22, 1.13, 0.28)], [0.7, v(-0.31, 1.22, 0.36)], [0.77, v(-0.36, 1.23, 0.3)], [0.87, v(-0.22, 1.13, 0.28)], [0.95, v(-0.31, 1.22, 0.36)], [1.06, v(-0.38, 1.24, 0.26)], [1.45, GUARD]],
   // Hooking and flinging: out to the left of the sword arm, which works before the chest and then over the head.
   HookReach: [[0, GUARD], [0.2, v(-0.3, 1.16, 0.32)], [0.9, v(-0.3, 1.16, 0.32)], [1.2, GUARD]],
   HookLift: [[0, v(-0.3, 1.16, 0.32)]],

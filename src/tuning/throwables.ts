@@ -190,7 +190,7 @@ function parseArc(raw: unknown, where: string, { gravity, loft, bounces, pierces
   return { width: positiveNumber(a, 'width', where), bow: nonNegativeNumber(a, 'bow', where), tilt, high: positiveNumber(a, 'high', where), low: positiveNumber(a, 'low', where), staggerPace: positiveNumber(a, 'staggerPace', where) };
 }
 
-/** One projectile of data/projectiles.json: it never homes, and may have a Slow of its own, a limit on how many of a throw one Fighter takes, and be a wave (`arc`). */
+/** One projectile of data/projectiles.json: it may home (all three `homing` numbers, or none; never a wave), and have a Slow of its own, a limit on how many of a throw one Fighter takes, and be a wave (`arc`). */
 function parseProjectile(raw: unknown, where: string): ProjectileTuning {
   const t = record(raw, where);
   const flight = parseFlight(t, where, PROJECTILE_LOOKS);
@@ -205,7 +205,10 @@ function parseProjectile(raw: unknown, where: string): ProjectileTuning {
   if (t.perVictim !== undefined && flight.pierces) throw new TuningDataError(`${where}.perVictim: one that pierces cuts each Fighter once already`);
   if ((flight.look === 'crescent') !== (t.arc !== undefined)) throw new TuningDataError(`${where}: the look "crescent" and an arc go together`);
   const arc = t.arc === undefined ? undefined : parseArc(t.arc, `${where}.arc`, flight);
-  return { ...flight, homingCone: 0, homingRange: 0, homingTurn: 0, ...(slow && { slow }), ...(t.perVictim === undefined ? {} : { perVictim: wholeCount(t, 'perVictim', where) }), ...(arc && { arc }) };
+  const homes = ['homingCone', 'homingRange', 'homingTurn'].some((key) => t[key] !== undefined && t[key] !== 0);
+  if (homes && arc) throw new TuningDataError(`${where}: a wave (arc) does not home`);
+  const homing = (key: string) => (homes ? positiveNumber(t, key, where) : 0);
+  return { ...flight, homingCone: homing('homingCone'), homingRange: homing('homingRange'), homingTurn: homing('homingTurn'), ...(slow && { slow }), ...(t.perVictim === undefined ? {} : { perVictim: wholeCount(t, 'perVictim', where) }), ...(arc && { arc }) };
 }
 
 /** data/projectiles.json: what is thrown but never carried, keyed by name (none a Throwable's of `throwables`), in file order. Absent: none. */

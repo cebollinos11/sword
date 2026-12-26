@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { castOf, fighterPose, groundBelow, TICK_SECONDS, wallCrossing, type DaggerState, type FighterState, type SimState, type SkeletonPose, type Vec3 } from '../sim';
+import { castOf, fighterPose, groundBelow, roundIn, TICK_SECONDS, wallCrossing, type DaggerState, type FighterState, type SimState, type SkeletonPose, type Vec3 } from '../sim';
 import { projectileTuning, type ArenaGeometry, type ThrowableLook, type TuningData } from '../tuning';
 import { KNIFE_COLOUR } from './effectColours';
 import { bladeSteel } from './steel';
@@ -138,10 +138,15 @@ export function heldDagger(pose: SkeletonPose): { origin: Vec3; tip: Vec3 } {
 /** Whether Fighter `f` has its Throwable in its hand to show: it is winding up a Throw (from Release on, it is in flight). */
 export const holdsDagger = (f: FighterState): boolean => !f.death && f.action.kind === 'Throw' && f.action.phase === 'Wind-up';
 
-/** How many of a cast's shots Fighter `f` has fanned out in its hand: all of them until its moment, else 0. */
+/** Ticks after a round of a cast's shots that the hand has the next one's fanned out, back across the chest. */
+const REFILL = 6;
+/** How many of a cast's shots Fighter `f` has fanned out in its hand: all of them until its moment, and again before each later round, else 0. */
 export function heldShots(f: FighterState, tuning: TuningData): number {
-  if (f.death || f.action.kind !== 'Cast' || f.action.phase === 'Recovery') return 0;
-  return castOf(f.action, tuning).shots?.count ?? 0;
+  if (f.death || f.action.kind !== 'Cast') return 0;
+  const { shots } = castOf(f.action, tuning);
+  const next = roundIn(f, tuning);
+  if (!shots || next === null || next === 0 || (f.action.phase === 'Recovery' && next > shots.roundTicks! - REFILL)) return 0;
+  return shots.count;
 }
 
 /** How far apart (radians) knives fanned out in a hand stand, and the whole fan at most. */

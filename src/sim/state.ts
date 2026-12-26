@@ -223,7 +223,7 @@ export interface CastAction {
   readonly phase: AttackPhase;
   /** The Special being cast, by name (Tuning Data `specials`). */
   readonly name: string;
-  /** Of a cast with shots: the wielder's latest Intent `sight` (a Player's), which they are thrown at; absent: along its facing and pitch. */
+  /** Of a cast with shots: the wielder's latest Intent `sight` (a Player's) until the last of them leave, which they are thrown at; absent: along its facing and pitch. */
   readonly sight?: Sight;
 }
 
@@ -699,8 +699,10 @@ export interface DaggerState {
   readonly owner: number;
   /** The thrower's team (it passes through the thrower's teammates). */
   readonly team: number;
-  /** The Tick (`SimState.tick`) it left the hand (the first Tick of its Throw's Release): a Block only stops it if it was raised on or after it. */
+  /** The Tick (`SimState.tick`) it left the hand (the first Tick of its Throw's Release): a Block only stops it if it was raised on or after it (or `castAt`). */
   readonly thrownAt: number;
+  /** Of a later round of a cast's `shots`: the Tick its first left the hand. A Block raised since stops every round. Absent for all else. */
+  readonly castAt?: number;
   /** Where it is. */
   readonly position: Vec3;
   /** Its velocity (m/s), up positive. */

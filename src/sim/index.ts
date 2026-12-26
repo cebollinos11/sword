@@ -152,6 +152,8 @@ export {
   offHandFree,
   castOf,
   castsNow,
+  nextRound,
+  roundIn,
   castTimings,
   slamWaits,
   holdOf,

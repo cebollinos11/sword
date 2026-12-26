@@ -3,7 +3,7 @@
  * Kick it gives one no blow hurts (`shoves`). A Whirlwind is `whirlwind.ts`'s, a running effect answered wherever it swings, Blocks and steps (`specialSeen.ts`).
  * It counts on what anyone who knows the game does (how long a Wind-up it sees still takes), never on more than it sees.
  */
-import { castOf, castTimings, type FighterState, groundBelow, holdOf, holdReach, holdTimings, type Intent, shockReaches, type SimState, TICK_SECONDS, ticksToLand, type Vec2, weaponless } from '../../sim';
+import { castOf, castTimings, type FighterState, groundBelow, holdOf, holdReach, holdTimings, type Intent, nextRound, shockReaches, type SimState, TICK_SECONDS, ticksToLand, type Vec2, weaponless } from '../../sim';
 import { atan2Angle } from '../../math';
 import type { CastSpecial, HoldSpecial } from '../../tuning';
 import type { Enemy, Sighting, TeamView } from './types';
@@ -72,7 +72,7 @@ export function answerSpecial(ctx: AiContext, state: SimState, self: FighterStat
       const special = castOf(a, ctx.tuning);
       const left = castTimings(ctx.tuning, o.weapon, special).releaseEnd - o.motionTick - ctx.reactionTicks;
       const slam = special.shock ? slamOf(ctx, t, left) : null;
-      met = (slam && slam.left > 0 ? fromShock(ctx, slam.t, special, slam.left, slam.ground) : null) ?? (special.shots ? fromShots(ctx, t, special, i, left) : null);
+      met = (slam && slam.left > 0 ? fromShock(ctx, slam.t, special, slam.left, slam.ground) : null) ?? (special.shots ? fromShots(ctx, t, special, i, left, nextRound(special, castTimings(ctx.tuning, o.weapon, special), o.motionTick + ctx.reactionTicks) !== null) : null);
     } else if (reaching(a) && a.phase !== 'Recovery') met = fromHold(ctx, t, holdOf(a, ctx.tuning));
     if (!met) continue;
     ctx.memory.feintPlan = null;
@@ -134,14 +134,14 @@ function fromShock(ctx: AiContext, t: Threat, special: CastSpecial, left: number
   return chance(ctx, JUMP_RATE) ? { ...base, jump: true } : backOff(ctx, t);
 }
 
-/** A fan of shots `left` Ticks from leaving the hand of `t.o` (Fighter `thrower`; below 0: that long gone). */
-function fromShots(ctx: AiContext, t: Threat, special: CastSpecial, thrower: number, left: number): Intent | null {
+/** A fan of shots `left` Ticks from leaving the hand of `t.o` (Fighter `thrower`; below 0: the first are that long gone), `more` of them still to leave. */
+function fromShots(ctx: AiContext, t: Threat, special: CastSpecial, thrower: number, left: number, more: boolean): Intent | null {
   const { state, self, o, flat, toward, base } = t;
   const shots = special.shots!;
   const off = Math.abs(atan2Angle(Math.atan2(-toward.x, -toward.z) - o.facing));
   if (flat > SHOTS_TO + 2 || off > (shots.spread / 2 + FAN_MARGIN) * DEG) return null;
   const flown = state.daggers.find((d) => d.owner === thrower && d.kind === shots.projectile && (self.position.x - d.position.x) * d.velocity.x + (self.position.z - d.position.z) * d.velocity.z > 0);
-  if (left < 0 && !flown) return null;
+  if (left < 0 && !flown && !more) return null;
   const strike = left > 0 ? strikesFirst(ctx, t, left) : null;
   if (strike) return strike;
   // Nothing to Block with: across the fan, to its nearer edge.
@@ -152,7 +152,7 @@ function fromShots(ctx: AiContext, t: Threat, special: CastSpecial, thrower: num
   const own = self.action;
   // Only a Block raised once they are out stops them: one from before it lets go first.
   if (left > 0) return own.kind === 'Block' ? base : backOff(ctx, t);
-  if (own.kind === 'Block' && state.tick - own.age < (flown?.thrownAt ?? state.tick + left)) return base;
+  if (own.kind === 'Block' && state.tick - own.age < (flown?.castAt ?? flown?.thrownAt ?? state.tick + left)) return base;
   return { ...base, block: true, direction: own.kind === 'Block' ? own.direction : 'Overhead' };
 }
 

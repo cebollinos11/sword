@@ -419,7 +419,7 @@ export const flightDamage = (kind: ProjectileTuning, zone: HitZone, { damage, da
 /**
  * Apply this Tick's Throwable contacts, all judged against the pre-resolution `fighters` (who was Blocking), each by its kind's rules
  * (docs/plans/throwables.md). Blocked by rule (ADR 0008): the defender is in a Block, roughly faces the thrower, and raised that Block on
- * or after the Tick it left the hand (`tick - age >= thrownAt`), and, for a kind only a shield Blocks (`shieldOnly`), bears a shield;
+ * or after the Tick it left the hand (`tick - age >= thrownAt`; of a cast's rounds, the first: `castAt`), and, for a kind only a shield Blocks (`shieldOnly`), bears a shield;
  * (one up already stops a wave, a swing's blow, as it would the swing) nothing else happens but a Block Impact (the kind's `blockImpact` share), and the Throwable stops there. Otherwise a Hit: damage x Hit
  * Zone multiplier, then by `onHit`: `slow`, a Stagger (not for a Fighter lying in Knockdown; in the air, a Knockdown and a push along its
  * flight instead: `hitInAir`) and the Slow, restarted if it was already on; `knockdown`, a Knockdown pushed along its flight (`knockdownSlide`),
@@ -466,7 +466,7 @@ export function resolveDaggers(
         if (k !== c.sweep && o.owner === d.owner && o.thrownAt === d.thrownAt && o.kind === d.kind) note(k, c.defender);
       });
     }
-    if (guard.kind === 'Block' && roughlyFaces(defender, thrower, tuning) && (kind.arc !== undefined || tick - guard.age >= d.thrownAt) && (!kind.shieldOnly || hasShield(tuning, defender.weapon))) {
+    if (guard.kind === 'Block' && roughlyFaces(defender, thrower, tuning) && (kind.arc !== undefined || tick - guard.age >= (d.castAt ?? d.thrownAt)) && (!kind.shieldOnly || hasShield(tuning, defender.weapon))) {
       spent.add(c.sweep);
       stopAt.set(c.sweep, c.point);
       emit({ type: 'DaggerBlocked', ...tagged, thrower: d.owner, defender: c.defender, point: c.point });

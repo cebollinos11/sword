@@ -92,7 +92,7 @@ export { advancePunchSlow, PUNCH_MOTION, punchHand, punchMotionName, punchSlowed
 import { updateCharge } from './wave';
 export { waveArmTicks, waveSpecialOf } from './wave';
 export { isDual, spinFacing, spinSign, startWhirlwind, steerHeading, updateWhirlwind, whirlwindDirection, lastTick as whirlwindLastTick, whirlwindHoldMotion, whirlwindLowMotion, whirlwindSpinMotion, whirlwindSweepLive, whirlwindTimings, WHIRLWIND_HOLD_MOTIONS, WHIRLWIND_LOW_MOTIONS, WHIRLWIND_SPIN_MOTIONS, type WhirlwindTimings } from './whirlwind';
-export { castOf, castsNow, castTimings, slamWaits, type CastTimings } from './cast';
+export { castOf, castsNow, castTimings, nextRound, roundIn, slamWaits, type CastTimings } from './cast';
 export { canThrow, THROW_MOTION, throwMotionName, throwTimings, type ThrowTimings } from './throw';
 export { offHandFree, sheatheMotionName, sheatheTimings, weaponless, type SheatheKind, type SheatheTimings } from './sheathe';
 export { atRelease, holdOf, holdTimings, throwsNow, type HoldTimings } from './hold';

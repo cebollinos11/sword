@@ -11,6 +11,7 @@ import { projectileTuning, sizedTuning, throwableTuning, type ArenaGeometry, typ
 import { TICK_SECONDS } from './constants';
 import type { Emit } from './events';
 import { fighterPose } from './pose';
+import { castOf, castTimings } from './actions/cast';
 import { canBeStruck } from './duel';
 import type { DaggerState, FighterState } from './state';
 import { flyWave } from './wave';
@@ -75,7 +76,7 @@ function leaving(f: FighterState, index: number, kind: ProjectileTuning, tuning:
 
 /**
  * What Fighter `index`'s cast throws at its moment, on Tick `tick` (`CastShots`): `count` of its projectile from the off hand at once, aimed as a Throw is, at even
- * angles across `spread` about that aim, the leftmost first. A single one flies straight.
+ * angles across `spread` about that aim, the leftmost first. A single one flies straight. A fan whose sight is on no enemy is levelled (`fanVelocity`).
  */
 export function launchShots(
   shots: CastShots,
@@ -87,12 +88,22 @@ export function launchShots(
   arena?: ArenaGeometry,
   soldiers: () => readonly SightBody[] = () => [],
 ): DaggerState[] {
-  const { position, velocity: v } = leaving(f, index, projectileTuning(tuning, shots.projectile), tuning, fighters, arena, soldiers);
+  const kind = projectileTuning(tuning, shots.projectile);
+  const { sight } = f.action.kind === 'Cast' ? f.action : {};
+  const { position, velocity: v } =
+    sight && arena && shots.spread > 0
+      ? (() => {
+          const hand = fighterPose(f, tuning).joints.leftHand;
+          return { position: hand, velocity: fanVelocity(hand, shots.spread, sight, index, fighters, arena, tuning, soldiers(), kind) };
+        })()
+      : leaving(f, index, kind, tuning, fighters, arena, soldiers);
+  // A later round knows when the first left.
+  const since = f.action.kind === 'Cast' ? f.motion.tick - castTimings(tuning, f.weapon, castOf(f.action, tuning)).releaseEnd : 0;
   return Array.from({ length: shots.count }, (_, shot) => {
     // + yaw turns to the right (facing 0 looks along +z, +x on its right).
     const yaw = shots.count === 1 ? 0 : (shot / (shots.count - 1) - 0.5) * shots.spread * DEG;
     const [c, s] = [Math.cos(yaw), Math.sin(yaw)];
-    return { kind: shots.projectile, shot, owner: index, team: f.team, thrownAt: tick, position, velocity: { x: v.x * c + v.z * s, y: v.y, z: -v.x * s + v.z * c }, ticks: 0 };
+    return { kind: shots.projectile, shot, owner: index, team: f.team, thrownAt: tick, ...(since > 0 && { castAt: tick - since }), position, velocity: { x: v.x * c + v.z * s, y: v.y, z: -v.x * s + v.z * c }, ticks: 0 };
   });
 }
 
@@ -114,6 +125,8 @@ export interface SightBody {
   readonly y: number;
   readonly radius: number;
   readonly height: number;
+  /** Its team. */
+  readonly team?: number;
 }
 
 /**
@@ -130,27 +143,89 @@ export function sightTarget(
   tuning: TuningData,
   soldiers: readonly SightBody[] = [],
 ): Vec3 {
+  return sightMeets(sight, index, fighters, arena, tuning, soldiers).at;
+}
+
+/** The living bodies a thrower `index` may meet: every other Fighter's, then the `soldiers`'. */
+function bodiesBut(index: number, fighters: readonly FighterState[], tuning: TuningData, soldiers: readonly SightBody[]): SightBody[] {
+  const bodies: SightBody[] = fighters.flatMap((f, j) => {
+    if (j === index || !canBeStruck(f) || f.hp <= 0) return [];
+    const { radius, height } = sizedTuning(tuning, f.size).fighter;
+    return [{ x: f.position.x, z: f.position.z, y: f.y, radius, height, team: f.team }];
+  });
+  bodies.push(...soldiers);
+  return bodies;
+}
+
+/** `sightTarget`, and the body met there, if it is one. */
+function sightMeets(
+  sight: { readonly from: Vec3; readonly dir: Vec3 },
+  index: number,
+  fighters: readonly FighterState[],
+  arena: ArenaGeometry,
+  tuning: TuningData,
+  soldiers: readonly SightBody[],
+): { readonly at: Vec3; readonly body?: SightBody } {
   const dir = length(sight.dir) > 0 ? normalize(sight.dir) : { x: 0, y: 0, z: 1 };
   const self = fighters[index];
   const start = self ? Math.max(0, dot(sub({ x: self.position.x, y: self.y, z: self.position.z }, sight.from), dir)) : 0;
   const at = (t: number): Vec3 => add(sight.from, scale(dir, t));
   const near = (b: SightBody) => Math.hypot(b.x - sight.from.x, b.z - sight.from.z) <= SIGHT_RANGE + start + b.radius;
-  const bodies: SightBody[] = fighters.flatMap((f, j) => {
-    if (j === index || !canBeStruck(f) || f.hp <= 0) return [];
-    const { radius, height } = sizedTuning(tuning, f.size).fighter;
-    return [{ x: f.position.x, z: f.position.z, y: f.y, radius, height }];
-  });
-  for (const b of soldiers) if (near(b)) bodies.push(b);
+  const bodies = bodiesBut(index, fighters, tuning, soldiers.filter(near));
   const steps = Math.ceil(SIGHT_RANGE / SAMPLE_SPACING);
   let prev = at(start);
   for (let k = 1; k <= steps; k++) {
     const q = at(start + k * SAMPLE_SPACING);
     const met = wallHit(prev, q, arena)?.point ?? groundCrossing(prev, q, arena, tuning)?.point;
-    if (met) return met;
-    if (bodies.some((b) => Math.hypot(q.x - b.x, q.z - b.z) <= b.radius && q.y >= b.y && q.y <= b.y + b.height)) return q;
+    if (met) return { at: met };
+    const body = bodies.find((b) => Math.hypot(q.x - b.x, q.z - b.z) <= b.radius && q.y >= b.y && q.y <= b.y + b.height);
+    if (body) return { at: q, body };
     prev = q;
   }
-  return at(start + SIGHT_OPEN);
+  return { at: at(start + SIGHT_OPEN) };
+}
+
+/** A fan levels itself on an enemy no further off than this (m), nor steeper above or below the hand than this (degrees). */
+const FAN_REACH = 15;
+const FAN_STEEP = 45;
+
+/**
+ * What a fan of shots `spread` degrees wide from `from` is thrown at by Fighter `index`'s `sight`. On an enemy, that. Else it still flies the way the sight looks, but
+ * at the chest height of the nearest enemy within the fan that no Wall or floor hides, or level if there is none: on the arc to whatever lies behind
+ * them (`sightTarget`) it would pass over the heads of everyone nearer.
+ */
+function fanVelocity(from: Vec3, spread: number, sight: { readonly from: Vec3; readonly dir: Vec3 }, index: number, fighters: readonly FighterState[], arena: ArenaGeometry, tuning: TuningData, soldiers: readonly SightBody[], kind: ProjectileTuning): Vec3 {
+  const { team } = fighters[index]!;
+  const { at, body } = sightMeets(sight, index, fighters, arena, tuning, soldiers);
+  if (body && body.team !== team) return throwVelocity(from, at, kind);
+  const flat = Math.hypot(at.x - from.x, at.z - from.z);
+  // Looking straight up or down there is no way to level it along but the thrower's own.
+  const yaw = flat < 0.1 ? fighters[index]!.facing : Math.atan2(at.x - from.x, at.z - from.z);
+  let best: { readonly d: number; readonly y: number } | undefined;
+  for (const b of bodiesBut(index, fighters, tuning, soldiers)) {
+    const d = Math.hypot(b.x - from.x, b.z - from.z);
+    if (b.team === team || d > FAN_REACH || d >= (best?.d ?? Infinity)) continue;
+    // Within the fan, by its near edge.
+    const cos = d < 1e-6 ? 1 : (Math.sin(yaw) * (b.x - from.x) + Math.cos(yaw) * (b.z - from.z)) / d;
+    if (cos < Math.cos(Math.min(180, spread / 2) * DEG + Math.atan2(b.radius, d))) continue;
+    const chest = { x: b.x, y: b.y + b.height * AIM_HEIGHT, z: b.z };
+    if (Math.abs(chest.y - from.y) > Math.max(1, d * Math.tan(FAN_STEEP * DEG)) || !openWay(from, chest, arena, tuning)) continue;
+    best = { d, y: chest.y };
+  }
+  return best ? throwVelocity(from, { x: from.x + Math.sin(yaw) * Math.max(best.d, 0.5), y: best.y, z: from.z + Math.cos(yaw) * Math.max(best.d, 0.5) }, kind) : aimVelocity(yaw, kind.loft * DEG, kind.speed);
+}
+
+/** Whether no Wall or Walk Surface lies between `a` and `b`. */
+function openWay(a: Vec3, b: Vec3, arena: ArenaGeometry, tuning: TuningData): boolean {
+  if (wallHit(a, b, arena)) return false;
+  const steps = Math.max(1, Math.ceil(length(sub(b, a)) / SAMPLE_SPACING));
+  let prev = a;
+  for (let k = 1; k <= steps; k++) {
+    const q = add(a, scale(sub(b, a), k / steps));
+    if (groundCrossing(prev, q, arena, tuning)) return false;
+    prev = q;
+  }
+  return true;
 }
 
 /**

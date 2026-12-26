@@ -216,7 +216,7 @@ describe('Tuning Data', () => {
         Aegis: { name: 'Aegis', kind: 'effect', cost: 50, aiRestSeconds: 16, seconds: 4, invulnerable: true },
         Hellfire: { name: 'Hellfire', kind: 'effect', cost: 50, aiRestSeconds: 20, seconds: 8, unblockable: true, fullSpinUp: true },
         Earthshaker: { name: 'Earthshaker', kind: 'cast', cost: 50, startCost: 10, aiRestSeconds: 12, motion: 'Earthshaker', walk: 0.4, shock: { radius: 4, damage: 10, height: 0.5, slide: 1.5, slideTicks: 24 } },
-        'Fan of Knives': { name: 'Fan of Knives', kind: 'cast', cost: 50, aiRestSeconds: 12, motion: 'FanThrow', walk: 0.6, shots: { projectile: 'Fan Knife', count: 5, spread: 60 } },
+        'Fan of Knives': { name: 'Fan of Knives', kind: 'cast', cost: 50, aiRestSeconds: 12, motion: 'FanThrow', walk: 0.6, shots: { projectile: 'Fan Knife', count: 5, spread: 60, rounds: 3, roundTicks: 15 } },
         'Hook and Fling': { name: 'Hook and Fling', kind: 'hold', cost: 50, startCost: 10, aiRestSeconds: 12, motion: 'Hook', by: 'weapon', reach: 2.2, arc: 35, lunge: 0, walk: 0.4, carrySeconds: 0, throwForward: -4, throwUp: 2, landDamage: 25 },
         Suplex: { name: 'Suplex', kind: 'hold', cost: 50, startCost: 10, aiRestSeconds: 12, motion: 'Suplex', by: 'hands', reach: 1.1, arc: 45, lunge: 0.5, walk: 0.35, carrySeconds: 3, throwForward: 5, throwUp: 3, landDamage: 20 },
       },
@@ -276,6 +276,10 @@ describe('Tuning Data', () => {
     expect(() => parseTuningData(raw({ shock: { ...shock, slideTicks: 1.5 } }))).toThrow(/Test\.shock\.slideTicks must be a whole number/);
     expect(() => parseTuningData(raw({ shots: { ...shots, count: 2.5 } }))).toThrow(/Test\.shots\.count must be a whole number/);
     expect(() => parseTuningData(raw({ shots: { ...shots, spread: 400 } }))).toThrow(/Test\.shots\.spread must be at most 360/);
+    // Rounds need the Ticks between them, and must all leave before the Motion is over.
+    expect(parseTuningData(raw({ shots: { ...shots, rounds: 2, roundTicks: 9 } })).specials.specials.Test).toMatchObject({ shots: { rounds: 2, roundTicks: 9 } });
+    expect(() => parseTuningData(raw({ shots: { ...shots, rounds: 2 } }))).toThrow(/Test\.shots\.roundTicks/);
+    expect(() => parseTuningData(raw({ shots: { ...shots, rounds: 9, roundTicks: 15 } }))).toThrow(/Test\.shots\.rounds: the last leaves on Tick 147/);
     // Its projectile and its Motion must exist, the Motion with the markers that time it, though no Weapon has it.
     expect(() => parseTuningData(raw({ shots: { ...shots, projectile: 'Throwing Spear' } }))).toThrow(/Test\.shots\.projectile: no projectile "Throwing Spear"/);
     expect(() => parseTuningData(raw({ shock, motion: 'Nope' }))).toThrow(/Test\.motion: no Motion "Nope"/);
@@ -285,13 +289,17 @@ describe('Tuning Data', () => {
   it('loads the projectiles of casts, no Throwables among them, and rejects a bad one', () => {
     const t = loadTuningData();
     const knife = t.projectiles['Fan Knife']!;
-    expect(knife).toMatchObject({ damage: 8, homingTurn: 0, onHit: 'slow', slow: { factor: 0.6, ticks: 90 }, perVictim: 2, look: 'dagger' });
+    expect(knife).toMatchObject({ damage: 8, homingCone: 12, homingRange: 12, homingTurn: 60, onHit: 'slow', slow: { factor: 0.6, ticks: 90 }, perVictim: 2, look: 'dagger' });
     expect(throwableNames(t)).toEqual(['Throwing Daggers', 'Throwing Spear', 'Fuma Shuriken']);
     const raw = (projectiles: object) => ({ ...t, weapons: Object.values(t.weapons), motions: Object.values(t.motions), motionOverrides: {}, projectiles });
     const crescent = t.projectiles.Crescent!;
     const bad = (more: object) => () => parseTuningData(raw({ Crescent: crescent, 'Fan Knife': { ...knife, ...more } }));
     expect(bad({})).not.toThrow();
     expect(bad({ slow: { factor: 1.5, ticks: 9 } })).toThrow(/Fan Knife\.slow\.factor must be at most 1/);
+    // It homes with all three numbers or none, and a wave never does.
+    expect(bad({ homingRange: 0 })).toThrow(/Fan Knife\.homingRange/);
+    expect(bad({ homingCone: 0, homingRange: 0, homingTurn: 0 })).not.toThrow();
+    expect(() => parseTuningData(raw({ Crescent: { ...crescent, homingTurn: 5 }, 'Fan Knife': knife }))).toThrow(/Crescent: a wave \(arc\) does not home/);
     expect(bad({ onHit: 'stagger' })).toThrow(/Fan Knife\.slow needs onHit "slow"/);
     expect(bad({ pierces: true })).toThrow(/Fan Knife\.perVictim/);
     expect(bad({ perVictim: 0 })).toThrow(/Fan Knife\.perVictim/);

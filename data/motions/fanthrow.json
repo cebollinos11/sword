@@ -1,6 +1,6 @@
 {
   "name": "FanThrow",
-  "duration": 0.95,
+  "duration": 1.45,
   "loop": false,
   "markers": {
     "windUpEnd": 0.34,
@@ -74,7 +74,133 @@
       }
     },
     {
-      "time": 0.56,
+      "time": 0.52,
+      "ease": "easeOut",
+      "path": "arc",
+      "leftHand": {
+        "position": {
+          "x": -0.52,
+          "y": 1.38,
+          "z": 0.36
+        }
+      },
+      "torso": {
+        "twist": -20,
+        "lean": 6
+      },
+      "hip": {
+        "x": -0.02,
+        "y": 0.87,
+        "z": 0.04
+      }
+    },
+    {
+      "time": 0.62,
+      "ease": "easeInOut",
+      "leftHand": {
+        "position": {
+          "x": 0.06,
+          "y": 1.34,
+          "z": 0.38
+        }
+      },
+      "torso": {
+        "twist": 26,
+        "lean": 7
+      },
+      "hip": {
+        "x": 0.03,
+        "y": 0.86,
+        "z": -0.02
+      },
+      "path": "arc"
+    },
+    {
+      "time": 0.7,
+      "ease": "easeIn",
+      "path": "arc",
+      "leftHand": {
+        "position": {
+          "x": -0.28,
+          "y": 1.36,
+          "z": 0.58
+        }
+      },
+      "torso": {
+        "twist": -8,
+        "lean": 8
+      },
+      "hip": {
+        "x": 0,
+        "y": 0.86,
+        "z": 0.05
+      }
+    },
+    {
+      "time": 0.77,
+      "ease": "easeOut",
+      "path": "arc",
+      "leftHand": {
+        "position": {
+          "x": -0.52,
+          "y": 1.38,
+          "z": 0.36
+        }
+      },
+      "torso": {
+        "twist": -20,
+        "lean": 6
+      },
+      "hip": {
+        "x": -0.02,
+        "y": 0.87,
+        "z": 0.04
+      }
+    },
+    {
+      "time": 0.87,
+      "ease": "easeInOut",
+      "leftHand": {
+        "position": {
+          "x": 0.06,
+          "y": 1.34,
+          "z": 0.38
+        }
+      },
+      "torso": {
+        "twist": 26,
+        "lean": 7
+      },
+      "hip": {
+        "x": 0.03,
+        "y": 0.86,
+        "z": -0.02
+      },
+      "path": "arc"
+    },
+    {
+      "time": 0.95,
+      "ease": "easeIn",
+      "path": "arc",
+      "leftHand": {
+        "position": {
+          "x": -0.28,
+          "y": 1.36,
+          "z": 0.58
+        }
+      },
+      "torso": {
+        "twist": -8,
+        "lean": 8
+      },
+      "hip": {
+        "x": 0,
+        "y": 0.86,
+        "z": 0.05
+      }
+    },
+    {
+      "time": 1.06,
       "ease": "easeOut",
       "path": "arc",
       "leftHand": {
@@ -95,7 +221,7 @@
       }
     },
     {
-      "time": 0.95,
+      "time": 1.45,
       "ease": "easeInOut",
       "leftHand": "idle",
       "torso": "idle",
