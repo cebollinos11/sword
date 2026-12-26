@@ -25,9 +25,7 @@ export type BodyModelName = (typeof ALL_BODIES)[number];
 
 /** The Bodies drawn from another Body's model file rather than one of their own. */
 const MODEL_FILES: Partial<Record<BodyModelName, BodyModelName>> = {
-  invisible: 'wraith_old',
-  // Still to be repainted: drawn from their old model until then.
-  wraith: 'wraith_old',
+  invisible: 'wraith',
 };
 
 /** The Bodies drawn dithered almost wholly see-through (alpha hashing: no sorting needed), so only their Weapons plainly show. */
