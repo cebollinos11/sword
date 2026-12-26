@@ -1,10 +1,10 @@
 {
-  "strength": 1,
-  "lean": 1,
-  "bank": 1,
-  "trail": 1,
-  "breath": 1,
-  "strain": 1,
-  "jolt": 1,
-  "carry": 0.6
+  "strength": 1.8,
+  "lean": 2.7,
+  "bank": 2.7,
+  "trail": 2.7,
+  "breath": 2.7,
+  "strain": 2.7,
+  "jolt": 2.7,
+  "carry": 0.9
 }
