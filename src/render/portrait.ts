@@ -225,15 +225,22 @@ export class PortraitView {
     const look = this.look!;
     const match = this.match!;
     const body: Body = isBody(look.body) ? look.body : 'skeleton';
-    if (!this.view || this.drawn?.body !== body || this.drawn.colour !== look.colour) {
-      if (this.view) {
-        this.scene.remove(this.view.root);
-        this.view.dispose();
-      }
-      this.view = new FighterView(look.colour, this.tuning, body);
-      this.drawn = { body, colour: look.colour };
-      this.scene.add(this.view.root);
+    if (this.drawn?.body !== body || this.drawn.colour !== look.colour) {
+      const drawn = { body, colour: look.colour };
+      this.drawn = drawn;
+      const next = new FighterView(look.colour, this.tuning, body);
+      // The last look stays up until the new one's model is in (or failed: then its bare Skeleton shows), never the Skeleton meanwhile.
+      void next.ready.then(() => {
+        if (this.drawn !== drawn) return next.dispose();
+        if (this.view) {
+          this.scene.remove(this.view.root);
+          this.view.dispose();
+        }
+        this.view = next;
+        this.scene.add(next.root);
+      });
     }
+    if (!this.view) return;
     const f = match.duel.fighters[0]!;
     const pose = drawnPose(this.prev!.duel, match.duel, 0, this.carry / TICK_SECONDS, this.tuning);
     this.view.update(pose, weaponByName(sizedTuning(this.tuning, f.size), f.weapon), f.size);

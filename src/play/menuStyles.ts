@@ -1,6 +1,6 @@
 import { cursor } from './cursors';
 
-/** The menus' styles (title screen, cards, Lobby), drawn over the live 3D scene. Injected with the HUD's by `ensurePlayStyles`. */
+/** The menus' styles (cards, Lobby), drawn over the live 3D scene. Injected with the HUD's by `ensurePlayStyles`. */
 export const MENU_CSS = `
 .menu { --display: var(--font-display);
   display: flex; align-items: center; justify-content: center; color: var(--text); padding: max(16px, env(safe-area-inset-top)) 16px;
@@ -8,10 +8,7 @@ export const MENU_CSS = `
 .menu *, .menu *::before, .menu *::after { box-sizing: border-box; }
 .menu [hidden] { display: none !important; }
 .menu.menu-in-game { background: #0d0a14d8; }
-.menu.menu-on-title { justify-content: flex-start; padding: 0;
-  background: linear-gradient(90deg, #0d0a14f2 0 min(40rem, 100%), var(--line) min(40rem, 100%) calc(min(40rem, 100%) + var(--px)), transparent calc(min(40rem, 100%) + var(--px))); }
 .menu-frame { width: 100%; max-height: 100%; display: flex; justify-content: center; }
-.menu-frame.menu-screen-title { height: 100%; justify-content: flex-start; }
 .menu button, .menu input, .menu select { font: inherit; color: inherit; touch-action: manipulation; }
 .menu button { ${cursor('click')} }
 .menu button:disabled { ${cursor('no')} }
@@ -30,15 +27,8 @@ export const MENU_CSS = `
 .menu .back-button { border: 0; background: none; padding: 0.3rem 0.2rem; color: var(--muted); font-size: 1.17rem; white-space: nowrap; }
 .menu .back-button:hover { color: var(--text); background: none; }
 
-/* Title screen */
-.title-screen { height: 100%; width: min(40rem, 100%); display: flex; flex-direction: column; justify-content: center; overflow-y: auto;
-  padding: 2rem clamp(1rem, 6vw, 5rem); }
-.title-hero { display: flex; flex-direction: column; }
-.logo { margin: 0; font-family: var(--font-display); font-weight: 700; font-size: clamp(2rem, 6.2vw, 4rem); line-height: 1.1; letter-spacing: 0.1em; white-space: nowrap;
-  text-transform: uppercase; color: var(--gold-2); text-shadow: calc(var(--px) * 2) calc(var(--px) * 2) 0 #7a4a12, calc(var(--px) * 3) calc(var(--px) * 3) 0 #000; }
-.title-hero::before { content: ''; display: block; width: 4.2rem; height: calc(var(--px) * 2); margin-bottom: 1.1rem; background: var(--gold); box-shadow: var(--px) var(--px) 0 #000; }
-.tagline { margin: 0.9rem 0 1.8rem; color: var(--muted); font-size: 1.4rem; letter-spacing: 0.05em; }
-.title-nav { display: flex; flex-direction: column; gap: 0.3rem; }
+/* A list of things to do or set: the Options, the in-game menu */
+.menu-nav { display: flex; flex-direction: column; gap: 0.3rem; }
 .nav-item { all: unset; box-sizing: border-box; ${cursor('click')} display: flex; flex-direction: column; gap: 0.1rem; padding: 0.55rem 1rem 0.55rem 2rem; position: relative; }
 .nav-item:hover, .nav-item:focus-visible { background: var(--panel-2); box-shadow: inset var(--px) var(--px) 0 var(--line-2), inset calc(var(--px) * -1) calc(var(--px) * -1) 0 var(--ink); }
 .nav-item:hover::before, .nav-item:focus-visible::before { content: ''; position: absolute; left: 0.7rem; top: 50%; margin-top: calc(var(--px) * -2); border: calc(var(--px) * 2) solid transparent; border-left-color: var(--gold-2); border-right-width: 0; }
@@ -50,16 +40,10 @@ export const MENU_CSS = `
 .nav-item.primary .nav-label { color: var(--gold-2); }
 .nav-item.danger .nav-label { color: #ff8a7a; }
 .nav-link { color: inherit; text-decoration: none; }
-.title-nav.compact .nav-label { font-size: 0.85rem; }
-.title-nav.compact .nav-item { padding: 0.5rem 0.9rem; }
-.title-foot { display: flex; align-items: center; gap: 0.6rem; margin-top: 2rem; flex-wrap: wrap; }
-.you-chip { display: flex; align-items: center; gap: 0.6rem; padding: 0.3rem 0.9rem 0.3rem 0.3rem; border: var(--px) solid var(--ink); background: var(--panel-2); box-shadow: inset var(--px) var(--px) 0 var(--line-2), calc(var(--px) * 2) calc(var(--px) * 2) 0 #000; text-align: left; }
-.you-chip:hover { background: var(--line); }
-.you-avatar, .seat-avatar { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 2.1rem; height: 2.1rem; border: var(--px) solid var(--ink);
+.menu-nav.compact .nav-label { font-size: 0.85rem; }
+.menu-nav.compact .nav-item { padding: 0.5rem 0.9rem; }
+.seat-avatar { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 2.1rem; height: 2.1rem; border: var(--px) solid var(--ink);
   font-family: var(--font-display); font-weight: 700; font-size: 0.7rem; color: #fff; background: #3a4654; text-shadow: var(--px) var(--px) 0 #000; }
-.you-avatar { width: 2.6rem; height: 2.6rem; background-size: cover; background-repeat: no-repeat; }
-.you-text { display: flex; flex-direction: column; line-height: 1.05; font-size: 1.25rem; }
-.you-text span { color: var(--muted); font-size: 1.05rem; }
 
 /* Cards */
 .menu-card { width: min(46rem, 100%); max-height: calc(100vh - 2rem); max-height: calc(100dvh - 2rem); display: flex; flex-direction: column;
@@ -68,12 +52,11 @@ export const MENU_CSS = `
 .menu-card.narrow { width: min(26rem, 100%); overflow-y: auto; }
 .menu-card.wide { width: min(72rem, 100%); }
 .menu-card.centre { align-items: center; text-align: center; gap: 0.4rem; }
-.menu-screen-settings .menu-card { margin-right: auto; width: min(32rem, 100%); overflow-y: auto; }
+.menu-screen-options .menu-card { width: min(32rem, 100%); }
 .card-head { display: flex; align-items: center; gap: 0.6rem; margin-bottom: 0.8rem; }
 .card-title { margin: 0; font-family: var(--font-display); font-size: 1.05rem; letter-spacing: 0.08em; text-transform: uppercase; font-weight: 700; color: var(--gold-2); }
 .menu-scroll { overflow-y: auto; min-height: 0; flex: 1; margin: 0 -0.5rem; padding: 0 0.5rem; }
 .menu-message { margin: 0 0 0.8rem; padding: 0.5rem 0.8rem; background: #4a3a14; border: var(--px) solid var(--gold); color: var(--gold-2); font-size: 1.3rem; }
-.title-hero .menu-message { margin: -0.8rem 0 1.2rem; }
 .menu-help { font-size: 1.2rem; line-height: 1.25; color: var(--muted); margin: 0.6rem 0; }
 .menu-help.big { font-size: 1.4rem; }
 .field { display: flex; flex-direction: column; gap: 0.35rem; margin: 0.4rem 0 0.9rem; }
@@ -143,7 +126,9 @@ export const MENU_CSS = `
 .lb-title { display: flex; align-items: center; gap: 0.6rem; text-shadow: var(--px) var(--px) 0 #000; }
 .menu .lb-title .back-button { padding: 0.35rem 0.8rem; border: var(--px) solid var(--ink); background: var(--panel-2); box-shadow: inset var(--px) var(--px) 0 var(--line-2); color: var(--text); }
 .menu .lb-title .back-button:hover { background: var(--line); }
-.lb-header-end { display: flex; justify-content: flex-end; }
+.lb-header-end { display: flex; justify-content: flex-end; align-items: flex-start; gap: 0.5rem; }
+.lb-title .logo { font-size: 1.7rem; letter-spacing: 0.12em; }
+.menu .lb-online { color: var(--gold-2); }
 .menu .lb-formats button { padding: 0.45rem 1.3rem; font-size: 1.35rem; }
 .lb-you { grid-area: you; display: flex; flex-direction: column; gap: 0.7rem; }
 .lb-you .lb-arms { flex: 0 1 auto; }
@@ -304,7 +289,6 @@ export const MENU_CSS = `
 @media (max-width: 820px) {
   .link-input { width: 100%; }
   .menu-card { padding: 1rem 1rem 1.1rem; }
-  .menu.menu-on-title { background: #0d0a14d0; }
 }
 /* A tall or narrow screen: your Fighter on top, the choices scrolling under it, the button always in reach. */
 @media (max-width: 820px) and (orientation: portrait), (max-width: 640px) {
@@ -312,8 +296,10 @@ export const MENU_CSS = `
   .lb-stage > * { flex: none; }
   .lb-stage > .lb-figure { top: 5.6rem; bottom: auto; height: 44vh; }
   .menu.menu-on-stage:not(.menu-in-game) { background: #0d0a14; }
-  .lb-header { grid-template-columns: 1fr; justify-items: start; }
-  .lb-formats { justify-self: stretch; } .menu .lb-formats button { flex: 1; padding: 0.45rem 0.4rem; }
+  .lb-header { display: flex; flex-wrap: wrap; justify-content: space-between; }
+  .lb-header-end { flex-wrap: wrap; justify-content: flex-start; }
+  .lb-title .logo { font-size: 1.3rem; letter-spacing: 0.06em; } .menu .lb-header-end > .ghost { padding: 0.4rem 0.6rem; }
+  .lb-formats { order: 1; width: 100%; } .menu .lb-formats button { flex: 1; padding: 0.45rem 0.4rem; }
   .lb-look { order: 1; margin-top: calc(44vh - 7.4rem); max-width: none; }
   .lb-you { order: 2; } .lb-right { display: contents; } .lb-right .lb-main, .lb-right .lb-main:has(.lb-more[open]) { order: 3; flex: none; align-self: stretch; width: auto; max-height: none; overflow: visible; }
   .lb-you .lb-arms { overflow: visible; }
@@ -328,6 +314,6 @@ export const MENU_CSS = `
   .lb-weapon { height: 2.8rem; } .lb-go .cta { padding: 0.6rem; font-size: 1rem; } .lb-name { font-size: 1.1rem; }
   .lb-hero { min-height: 6rem; } .lb-hero-change { position: static; order: -1; align-self: flex-end; } .menu .lb-formats button { padding: 0.25rem 0.8rem; }
 }
-@media (max-height: 560px) { .title-screen { justify-content: flex-start; padding-top: 1rem; } .tagline { margin-bottom: 0.8rem; } .nav-item { padding: 0.35rem 0.8rem; } }
+@media (max-height: 560px) { .nav-item { padding: 0.35rem 0.8rem; } }
 @media (pointer: coarse) { .menu .ghost { padding: 0.5rem 0.8rem; } .seat-move { width: 2.4rem; height: 2.4rem; } }
 `;
