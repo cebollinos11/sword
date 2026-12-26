@@ -27,7 +27,6 @@ export type BodyModelName = (typeof ALL_BODIES)[number];
 const MODEL_FILES: Partial<Record<BodyModelName, BodyModelName>> = {
   invisible: 'wraith_old',
   // Still to be repainted: drawn from their old model until then.
-  prince: 'prince_old',
   snake: 'snake_old',
   wraith: 'wraith_old',
   uruk: 'uruk_old',
