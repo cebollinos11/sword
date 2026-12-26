@@ -1,23 +1,23 @@
 import { describe, expect, it } from 'vitest';
-import { loadTuningData, POSE_KEY_CHANNELS, type PoseKey, type TuningData } from '../tuning';
+import { loadTuningData, type PoseKey, type TuningData } from '../tuning';
 import { motionTargets } from './motion';
 import { attack, attackTimings, DIRECTIONS, runDuel, wait, type ScriptRun } from './index';
 
 const tuning = loadTuningData();
 
 /**
- * Whether a Pose Key sets (or links) the off hand and nothing else. A one-handed Attack's off hand swings on across `releaseEnd` on keys of
- * its own, which are not the follow-through: that carries the blade and the body.
+ * Whether a Pose Key sets (or links) neither the sword hand, the torso nor the hips' place. A one-handed Attack's off hand, the turn of the hips
+ * and the lead foot move on across `releaseEnd` on keys of their own, which are not the follow-through: that carries the blade and the body.
  */
-const isOffHandKey = (k: PoseKey) => POSE_KEY_CHANNELS.every((c) => (k[c] !== undefined || k.idle?.includes(c) === true) === (c === 'leftHand'));
+const isOwnKey = (k: PoseKey) => (['rightHand', 'torso', 'hip'] as const).every((c) => k[c] === undefined && k.idle?.includes(c) !== true);
 
 /** The shipped Tuning Data with every Attack Motion's follow-through (the Pose Keys between `releaseEnd` and the last) taken out. */
 function withoutFollowThrough(t: TuningData): TuningData {
   const motions = { ...t.motions };
   for (const name of DIRECTIONS) {
     const m = motions[name]!;
-    const last = m.poseKeys.filter((k) => !isOffHandKey(k)).at(-1)!;
-    motions[name] = { ...m, poseKeys: m.poseKeys.filter((k) => k.time <= m.markers.releaseEnd! || k === last || isOffHandKey(k)) };
+    const last = m.poseKeys.filter((k) => !isOwnKey(k)).at(-1)!;
+    motions[name] = { ...m, poseKeys: m.poseKeys.filter((k) => k.time <= m.markers.releaseEnd! || k === last || isOwnKey(k)) };
   }
   return { ...t, motions };
 }
@@ -31,7 +31,9 @@ describe('Attack follow-through', () => {
   it('every Attack Motion has one, after Release and before the end, without moving its markers or length', () => {
     for (const name of DIRECTIONS) {
       const [m, p] = [tuning.motions[name]!, plain.motions[name]!];
-      expect(m.poseKeys.length, name).toBe(p.poseKeys.length + 1);
+      // One key carries the blade on (the torso and the hips may go on by keys of their own around it).
+      const carries = (motion: typeof m) => motion.poseKeys.filter((k) => k.rightHand).length;
+      expect(carries(m), name).toBe(carries(p) + 1);
       expect(m.duration, name).toBe(p.duration);
       expect(m.markers, name).toEqual(p.markers);
     }

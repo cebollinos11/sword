@@ -1,6 +1,6 @@
 {
   "name": "BlockRight",
-  "duration": 0.15,
+  "duration": 0.35,
   "loop": false,
   "poseKeys": [
     {
@@ -16,6 +16,38 @@
     {
       "time": 0.15,
       "ease": "easeOut",
+      "rightHand": {
+        "position": {
+          "x": 0.38,
+          "y": 1.16,
+          "z": 0.37
+        },
+        "rotation": {
+          "x": -85,
+          "y": 0,
+          "z": 0
+        }
+      },
+      "leftHand": {
+        "position": {
+          "x": -0.2,
+          "y": 0.96,
+          "z": 0.13
+        }
+      },
+      "torso": {
+        "twist": 23,
+        "lean": 5
+      },
+      "hip": {
+        "x": 0,
+        "y": 0.855,
+        "z": -0.043
+      }
+    },
+    {
+      "time": 0.35,
+      "ease": "easeInOut",
       "rightHand": {
         "position": {
           "x": 0.35,
@@ -37,12 +69,12 @@
       },
       "torso": {
         "twist": 20,
-        "lean": 0
+        "lean": 3
       },
       "hip": {
         "x": 0,
-        "y": 0.88,
-        "z": 0
+        "y": 0.875,
+        "z": -0.028
       }
     }
   ]

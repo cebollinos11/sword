@@ -51,12 +51,16 @@ const HUNCH = [4, 26];
 /** A shield key that holds the shield as `held` does: at the guard, or out over the knees as far as the body is crouched over. */
 const HELD = 'held';
 /** Where it holds it raised in a Block: higher, out in front and a little to the left, the face covering the chest and the chin. */
-const RAISED = v(0.02, 1.3, 0.36);
+const RAISED = v(0.02, 1.32, 0.36);
 /**
  * The sword hand in a Block: tucked in behind the shield near the centre line, the blade upright behind its right half. Held out to the
  * right instead, the blade is in a Left blow's path before the shield is, and the blow lands on the sword (block.test.ts).
  */
 const BLOCK_SWORD = { position: v(0.1, 1.18, 0.15), rotation: v(-58, -48, 20) };
+
+/** The body in a Block, braced behind the shield, and how far past it all goes as the shield comes up (over the Block's own time) before it settles. */
+const BRACED = { torso: { twist: 0, lean: 2.5 }, hip: v(0, 0.905, -0.025) };
+const OVERSHOT = { sword: { position: v(0.1, 1.185, 0.155), rotation: v(-60, -48, 20) }, shield: v(0.02, 1.335, 0.385), torso: { twist: 0, lean: 4.5 }, hip: v(0, 0.885, -0.04) };
 
 /** The sword hand partway into a Block: drawn straight back from the guard first, so the blade is out of the rising shield's way. */
 const BLOCK_DRAWN = { time: 0.05, position: v(0.2, 1.04, 0.1) };
@@ -239,7 +243,7 @@ write('idle', { ...idleCarried, poseKeys: idleCarried.poseKeys.filter((k, i) => 
 for (const [name, file] of Object.entries(ATTACKS)) write(file, carry(read(`${file}.json`), ATTACK_SHIELD[name]));
 
 const block = read('blockleft.json');
-const [from, to] = [block.poseKeys[0], block.poseKeys.at(-1)];
+const [from, up, settled] = block.poseKeys;
 for (const [name, file] of Object.entries(BLOCKS)) {
   write(file, {
     ...block,
@@ -247,7 +251,8 @@ for (const [name, file] of Object.entries(BLOCKS)) {
     poseKeys: [
       from,
       { time: BLOCK_DRAWN.time, ease: 'easeOut', rightHand: { position: BLOCK_DRAWN.position, rotation: guard.rightHand.rotation } },
-      { time: to.time, ease: to.ease, rightHand: BLOCK_SWORD, leftHand: { position: RAISED }, torso: 'idle', hip: 'idle', leftFoot: 'idle', rightFoot: 'idle' },
+      { time: up.time, ease: up.ease, rightHand: OVERSHOT.sword, leftHand: { position: OVERSHOT.shield }, torso: OVERSHOT.torso, hip: OVERSHOT.hip },
+      { time: settled.time, ease: settled.ease, rightHand: BLOCK_SWORD, leftHand: { position: RAISED }, torso: BRACED.torso, hip: BRACED.hip, leftFoot: 'idle', rightFoot: 'idle' },
     ],
   });
 }

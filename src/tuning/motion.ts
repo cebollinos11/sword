@@ -114,6 +114,11 @@ export interface PoseKey {
   readonly torso?: TorsoTarget;
   /** Pelvis position, and its turn. */
   readonly hip?: HipTarget;
+  /**
+   * How far (degrees) the pelvis turns with the shoulders, positive toward the Fighter's right (as `torso.twist`); the shoulders go along by
+   * `HIP_TURN_SHOULDERS` of it. Timed apart from `hip`, so the hips can lead a swing. It never moves the hands: the arms bend to them.
+   */
+  readonly hipTurn?: number;
   readonly leftFoot?: FootPlant;
   readonly rightFoot?: FootPlant;
   /** The right ankle (Fighter-local, y up). While set the Motion owns that foot: the Gait leaves it alone. */
@@ -136,7 +141,7 @@ export interface Motion {
 }
 
 /** Pose Key channel names, in the order they are written to JSON. */
-export const POSE_KEY_CHANNELS = ['rightHand', 'leftHand', 'torso', 'hip', 'leftFoot', 'rightFoot', 'kickFoot', 'body'] as const;
+export const POSE_KEY_CHANNELS = ['rightHand', 'leftHand', 'torso', 'hip', 'hipTurn', 'leftFoot', 'rightFoot', 'kickFoot', 'body'] as const;
 export type PoseKeyChannel = (typeof POSE_KEY_CHANNELS)[number];
 
 function vec3(v: unknown, where: string): Vec3 {
@@ -191,6 +196,7 @@ function poseKey(raw: unknown, where: string, duration: number): PoseKey {
     const h = record(o.hip, `${where}.hip`);
     key.hip = { ...vec3(h, `${where}.hip`), ...(h.twist !== undefined && { twist: finiteNumber(h, 'twist', `${where}.hip`) }) };
   }
+  if (o.hipTurn !== undefined) key.hipTurn = finiteNumber(o, 'hipTurn', where);
   if (o.leftFoot !== undefined) key.leftFoot = foot(o.leftFoot, `${where}.leftFoot`);
   if (o.rightFoot !== undefined) key.rightFoot = foot(o.rightFoot, `${where}.rightFoot`);
   if (o.kickFoot !== undefined) key.kickFoot = vec3(o.kickFoot, `${where}.kickFoot`);

@@ -22,6 +22,7 @@ import projectilesJson from '../../data/projectiles.json';
 import blockJson from '../../data/block.json';
 import matchJson from '../../data/match.json';
 import gaitJson from '../../data/gait.json';
+import swayJson from '../../data/sway.json';
 import audioJson from '../../data/audio.json';
 import cameraJson from '../../data/camera.json';
 import fallJson from '../../data/fall.json';
@@ -47,6 +48,7 @@ import { holdMotions, parseSpecials, specialMotions, type SpecialsTuning, type S
 export { type RageGains, type RageTuning } from './rage';
 export { holdMotions, specialMotions, type CastShock, type CastShots, type CastSpecial, type EffectFlags, type EffectSpecial, type HoldMotions, type HoldSpecial, type PrimedSpecial, type SpecialKind, type SpecialsTuning, type SpecialTuning, type WaveSpecial, type WhirlwindSpecial } from './specials';
 import { parseGait, type GaitTuning } from './gait';
+import { parseSway, type SwayTuning } from './sway';
 import { parseVoices, type VoiceTuning } from './voices';
 import { parseFooting, type FootingTuning } from './footing';
 import { parseKit, type Kit } from './kit';
@@ -61,6 +63,7 @@ import { array, finiteNumber, nonNegativeNumber, positiveNumber, record, TuningD
 export { TuningDataError } from './validate';
 export { clampSize, isSize, isStandardSize, MAX_SIZE, MIN_SIZE, SIZE_STEP, sizedTuning, STANDARD_SIZE, storedSize, type Size } from './size';
 export { GAIT_FIELDS, type GaitTuning } from './gait';
+export { SWAY_FIELDS, type SwayTuning } from './sway';
 export { DEFAULT_VOICE, voiceClips, voiceOf, VOICE_LINES, VOICE_PACKS, type Voice, type VoiceLine, type VoicePack, type VoiceTuning } from './voices';
 export { allFootingClips, footingOf, type Footing, type FootingTuning } from './footing';
 export { tuningDataHash } from './hash';
@@ -380,6 +383,8 @@ export interface BlockTuning {
   readonly impactDuration: number;
   /** Seconds after a Block is raised during which changing the Intent's Direction re-aims it (a late flick still counts). */
   readonly correctionWindow: number;
+  /** Share (0..1) of its Weapon's `walkCarry` (how its hands go with its steps in Idle) a Fighter's hands keep while it holds a Block. */
+  readonly walkCarry: number;
 }
 
 /** How far one kind of sound carries from where it happens to the Player's ears. */
@@ -966,6 +971,8 @@ export interface TuningData {
   readonly ai: AiTuning;
   /** How feet step whenever the body moves (the Gait). */
   readonly gait: GaitTuning;
+  /** How much a drawn body moves of its own accord (presentation only; not hashed). */
+  readonly sway: SwayTuning;
   /** Where the game camera sits (presentation only; not hashed). */
   readonly camera: CameraTuning;
   /** How far the fight's sounds carry (presentation only; not hashed). */
@@ -1093,6 +1100,7 @@ function mirrorMotion(motion: Motion, guard: PoseKey): Motion {
       ...(right && { leftHand: { position: flip(right.position), rotation: right.rotation } }),
       ...(torso && { torso: { twist: -torso.twist, lean: torso.lean } }),
       ...(hip && { hip: { ...flip(hip), ...(hip.twist !== undefined && { twist: -hip.twist }) } }),
+      ...(k.hipTurn !== undefined && { hipTurn: 0 - k.hipTurn }),
       ...(k.leftFoot && { leftFoot: k.leftFoot }),
       ...(k.rightFoot && { rightFoot: k.rightFoot }),
       ...(kickFoot && { kickFoot }),
@@ -1713,6 +1721,8 @@ export function parseTuningData(raw: unknown): TuningData {
   const au = root.audio === undefined ? audioJson : record(root.audio, 'audio');
   const facingHalfAngle = positiveNumber(bl, 'facingHalfAngle', 'block');
   if (facingHalfAngle > 180) throw new TuningDataError(`block.facingHalfAngle must be at most 180, got ${facingHalfAngle}`);
+  const walkCarry = nonNegativeNumber(bl, 'walkCarry', 'block');
+  if (walkCarry > 1) throw new TuningDataError(`block.walkCarry must be at most 1, got ${walkCarry}`);
   const hitZones = Object.fromEntries(
     HIT_ZONES.map((zone) => {
       const where = `hitZones.${zone}`;
@@ -1779,6 +1789,7 @@ export function parseTuningData(raw: unknown): TuningData {
       impactFrequency: positiveNumber(bl, 'impactFrequency', 'block'),
       impactDuration: positiveNumber(bl, 'impactDuration', 'block'),
       correctionWindow: positiveNumber(bl, 'correctionWindow', 'block'),
+      walkCarry,
     },
     match: {
       duelDistance: positiveNumber(ma, 'duelDistance', 'match'),
@@ -1794,6 +1805,7 @@ export function parseTuningData(raw: unknown): TuningData {
     skeleton,
     ai,
     gait: parseGait(root.gait),
+    sway: parseSway(root.sway),
     camera: parseCamera(cam),
     audio: parseAudio(au),
     motions,
@@ -1916,6 +1928,7 @@ export function loadTuningData({ battleMapFiles: added = {}, roomFiles: addedRoo
     skeleton: skeletonJson,
     ai: aiJson,
     gait: gaitJson,
+    sway: swayJson,
     camera: cameraJson,
     audio: audioJson,
     motions,

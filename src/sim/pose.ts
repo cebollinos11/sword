@@ -184,7 +184,7 @@ function solveFighter(f: FighterState, standard: TuningData): SkeletonPose {
 
 
 /**
- * `targets` with the hands carried by the Gait's step (a Weapon's `walkCarry`), by `share` (`carryShare`: how much the Fighter plays Idle): both ride
+ * `targets` with the hands carried by the Gait's step (a Weapon's `walkCarry`), by `share` (`carryShare`: how much the Fighter plays Idle or a Block): both ride
  * `carry.bob` of the pelvis's bob and sway, and they swing against the stride (the pelvis's twist, a full one at `hipTwist`), the hand
  * opposite the leading foot forward by `carry.swing` and its blade's point dipping by `carry.tilt`, the other hand back and its point rising.
  */
