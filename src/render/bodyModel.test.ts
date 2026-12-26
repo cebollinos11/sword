@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { ALL_BODIES, BODY_LABELS, BODY_MODELS, isBody, OLD_BODIES, PSX_BODIES, randomBody, type BodyModelName } from './bodyModel';
 
 /** The main models made after the PS1 set, which have no version in it. */
-const NO_PSX: readonly BodyModelName[] = ['bones', 'cinder', 'lucid', 'invisible'];
+const NO_PSX: readonly BodyModelName[] = ['bones', 'cinder', 'invisible'];
 
 describe('the Body models', () => {
   it('lists the main models, then the PS1 ones, then the old ones, and only ever picks a main one at random', () => {

@@ -65,7 +65,6 @@
         "tinman": { "pack": "boots", "pitch": 0.95, "volume": 1.1, "armour": true },
         "bones": { "pack": "parquet", "pitch": 1.2, "volume": 0.85 },
         "cinder": { "pack": "rubber", "pitch": 0.95 },
-        "lucid": { "pack": "rubber", "pitch": 1.1, "volume": 0.75 },
         "female_psx": { "pack": "tile" },
         "duelist_psx": { "pack": "tile", "pitch": 1.04 },
         "vampiress_psx": { "pack": "tile", "pitch": 1.08, "volume": 0.85 },
