@@ -6,10 +6,11 @@ import { bladeSteel } from './steel';
 import { Ribbon, ribbonMaterial, type RibbonStyle } from './swingTrail';
 import {
   bodyFrame,
+  DAGGER_BLADE as BLADE,
+  DAGGER_HANDLE as HANDLE,
   fumaFlightBank,
   fumaFlightNormal,
   fumaTilt,
-  fumaMesh,
   fumaSpin,
   fumaWindUpSpin,
   heldFuma,
@@ -19,13 +20,12 @@ import {
   SPEAR_BUTT,
   spearEmbed,
   spearInBody,
-  spearMesh,
   stuckCentre,
-  throwableParts,
+  throwableMesh,
   FUMA_REACH,
   type FumaTilt,
   type SpearEmbed,
-  type ThrowableParts,
+  type ThrowableMaterials,
 } from './throwableLooks';
 
 /** How long (s) a dagger that stuck in a Wall or the floor stays drawn there. Render-only: the Simulation has already dropped it. */
@@ -68,9 +68,6 @@ const DEFLECT_MAX_SECONDS = 3;
 /** How much of its speed a Blocked dagger keeps, bounced back off a Wall. */
 const WALL_BOUNCE = 0.35;
 
-/** Dagger dimensions (m): blade, then handle. */
-const BLADE = 0.22;
-const HANDLE = 0.1;
 /**
  * Where a dagger's centre of mass sits (m along its blade from where blade meets handle): its steel blade outweighs the wooden
  * handle. A dagger in flight turns about this point, as a thrown one does.
@@ -164,19 +161,6 @@ export function fannedKnife(pose: SkeletonPose, k: number, n: number): { origin:
   const tip = up.applyAxisAngle(new THREE.Vector3().crossVectors(arm, up).normalize(), turn);
   const reach = 0.07;
   return { origin: { x: h.x + tip.x * reach, y: h.y + tip.y * reach, z: h.z + tip.z * reach }, tip: { x: tip.x, y: tip.y, z: tip.z } };
-}
-
-/** A small dagger mesh pointing along +z, its tip at z = BLADE. Shares geometry and materials. */
-function daggerMesh(shared: { blade: THREE.BufferGeometry; handle: THREE.BufferGeometry; steel: THREE.Material; wood: THREE.Material }): THREE.Group {
-  const g = new THREE.Group();
-  const blade = new THREE.Mesh(shared.blade, shared.steel);
-  blade.rotation.x = Math.PI / 2;
-  blade.position.z = BLADE / 2;
-  const handle = new THREE.Mesh(shared.handle, shared.wood);
-  handle.rotation.x = Math.PI / 2;
-  handle.position.z = -HANDLE / 2;
-  g.add(blade, handle);
-  return g;
 }
 
 /**
@@ -285,15 +269,7 @@ const key = (d: DaggerState): string => `${d.owner}:${d.thrownAt}:${d.shot ?? ''
  */
 export class DaggerViews {
   private readonly root = new THREE.Group();
-  private readonly shared = {
-    // Cones point along +y; the meshes are rotated onto +z.
-    blade: new THREE.ConeGeometry(0.018, BLADE, 4),
-    handle: new THREE.CylinderGeometry(0.014, 0.014, HANDLE, 6),
-    steel: bladeSteel(),
-    wood: new THREE.MeshLambertMaterial({ color: 0x3a2a1a, flatShading: true }),
-  };
-  /** The Spear's and the Fuma's parts. */
-  private readonly parts: ThrowableParts = throwableParts(this.shared.steel, new THREE.MeshLambertMaterial({ color: 0x7a5530, flatShading: true }));
+  private readonly materials: ThrowableMaterials = { steel: bladeSteel(), fittings: new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }) };
   /** Who throws what: each kind's look, from the Tuning Data last drawn with (without it, every one is a dagger). */
   private tuning: TuningData | undefined;
   /** A Fuma's flight also keeps how it left the hand banked (`fumaTilt`), to level out from. */
@@ -592,7 +568,7 @@ export class DaggerViews {
   }
 
   private meshOf(look: ThrowableLook): THREE.Group {
-    return look === 'spear' ? spearMesh(this.parts) : look === 'fuma' ? fumaMesh(this.parts) : daggerMesh(this.shared);
+    return throwableMesh(look, this.materials);
   }
 
   /** Shows `n` knives fanned out in the hand of Fighter `i`. */
@@ -719,7 +695,7 @@ export class DaggerViews {
   }
 
   private embed(embed: Embed): void {
-    const mesh = daggerMesh(this.shared);
+    const mesh = this.meshOf('dagger');
     this.root.add(mesh);
     this.embedded.push({ embed, mesh });
   }

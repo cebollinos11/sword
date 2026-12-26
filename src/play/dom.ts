@@ -35,12 +35,15 @@ export const hex = (colour: number): string => `#${colour.toString(16).padStart(
 /** An Arena's thumbnail file name (no `:`): a Duel room's `room:<room>` is `room-<room>`. */
 export const arenaThumbName = (arena: string): string => arena.replace(':', '-');
 
-export function thumb(folder: 'arenas' | 'battlemaps' | 'bodies', name: string): string {
+/** The folders of public/thumbs/: `heads` are the Bodies' faces, `bodies` the whole of them. */
+export type ThumbFolder = 'arenas' | 'battlemaps' | 'bodies' | 'heads';
+
+export function thumb(folder: ThumbFolder, name: string): string {
   return `${import.meta.env.BASE_URL}thumbs/${folder}/${name}.webp`;
 }
 
 /** An `<img>` of a thumbnail that removes itself if the picture is missing. */
-export function thumbImage(className: string, folder: 'arenas' | 'battlemaps' | 'bodies', name: string, alt = ''): HTMLImageElement {
+export function thumbImage(className: string, folder: ThumbFolder, name: string, alt = ''): HTMLImageElement {
   const img = h('img', className);
   img.src = thumb(folder, name);
   img.alt = alt;

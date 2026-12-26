@@ -137,7 +137,6 @@ export function startGame(container: HTMLElement, given: TuningData): void {
   });
 
   const menu = new Menu(container, tuning, {
-    onSkirmish: () => flow.skirmishLobby(),
     onSetPieceGallery: () => flow.setPieceGallery(),
     onFeatureRun: (run) => flow.featureRun(run),
     onCreateRoom: (broker) => void flow.createRoom(broker),
@@ -161,7 +160,7 @@ export function startGame(container: HTMLElement, given: TuningData): void {
     stop: stopMatch,
     resume,
   });
-  const menuScene = new MenuScene(shell, flow, curr);
+  const menuScene = new MenuScene(shell);
 
   // --- Matches ---
 
@@ -412,12 +411,12 @@ export function startGame(container: HTMLElement, given: TuningData): void {
     const shown = match();
     audio.setEars(shown ? earsOf(curr.duel, shown.driver.localFighter, renderer.camera) : null);
     if (shown) shown.draw({ now, prev, curr, accumulator, elapsed, frozen });
-    else menuScene.draw(now);
+    else menuScene.draw();
   }
 
   addEventListener('pagehide', () => flow.leave());
 
-  menu.showTitle();
+  flow.home();
   // Your own Body at once: the menu shows it. The rest once the menu's Arena is in (its first frame puts it on the Stage), so they
   // don't hold up the first thing seen; any model a Fighter is drawn in before then is fetched as it is first drawn.
   void preloadBody(menu.body).catch(() => {});
@@ -427,7 +426,7 @@ export function startGame(container: HTMLElement, given: TuningData): void {
     const linked = parseRoomInput(location.hash);
     history.replaceState(null, '', location.pathname + location.search);
     if (linked) flow.joinByCode(linked.code, linked.broker ?? menu.broker);
-    else menu.showOnline('That Room link is not valid.');
+    else flow.badRoomLink();
   }
   requestAnimationFrame(frame);
 }

@@ -5,7 +5,8 @@
  * - arenas/<Arena>.webp: each Arena with two Fighters squaring up at their spawns;
  * - arenas/random.webp: the Random Map's card, the same shot of one greybox Generated Arena (RANDOM_SHOT);
  * - battlemaps/<id>.webp: each Battle map (the open field and every `battle.maps` one), a high three-quarter view over the field;
- * - bodies/<model>.webp: each Body model, full length, on a transparent background.
+ * - bodies/<model>.webp: each Body model, full length, on a transparent background;
+ * - heads/<model>.webp: each Body model's head, the same way (the menu's pickers).
  *
  * Rerun it after adding or changing an Arena or a Body model. `#/thumbs/<path prefix>` saves only the
  * pictures under it (e.g. `#/thumbs/arenas/random`).
@@ -31,6 +32,11 @@ const ARENA_BODIES: readonly [BodyModelName, BodyModelName] = ['female', 'brawle
 const BODY_SHOT = { back: 4.6, at: 0.92 };
 /** Bodies too wide or tall for it. */
 const BODY_SHOTS: Partial<Record<BodyModelName, typeof BODY_SHOT>> = {};
+const HEAD_SIZE = { w: 128, h: 128 };
+/** A head's picture shows this much of the Body, top to bottom (m): the head and a little round it, within these. */
+const HEAD_SHOT = { room: 1.25, least: 0.4, most: 0.62 };
+/** Heads whose shot from the model itself is off: how much of the model (m) below its top is taken for the head (a hat's strings, a beard to the waist...). */
+const HEAD_TALL: Partial<Record<BodyModelName, number>> = { duelist: 0.42, duelist_old: 0.42, duelist_psx: 0.42, snowman: 0.44 };
 /** A neutral colour for the Bodies' Team-coloured parts in their own pictures. */
 const NEUTRAL = 0x8a8f99;
 
@@ -83,6 +89,7 @@ export async function startThumbs(container: HTMLElement, tuning: TuningData): P
   }
   for (const map of battleMaps(tuning)) if (wanted(`battlemaps/${map.id}`)) await save(`battlemaps/${map.id}.webp`, await battleShot(container, tuning, map.id));
   for (const body of ALL_BODIES) if (wanted(`bodies/${body}`)) await save(`bodies/${body}.webp`, await bodyShot(tuning, body));
+  for (const body of ALL_BODIES) if (wanted(`heads/${body}`)) await save(`heads/${body}.webp`, await headShot(tuning, body));
   say('done');
   document.title = 'Thumbnails done';
 }
@@ -210,5 +217,54 @@ async function bodyShot(tuning: TuningData, body: BodyModelName): Promise<HTMLCa
   renderer.render(scene, camera);
   const out = shrink(renderer.domElement, BODY_SIZE);
   renderer.dispose();
+  return out;
+}
+
+/** The box round what `root`'s skinned meshes hang on their head bone, as posed; empty if there is none. */
+function headBox(root: THREE.Object3D): THREE.Box3 {
+  const box = new THREE.Box3();
+  const p = new THREE.Vector3();
+  root.updateMatrixWorld(true);
+  root.traverse((o) => {
+    if (!(o instanceof THREE.SkinnedMesh)) return;
+    const head = o.skeleton.bones.findIndex((b: THREE.Bone) => b.name.toLowerCase() === 'head');
+    const { position, skinIndex, skinWeight } = o.geometry.attributes as Record<string, THREE.BufferAttribute>;
+    for (let i = 0; i < position!.count; i++) {
+      let weight = 0;
+      for (let k = 0; k < 4; k++) if (skinIndex!.getComponent(i, k) === head) weight += skinWeight!.getComponent(i, k);
+      if (weight <= 0.6) continue;
+      o.applyBoneTransform(i, p.fromBufferAttribute(position!, i));
+      box.expandByPoint(p.applyMatrix4(o.matrixWorld));
+    }
+  });
+  return box;
+}
+
+async function headShot(tuning: TuningData, body: BodyModelName): Promise<HTMLCanvasElement> {
+  const { renderer, scene } = studio(HEAD_SIZE);
+  const { state, views } = await duellists(tuning, tuning.arena.editor, [body, body], [NEUTRAL, NEUTRAL]);
+  const f = state.fighters[0]!;
+  const view = views[0]!;
+  scene.add(view.root);
+  const box = headBox(view.root);
+  const given = HEAD_TALL[body];
+  if (given !== undefined) box.min.y = box.max.y - given;
+  const top = box.max.y;
+  const wants = (top - box.min.y) * HEAD_SHOT.room;
+  const tall = Math.min(HEAD_SHOT.most, Math.max(HEAD_SHOT.least, wants));
+  const middle = box.getCenter(new THREE.Vector3());
+  // Off to the side (a hat's brim, a plume) the face is still over the neck.
+  if (given !== undefined) middle.set(f.position.x, middle.y, f.position.z);
+  if (wants > HEAD_SHOT.most) middle.y = top - HEAD_SHOT.most / 2 + 0.03;
+  const camera = new THREE.PerspectiveCamera(24, HEAD_SIZE.w / HEAD_SIZE.h, 0.1, 50);
+  const yaw = f.facing + 0.4;
+  const back = tall / 2 / Math.tan((camera.fov * Math.PI) / 360);
+  camera.position.set(middle.x + Math.sin(yaw) * back, middle.y + 0.1, middle.z + Math.cos(yaw) * back);
+  camera.lookAt(middle);
+  renderer.render(scene, camera);
+  const out = shrink(renderer.domElement, HEAD_SIZE);
+  renderer.dispose();
+  // A context per picture: let go of it now, or the browser drops the oldest ones.
+  renderer.forceContextLoss();
   return out;
 }

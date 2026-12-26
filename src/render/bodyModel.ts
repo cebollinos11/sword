@@ -123,6 +123,13 @@ const OLD_LABELS: Record<(typeof OLD_BODIES)[number], string> = {
 /** Each model's name in the menu. */
 export const BODY_LABELS: Record<BodyModelName, string> = { ...LABELS, ...PSX_LABELS, ...OLD_LABELS };
 
+/** The models in the menu's groups, each with its short name: the main ones, and the two older sets. */
+export const BODY_GROUPS: readonly { readonly name: string; readonly bodies: readonly BodyModelName[] }[] = [
+  { name: 'Main', bodies: BODY_MODELS },
+  { name: 'PS1', bodies: PSX_BODIES },
+  { name: 'Old', bodies: OLD_BODIES },
+];
+
 /** A Body this game knows (e.g. one named over the wire). */
 export const isBody = (s: string | null): s is Body => s === 'skeleton' || (ALL_BODIES as readonly string[]).includes(s ?? '');
 

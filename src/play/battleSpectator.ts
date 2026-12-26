@@ -4,7 +4,7 @@
  * (`CrowdView`). A spectator camera orbits the fighting: it follows the battle's centre (`battleFocus`) and circles it
  * slowly, until the mouse takes it (drag to orbit, right-drag to pan, wheel to zoom; Follow hands it back). A panel shows
  * each army's strength, the Rout and the winner, the speed, and the frame's cost. Dev only for now (`#/battle/<seed>?dev=1`,
- * from the title screen with `?dev=1`); Stage 5 puts the Battle in the Skirmish Lobby. Render only: nothing here feeds the Simulation.
+ * from the Options with `?dev=1`); Stage 5 puts the Battle in the Skirmish Lobby. Render only: nothing here feeds the Simulation.
  */
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
@@ -48,7 +48,7 @@ export interface SpectateOptions {
   /** The speed at the start, one of 0 (paused), 1, 2 or 4. */
   readonly speed?: number;
   readonly overlay?: SpectateOverlay;
-  /** Quit's way out, in place of going to the title screen (and the address is left alone). */
+  /** Quit's way out, in place of going to the menu (and the address is left alone). */
   readonly onExit?: () => void;
 }
 
@@ -168,7 +168,7 @@ export async function startBattleSpectator(container: HTMLElement, tuning: Tunin
   showSpeed();
   quit.onclick = () => {
     if (options.onExit) return options.onExit();
-    // Back to the title screen (a hash change reloads the page, main.ts).
+    // Back to the menu (a hash change reloads the page, main.ts).
     location.hash = '';
   };
 
