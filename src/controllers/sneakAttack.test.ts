@@ -7,7 +7,7 @@ import { gauntlet, gauntletControllers, partyLineup } from './testFixtures';
 
 /**
  * Stealth's sense disc (docs/plans/delver.md, "Stealth"): a Player sneaking up behind a patrol, played through the whole Match with the Pool AI
- * driving the promoted Soldiers. The patrol has halted (`halted`): one that walks on is another matter (`delver.patrolPace`). A party Fighter within `delver.sense` of a Soldier, outside its view cone, is spotted only `senseSeconds` later.
+ * driving the promoted Soldiers. The patrol has halted (`halted`): behind one that walks on, a Player gains only 0.5 m/s. A party Fighter within `delver.sense` of a Soldier, outside its view cone, is spotted only `senseSeconds` later.
  */
 const flat = flatFloors(loadTuningData());
 /** Every Troop the standard Size: a held side swing goes over a Goblin's head, and the timing is what is tested. */

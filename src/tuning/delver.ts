@@ -538,8 +538,6 @@ export interface DelverTuning {
   readonly skillTints: Readonly<Record<string, number>>;
   /** The traitors' rules (docs/plans/delver.md, Stage 8a): Players on Team 1 who take over Warband Soldiers. */
   readonly traitor: TraitorTuning;
-  /** A patrol's pace on its loop while it sees no one, a share (over 0, at most 1) of a Squad's (`battle.squad.speed`): slow enough to be crept up on. Absent: 1. */
-  readonly patrolPace: number;
   /** How a guard strolls round its post while it sees no one (`delver.wander`). */
   readonly wander: WanderTuning;
   /** The Doors of a Floor's Passages (docs/plans/doors.md). Absent: none. */
@@ -593,13 +591,6 @@ export interface WanderTuning {
 
 /** `delver.wander` when Tuning Data names none. */
 const DEFAULT_WANDER: WanderTuning = { radius: 8, seconds: 9, pace: 0.5, stay: 0.3 };
-
-/** `delver.patrolPace`, checked (absent: 1). */
-function parsePatrolPace(raw: unknown): number {
-  if (raw === undefined) return 1;
-  if (typeof raw !== 'number' || !(raw > 0 && raw <= 1)) fail('delver.patrolPace', 'a number over 0, at most 1', raw);
-  return raw as number;
-}
 
 /** `delver.wander`, checked (absent: DEFAULT_WANDER). */
 function parseWander(v: unknown): WanderTuning {
@@ -1402,7 +1393,6 @@ export function parseDelver(raw: unknown, fieldSize: number, battle: Pick<Battle
     ...(rarityMix ? { rarityMix } : {}),
     skillTints,
     traitor: parseTraitor(root.traitor),
-    patrolPace: parsePatrolPace(root.patrolPace),
     wander: parseWander(root.wander),
     ...(root.doors === undefined ? {} : { doors: parseDoors(root.doors)! }),
     floor: { cols, rows, rooms, gaps, halfSize, minPassage, passage, ...route, levels, galleries, features, turnPercent, ...angled, ...skeleton, ...heights, ...pairs, ...edges, ...posts, great, shapes, pillars, lava, setPieces, prisoners, drawnRooms },

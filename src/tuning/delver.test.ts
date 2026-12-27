@@ -96,7 +96,6 @@ describe('Delver Tuning Data (data/delver.json)', () => {
       chaseSpeed: 1,
       closeIn: 4,
       arrive: 3,
-      patrolPace: 0.5,
       wander: { radius: 8, seconds: 9, pace: 0.5, stay: 0.3 },
       doors: { percent: { boss: 100, prize: 100, rest: 100, plain: 70 }, openSeconds: 0.3, holdSeconds: 3, near: 2.5, fight: 6 },
       elitePosts: 1,

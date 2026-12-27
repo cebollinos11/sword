@@ -60,7 +60,7 @@ it('a patrol past a slanted baffle walks its loop round again', { timeout: 120_0
   let m = createMatch(tuning, { format: 'Gauntlet', bestOf: 1, seed: 7, arena: 'gen:greybox:2026', teams: lineup.map((s) => s.team), humans: 1, players: [0], delverStart: 2 });
   const controllers = gauntletControllers(tuning, lineup, { intent: () => IDLE_INTENT });
   const legs: number[] = [];
-  for (let k = 0; k < secondsToTicks(170 / tuning.delver.patrolPace) && legs.length < 6; k++) {
+  for (let k = 0; k < secondsToTicks(170) && legs.length < 6; k++) {
     m = stepMatchWith(m, controllers, tuning);
     const leg = m.duel.crowd!.warbands!.leg[1]!;
     if (legs[legs.length - 1] !== leg) legs.push(leg);
