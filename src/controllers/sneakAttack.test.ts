@@ -7,12 +7,14 @@ import { gauntlet, gauntletControllers, partyLineup } from './testFixtures';
 
 /**
  * Stealth's sense disc (docs/plans/delver.md, "Stealth"): a Player sneaking up behind a patrol, played through the whole Match with the Pool AI
- * driving the promoted Soldiers. A party Fighter within `delver.sense` of a Soldier, outside its view cone, is spotted only `senseSeconds` later.
+ * driving the promoted Soldiers. The patrol has halted (`halted`): behind one that walks on, a Player gains only 0.5 m/s. A party Fighter within `delver.sense` of a Soldier, outside its view cone, is spotted only `senseSeconds` later.
  */
 const flat = flatFloors(loadTuningData());
 /** Every Troop the standard Size: a held side swing goes over a Goblin's head, and the timing is what is tested. */
 const base: TuningData = { ...flat, delver: { ...flat.delver, troops: flat.delver.troops.map((p) => ({ ...p, variants: p.variants.map((v) => ({ ...v, size: [1, 1] as const })) })) } };
 const tuning: TuningData = { ...base, delver: { ...base.delver, tiers: 1, floorsPerTier: 3 } };
+/** The same, but a Warband's anchor all but stands: the patrol halts where it is. */
+const halted: TuningData = { ...tuning, battle: { ...tuning.battle, squad: { ...tuning.battle.squad, speed: 1e-6 } } };
 const ARENA = 'gen:greybox:4242';
 const LINEUP = partyLineup([]);
 const DWELL = secondsToTicks(tuning.delver.senseSeconds);
@@ -49,7 +51,7 @@ function soldierAt(state: SimState, i: number): { x: number; z: number; y: numbe
 /** What happened: the Tick the Warband first had the Player in a disc, the Tick it spotted them (-1 never), the Tick the Player's first blow landed on its target (-1 never), and the Match then. */
 type Sneak = { near: number; spotted: number; hit: number; m: MatchState; q: number; target: number; other: number };
 
-/** The patrol walks SETTLE, then the Player, its Weapon drawn, is put BEHIND m behind the rear Soldier and closes on it straight by `how`, for up to 10 s. */
+/** The patrol walks SETTLE and halts, then the Player, its Weapon drawn, is put BEHIND m behind the rear Soldier and closes on it straight by `how`, for up to 10 s. */
 function sneak(how: Approach): Sneak {
   let { m, q, pair } = twoOnPatrol();
   let target = -1;
@@ -87,7 +89,7 @@ function sneak(how: Approach): Sneak {
   let spotted = -1;
   let hit = -1;
   for (let t = 0; t < secondsToTicks(10) && hit < 0; t++) {
-    m = stepMatchWith(m, cs, tuning);
+    m = stepMatchWith(m, cs, halted);
     const w = m.duel.crowd!.warbands!;
     if (near < 0 && w.near[q]! >= 0) near = w.near[q]!;
     const struck = m.duel.events.some((e) => e.type === 'Hit' && e.attacker === 0 && m.duel.fighters[e.defender]?.soldier?.index === target);
