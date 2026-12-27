@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { arenaOf, createInitialState, duelPlacements, fighterPose, IDLE_INTENT, step, TICK_SECONDS, type SimState, type Vec3 } from '../sim';
+import { arenaOf, createInitialState, duelPlacements, fighterPose, IDLE_INTENT, step, TICK_SECONDS, withThrowable, type SimState, type Vec3 } from '../sim';
 import { loadTuningData } from '../tuning';
 import { CENTRE_OF_MASS, DaggerViews, deflectRandom, deflectVelocity, placeByCentre, embedAt, embedPosition, heldDagger, holdsDagger, SPIN_TURNS_PER_SECOND, spinAngle } from './daggerView';
 
@@ -119,6 +119,51 @@ describe('a Blocked dagger', () => {
     for (let k = 0; k < 60 && landed.length === 0; k++) views.update(blocked, blocked, 1, 1 / 30, [], arena);
     expect(landed).toHaveLength(1);
     expect(landed[0]!.y).toBeLessThan(point.y);
+  });
+});
+
+describe('a Grappling Hook', () => {
+  const HOOK = 'Grappling Hook';
+  const arena = arenaOf(tuning, createInitialState(tuning, 1).arena);
+  /** Every state of a throw at a Fighter `dist` away, till well after it is over. */
+  const states = (dist: number): SimState[] => {
+    let s = createInitialState(tuning, 1, duelPlacements(dist));
+    s = { ...s, fighters: s.fighters.map((f, i) => (i === 0 ? withThrowable(f, HOOK, tuning) : f)) };
+    const out = [s];
+    for (let n = 0; n < 200; n++) out.push((s = step(s, [{ ...IDLE_INTENT, throw: n === 0 }, IDLE_INTENT], tuning)));
+    return out;
+  };
+  const draw = (all: SimState[]) => {
+    const scene = new THREE.Scene();
+    const views = new DaggerViews(scene);
+    const lodged: string[] = [];
+    views.onLodge = (_, look) => lodged.push(look);
+    const shown = () => {
+      let n = 0;
+      scene.traverseVisible((o) => void ((o as THREE.InstancedMesh).isInstancedMesh && n++));
+      return n;
+    };
+    const ropes = all.slice(1).map((s, k) => {
+      views.update(all[k]!, s, 1, 1 / 60, s.fighters.map((f) => fighterPose(f, tuning)), arena, tuning);
+      return shown();
+    });
+    return { ropes, lodged };
+  };
+
+  it('is drawn on its rope from the Wind-up till the victim is at the thrower\u2019s feet, and only then', () => {
+    const all = states(7);
+    const { ropes } = draw(all);
+    all.slice(1).forEach((s, k) => expect(ropes[k], `Tick ${s.tick}`).toBe(s.fighters[0]!.action.kind === 'Throw' ? 1 : 0));
+    expect(all.some((s) => s.fighters[1]!.hookedBy === 0)).toBe(true);
+  });
+
+  it('falls to the floor from the end of its rope, rather than vanishing', () => {
+    // Its rope lost in mid-flight.
+    const all = states(7);
+    const k = all.findIndex((s) => s.daggers.length > 0) + 4;
+    const lost: SimState = { ...all[k]!, tick: all[k]!.tick + 1, daggers: [], events: [] };
+    const after = Array.from({ length: 120 }, (_, n) => ({ ...lost, tick: lost.tick + n }));
+    expect(draw([...all.slice(0, k + 1), ...after]).lodged).toEqual(['hook']);
   });
 });
 

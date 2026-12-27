@@ -70,8 +70,8 @@ const BESIDE: Readonly<Record<Direction, readonly Direction[]>> = { Overhead: ['
 /** Reading a spin, it keeps its Block up until this far (m, × the spinner's Size) beyond where the spinner's ball lands, and backs out to twice that. */
 const SPIN_OUT = 0.15;
 
-/** Is this visible Action a Throw whose dagger is not out of the hand yet or has just left it (Wind-up or Release)? */
-const isThrowThreat = (a: Action): a is Extract<Action, { kind: 'Throw' }> => a.kind === 'Throw' && a.phase !== 'Recovery';
+/** Is this visible Action a Throw whose dagger is not out of the hand yet or has just left it (Wind-up or Release)? Not one that hauls in whom its hook caught. */
+const isThrowThreat = (a: Action): a is Extract<Action, { kind: 'Throw' }> => a.kind === 'Throw' && a.phase !== 'Recovery' && a.rope?.with === undefined;
 
 /**
  * Whether it answers the Kick of `kicker` it sees coming: always at `defendRate` 1 (drawing nothing, keeping no roll); else rolled once

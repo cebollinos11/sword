@@ -51,6 +51,7 @@
  * Pure.
  */
 import { bubbleSlots, sizedTuning, type BattleTuning, type BubbleSlots, type Size, type TroopTuning, type TuningData } from '../tuning';
+import { ropeOut } from './actions';
 import { arenaOf } from './arena';
 import { battlefieldHeight, battlefieldOf, groundOf, soldierHeight } from './battlefield';
 import { secondsToTicks } from './constants';
@@ -137,8 +138,8 @@ function canTakeOver(fighters: readonly FighterState[], crowd: CrowdState, playe
   return k < 0 || (k >= players && fighters[k]!.soldier?.role === 'Ally' && inDuel(fighters[k]!) && !inHold(fighters[k]!));
 }
 
-/** Whether `f` is held, holds another or was thrown and has yet to land: each names a slot, so it keeps its own till that is over. */
-const inHold = (f: FighterState): boolean => f.thrown !== undefined || (f.action.kind === 'Hold' && f.action.with !== undefined);
+/** Whether `f` is held, holds another, was thrown and has yet to land, or is on either end of a hook's rope: each names a slot, so it keeps its own till that is over. */
+const inHold = (f: FighterState): boolean => f.thrown !== undefined || f.hookedBy !== undefined || ropeOut(f) || (f.action.kind === 'Hold' && f.action.with !== undefined);
 
 /**
  * Where a fallen Player of Team `team` comes back near: the spawn Objectives its Team owns with no enemy Soldier in their circle,

@@ -1,5 +1,5 @@
-import { defaultWeaponName, hasShield, projectileTuning, sizedTuning, storedSize, weaponByName, weaponMotion, type ArenaGeometry, type Size, type TuningData, type WallSegment } from '../tuning';
-import { advanceBlockImpact, backflip, castOf, roundIn, cartwheel, cartwheelPlayback, cartwheelSide, atRelease, holdOf, holdTimings, rightOf, BACKFLIP_MAX_CROUCH, fall, spinFacing, IDLE_MOTION, IDLE_ACTION, idleMotionFor, LAND_SOFT_MOTION, SHEATHED_IDLE_MOTION, SHEATHED_RUN_MOTION, updateAction, advancePunchSlow, punchSlowed, ROLL_MOTIONS, shieldLowering, sheatheTimings, type ActionUpdate } from './actions';
+import { defaultWeaponName, hasShield, projectileTuning, sizedTuning, storedSize, throwableTuning, weaponByName, weaponMotion, type ArenaGeometry, type Size, type TuningData, type WallSegment } from '../tuning';
+import { advanceBlockImpact, backflip, castOf, roundIn, cartwheel, cartwheelPlayback, cartwheelSide, atRelease, holdOf, holdTimings, ropeOut, rightOf, BACKFLIP_MAX_CROUCH, fall, spinFacing, IDLE_MOTION, IDLE_ACTION, idleMotionFor, LAND_SOFT_MOTION, SHEATHED_IDLE_MOTION, SHEATHED_RUN_MOTION, updateAction, advancePunchSlow, punchSlowed, ROLL_MOTIONS, shieldLowering, sheatheTimings, type ActionUpdate } from './actions';
 import { advanceSlide, startSlide } from './slide';
 import { resolveChambers } from './chamber';
 import { advanceDaggers, kindOf, launchDagger, launchShots, sightTarget } from './dagger';
@@ -9,6 +9,7 @@ import { battlefieldOf } from './battlefield';
 import { arenaOf } from './arena';
 import { flipOff, flyBody, landing, settleGround, takeOff, wheelOff } from './air';
 import { resolveBodies } from './collision';
+import { hauled, resolveHooks } from './hook';
 import { placeHeld, resolveGrabs, resolveHolds, resolveSlams } from './hold';
 import { deadlyGround, groundBelow, outOfArena, sweepOutOfWalls, withDoors } from './ground';
 import { propAgainstWall } from './knockdownWall';
@@ -152,6 +153,9 @@ const slams = (a: Action, tuning: TuningData): boolean => a.kind === 'Hold' || (
 /** The share of its speed a shield-bearer keeps while its Action is a Block (`shield.blockWalkFactor`, raised or not); 1 for anyone else. */
 const blockWalkFactor = (f: FighterState, tuning: TuningData): number => (f.action.kind === 'Block' ? (hasShield(tuning, f.weapon)?.blockWalkFactor ?? 1) : 1);
 
+/** The share of its speed a Throwing Fighter keeps (`dagger.throwWalkFactor`), or one with a hook out on its rope (`tether.walkFactor`); 1 for anyone else. */
+const throwWalk = (f: FighterState, tuning: TuningData): number => (f.action.kind !== 'Throw' ? 1 : ((f.action.rope && throwableTuning(tuning, f.throwable).tether?.walkFactor) ?? tuning.dagger.throwWalkFactor));
+
 /**
  * How far (0..1) the Fighter's walk has gone from the drawn speed to the Sheathed one (`fighter.sheathedWalkFactor`): all the way while Sheathed,
  * none while Drawing (a Draw walks at the drawn speed from its first Tick), and through a Sheathe it speeds up evenly from its first Tick,
@@ -180,7 +184,7 @@ function walk(f: FighterState, intent: Intent, tuning: TuningData, drawnPace = f
   }
   const backness = Math.max(0, -(mx * Math.sin(f.facing) + mz * Math.cos(f.facing)) / Math.hypot(mx, mz));
   const backward = 1 - (1 - tuning.fighter.backwardWalkFactor) * backness;
-  const speed = backward * slowFactor(f, tuning) * (drawnPace ? 1 : walkSpeedOf(f)) * (drawnPace ? 1 : 1 + (tuning.fighter.sheathedWalkFactor - 1) * sheathedPace(f, tuning)) * (f.action.kind === 'Stagger' ? RECOIL_WALK_FACTOR : 1) * (f.action.kind === 'Throw' ? tuning.dagger.throwWalkFactor : 1) * blockWalkFactor(f, tuning) * (f.action.kind === 'Whirlwind' && f.action.phase === 'Wind-up' ? tuning.whirlwind.holdWalkFactor : 1) * (f.action.kind === 'Cast' ? castOf(f.action, tuning).walk : f.action.kind === 'Hold' ? holdOf(f.action, tuning).walk : 1) * (1 + (tuning.fighter.crouchWalkFactor - 1) * f.crouch);
+  const speed = backward * slowFactor(f, tuning) * (drawnPace ? 1 : walkSpeedOf(f)) * (drawnPace ? 1 : 1 + (tuning.fighter.sheathedWalkFactor - 1) * sheathedPace(f, tuning)) * (f.action.kind === 'Stagger' ? RECOIL_WALK_FACTOR : 1) * throwWalk(f, tuning) * blockWalkFactor(f, tuning) * (f.action.kind === 'Whirlwind' && f.action.phase === 'Wind-up' ? tuning.whirlwind.holdWalkFactor : 1) * (f.action.kind === 'Cast' ? castOf(f.action, tuning).walk : f.action.kind === 'Hold' ? holdOf(f.action, tuning).walk : 1) * (1 + (tuning.fighter.crouchWalkFactor - 1) * f.crouch);
   const d = tuning.fighter.walkSpeed * TICK_SECONDS * speed;
   return { x: f.position.x + mx * d, z: f.position.z + mz * d };
 }
@@ -298,9 +302,9 @@ function runsForward(f: FighterState, to: FighterState['position'], tuning: Tuni
   return forward >= tuning.gait.runSpeed * TICK_SECONDS - 1e-9;
 }
 
-/** Whether the Fighter jumps this Tick: Jump pressed while standing on the ground, Idle, Blocking, Attacking, Punching, Throwing, or in a Whirlwind whose Action after this Tick (`updated`) is still a Spin. */
+/** Whether the Fighter jumps this Tick: Jump pressed while standing on the ground, Idle, Blocking, Attacking, Punching, Throwing (but with no hook out on its rope), or in a Whirlwind whose Action after this Tick (`updated`) is still a Spin. */
 const jumps = (f: FighterState, intent: Intent, updated: Action): boolean =>
-  intent.jump === true && !f.air && (f.action.kind === 'Idle' || f.action.kind === 'Block' || f.action.kind === 'Attack' || f.action.kind === 'Punch' || f.action.kind === 'Throw' || (f.action.kind === 'Whirlwind' && updated.kind === 'Whirlwind' && updated.phase === 'Spin'));
+  intent.jump === true && !f.air && !ropeOut({ action: updated }) && (f.action.kind === 'Idle' || f.action.kind === 'Block' || f.action.kind === 'Attack' || f.action.kind === 'Punch' || f.action.kind === 'Throw' || (f.action.kind === 'Whirlwind' && updated.kind === 'Whirlwind' && updated.phase === 'Spin'));
 
 /** Whether the Fighter's Jump this Tick is a Backflip: it asked for one (back held), and it is Idle, not crouched past half. */
 const flips = (f: FighterState, intent: Intent): boolean => intent.backflip === true && f.action.kind === 'Idle' && f.crouch <= BACKFLIP_MAX_CROUCH;
@@ -429,8 +433,8 @@ function stepFighter(was: FighterState, index: number, tick: number, intent: Int
   const carried = sliding?.next ? undefined : kickCarrySlide(f, update.action, walked, tuning);
   // As the leg extends, a grounded Kick steps forward, taking over from whatever Slide is left (its carry, which is over by then at the default tuning).
   const lunge = air ? undefined : (kickLungeSlide(f, update.action, tuning) ?? grabLungeSlide(f, update.action, tuning));
-  // A Knockdown's chain (`knockedBy`) lasts while the Fighter is down and its push still moved it this Tick (a Slide, or its flight).
-  const chain = knockedBy !== undefined && update.action.kind === 'Knockdown' && (f.slide !== undefined || f.air !== undefined);
+  // A Knockdown's chain (`knockedBy`) lasts while the Fighter is down and its push still moved it this Tick (a Slide, or its flight), or a hook's rope has it.
+  const chain = knockedBy !== undefined && update.action.kind === 'Knockdown' && (f.slide !== undefined || f.air !== undefined || f.hookedBy !== undefined);
   const lowered = shieldLowered(f, update.action, tick, tuning);
   const punched = advancePunchSlow(punchSlow, update.action, tuning);
   // The Slow counts down every Tick, in Stagger and in the air too; it is stripped, never stored, at zero.
@@ -497,11 +501,12 @@ function settleBodies(
   fighting: boolean,
   emit: (e: SimEvent) => void,
 ): FighterState[] {
-  const living = fighters.flatMap((f, i) => (canBeStruck(f) ? [i] : []));
+  // (One dragged in on a hook's rope is where the rope has it: it goes over or through whoever is in the way, `hauled`.)
+  const living = fighters.flatMap((f, i) => (canBeStruck(f) && f.hookedBy === undefined ? [i] : []));
   // Where each moved itself this Tick (its walk, Slide or flight), stopped at the first Wall on the way however far it went (ADR 0035).
   const swept = fighters.map((f, i) => {
     const was = before[i]!;
-    if (!canBeStruck(f) || was.hitStop) return f;
+    if (!canBeStruck(f) || was.hitStop || f.hookedBy !== undefined) return f;
     const position = sweepOutOfWalls(was.position, was.y, f.position, f.y, arena, sizedTuning(tuning, f.size));
     return position === f.position ? f : { ...f, position };
   });
@@ -517,6 +522,11 @@ function settleBodies(
     // A Fighter frozen by Hit-stop holds where it is: pushed by no one, its Gait and pose as they were.
     if (!canBeStruck(f) || before[i]!.hitStop) return f;
     const own = fighterTuning(tuning, f);
+    if (f.hookedBy !== undefined) {
+      const by = fighters[f.hookedBy]!;
+      const pulled = hauled(before[i]!, f, { ...by, position: positions.get(f.hookedBy) ?? by.position }, arena, tuning);
+      return withPose({ ...pulled, gait: updateGait(before[i]!, pulled, i, own, arena, emit) }, tuning);
+    }
     const grounded = settleGround(before[i]!, { ...f, position: positions.get(i)! }, arena, own, f.position);
     const landed = before[i]!.air && !grounded.air ? land(before[i]!, grounded, i, fighting, own, emit) : grounded;
     // A body knocked down against a Wall sits up against it rather than lying through it.
@@ -752,16 +762,18 @@ export function step(state: SimState, intents: readonly Intent[], tuning: Tuning
   if (fighting) fighters = recoverWeapons(fighters, tick, tuning, emit);
   // Every blow landed or Blocked this Tick freezes its attacker and defender (Hit-stop), from next Tick on.
   if (fighting) fighters = applyHitStop(fighters, events, tuning);
-  const daggers = [...flying, ...thrown];
+  let daggers = [...flying, ...thrown];
   if (fighting)
     fighters = fighters.map((f) => {
-      // In the air only the safety net kills: a body that fell out of the Arena, below any ground it could land on.
-      const cause = !canBeStruck(f) ? null : f.air ? (outOfArena(arena, f.y) ? 'Fall' : null) : deadlyGround(arena, f.position.x, f.position.z, f.y);
+      // One on a hook's rope is carried over whatever kills. In the air only the safety net kills: a body that fell out of the Arena, below any ground it could land on.
+      const cause = !canBeStruck(f) || f.hookedBy !== undefined ? null : f.air ? (outOfArena(arena, f.y) ? 'Fall' : null) : deadlyGround(arena, f.position.x, f.position.z, f.y);
       return cause ? { ...f, hp: 0, death: { tick, cause, blow: null } } : f;
     });
   if (fighting) fighters = fighters.map((f, i) => (f.hp > 0 || !inDuel(f) ? f : { ...f, death: felled(events, i, fighters, tick, tuning) }));
   // Whatever broke a hold this Tick, a blow or a Death, its victim is let go: no Tick ends with half of one.
   fighters = resolveHolds(state.fighters, fighters, events, arena, tuning, emit);
+  // So is one on a hook's rope, or it has come to its thrower's feet.
+  ({ fighters, daggers } = resolveHooks(state.fighters, fighters, daggers, events, arena, tuning, emit));
   fighters.forEach((f, i) => {
     if (f.death?.tick === tick) emit({ type: 'Death', fighter: i, cause: f.death.cause });
   });

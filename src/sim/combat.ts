@@ -38,6 +38,7 @@ import type { BladeTransform } from './skeleton';
 import { apart, bladeSamples, boxOf, boxOfCapsules, closestSegmentSegment, sweepContact, type Box, type Capsule } from './sweep';
 import { kindOf, sweptLines, type DaggerSweep } from './dagger';
 import { add, cross, lerp, length, normalize, scale, sub, type Vec3 } from './vec';
+import { catchOnHook } from './hook';
 import { absorbs, wound } from './wound';
 
 /**
@@ -422,7 +423,7 @@ export const flightDamage = (kind: ProjectileTuning, zone: HitZone, { damage, da
  * or after the Tick it left the hand (`tick - age >= thrownAt`; of a cast's rounds, the first: `castAt`), and, for a kind only a shield Blocks (`shieldOnly`), bears a shield;
  * (one up already stops a wave, a swing's blow, as it would the swing) nothing else happens but a Block Impact (the kind's `blockImpact` share), and the Throwable stops there. Otherwise a Hit: damage x Hit
  * Zone multiplier, then by `onHit`: `slow`, a Stagger (not for a Fighter lying in Knockdown; in the air, a Knockdown and a push along its
- * flight instead: `hitInAir`) and the Slow, restarted if it was already on; `knockdown`, a Knockdown pushed along its flight (`knockdownSlide`),
+ * flight instead: `hitInAir`) and the Slow, restarted if it was already on; `hook`, a Knockdown dragged to the thrower (`catchOnHook`); `knockdown`, a Knockdown pushed along its flight (`knockdownSlide`),
  * on the ground or in the air (one already down is pushed again); `stagger`, as `slow` without the Slow. One that does not pierce is spent
  * by its Hit; one that pierces flies on and remembers the Fighter (`struck`). A Hit on the thrower's teammate (a `friendlyFire` kind's)
  * wounds it as any Hit, but a kill of one rewards nothing.
@@ -490,7 +491,7 @@ export function resolveDaggers(
     if (defender.team !== thrower.team) rewardKill(out, d.owner, hurt.hp, hurtNow.hp, tuning, delve);
     // An armoured Fighter's Poise may soak it (`spendPoise`; a Throwable that knocks down spends as a Heavy Blow): wounded (and Slowed), but
     // neither Staggered nor knocked down.
-    const poised = soakable(hurtNow, damage) ? spendPoise(hurtNow, c.defender, kind.onHit === 'knockdown', c.point, tick, tuning, emit) : { fighter: hurtNow, soaked: false };
+    const poised = soakable(hurtNow, damage) ? spendPoise(hurtNow, c.defender, kind.onHit === 'knockdown' || kind.onHit === 'hook', c.point, tick, tuning, emit) : { fighter: hurtNow, soaked: false };
     const wounded = poised.fighter;
     // A Block that faces a wave does not stop it, but holds: it cuts, and the blade that sent it still meets the Block.
     const holds = kind.arc !== undefined && guard.kind === 'Block' && !hurt.air && roughlyFaces(defender, thrower, tuning);
@@ -499,10 +500,15 @@ export function resolveDaggers(
       continue;
     }
     // A Spear's Hit, or any wounding Hit in the air, would knock it down: a Buckler Rim may keep it on its feet, Staggered as by any Hit.
-    const fells = kind.onHit === 'knockdown' || (wounded.air !== undefined && damage > 0);
+    const fells = kind.onHit === 'knockdown' || kind.onHit === 'hook' || (wounded.air !== undefined && damage > 0);
     if (fells && hurt.action.kind !== 'Knockdown' && resists(wounded, c.defender, seed)) {
       emit({ type: 'KnockdownResisted', fighter: c.defender, point: c.point });
       out[c.defender] = staggerFighter(wounded, c.defender, 'Hit', tuning, emit);
+      continue;
+    }
+    if (kind.onHit === 'hook') {
+      const [dx, dz] = flightAlong(d.velocity, thrower, defender);
+      catchOnHook(out, d.owner, c.defender, pushDown(wounded, dx, dz, 0, 1, d.owner, tuning), c.point, emit);
       continue;
     }
     out[c.defender] =

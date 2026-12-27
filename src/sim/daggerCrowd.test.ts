@@ -105,6 +105,21 @@ describe('a Throwable against the Crowd (daggerCrowd.ts)', () => {
   );
 
   it(
+    'a Grappling Hook only hurts a Soldier in the Crowd: it is spent, and its thrower free',
+    () => {
+      const s = scene();
+      const state = s.duel(s.crowd, [at(s, s.crowd, 0, 0.6, 'Grappling Hook')]);
+      const out = { ...state.fighters[0]!, throwable: 'Grappling Hook', action: { kind: 'Throw' as const, phase: 'Release' as const, startTick: 1, rope: {} } };
+      const next = step1(s, { ...state, fighters: [out as FighterState, ...state.fighters.slice(1)] });
+      expect(soldierHits(next)).toHaveLength(1);
+      expect(next.crowd!.alive[0]).toBe(1);
+      expect(next.daggers).toEqual([]);
+      expect(next.fighters[0]!.action.kind).toBe('Idle');
+    },
+    TIMEOUT,
+  );
+
+  it(
     'kills a Soldier at its last HP, in the Crowd, and gives the thrower a dagger back',
     () => {
       const s = scene();

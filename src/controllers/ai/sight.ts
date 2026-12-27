@@ -8,6 +8,7 @@ import { atan2Angle } from '../../math';
 import type { Observation, Sighting, Strafe, Tactic } from './types';
 import { DEFEND_LEVEL, THREAT_REACH, ZERO } from './constants';
 import { committedFor } from './specialSeen';
+import { throwableTuning } from '../../tuning';
 import { type AiContext, chance, isThreat, random, swingReach } from './context';
 
 /** An effect's glow flickers for this many Ticks before it ends: its last second. */
@@ -210,6 +211,11 @@ export function openingLeft(ctx: AiContext, o: Sighting): number {
   if (a.kind === 'Attack') return seenTimings(ctx, o, a.direction).end - (a.chain?.tick ?? o.motionTick);
   if (a.kind === 'Kick') return kickTimings(ctx.tuning, o.weapon).end - o.motionTick + (a.landed ? 0 : (a.whiff ?? ctx.tuning.kick.whiffRecovery));
   if (a.kind === 'Stagger') return staggerTicks(ctx.tuning, o.weapon, a) - o.motionTick;
+  if (a.kind === 'Throw' && a.rope) {
+    // About what its hook, or whom that caught, may still have to go.
+    const kind = throwableTuning(ctx.tuning, o.throwable);
+    return kind.tether ? kind.tether.reach / (a.rope.with === undefined ? kind.speed : kind.tether.haulSpeed) / TICK_SECONDS / 2 : 0;
+  }
   if (a.kind === 'Bind') {
     const { lock, wrench, follow } = bindTicks(ctx.tuning);
     return lock + wrench + (a.role === 'Wrench' ? follow : 0) - o.motionTick;

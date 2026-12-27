@@ -12,11 +12,11 @@ import { finiteNumber, nonEmptyString, nonNegativeNumber, positiveNumber, record
 export const THROWING_DAGGERS = 'Throwing Daggers';
 
 /** What a Throwable's Hit does beside its damage. */
-export const THROWABLE_ON_HIT = ['slow', 'knockdown', 'stagger'] as const;
+export const THROWABLE_ON_HIT = ['slow', 'knockdown', 'stagger', 'hook'] as const;
 export type ThrowableOnHit = (typeof THROWABLE_ON_HIT)[number];
 
-/** How a Throwable is drawn and heard (render-only): a small blade spinning end over end, a long shaft flying point first, a big star spinning flat. */
-export const THROWABLE_LOOKS = ['dagger', 'spear', 'fuma'] as const;
+/** How a Throwable is drawn and heard (render-only): a small blade spinning end over end, a long shaft flying point first, a big star spinning flat, an iron hook on a rope. */
+export const THROWABLE_LOOKS = ['dagger', 'spear', 'fuma', 'hook'] as const;
 export type ThrowableLook = (typeof THROWABLE_LOOKS)[number];
 
 /** What is never carried may also be a crescent of light: one with an `arc`, and only that (`src/render/waveView.ts`). */
@@ -39,6 +39,21 @@ export interface ArcTuning {
   readonly low: number;
   /** Its victim is Staggered for this many times shorter than by a blade: it is struck from too far off for anyone to follow it up. */
   readonly staggerPace: number;
+}
+
+/**
+ * The rope of an `onHit` hook Throwable (`src/sim/hook.ts`): its thrower holds the other end, and can do nothing but turn and walk slowly while it is out. Whom it
+ * catches is dragged to the thrower's feet.
+ */
+export interface TetherTuning {
+  /** How far (m) from its thrower it flies before the rope is out and it drops. */
+  readonly reach: number;
+  /** The share of its walk speed the thrower keeps while it is out. */
+  readonly walkFactor: number;
+  /** How fast (m/s) it drags its victim in. */
+  readonly haulSpeed: number;
+  /** How far (m) beyond touching bodies the victim is brought to a stop. */
+  readonly gap: number;
 }
 
 /**
@@ -66,7 +81,7 @@ export interface ProjectileTuning {
   readonly damage: number;
   /** How hard a Blocked one shakes the defender's sword hand, as a share of a full Block Impact. */
   readonly blockImpact: number;
-  /** What a Hit does beside its damage: `slow` a Stagger and the Slow, `knockdown` a Knockdown (wherever its victim is), `stagger` a Stagger. In the air any Hit knocks down. */
+  /** What a Hit does beside its damage: `slow` a Stagger and the Slow, `knockdown` a Knockdown (wherever its victim is), `stagger` a Stagger, `hook` a Knockdown dragged to the thrower's feet (`tether`). In the air any Hit knocks down. */
   readonly onHit: ThrowableOnHit;
   /** `onHit` knockdown: how far (m) and over how many Ticks it pushes its victim along its flight. */
   readonly knockdownSlide: number;
@@ -95,9 +110,11 @@ export interface ThrowableTuning extends ProjectileTuning {
   readonly count: number;
   /** In a Delve, how many kills give one back (a whole number, 1 or more; absent: 1). Elsewhere every kill gives one back. */
   readonly delveKills: number;
-  /** The Throw Motion it is thrown with (its Wind-up, Release and Recovery). */
+  /** The Throw Motion it is thrown with (its Wind-up, Release and Recovery). With a `tether`, what follows its `releaseEnd` marker is the haul, played round and round. */
   readonly motion: string;
   readonly look: ThrowableLook;
+  /** `onHit` hook, and only that: the rope it is thrown on. */
+  readonly tether?: TetherTuning;
 }
 
 /** The Throwing Daggers' fixed rules (data/dagger.json holds only their numbers). */
@@ -164,12 +181,22 @@ function parseFlight<L extends ProjectileLook>(t: Record<string, unknown>, where
   };
 }
 
+/** The `tether` of the Throwable at `where`, whose `flight` must be a hook's: it stops at the first body or Wall. */
+function parseTether(raw: unknown, where: string, { pierces, bounces, friendlyFire }: Pick<ProjectileTuning, 'pierces' | 'bounces' | 'friendlyFire'>): TetherTuning {
+  if (pierces || bounces !== 0 || friendlyFire) throw new TuningDataError(`${where} needs pierces and friendlyFire false, and bounces 0`);
+  const t = record(raw, where);
+  const walkFactor = nonNegativeNumber(t, 'walkFactor', where);
+  if (walkFactor > 1) throw new TuningDataError(`${where}.walkFactor must be at most 1, got ${walkFactor}`);
+  return { reach: positiveNumber(t, 'reach', where), walkFactor, haulSpeed: positiveNumber(t, 'haulSpeed', where), gap: nonNegativeNumber(t, 'gap', where) };
+}
+
 /** One Throwable of data/throwables.json. `motions` are the default Motions' names: its Throw Motion must be one of them. */
 function parseThrowable(raw: unknown, where: string, motions: readonly string[]): ThrowableTuning {
   const t = record(raw, where);
   const flight = parseFlight(t, where, THROWABLE_LOOKS);
   const motion = nonEmptyString(t, 'motion', where);
   if (!motions.includes(motion)) throw new TuningDataError(`${where}.motion: no Motion "${motion}" in data/motions/`);
+  if ((flight.onHit === 'hook') !== (t.tether !== undefined)) throw new TuningDataError(`${where}: onHit "hook" and a tether go together`);
   return {
     count: wholeCount(t, 'count', where),
     delveKills: delveKillCount(t, where),
@@ -178,6 +205,7 @@ function parseThrowable(raw: unknown, where: string, motions: readonly string[])
     homingRange: finiteNumber(t, 'homingRange', where),
     homingTurn: finiteNumber(t, 'homingTurn', where),
     motion,
+    ...(t.tether === undefined ? {} : { tether: parseTether(t.tether, `${where}.tether`, flight) }),
   };
 }
 
@@ -202,6 +230,7 @@ function parseProjectile(raw: unknown, where: string): ProjectileTuning {
     if (flight.onHit !== 'slow') throw new TuningDataError(`${where}.slow needs onHit "slow", got ${JSON.stringify(flight.onHit)}`);
     slow = { factor, ticks: wholeCount(s, 'ticks', `${where}.slow`) };
   }
+  if (flight.onHit === 'hook') throw new TuningDataError(`${where}.onHit: only a Throwable is thrown on a rope`);
   if (t.perVictim !== undefined && flight.pierces) throw new TuningDataError(`${where}.perVictim: one that pierces cuts each Fighter once already`);
   if ((flight.look === 'crescent') !== (t.arc !== undefined)) throw new TuningDataError(`${where}: the look "crescent" and an arc go together`);
   const arc = t.arc === undefined ? undefined : parseArc(t.arc, `${where}.arc`, flight);

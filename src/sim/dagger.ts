@@ -297,6 +297,13 @@ function home(d: DaggerState, velocity: Vec3, fighters: readonly FighterState[],
   return scale(add(scale(heading, Math.cos(turn)), scale(side, Math.sin(turn))), speed);
 }
 
+/** Whether `d`, a hook on a rope (`tether`), has come to the end of it at `at`. */
+function ropeIsOut(d: DaggerState, at: Vec3, fighters: readonly FighterState[], tuning: TuningData): boolean {
+  const tether = d.kind !== undefined && d.kind in tuning.throwables ? throwableTuning(tuning, d.kind).tether : undefined;
+  const by = fighters[d.owner];
+  return tether !== undefined && by !== undefined && Math.hypot(at.x - by.position.x, at.z - by.position.z) > tether.reach;
+}
+
 /**
  * Fly the dagger one Tick: Homing, gravity, then a move, swept in short samples; the result is the sweep, and `ended` with it if it stuck or
  * ran out. One with a bounce left (its kind's `bounces`) does not stick: it stops this Tick's move where it met the Wall or Walk Surface,
@@ -332,7 +339,7 @@ function fly(d: DaggerState, fighters: readonly FighterState[], arena: ArenaGeom
     prev = q;
   }
   const next: DaggerState = { ...d, position: target, velocity, ticks: d.ticks + 1 };
-  return { next, sweep: { from: d.position, to: target, ended: next.ticks >= kindOf(d, tuning).maxTicks, dagger: d } };
+  return { next, sweep: { from: d.position, to: target, ended: next.ticks >= kindOf(d, tuning).maxTicks || ropeIsOut(d, target, fighters, tuning), dagger: d } };
 }
 
 /**

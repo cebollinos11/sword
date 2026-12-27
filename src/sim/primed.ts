@@ -5,7 +5,7 @@
  * so turning it on needs the cost in hand, and switching costs nothing. It guards nothing by itself: the Block must be the right one.
  */
 import type { ArenaGeometry, TuningData } from '../tuning';
-import { weaponless } from './actions';
+import { ropeOut, weaponless } from './actions';
 import { catchBlade } from './bind';
 import type { Emit, SimEvent } from './events';
 import { mirrorDirection } from './intent';
@@ -45,7 +45,7 @@ export function switchPrimed(f: FighterState, i: number, pressed: boolean, tunin
   const mine = own && isSwitch(own.kind) ? own : null;
   const current = switchedOn(f, tuning);
   const was = current !== null;
-  const toggled = pressed && f.action.kind !== 'Bind' && f.action.kind !== 'Hold' && (was || hasRageFor(f, tuning));
+  const toggled = pressed && f.action.kind !== 'Bind' && f.action.kind !== 'Hold' && !ropeOut(f) && (was || hasRageFor(f, tuning));
   // (Another Weapon's switch does not carry on the last one's.)
   const on = mine !== null && toggled !== was && (!was || current.name === mine.name);
   if (on === was) return f;

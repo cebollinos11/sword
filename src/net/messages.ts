@@ -6,7 +6,7 @@ import * as v from '../validate';
 import { isFiniteNumber, isInt, isObject, type Obj } from '../validate';
 
 /** Bumped whenever the wire format changes; peers with different protocols refuse each other. 54: the Intent's `combine` (two identical items made one a Rarity higher). 56: the Keys (docs/plans/keys.md: Key pickups, a Fighter's `keyBag`, the Run's `unlocked`). 57: an Item's `grade` (a whole number) in place of its `rarity` (docs/plans/item-grades.md). 58: Grades without a cap (1 to 999 on the wire), a combine of any two Grades of one name at the higher + 1, and the fail curves (docs/plans/item-grades.md, Stage 2). 59: a Relic raised in its Weapon socket, and a two-Weapon combine's Relics overflowing to the bag and floor in place of its refusal (the `ItemCombined` event's `socket`, `bagged` and `dropped`; docs/plans/item-grades.md, Stage 3). 60: drops roll a base Grade by tier plus a bonus, past Grade 3 (docs/plans/item-grades.md, Stage 4), so peers on older builds would roll different drops. 61: `kickPush` grows logarithmically past 3 times in place of stopping at 4 (Grades 4 and up of Steel Boots push differently; docs/plans/item-grades.md, Tuning results). 62: a push stops at the first Wall on its way (ADR 0035), so a move that went through a Wall plays differently. 63: a combine is won or lost by the Player's hammer strikes (the Intent's `combine.missed`), no longer rolled (docs/plans/item-grades.md, "Hammer strikes"). 64: the Grades branch joined with main's own 57 to 59: the Cartwheel (the Intent's `cartwheel`, the Action, the AI's `throwPlan.wheel`), the AI's Cartwheel Attack (`wheelPlan`) and `activities` in the Intents message. 66: a Player in a Run may have no Weapon, and combine any it has equipped, so an inventory's `weapons` may be empty. 67: an unarmed Troop (a Fighter's `noWeapon`, a Duel Troop's `unarmed`). 68: a Floor's Doors (docs/plans/doors.md: the Run's `doors`), and a Floor's fields no longer lead through a slanted Wall (`trace`). 69: Rage (docs/plans/rage.md: a Fighter's `rage`, the config's `metered`). 70: Disarming (a Fighter's `lost`, an Attack's `chamberedEarly`; docs/plans/disarm.md) and the Primed Blade (`primed`, `specialHeld`). 71: the Bind (the Action, the Stagger cause `Disarmed`; docs/plans/disarm.md). 72: an early Chamber Disarms by a Bind too (the Action's `chamber` and `torn`). 73: Specials by name (docs/plans/specials.md): the Intent's `special` in place of `whirlwind`, a Fighter's `special` in place of `primed`. 74: timed effects (docs/plans/specials.md, Stage 2): the last Tick and the Weapon of a Fighter's `special`, an Attack's `pace` and that of the Stagger it causes. 75: casts (docs/plans/specials.md, Stage 3): the Cast Action, a Slow's own `factor`, which `shot` of a cast one in flight is. 76: holds (docs/plans/specials.md, Stage 4): the Hold Action of both sides, a Fighter's `thrown`. 77: a thrown body's `bowled`, and the AI's Specials (docs/plans/specials.md, Stage 5): the `special` it sees on a Fighter, its `special` and `specialReads`. 78: a wave in flight (docs/plans/specials.md, Stage 6: a thrown thing's `wave`, an AI's Attack plan's), and a Special of that kind switched on. 79: Mods have `rageGain` (the Wreath of Wrath) in place of `healOnClear`. 80: an AI's Attack plan that is a leg `sweep`. 81: a Crescent Wave's charge and sight, and an AI's plan to leap. 82: a Warband sees by a line from eyes to shoulders, heights, Sizes and crouching counted (`sim/sight.ts`). 83: the `hipTurn` of a pose a Motion blends from. 84: a Weapon's own Special (an Item's `special`, a Fighter's `weaponSpecial`, a Duel Troop's `special`) and the one a combine keeps (the Intent's `combine.special`). 85: a cast's shots in rounds (the `castAt` of one in flight). */
-export const PROTOCOL_VERSION = 85;
+export const PROTOCOL_VERSION = 86;
 
 /** The most Fighters a Duel or a Run fields: two full teams. */
 const MAX_FIGHTERS = 2 * MAX_TEAM_SIZE;
@@ -527,6 +527,12 @@ function action(x: unknown, path: string): void {
       tick(o.startTick, at('startTick'));
       v.optional(o.held, at('held'), tick);
       v.optional(o.sight, at('sight'), sight);
+      v.optional(o.rope, at('rope'), (r, p) => {
+        const rope = v.object(r, p);
+        v.onlyKeys(rope, p, ['with']);
+        v.check(o.phase === 'Release', p, 'absent outside the Release', r);
+        v.optional(rope.with, v.at(p, 'with'), fighterIndex);
+      });
       return;
     case 'Knockdown':
       v.oneOf(KNOCKDOWN_PHASES, o.phase, at('phase'));
@@ -702,6 +708,11 @@ function holds(fighters: readonly Obj[], path: string): void {
   });
   fighters.forEach((f, i) => {
     const t = f.thrown as Obj | undefined;
+    // Likewise both ends of a hook's rope.
+    const on = ((f.action as Obj).rope as Obj | undefined)?.with as number | undefined;
+    if (on !== undefined) v.check(on !== i && fighters[on]?.hookedBy === i, v.at(v.at(v.at(path, i), 'action'), 'rope'), `the other end of this rope (Fighter ${i}'s)`, on);
+    const by = f.hookedBy as number | undefined;
+    if (by !== undefined) v.check((((fighters[by]?.action as Obj | undefined)?.rope as Obj | undefined)?.with as number | undefined) === i, v.at(v.at(path, i), 'hookedBy'), 'a Fighter whose rope names this one', by);
     if (t) v.check(t.by !== i && fighters[t.by as number] !== undefined, v.at(v.at(v.at(path, i), 'thrown'), 'by'), 'another Fighter', t.by);
   });
 }
@@ -719,6 +730,10 @@ function fighter(x: unknown, path: string): void {
   v.optional(o.knockedBy, at('knockedBy'), tick);
   trueIfThere(o.bowled, at('bowled'));
   if (o.bowled) v.check(o.knockedBy !== undefined, at('bowled'), 'only beside knockedBy', o.bowled);
+  v.optional(o.hookedBy, at('hookedBy'), (b, p) => {
+    fighterIndex(b, p);
+    v.check((o.action as Obj | undefined)?.kind === 'Knockdown', p, 'absent unless in a Knockdown', b);
+  });
   v.optional(o.thrown, at('thrown'), thrown);
   v.optional(o.poise, at('poise'), poiseSpent);
   v.optional(o.rage, at('rage'), rage);

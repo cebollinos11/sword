@@ -84,7 +84,49 @@ function fumaModel(): ThrowableModel {
   return { steel: merged(...blades), fittings: plain(new THREE.TorusGeometry(FUMA_RING, 0.045, 4, 8).rotateX(Math.PI / 2), IRON) };
 }
 
-const BUILD: Readonly<Record<ThrowableLook, () => ThrowableModel>> = { dagger: daggerModel, spear: spearModel, fuma: fumaModel };
+/** The Grappling Hook (m): the crown of its three claws ahead of its middle, the ring the rope is tied to behind. */
+const HOOK_TIP = 0.24;
+export const HOOK_RING = 0.17;
+
+/** The Grappling Hook: three claws curling back from the end of an iron shank, a ring and a whipping of rope behind. */
+function hookModel(): ThrowableModel {
+  const r = 0.085;
+  const z = HOOK_TIP - r - 0.016;
+  const claws = [0, 1, 2].flatMap((k) => {
+    const turn = (g: THREE.BufferGeometry) => g.rotateZ((k * 2 * Math.PI) / 3);
+    return [
+      turn(plain(new THREE.TorusGeometry(r, 0.016, 4, 6, Math.PI).rotateX(Math.PI / 2).translate(r, 0, z), 0xffffff)),
+      turn(plain(new THREE.ConeGeometry(0.026, 0.08, 4).rotateX(-Math.PI / 2).translate(2 * r, 0, z - 0.035), 0xffffff)),
+    ];
+  });
+  return {
+    steel: merged(...claws),
+    fittings: merged(
+      pointingForward(merged(turned([[-HOOK_RING + 0.05, 0.02], [z, 0.022], [z + 0.03, 0.03]], 6, IRON), turned([[-HOOK_RING + 0.05, 0.03], [-HOOK_RING + 0.1, 0.03]], 6, LEATHER))),
+      plain(new THREE.TorusGeometry(0.035, 0.011, 4, 8).translate(0, 0, -HOOK_RING + 0.02), IRON),
+    ),
+  };
+}
+
+/** How fast (turns per second) a hook is whirled at its thrower's side, on how much rope (m). Render-only. */
+const HOOK_WHIRL_TURNS = 2.2;
+const HOOK_WHIRL_ROPE = 0.42;
+
+/**
+ * A hook whirled on a short rope from the left hand of `pose`, `ticks` (and `alpha` of one more) into the Wind-up, in the upright plane its thrower faces along (`facing`):
+ * where it is, and which way it points (out along the rope). It gathers way as a Fuma does.
+ */
+export function whirledHook(pose: SkeletonPose, facing: number, ticks: number, alpha = 0): { centre: Vec3; way: Vec3 } {
+  const { leftHand: h } = pose.joints;
+  const a = -Math.PI / 2 - (fumaWindUpSpin(ticks, alpha) * HOOK_WHIRL_TURNS) / FUMA_TURNS_PER_SECOND;
+  // From hanging straight down, back, up and over.
+  const [along, up] = [Math.cos(a), Math.sin(a)];
+  const way = { x: Math.sin(facing) * along, y: up, z: Math.cos(facing) * along };
+  const reach = HOOK_WHIRL_ROPE;
+  return { centre: { x: h.x + way.x * reach, y: h.y + way.y * reach, z: h.z + way.z * reach }, way };
+}
+
+const BUILD: Readonly<Record<ThrowableLook, () => ThrowableModel>> = { dagger: daggerModel, spear: spearModel, fuma: fumaModel, hook: hookModel };
 
 /** Each Throwable's model, built once and shared by every mesh of it (nobody frees them). */
 const built = new Map<ThrowableLook, ThrowableModel>();
@@ -239,11 +281,11 @@ export function orientAlong(mesh: THREE.Object3D, direction: Vec3): void {
 }
 
 /** How deep (m) a stuck Throwable is driven into the Wall or floor at its `DaggerStuck` point, along its flight. */
-export const STUCK_DEPTH: Readonly<Record<Exclude<ThrowableLook, 'dagger'>, number>> = { spear: SPEAR_HEAD * 0.8, fuma: (FUMA_REACH - FUMA_RING) * 0.55 };
+export const STUCK_DEPTH: Readonly<Record<Exclude<ThrowableLook, 'dagger'>, number>> = { spear: SPEAR_HEAD * 0.8, fuma: (FUMA_REACH - FUMA_RING) * 0.55, hook: 0.08 };
 
-/** Where a stuck Spear's or Fuma's centre sits, its leading point `STUCK_DEPTH` into the surface at `point` along `direction` (unit). */
-export function stuckCentre(look: 'spear' | 'fuma', point: Vec3, direction: Vec3): Vec3 {
-  const back = (look === 'spear' ? SPEAR_TIP : FUMA_REACH) - STUCK_DEPTH[look];
+/** Where a stuck Spear's, Fuma's or hook's centre sits, its leading point `STUCK_DEPTH` into the surface at `point` along `direction` (unit). */
+export function stuckCentre(look: Exclude<ThrowableLook, 'dagger'>, point: Vec3, direction: Vec3): Vec3 {
+  const back = (look === 'spear' ? SPEAR_TIP : look === 'hook' ? HOOK_TIP : FUMA_REACH) - STUCK_DEPTH[look];
   return { x: point.x - direction.x * back, y: point.y - direction.y * back, z: point.z - direction.z * back };
 }
 

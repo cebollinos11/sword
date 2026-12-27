@@ -172,6 +172,28 @@ describe('Peer message validation', () => {
     for (const factor of [0, 1.1, -1, '0.5', null]) expect(bad(slowed, (s) => (s.duel.fighters[1]!.slow = { ticks: 5, factor })), `factor ${factor}`).toBeNull();
   });
 
+  it('carries both ends of a hook\'s rope through a resync, and refuses half a rope or a malformed one', () => {
+    let m = createMatch(tuning, { bestOf: 3, distance: 9, seed: 3, arena: 'circle', throwables: ['Grappling Hook', 'Throwing Daggers'] });
+    const until = (kept: (m: MatchState) => boolean): MatchState => {
+      for (let n = 0; n < 200 && !kept(m); n++) m = stepMatch(m, [{ ...IDLE_INTENT, throw: true }, IDLE_INTENT], tuning);
+      expect(kept(m)).toBe(true);
+      return JSON.parse(JSON.stringify(m)) as MatchState;
+    };
+    const rope = (s: MatchState) => (s.duel.fighters[0]!.action.kind === 'Throw' ? s.duel.fighters[0]!.action.rope : undefined);
+    const flying = until((s) => rope(s) !== undefined);
+    const hauling = until((s) => rope(s)?.with !== undefined);
+    for (const state of [flying, hauling]) expect(parseNetMessage(resync(state))).toEqual(resync(state));
+    expect(hauling.duel.fighters[1]!.hookedBy).toBe(0);
+    const edited = (state: MatchState, i: number, edit: (f: { action: Record<string, unknown>; hookedBy?: unknown }) => void) => {
+      const copy = JSON.parse(JSON.stringify(state)) as { duel: { fighters: { action: Record<string, unknown> }[] } };
+      edit(copy.duel.fighters[i]!);
+      return parseNetMessage(resync(copy));
+    };
+    for (const bad of [{ with: 0 }, { with: 7 }, { with: 1.5 }, { with: '1' }, { with: 1, stray: 1 }, {}, 'x']) expect(edited(hauling, 0, (f) => (f.action.rope = bad)), JSON.stringify(bad)).toBeNull();
+    for (const bad of [1, 7, -1, 'x', undefined]) expect(edited(hauling, 1, (f) => (f.hookedBy = bad)), String(bad)).toBeNull();
+    expect(edited(flying, 1, (f) => (f.hookedBy = 0))).toBeNull();
+  });
+
   it('carries both sides of a hold and a thrown body through a resync, and refuses half a hold or a malformed one', () => {
     const t: TuningData = withWeapon(tuning, { special: 'Suplex' });
     let m = createMatch(t, { bestOf: 3, distance: 1, seed: 3, arena: 'circle' });
@@ -950,8 +972,8 @@ describe('Peer message validation: a Gauntlet Run (docs/plans/delver.md)', () =>
     for (const g of [0, 1000, 2.5, -1, '3', null]) expect(parseNetMessage(resync(withGrade(g), ai)), String(g)).toBeNull();
   });
 
-  it('accepts an Intent that wields, places, uses a Consumable, buys an Upgrade, combines or chooses a Troop, refuses malformed ones, and the protocol is 85', () => {
-    expect(PROTOCOL_VERSION).toBe(85);
+  it('accepts an Intent that wields, places, uses a Consumable, buys an Upgrade, combines or chooses a Troop, refuses malformed ones, and the protocol is 86', () => {
+    expect(PROTOCOL_VERSION).toBe(86);
     const bag = { kind: 'bag', slot: 0 };
     for (const extra of [{ wield: 1 }, { wield: 0 }, { place: { from: bag, to: { kind: 'relic', slot: 2 } } }, { place: { from: { kind: 'weapon', slot: 1 }, to: 'drop' } }, { place: { from: bag, to: 'destroy' } }, { place: { from: { kind: 'throwable', slot: 0 }, to: { kind: 'belt', slot: 1 } } }, { troop: 2 }, { troop: -1 }, { soldier: 7 }, { soldier: -1 }, { use: { kind: 'belt', slot: 1 } }, { use: bag }, { buy: 0 }, { buy: 6 }, { combine: { a: bag, b: { kind: 'relic', slot: 1 } } }, { combine: { a: bag, b: { kind: 'relic', slot: 1 }, missed: true } }, { combine: { a: bag, b: { kind: 'weapon', slot: 0 }, special: 'b' } }, { wield: 0, place: { from: bag, to: bag }, use: { kind: 'belt', slot: 0 } }]) {
       const m = intents([{ ...IDLE_INTENT, ...extra }]);

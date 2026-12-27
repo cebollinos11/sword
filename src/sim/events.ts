@@ -250,6 +250,22 @@ export interface WaveBrokenEvent {
   readonly wave: WaveState;
 }
 
+/** A thrown hook caught Fighter `caught` (`src/sim/hook.ts`), beside its `DaggerHit`: from here on `fighter` drags it in. */
+export interface HookedEvent {
+  readonly type: 'Hooked';
+  readonly fighter: number;
+  readonly caught: number;
+  readonly point: Vec3;
+}
+
+/** A hook's drag is over: Fighter `released` lies at `fighter`'s feet, or (`dropped`) a blow on `fighter`, or a Wall in the way, left it where it was. */
+export interface HookEndEvent {
+  readonly type: 'HookEnd';
+  readonly fighter: number;
+  readonly released: number;
+  readonly dropped: boolean;
+}
+
 /** A thrown Throwable stuck in a Wall or Walk Surface at `point` (one that ran out of Ticks just drops out). */
 export interface DaggerStuckEvent {
   readonly type: 'DaggerStuck';
@@ -526,7 +542,7 @@ export interface RageReadyEvent {
  * Everything observable that happened during one Tick, in order. Add new
  * members to this union; consumers switch on `type`.
  */
-export type SimEvent = AttackPhaseEvent | CastPhaseEvent | HoldPhaseEvent | GrabEvent | HoldEndEvent | SlamEvent | ShockwaveEvent | ShockHitEvent | BindEvent | EffectEvent | LifeStealEvent | KickPhaseEvent | PunchPhaseEvent | WhirlwindPhaseEvent | WhirlwindArmedEvent | KnockdownPhaseEvent | DeathEvent | HitEvent | KickLandedEvent | PunchLandedEvent | ChainKnockdownEvent | KnockdownResistedEvent | DaggerThrownEvent | WaveChargeEvent | WaveSentEvent | WaveBrokenEvent | DaggerStuckEvent | DaggerBouncedEvent | DaggerHitEvent | SoldierHitEvent | DaggerBlockedEvent | BlockEvent | WallStrikeEvent | ChamberEvent | StaggerEvent | PoiseEvent | RageDeniedEvent | RageReadyEvent | FeintEvent | StepEvent | JumpEvent | LandEvent | SheathedEvent | DrawnEvent | DisarmedEvent | PrimedEvent | WeaponRecoveredEvent | DuelEndEvent;
+export type SimEvent = HookedEvent | HookEndEvent | AttackPhaseEvent | CastPhaseEvent | HoldPhaseEvent | GrabEvent | HoldEndEvent | SlamEvent | ShockwaveEvent | ShockHitEvent | BindEvent | EffectEvent | LifeStealEvent | KickPhaseEvent | PunchPhaseEvent | WhirlwindPhaseEvent | WhirlwindArmedEvent | KnockdownPhaseEvent | DeathEvent | HitEvent | KickLandedEvent | PunchLandedEvent | ChainKnockdownEvent | KnockdownResistedEvent | DaggerThrownEvent | WaveChargeEvent | WaveSentEvent | WaveBrokenEvent | DaggerStuckEvent | DaggerBouncedEvent | DaggerHitEvent | SoldierHitEvent | DaggerBlockedEvent | BlockEvent | WallStrikeEvent | ChamberEvent | StaggerEvent | PoiseEvent | RageDeniedEvent | RageReadyEvent | FeintEvent | StepEvent | JumpEvent | LandEvent | SheathedEvent | DrawnEvent | DisarmedEvent | PrimedEvent | WeaponRecoveredEvent | DuelEndEvent;
 
 /** The blow this Tick that last struck Fighter `fighter` (a Hit, Kick, Punch, Throwing Dagger, a cast's shock, a throw's Landing, or a Chain Knockdown) and whose it was: a Chain Knockdown's is the Fighter's whose blow started it. */
 export function lastBlow(events: readonly SimEvent[], fighter: number): { readonly by: number; readonly blow: SimEvent } | null {
@@ -541,6 +557,12 @@ export function lastBlow(events: readonly SimEvent[], fighter: number): { readon
 
 /** The Fighter whose blow this Tick last struck Fighter `fighter` (`lastBlow`), or -1. */
 export const killerOf = (events: readonly SimEvent[], fighter: number): number => lastBlow(events, fighter)?.by ?? -1;
+
+/** Whether this Tick's `events` did damage to Fighter `i` (armour may soak it without a Stagger). */
+export const hurt = (events: readonly SimEvent[], i: number): boolean =>
+  events.some((e) =>
+    e.type === 'ChainKnockdown' ? e.fighter === i && e.damage > 0 : (e.type === 'Hit' || e.type === 'DaggerHit' || e.type === 'PunchLanded' || e.type === 'KickLanded' || e.type === 'ShockHit') && e.defender === i && e.damage > 0,
+  );
 
 /** Collects the events of one Tick. */
 export type Emit = (event: SimEvent) => void;

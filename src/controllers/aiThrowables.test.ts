@@ -133,6 +133,49 @@ describe('AI: dodging a Throwable only a shield Blocks', () => {
   });
 });
 
+describe('AI: the Grappling Hook', () => {
+  const HOOK = 'Grappling Hook';
+  it('throws it at a standing target and drags it in, but not from past its rope, nor with another enemy close by', () => {
+    const still = () => scriptedController(wait(1));
+    const at = (spots: { x: number; z: number }[], teams: number[], ticks = 160) => {
+      const out = { thrown: 0, hooked: 0 };
+      for (let seed = 1; seed <= 6; seed++) {
+        const run = duel(seed, spots, teams, spots.map(() => 'Arming Sword'), [HOOK, ...spots.slice(1).map(() => null)], [createAiController(repo, thrower()), ...spots.slice(1).map(still)], ticks);
+        out.thrown += ofType(run, 'DaggerThrown').length;
+        out.hooked += ofType(run, 'Hooked').length;
+      }
+      return out;
+    };
+    const near = at([{ x: 0, z: 0 }, { x: 0, z: 7 }], [0, 1]);
+    expect(near.thrown).toBeGreaterThanOrEqual(5);
+    expect(near.hooked).toBeGreaterThanOrEqual(near.thrown - 1);
+    // (Only for its first moments: it may walk off from the near one after that.)
+    expect(at([{ x: 0, z: 0 }, { x: 0, z: 7 }, { x: 2.5, z: 0 }], [0, 1, 1], 30).thrown).toBe(0);
+  });
+
+  it('strikes the victim lying at its feet', () => {
+    let hooked = 0;
+    let struck = 0;
+    for (let seed = 1; seed <= 8; seed++) {
+      const own = createAiController(repo, { ...aiDifficulty(repo, 'Expert'), throwRate: 1, throwStanding: 1 });
+      const run = duel(seed, [{ x: 0, z: 0 }, { x: 0, z: 7 }], [0, 1], ['Arming Sword', 'Arming Sword'], [HOOK, null], [own, scriptedController(wait(1))], 260);
+      const end = ofType(run, 'HookEnd')[0];
+      if (!end) continue;
+      hooked++;
+      if (ofType(run, 'Hit').some((e) => e.defender === 1 && e.tick > end.tick && e.tick < end.tick + repo.kick.knockdownTicks + 40)) struck++;
+    }
+    expect(hooked).toBeGreaterThanOrEqual(5);
+    expect(struck / hooked).toBeGreaterThan(0.6);
+  });
+
+  it('an Expert is hooked less often than one that never defends', () => {
+    const expert = dodging(HOOK, calm('Expert'), 7, 10);
+    const dumb = dodging(HOOK, calm('Expert', { defendRate: 0 }), 7, 10);
+    expect(dumb.hit / dumb.thrown).toBeGreaterThan(0.7);
+    expect(expert.hit / expert.thrown).toBeLessThan(0.4);
+  });
+});
+
 describe('AI: Cartwheeling off the path of a throw', () => {
   /** `dodger` (Fighter 0) against an AI throwing `kind` from 7 m: throws, hits, and Cartwheels started. */
   const wheeling = (kind: string | null, dodger: AiDifficulty, seeds = 10, others: readonly { x: number; z: number }[] = []) => {
