@@ -96,6 +96,16 @@ The six palace, cave and hell rooms are out until a tier has their theme. All tw
 
 **Checks**: `src/render/themeKit.test.ts` holds the kit to "Done when" on four Floors: framed doorways, dressed pillars, a plinth and a cornice in every Hall and Passage, nothing in a Fighter's way. `KIT_FLOORS=all npx vitest run --project fast src/render/themeKit.test.ts` does so on Floors 1, 5 and 9 of ten seeds.
 
+**What it looks like**: `delver-rooms/castle-halls.jpg` (generated) and `delver-rooms/castle-rooms.jpg` (the seven rooms), each in a Run's light and brightened.
+
+**Cost**, in a Run's light: 37,000 to 130,000 triangles and 21 to 48 draw calls in view (25,000 and 15 to 20 before). On this container's software renderer, 800 × 450, a frame of seed 1's Floor 1 went from about 235 ms to 360 ms; no real graphics card was at hand. Laying the kit adds 150 to 200 ms to a Floor's start.
+
+**What did not pass**:
+
+- `delverGen.slow` misses its 800 ms build budget (837 ms). It is older: the code before this work took 866 ms on the same machine.
+- `warbandSoak.slow`, the 5 Runs: one Warband's way home took 62 s, over the 60 s allowed. It is not stuck. The Player's Fighter falls, so the Warband turns for home, while its three promoted Fighters go on fighting the two allies in the `gauntlet`, an even fight. Other Runs: at most 47 s in 36 on the old code, 53 s in 24 on the new. The bar was left as it was.
+- The AI walk: 119 of 120 Floors. Seed 15's Floor 5 warns of two slivers of floor (1 × 0.3 m) at the faces of octagonal pillars, which the navmesh leaves out. Every leg on it arrives, and the old compiler and navmesh give the same warning for that Hall.
+
 ## What the last session learned
 
 - **Doorway levels** in a room file are steps of 2 m (`LEVEL_RISE`), not metres. A room is placed in 8 frames and shifted up to 1 m, so its doorway frame is a node of its own.
