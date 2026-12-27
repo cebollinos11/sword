@@ -27,6 +27,7 @@ import { BATTLE_SKIES, type BattleSky } from '../map/source';
 import { kitPlacements, STAND_IN_NODES, type KitPlacement } from './kitPlacement';
 import { bakeSkies, sky, skyPane, type SkyLook } from './sky';
 import { snowfall, type SnowfallLook } from './snowfall';
+import { mapMotion } from './mapMotion';
 import { Dustfall } from './dustfall';
 
 /** Camera field of view (degrees): vertical on a wide screen, widened on a tall one to keep this much across. */
@@ -202,6 +203,14 @@ const BATTLE_LOOKS: Readonly<Record<Exclude<BattleSky, 'dusk'>, BattlefieldLook>
   snow: { lights: ARENA_LOOKS.summit!.lights, haze: ARENA_LOOKS.summit!.background, near: 15, far: 190, snow: ARENA_LOOKS.summit!.snow },
   // The chamber's lava glow from below, cold light above, smoky orange air.
   ember: { lights: ARENA_LOOKS.chamber!.lights, haze: ARENA_LOOKS.chamber!.fog.color, near: 30, far: 240 },
+  // A clear desert night under a crescent moon: indigo air, moonlight on one side, lantern light coming up off the ground.
+  moonlit: {
+    lights: () => [new THREE.HemisphereLight(0x8fa2e6, 0xb07a4a, 1.75), directional(0xdfe6ff, 1.35, -42, 62, 66), directional(0xffb070, 0.5, 30, 14, -40)],
+    haze: 0x232a63,
+    near: 70,
+    far: 420,
+    sky: { deep: 0x101a52, glow: 0x3b3f9c, highlight: 0x9c8ae0, horizon: 0x232a63, moon: { at: [-0.42, 0.36, 0.76], colour: 0xfff2cf } },
+  },
   // Underground (a Delver Floor's): warm stone light from above, a brown bounce off the floors onto the ceilings, and a dark smoky haze, no sky.
   // The room light is kept low: most of the light comes from the torches (a Delver Floor's sconces, `delverTorches`), and a near, dark, smoky
   // haze shows the room you stand in but swallows the end of a big Hall or a long Passage (`delverLook.ts` sets how far you see).
@@ -479,8 +488,9 @@ function walkSurfaces(arena: ArenaGeometry, material: THREE.Material): THREE.Mes
 
 const models = new Map<string, Promise<THREE.Object3D>>();
 
-/** Flat Lambert materials like the rest of the scene; glass and flames keep their glow. */
+/** Flat Lambert materials like the rest of the scene; glass and flames keep their glow. An unlit material (the Palace's: its light is baked into its vertex colours) stays as it is. */
 function lambert(o: THREE.Mesh): void {
+  if (o.material instanceof THREE.MeshBasicMaterial) return;
   const from = o.material as THREE.MeshStandardMaterial;
   o.material = new THREE.MeshLambertMaterial({ name: from.name, color: from.color, emissive: from.emissive, emissiveIntensity: from.emissiveIntensity, side: from.side });
 }
@@ -555,7 +565,7 @@ export function clearDraftBattleModel(map: string, glb: ArrayBuffer): void {
   if (draftModels.get(map)?.glb === glb) draftModels.delete(map);
 }
 
-/** The sky a Map Editor map's model names (dusk for any other model). */
+/** The sky a model names on its root (a Map Editor map's, and the Palace's; dusk for any other model). */
 function skyOf(model: THREE.Object3D): BattleSky {
   const sky: unknown = model.getObjectByName(MAP_MODEL_ROOT)?.userData.sky;
   return (BATTLE_SKIES as readonly unknown[]).includes(sky) ? (sky as BattleSky) : 'dusk';
@@ -617,6 +627,8 @@ function battle(name: string, field: Battlefield, current: () => boolean, floor:
   }
   let torches: TorchLights | undefined;
   let lava: LavaLights | undefined;
+  /** What moves on the map by itself, if anything does. */
+  let motion: ReturnType<typeof mapMotion> = null;
   /** A Delver Floor's clutter, shown or hidden each frame as the menu's setting says. */
   let clutter: THREE.Object3D | undefined;
   /** Whether the map's look has no sky, so its haze hides all past the fog (see `Setting.far`). */
@@ -637,6 +649,7 @@ function battle(name: string, field: Battlefield, current: () => boolean, floor:
       skyless = !battleLook(sky).sky;
     }
     setting.root.add(model);
+    motion = mapMotion(model);
     clutter = model.getObjectByName(CLUTTER);
     // A Delver Floor's flames: its fires' static lights give way to the few that follow the camera from flame to flame.
     const flames = model.userData.flames as readonly Flame[] | undefined;
@@ -670,6 +683,7 @@ function battle(name: string, field: Battlefield, current: () => boolean, floor:
     torches?.update(camera, seconds);
     lava?.update(camera, seconds);
     animateLava(seconds);
+    motion?.(seconds);
     if (clutter) clutter.visible = clutterEnabled();
   };
   const far = (): number | undefined => (skyless ? setting.fog.far + PAST_FOG : undefined);

@@ -377,6 +377,8 @@ export function texturedModel(root: THREE.Object3D): void {
     if (!(o instanceof THREE.Mesh)) return;
     for (const m of Array.isArray(o.material) ? o.material : [o.material]) {
       const name = (m as THREE.Material).name;
+      // An unlit material's texture is its own (the Palace's).
+      if (m instanceof THREE.MeshBasicMaterial) continue;
       if (isLava(name)) applyLava(m as THREE.Material);
       const surface = surfaceOf(name);
       if (surface) applyTriplanar(m as THREE.Material, surface, glow);

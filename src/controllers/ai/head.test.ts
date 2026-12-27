@@ -18,8 +18,9 @@ function lands(weapon: string, direction: Direction, height: number, distance: n
 
 describe('headBand: where the Head of a Weapon with a shaft lands', () => {
   for (const weapon of SHAFTED) {
-    it(`${weapon}: its Head lands from the middle of the band, and from no more than 0.2 m off either end, by Direction and Size`, () => {
-      for (const height of [0.8, 1, 1.2, 1.4]) {
+    // One test per Size: each is dozens of duels per Direction, and all the Sizes together can outlast the timeout on CI.
+    for (const height of [0.8, 1, 1.2, 1.4]) {
+      it(`${weapon} at Size ${height}: its Head lands from the middle of the band, and from no more than 0.2 m off either end, by Direction`, () => {
         for (const direction of DIRECTIONS) {
           const label = `${direction} at Size ${height}`;
           const band = headBand(tuning, { weapon, size: size(height) }, direction)!;
@@ -29,8 +30,8 @@ describe('headBand: where the Head of a Weapon with a shaft lands', () => {
           expect(Math.abs(at[0]! - band.lo), `${label}: near end`).toBeLessThan(0.2);
           expect(Math.abs(at[at.length - 1]! - band.hi), `${label}: far end`).toBeLessThan(0.2);
         }
-      }
-    });
+      });
+    }
   }
 
   it('at a metre a Halberd lands its shaft in every Direction', () => {

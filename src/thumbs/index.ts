@@ -52,7 +52,7 @@ const OPEN_FIELD_SEED = 1;
 /** Where the camera stands over a Battle map: back along +z, up, looking at a point `lookAt` metres up and `ahead` metres along -z from the middle (m). */
 const BATTLE_SHOT = { back: 95, up: 62, lookAt: 4, ahead: 0, fov: 50 };
 /** Maps shot differently: the open field from low down (from above it is all haze), the City from further off. */
-const BATTLE_SHOTS: Readonly<Record<string, Partial<typeof BATTLE_SHOT>>> = { [OPEN_FIELD]: { back: 50, up: 14, lookAt: 0, ahead: 20 }, city: { back: 112, up: 72 } };
+const BATTLE_SHOTS: Readonly<Record<string, Partial<typeof BATTLE_SHOT>>> = { [OPEN_FIELD]: { back: 50, up: 14, lookAt: 0, ahead: 20 }, city: { back: 112, up: 72 }, palace: { back: 84, up: 30, lookAt: 13 } };
 /** The Generated Arena the Random Map's card shows: any greybox one stands for them all. */
 const RANDOM_SHOT = 'gen:greybox:12';
 

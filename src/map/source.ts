@@ -70,7 +70,7 @@ export const MAP_MATERIALS = ['stone', 'brick', 'basalt', 'dungeon', 'cobble', '
 export type MapMaterial = (typeof MAP_MATERIALS)[number];
 
 /** The sky and light a map is drawn under (Stage 5, render-only): one of the Stage's existing looks, for a Battlefield (`stage.ts`). */
-export const BATTLE_SKIES = ['dusk', 'mystic', 'sunset', 'fog', 'snow', 'ember', 'crypt'] as const;
+export const BATTLE_SKIES = ['dusk', 'mystic', 'sunset', 'fog', 'snow', 'ember', 'crypt', 'moonlit'] as const;
 export type BattleSky = (typeof BATTLE_SKIES)[number];
 
 /** What a prop is (Stage 5, render-only): drawn from a small set of models (`render/mapProps.ts`); a torch carries a light. */

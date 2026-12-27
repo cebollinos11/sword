@@ -926,6 +926,7 @@ export const BATTLE_MAPS: readonly BattleMapChoice[] = [
   { id: 'ziggurat', label: 'Ziggurat', where: 'on and in an ancient stepped temple above the jungle,', blurb: 'A stepped temple over the jungle', art: 'linear-gradient(180deg, #c9d8a8, #7fa55a 45%, #8a7a58 46%, #2f4a22)' },
   { id: 'city', label: 'City', where: 'over the streets and rooftops of a hill town under its castle,', blurb: 'Streets and rooftops under a castle', art: 'linear-gradient(180deg, #a8bccf, #d8c6a4 45%, #8f6f55 46%, #4a3a30)' },
   { id: 'cavern', label: 'Cavern', where: 'in a cavern of cut basalt, over a river of lava,', blurb: 'Lava river, bridges and platforms', art: 'linear-gradient(180deg, #2a2224, #3b2d2b 45%, #ff6a1a 46%, #6a1d08)' },
+  { id: 'palace', label: 'Palace', where: "through the courts, halls and roof gardens of a Sultan's palace by moonlight,", blurb: 'A moonlit palace of lamp and genie', art: 'linear-gradient(180deg, #141b4d, #3b3f8f 45%, #e0b45a 46%, #1f8f8a)' },
 ];
 
 /** The card of a map with neither a `lobby` of its own nor an entry in BATTLE_MAPS: its name, and a plain gradient. */
