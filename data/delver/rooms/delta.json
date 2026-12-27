@@ -6,6 +6,7 @@
   "kinds": ["Fight","Empty"],
   "island": 3,
   "weight": 6,
+  "theme": "castle",
   "brushes": [
     {"kind":"hole","id":"river-trunk","outline":[{"x":-2,"z":6},{"x":0,"z":4},{"x":2,"z":6},{"x":2,"z":13},{"x":-2,"z":13}],"y":0},
     {"kind":"hazard","id":"lava-trunk","outline":[{"x":-2,"z":6},{"x":0,"z":4},{"x":2,"z":6},{"x":2,"z":13},{"x":-2,"z":13}],"y":-4,"hazard":"lava"},

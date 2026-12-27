@@ -15,6 +15,7 @@
  */
 import { isFree, isFreeRamp, MAP_MATERIALS, parseBrush, rampHeight, rampSlices, withOutline, withStrip, segmentBounds, SIDES, type Brush, type FreeRamp, type GroundPoint, type MapMaterial, type Rect, type Side } from '../map/source';
 import { APRON_DEEP, CENTRE_CLEAR, DOOR_LANE, DOOR_SIDE, HALL_STOREY, ISLAND_HALF, ISLAND_STAIRS_HALF, LAVA_CENTRE, LAVA_DEPTH, LAVA_LANE, LEVEL_RISE, MAX_SLOPE } from '../sim/delver/dims';
+import { THEMES, type ThemeName } from '../sim/delver/theme';
 import { array, record, TuningDataError } from './validate';
 
 /** The Hall kinds a drawn room may serve: never the Entrance, a Rest or the Treasure (Stage 7f's rule). */
@@ -65,6 +66,8 @@ export interface DrawnRoom {
   readonly weight?: number;
   /** What its Hall's walls, floor and ceiling are drawn in, whatever the Hall's kind (a themed room, docs/plans/room-art.md). Render-only. Absent: the kind's. */
   readonly material?: MapMaterial;
+  /** The theme it suits (docs/plans/castle-dungeon.md): a themed Floor deals only rooms of its own. Absent: in no themed Floor (still a Duel map, and in the Set Piece Gallery). */
+  readonly theme?: ThemeName;
 }
 
 /** A room's 8 frames: frame f is mirrored (x negated) when f >= 4, then turned a quarter counter-clockwise (seen from above) f % 4 times. */
@@ -268,6 +271,9 @@ export function parseRoom(raw: unknown, halfSize: readonly [number, number], pas
   if (o.material !== undefined && !(MAP_MATERIALS as readonly unknown[]).includes(o.material)) fail(`${at}.material`, `one of ${MAP_MATERIALS.join(', ')}, or left out, got ${JSON.stringify(o.material)}`);
   const material = o.material as MapMaterial | undefined;
 
+  if (o.theme !== undefined && !(THEMES as readonly unknown[]).includes(o.theme)) fail(`${at}.theme`, `one of ${THEMES.join(', ')}, or left out, got ${JSON.stringify(o.theme)}`);
+  const theme = o.theme as ThemeName | undefined;
+
   // A lava room's dry island: a whole number of metres from ISLAND_HALF (a centre marker keeps LAVA_KEEP) up to LAVA_CENTRE, or left out; at least
   // ISLAND_STAIRS_HALF when the room may hold the Stairs zone (a Stairs or Boss Hall).
   let island: number | undefined;
@@ -408,7 +414,7 @@ export function parseRoom(raw: unknown, halfSize: readonly [number, number], pas
   }
 
   // A Block stands from the floor to the room's ceiling, whatever `top` the file gives it.
-  return { name: name as string, half, doorways, centre, kinds, brushes: brushes.map((b) => (b.kind === 'block' ? { ...b, top } : b)), top, ...(duel ? { duel: true as const } : {}), ...(island !== undefined ? { island } : {}), ...(boss ? { boss: true as const } : {}), ...(weight !== undefined ? { weight } : {}), ...(material !== undefined ? { material } : {}) };
+  return { name: name as string, half, doorways, centre, kinds, brushes: brushes.map((b) => (b.kind === 'block' ? { ...b, top } : b)), top, ...(duel ? { duel: true as const } : {}), ...(island !== undefined ? { island } : {}), ...(boss ? { boss: true as const } : {}), ...(weight !== undefined ? { weight } : {}), ...(material !== undefined ? { material } : {}), ...(theme !== undefined ? { theme } : {}) };
 }
 
 const sameRect = (a: Rect, b: Rect): boolean => a.x0 === b.x0 && a.z0 === b.z0 && a.x1 === b.x1 && a.z1 === b.z1;
@@ -423,7 +429,7 @@ function sameShape(a: { readonly rect: Rect; readonly outline?: readonly GroundP
 /** A room as its file holds it (`parseRoom` reads it back): `kinds` left out when it is all four, `duel` and `boss` when it is not one, `weight` when it is 1, `top` left out (it is derived). */
 export function serializeRoom(room: DrawnRoom): Record<string, unknown> {
   const all = room.kinds.length === ROOM_KINDS.length;
-  return { name: room.name, half: [...room.half], doorways: { ...room.doorways }, centre: [...room.centre], ...(all ? {} : { kinds: [...room.kinds] }), ...(room.duel ? { duel: true } : {}), ...(room.island !== undefined ? { island: room.island } : {}), ...(room.boss ? { boss: true } : {}), ...(room.weight !== undefined && room.weight !== 1 ? { weight: room.weight } : {}), ...(room.material !== undefined ? { material: room.material } : {}), brushes: room.brushes };
+  return { name: room.name, half: [...room.half], doorways: { ...room.doorways }, centre: [...room.centre], ...(all ? {} : { kinds: [...room.kinds] }), ...(room.duel ? { duel: true } : {}), ...(room.island !== undefined ? { island: room.island } : {}), ...(room.boss ? { boss: true } : {}), ...(room.weight !== undefined && room.weight !== 1 ? { weight: room.weight } : {}), ...(room.material !== undefined ? { material: room.material } : {}), ...(room.theme !== undefined ? { theme: room.theme } : {}), brushes: room.brushes };
 }
 
 /** Each raw room (`delver.drawnRooms`, the bundled files in file order) by `parseRoom`, each name once. */

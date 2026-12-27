@@ -175,8 +175,17 @@ export function plainHalls(tuning: TuningData): TuningData {
   return { ...t, delver: { ...t.delver, floor: { ...f, shapes: { ...f.shapes, percent: 0 }, pillars: { ...f.pillars, percent: 0 } } } };
 }
 
-/** `tuning` without the themed rooms (docs/plans/room-art.md): the drawn rooms are dealt as before them, so a Floor is the one of `DELVER_VERSION` 44, on whose Floors a suite's seeds were found. */
+/** `tuning` without `delver.floor.themes` and the castle's own new rooms (docs/plans/castle-dungeon.md): every room dealt on every Floor, caverns and diamond pillars rolled, so a Floor is the one of `DELVER_VERSION` 45. */
+export function noThemes(tuning: TuningData): TuningData {
+  const { themes: _, ...floor } = tuning.delver.floor;
+  const old = new Set(['gaol', 'crypt', 'divan', 'alcazar', 'geode', 'grotto', 'maw', 'brimstone']);
+  const drawnRooms = floor.drawnRooms.filter((r) => old.has(r.name) || !(r.name in roomArt));
+  return { ...tuning, delver: { ...tuning.delver, floor: { ...floor, drawnRooms } } };
+}
+
+/** `noThemes(tuning)` without the themed rooms (docs/plans/room-art.md): the drawn rooms are dealt as before them, so a Floor is the one of `DELVER_VERSION` 44, on whose Floors a suite's seeds were found. */
 export function noThemedRooms(tuning: TuningData): TuningData {
-  const drawnRooms = tuning.delver.floor.drawnRooms.filter((r) => !(r.name in roomArt));
-  return { ...tuning, delver: { ...tuning.delver, floor: { ...tuning.delver.floor, drawnRooms } } };
+  const { floor } = noThemes(tuning).delver;
+  const drawnRooms = floor.drawnRooms.filter((r) => !(r.name in roomArt));
+  return { ...tuning, delver: { ...tuning.delver, floor: { ...floor, drawnRooms } } };
 }

@@ -1133,13 +1133,14 @@ def main():
             continue
         r = make()
         out = r.write()
-        art[r.name] = {'theme': r.theme, 'lights': r.lights}
+        art[r.name] = {'lights': r.lights}
         print(f'{r.name}: {r.triangles()} triangles, {len({m for _, m in r.faces})} materials, {len(r.lights)} lights, {out.stat().st_size // 1024} kB')
-    one = lambda e: '{ "theme": %s, "lights": [\n%s\n  ] }' % (json.dumps(e['theme']), ',\n'.join('    ' + json.dumps(l) for l in e['lights']))
+    one = lambda e: '{ "lights": [\n%s\n  ] }' % (',\n'.join('    ' + json.dumps(l) for l in e['lights']))
     file.write_text('{\n' + ',\n'.join(f'  {json.dumps(k)}: {one(art[k])}' for k in sorted(art)) + '\n}\n')
     if '--save' in sys.argv:
         bpy.context.preferences.filepaths.save_version = 0
         bpy.ops.wm.save_as_mainfile(filepath=str(ROOT / 'art/rooms.blend'), compress=True)
 
 
-main()
+if __name__ == '__main__':
+    main()

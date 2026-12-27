@@ -90,7 +90,7 @@ describe('the themed rooms', () => {
   });
 
   it('come two to a theme: castle, palace, cave and hell', () => {
-    const themes = Object.values(art).map((a) => a.theme).sort();
+    const themes = Object.keys(art).map((name) => drawnRoom(name).theme).sort();
     expect(themes).toEqual(['castle', 'castle', 'cave', 'cave', 'hell', 'hell', 'palace', 'palace']);
   });
 

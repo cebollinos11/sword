@@ -5,6 +5,7 @@
   "centre": [0, -2],
   "weight": 14,
   "material": "brimstone",
+  "theme": "hell",
   "brushes": [
     {"kind":"block","id":"skull","rect":{"x0":-5,"z0":9,"x1":5,"z1":13},"top":6},
     {"kind":"hole","id":"drool","rect":{"x0":-3,"z0":5,"x1":3,"z1":9},"y":0},

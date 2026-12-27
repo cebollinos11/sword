@@ -4,6 +4,7 @@
   "doorways": {"n":0,"e":1,"s":0,"w":1},
   "centre": [0,0],
   "boss": true,
+  "theme": "castle",
   "brushes": [
     {"kind":"platform","id":"gallery-e","outline":[{"x":9.5,"z":-3},{"x":13,"z":-3},{"x":13,"z":3},{"x":9.5,"z":3}],"top":2,"material":"marble"},
     {"kind":"platform","id":"gallery-w","outline":[{"x":-9.5,"z":3},{"x":-13,"z":3},{"x":-13,"z":-3},{"x":-9.5,"z":-3}],"top":2,"material":"marble"},

@@ -5,6 +5,7 @@
   "centre": [0, 0],
   "weight": 10,
   "material": "brimstone",
+  "theme": "hell",
   "brushes": [
     {"kind":"platform","id":"crag-nw","rect":{"x0":-13,"z0":7,"x1":-7,"z1":13},"top":2,"material":"brimstone"},
     {"kind":"ramp","id":"climb-nw","rect":{"x0":-7,"z0":9,"x1":-3,"z1":13},"lo":0,"hi":2,"up":"w","material":"brimstone"},

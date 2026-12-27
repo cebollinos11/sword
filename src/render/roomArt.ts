@@ -22,7 +22,6 @@ import { applyTriplanar, surfaceOf } from './triplanar';
 
 /** One room's entry in `roomArt.json`: the lights of each of its model's nodes, in the room frame. */
 interface RoomArt {
-  readonly theme: string;
   readonly lights: readonly { readonly node: string; readonly at: readonly number[]; readonly colour: string }[];
 }
 const ROOM_ART = art as Readonly<Record<string, RoomArt>>;

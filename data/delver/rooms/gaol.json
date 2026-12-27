@@ -4,6 +4,7 @@
   "doorways": {"n": 0, "e": 0, "s": 0, "w": 0},
   "centre": [0, 0],
   "material": "dungeon",
+  "theme": "castle",
   "brushes": [
     {"kind":"block","id":"cell-ne","rect":{"x0":8,"z0":8,"x1":12,"z1":12},"top":6},
     {"kind":"block","id":"cell-nw","rect":{"x0":-12,"z0":8,"x1":-8,"z1":12},"top":6},

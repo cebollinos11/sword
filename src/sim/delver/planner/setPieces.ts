@@ -127,13 +127,16 @@ export function placeSetPieces(b: FloorBuilder): void {
   }
 }
 
+/** Whether `room` may stand on this Floor: a themed Floor deals only its own theme's rooms (docs/plans/castle-dungeon.md); the Set Piece Gallery shows them all. */
+const inTheme = (b: FloorBuilder, room: DrawnRoom): boolean => b.theme === undefined || !!b.gallery || room.theme === b.theme;
+
 /**
  * The drawn rooms Floor `b.floor` tries first: the Run's rooms (but the Boss-preferred) in an order picked from the Run seed alone, dealt round its `DEAL_FLOORS` Floors. So every
  * peer deals the same, no two Floors share one, and a Run shows more of them.
  */
 function dealtRooms(b: FloorBuilder): Set<string> {
   const dealt = b.t.drawnRooms
-    .flatMap((room, k) => (room.boss ? [] : [{ room, k, key: runPick(b.seed, 0, k, SALT.roomDeal, 0x1_0000_0000) }]))
+    .flatMap((room, k) => (room.boss || !inTheme(b, room) ? [] : [{ room, k, key: runPick(b.seed, 0, k, SALT.roomDeal, 0x1_0000_0000) }]))
     .sort((x, y) => x.key - y.key || x.k - y.k);
   return new Set(dealt.filter((_, i) => i % DEAL_FLOORS === (b.floor - 1) % DEAL_FLOORS).map((x) => x.room.name));
 }
@@ -167,7 +170,7 @@ function placeRooms(b: FloorBuilder): void {
  */
 function placeRoom(b: FloorBuilder, h: number, allowed: (room: DrawnRoom) => boolean): DrawnRoom | null {
   const { t, pick, byWeight } = b;
-  const fits = t.drawnRooms.map((room) => (allowed(room) ? ROOM_FRAMES.filter((f) => roomFits(b, h, room, f) !== null) : []));
+  const fits = t.drawnRooms.map((room) => (allowed(room) && inTheme(b, room) ? ROOM_FRAMES.filter((f) => roomFits(b, h, room, f) !== null) : []));
   const rooms = t.drawnRooms.flatMap((_, k) => (fits[k]!.length > 0 ? [k] : []));
   if (rooms.length === 0) return null;
   // 2026-12-08: by each room's `weight` (1 when absent), so a room that fits few Halls is not crowded out.

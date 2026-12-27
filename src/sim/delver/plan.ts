@@ -28,6 +28,7 @@ import { cutPassages } from './planner/passages';
 import { drawPatrols } from './planner/patrols';
 import { countSetPieceDrops, placeSetPieces } from './planner/setPieces';
 import { shapeHalls } from './planner/shapes';
+import type { ThemeName } from './theme';
 import { drawTogether, widenPassages } from './planner/skeleton';
 import { reservePrisoner } from './planner/prisoners';
 
@@ -370,8 +371,11 @@ export function onlySetPiece(tuning: TuningData, kind: SetPieceKind, room?: stri
   const f = tuning.delver.floor;
   const weights = { cross: 0, uphill: 0, spiral: 0, room: 0, [kind]: 1 };
   const drawnRooms = room === undefined ? f.drawnRooms : f.drawnRooms.filter((r) => r.name === room);
+  // A room asked for by name is looked at whatever its theme.
+  const { themes, ...rest } = f;
+  const free = themes !== undefined && room === undefined ? f : rest;
   if (room !== undefined && (kind !== 'room' || drawnRooms.length === 0)) throw new Error(`onlySetPiece: no drawn room ${JSON.stringify(room)} (it needs the set piece room)`);
-  return { ...tuning, delver: { ...tuning.delver, floor: { ...f, setPieces: { percent: [100], weights }, drawnRooms } } };
+  return { ...tuning, delver: { ...tuning.delver, floor: { ...free, setPieces: { percent: [100], weights }, drawnRooms } } };
 }
 
 /**
@@ -777,6 +781,8 @@ export interface FloorPlan {
   readonly markers: DelverMarkers;
   /** The Set Piece Gallery's Floor (dev only, `galleryFloorTuning`); absent on every Run's Floor. */
   readonly gallery?: true;
+  /** What it is built in (`delver.floor.themes`, by tier; docs/plans/castle-dungeon.md). Absent: no theme. */
+  readonly theme?: ThemeName;
 }
 export * from './dims';
 
@@ -879,5 +885,5 @@ function planOnce(t: DelverFloorTuning, seed: number, floor: number, attempt: nu
   const markers = placeMarkers(b, patrols); // 9
   const halls = finishHalls(b);
   const { plannedPassages: passages, entrance, stairs, mainPath, inLine, gallery } = b;
-  return { seed, floor, attempt, halls, passages, entrance, stairs, mainPath, inLine, markers, ...(gallery ? { gallery: true as const } : {}) };
+  return { seed, floor, attempt, halls, passages, entrance, stairs, mainPath, inLine, markers, ...(gallery ? { gallery: true as const } : {}), ...(b.theme ? { theme: b.theme } : {}) };
 }

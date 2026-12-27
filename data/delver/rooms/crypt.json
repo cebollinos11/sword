@@ -5,6 +5,7 @@
   "centre": [0, -4],
   "weight": 8,
   "material": "keep",
+  "theme": "castle",
   "brushes": [
     {"kind":"platform","id":"gallery","rect":{"x0":-13,"z0":7,"x1":13,"z1":13},"top":2,"material":"keep"},
     {"kind":"ramp","id":"stair-e","rect":{"x0":9,"z0":3,"x1":13,"z1":7},"lo":0,"hi":2,"up":"n","material":"stone"},

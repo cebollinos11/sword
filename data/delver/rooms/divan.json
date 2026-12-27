@@ -5,6 +5,7 @@
   "centre": [0, 0],
   "weight": 8,
   "material": "palace",
+  "theme": "palace",
   "brushes": [
     {"kind":"platform","id":"dais-ne","rect":{"x0":7,"z0":9,"x1":13,"z1":13},"top":1,"material":"palace"},
     {"kind":"ramp","id":"step-ne","rect":{"x0":5,"z0":9,"x1":7,"z1":13},"lo":0,"hi":1,"up":"e","material":"marble"},

@@ -5,6 +5,7 @@
   "centre": [0, -3],
   "weight": 8,
   "material": "geode",
+  "theme": "cave",
   "brushes": [
     {"kind":"platform","id":"ledge-w","outline":[{"x":-13,"z":4},{"x":-8,"z":6},{"x":-5,"z":9},{"x":-5,"z":13},{"x":-13,"z":13}],"top":2,"material":"geode"},
     {"kind":"platform","id":"ledge","rect":{"x0":-5,"z0":9,"x1":5,"z1":13},"top":2,"material":"geode"},
