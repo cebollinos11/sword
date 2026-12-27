@@ -154,6 +154,7 @@ Every Weapon is used: Arming Sword, Dagger, Flail, Halberd, Longsword, Quarterst
   - Its look is always 0.
 - **Drawing** (`src/play/floorCrowd.ts`, `src/render/crowdView.ts`, `src/render/impostorAtlas.ts`):
   - `FloorCrowd` bakes Prefabs, not a Battle's looks, and only Team 1's.
+  - *Later (2026-12-27):* it bakes only the Prefabs with a Soldier on the Floor (`placedLooks`, read from the same `deployWarbands` the Simulation calls), not all of its `floorLooks`: 6.1 a Floor solo and 6.5 for four, not 8.2; 11.2 to 11.6 held at once, not 14.1; 5.1 new a Floor, not 5.9 (15 seeds, 9 Floors). Reading the next Floor's needs it built, which the loading bar or the dark between Floors has done.
   - The first Floor's looks bake behind the loading bar.
   - Once a Floor is shown, the next Floor's new looks bake in the background. `bakeImpostorAtlas` takes a `pace` that hands the renderer back between frames: about 4 ms of baking per frame (`PACE_MS`).
   - On the next Floor, the view is rebuilt from the atlases already baked. If one is not ready, it bakes at full speed while the last view draws what it can.

@@ -2,10 +2,11 @@ import * as THREE from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import { loadTuningData } from '../tuning';
 import { companionFighter, companionSlot, createMatch, IDLE_INTENT, stepMatch, type MatchState, type SimState } from '../sim';
+import { floorDuel } from '../sim/delverRun';
 import { traitorSlot } from '../sim/delverTraitors';
 import type { ImpostorAtlas, ImpostorAtlases } from '../render/impostorAtlas';
 import { arenaTuning, floorArenaName, floorLooks, floorTroops, parseFloorArena } from '../sim/delver';
-import { FloorCrowd, floorAtlases, floorBattle, traitorSlots, type CrowdDraw, type CrowdStage, type FloorCrowdParts } from './floorCrowd';
+import { FloorCrowd, floorAtlases, floorBattle, placedLooks, traitorSlots, type CrowdDraw, type CrowdStage, type FloorCrowdParts } from './floorCrowd';
 
 const tuning = loadTuningData();
 const ARENA = 'gen:greybox:4242';
@@ -187,8 +188,8 @@ describe('a Delver Run’s Crowd view', () => {
     const r = rig();
     const state = start();
     const { seed, floor } = parseFloorArena(state.arena)!;
-    const first = floorLooks(tuning.delver, seed, floor);
-    const next = floorLooks(tuning.delver, seed, floor + 1);
+    const first = placedLooks(tuning, state.arena, 1);
+    const next = placedLooks(tuning, floorArenaName(seed, floor + 1), 1);
     const progress: [number, number][] = [];
     const crowd = new FloorCrowd(r.stage, tuning, 1, state.arena, r.parts, (done, total) => progress.push([done, total]));
     r.release();
@@ -219,9 +220,9 @@ describe('a Delver Run’s Crowd view', () => {
     expect(r.views[0]!.draw.dispose).toHaveBeenCalledTimes(1);
     expect(r.scene.children).toContain(r.views[1]!.draw.root);
     expect(r.scene.children).not.toContain(r.views[0]!.draw.root);
-    const looks = floorLooks(tuning.delver, seed, floor + 1);
+    const looks = placedLooks(tuning, floorArenaName(seed, floor + 1), 1);
     expect((r.views[1]!.atlases.atlases as FakeAtlas[]).map((a) => a.prefab)).toEqual(looks);
-    const keep = new Set([...looks, ...floorLooks(tuning.delver, seed, floor + 2)]);
+    const keep = new Set([...looks, ...placedLooks(tuning, floorArenaName(seed, floor + 2), 1)]);
     for (const a of r.atlases) expect(a.dispose).toHaveBeenCalledTimes(keep.has(a.prefab) ? 0 : 1);
     // A look is baked once while it is kept.
     const counts = new Map<number, number>();
@@ -245,7 +246,7 @@ describe('a Delver Run’s Crowd view', () => {
     const before = new Set(r.baked.map((b) => b.prefab));
     const second = floorArenaName(seed, floor + 1);
     await crowd.prepare(second);
-    const third = floorLooks(tuning.delver, seed, floor + 2);
+    const third = placedLooks(tuning, floorArenaName(seed, floor + 2), 1);
     const fresh = [...new Set(third)].filter((p) => !before.has(p));
     expect(fresh.length).toBeGreaterThan(0);
     expect(r.baked.slice(before.size)).toEqual(fresh.map((prefab) => ({ prefab, paced: false })));
@@ -257,6 +258,24 @@ describe('a Delver Run’s Crowd view', () => {
     for (const a of r.atlases) if (third.includes(a.prefab)) expect(a.dispose).not.toHaveBeenCalled();
     crowd.dispose();
   });
+});
+
+describe('the looks a Floor bakes', () => {
+  it('are the Prefabs of the Soldiers a real Run puts on it, for any party, and fewer than the Floor draws from on some', () => {
+    let spared = 0;
+    for (const [seed, party] of [[4242, 1], [7, 2], [11, 4]] as const) {
+      const m = createMatch(tuning, { format: 'Gauntlet', bestOf: 1, seed: 7, arena: `gen:greybox:${seed}`, teams: Array.from({ length: party }, () => 0) });
+      for (let floor = 1; floor <= tuning.delver.tiers * tuning.delver.floorsPerTier; floor++) {
+        const duel = floorDuel(tuning, m.config, floor, floor === 1 ? null : m.duel, m.duel.rng);
+        const troops = arenaTuning(tuning, duel.arena).battle.troops;
+        const real = [...new Set(duel.crowd!.troop.map((k) => troops[k]!.prefab!))].sort((a, b) => a - b);
+        expect(placedLooks(tuning, duel.arena, party), `${duel.arena} for ${party}`).toEqual(real);
+        spared += floorLooks(tuning.delver, seed, floor).length - real.length;
+      }
+    }
+    expect(spared).toBeGreaterThan(0);
+    expect(placedLooks(tuning, 'Courtyard', 1)).toEqual([]);
+  }, 120_000);
 });
 
 describe('the atlases a Delver Run’s Crowd is drawn from', () => {
