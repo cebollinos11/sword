@@ -309,7 +309,8 @@ describe('a Floor with Warbands', { timeout: TIMEOUT }, () => {
 
   it('keeps the Stairs from counting while a Warband is on the party, promoted enemies beside it', () => {
     // On a Floor with no Boss: a Boss Floor's Stairs wait for its Boss (docs/plans/delver.md, Stage 4).
-    const nb: TuningData = { ...tuning, delver: { ...tuning.delver, warbands: tuning.delver.warbands.map(({ boss: _b, ...tier }) => tier) } };
+    // No Leash: the guard is put by the Stairs, far from its post.
+    const nb: TuningData = { ...tuning, delver: { ...tuning.delver, leash: 1e9, warbands: tuning.delver.warbands.map(({ boss: _b, ...tier }) => tier) } };
     let m = start(1, nb);
     const { zone } = planOf2(m, nb).markers.stairs;
     const cx = (zone.x0 + zone.x1) / 2;
@@ -325,6 +326,8 @@ describe('a Floor with Warbands', { timeout: TIMEOUT }, () => {
       x: c.x.map((x, i) => (them.includes(i) ? at(them.indexOf(i)).x : x)),
       z: c.z.map((z, i) => (them.includes(i) ? at(them.indexOf(i)).z : z)),
       surface: c.surface.map((s, i) => (them.includes(i) ? groundOf(t.battle, map.field, at(them.indexOf(i)).x, at(them.indexOf(i)).z, 0) : s)),
+      // Facing the zone, so a view cone sees the party there whichever way the guard was looking.
+      heading: c.heading.map((h, i) => (them.includes(i) ? Math.atan2(cx - at(them.indexOf(i)).x, cz - at(them.indexOf(i)).z) : h)),
     }));
     // The whole party in the zone: only the enemies keep it there.
     m = { ...m, duel: { ...m.duel, fighters: m.duel.fighters.map((f) => (f.team === 0 ? { ...f, position: { x: cx, z: cz }, y: 0 } : f)) } };

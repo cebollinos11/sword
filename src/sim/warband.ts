@@ -12,7 +12,7 @@ import { clearanceAt, inSight, lineClear, steerToward, type BattleMap, type Dest
 import type { WarbandHomes } from './delver/warbands';
 import { gapBetween, inView, riseTo, seesBody, type SightBody } from './sight';
 import { brainTicks, closeRanks, COLUMN, formationSpot, LINE, LOOSE, squadNarrows, walkAnchors, type SquadState, type SquadStep } from './squad';
-import { BACK, CHASE, GUARD, LEASHED, PATROL, RETURN, STAND, warbandStands } from './warbandAware';
+import { BACK, CHASE, GUARD, LEASHED, PATROL, RETURN, STAND, warbandStands, warbandUnaware } from './warbandAware';
 
 /** A Warband's mode: holding its post, walking its loop, following a party Fighter it saw, or walking home (in `warbandAware.ts`). */
 export { CHASE, GUARD, PATROL, RETURN, soldierPosted, soldierUnaware, warbandStands, warbandUnaware } from './warbandAware';
@@ -201,6 +201,8 @@ export function warbandBrain(homes: WarbandHomes, rules: DelverTuning, doors: re
  *  - A Warband with none living is wiped: it stands and never thinks again (nothing respawns on a Floor). It is `broken` below
  *    `squad.moraleThreshold` of the Soldiers it deployed with (`WarbandState.size`).
  *  - A Warband whose Soldiers lag (`squad.lag`) regroups first: its anchor is put where its nearest in-Crowd Soldier stands, on that Soldier's Walk Surface.
+ *    An unaware Warband's promoted Soldiers keep their places (`unawareStep`), so they count as its in-Crowd ones do, where their Fighters stand: it walks
+ *    on with all of them promoted. An aware one's fight: with all of them promoted its anchor stands.
  *  - It sees a party Fighter when one of its living Soldiers has it within `sight` (straight, up and down too) and its shoulders in sight of the Soldier's eyes
  *    past the Floor's Walls, shut Doors and floors (`seesBody`: Sizes and a crouch count);
  *    while it GUARDS or PATROLS, only inside that Soldier's view cone (`sightCone` round its heading, a promoted one's facing) (`inView`), or within `sense` all round for `senseSeconds` on end (`senseDiscs`, every Tick).
@@ -517,41 +519,44 @@ function thinkWarband(step: WarbandStep, q: number, members: readonly number[]):
   let az = old.z[q]!;
   let as = old.surface[q]!;
   let alive = 0;
-  let inCrowd = 0;
+  // The Soldiers that keep their places round the anchor, and where they stand: those in the Crowd, and an unaware Warband's promoted ones.
+  const unaware = warbandUnaware({ warbands: { ...w, mode }, squads: old }, battle, q);
+  const keeping: { readonly x: number; readonly z: number; readonly on: number }[] = [];
   let cx = 0;
   let cz = 0;
   for (const i of members) {
     if (!crowd.alive[i]) continue;
     alive++;
-    if (crowd.slot[i]! >= 0) continue;
-    inCrowd++;
-    cx += crowd.x[i]!;
-    cz += crowd.z[i]!;
+    const promoted = crowd.slot[i]! >= 0;
+    const at = promoted && !unaware ? null : eye(i);
+    if (!at) continue;
+    keeping.push({ x: at.x, z: at.z, on: promoted ? groundOf(battle, field, at.x, at.z, at.y) : crowd.surface[i]! });
+    cx += at.x;
+    cz += at.z;
   }
   living[q] = alive;
   speed[q] = 0;
   if (alive === 0) return;
-  if (inCrowd > 0) {
-    cx /= inCrowd;
-    cz /= inCrowd;
+  if (keeping.length > 0) {
+    cx /= keeping.length;
+    cz /= keeping.length;
   } else {
     cx = ax;
     cz = az;
   }
   closeRanks(members, crowd, alive, editPlace);
   const broken = alive < p.moraleThreshold * w.size[q]!;
-  const lagging = inCrowd === 0 || Math.hypot(cx - ax, cz - az) > p.lag;
-  if (lagging && inCrowd > 0) {
-    // Regroup: a Warband whose Soldiers lag has its anchor put back where the in-Crowd Soldier nearest it stands (the lower index on a tie), on
+  const lagging = keeping.length === 0 || Math.hypot(cx - ax, cz - az) > p.lag;
+  if (lagging && keeping.length > 0) {
+    // Regroup: a Warband whose Soldiers lag has its anchor put back where the one of them nearest it stands (the lower index on a tie), on
     // that Soldier's Walk Surface, so it never leaves them behind a Wall. It still does not walk this step.
-    let best = -1;
+    let best = keeping[0]!;
     let bestD = Infinity;
-    for (const i of members) {
-      if (!crowd.alive[i] || crowd.slot[i]! >= 0) continue;
-      const d2 = (crowd.x[i]! - ax) ** 2 + (crowd.z[i]! - az) ** 2;
-      if (d2 < bestD) [best, bestD] = [i, d2];
+    for (const at of keeping) {
+      const d2 = (at.x - ax) ** 2 + (at.z - az) ** 2;
+      if (d2 < bestD) [best, bestD] = [at, d2];
     }
-    [ax, az, as] = [crowd.x[best]!, crowd.z[best]!, crowd.surface[best]!];
+    [ax, az, as] = [best.x, best.z, best.on];
     [x[q], z[q], surface[q]] = [ax, az, as];
   }
   const walk = battle.crowd.walkSpeed;
