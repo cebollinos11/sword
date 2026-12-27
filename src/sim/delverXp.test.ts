@@ -113,7 +113,7 @@ describe('XP in a Delver Run', { timeout: 60_000 }, () => {
     const c = start.duel.crowd!;
     const q = c.warbands!.rank.indexOf(PLAIN);
     const s = c.squad.indexOf(q);
-    let m: MatchState = { ...start, duel: { ...start.duel, fighters: start.duel.fighters.map((f, i) => (i === 0 ? { ...f, position: { x: c.x[s]! + 1.8, z: c.z[s]! }, y: f.y } : f)) } };
+    let m: MatchState = { ...start, duel: { ...start.duel, fighters: start.duel.fighters.map((f, i) => (i === 0 ? { ...f, position: { x: c.x[s]! + 1.5, z: c.z[s]! }, y: f.y } : f)) } };
     const states = [m];
     const intents: Intent[][] = [];
     for (let k = 0; k < 400 && !states.some((x) => x.events.some((e) => e.type === 'XpGained')); k++) {

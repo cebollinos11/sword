@@ -136,11 +136,11 @@ describe('Lobby sync', () => {
     r.guests.push(g);
     r.run(1000);
     const at = { team: 1, index: 1 };
-    const troop = { prefab: 'Uruk', variant: 'Uruk (Beginner)', tier: 3 };
+    const troop = { prefab: 'Ork Smasher', variant: 'Ork Smasher (Skilled)', tier: 3 };
     r.host.edit((s) => setSeat(s, at, { kind: 'AI', difficulty: 'Expert', weapon: first, troop }));
     r.run(500);
     expect(g.state!.teams[1]![1]).toEqual({ kind: 'AI', difficulty: 'Expert', weapon: first, troop });
-    r.host.edit((s) => setSeat(s, at, { kind: 'AI', difficulty: 'Expert', weapon: first, troop: { prefab: 'Uruk', variant: 'Goblin' } }));
+    r.host.edit((s) => setSeat(s, at, { kind: 'AI', difficulty: 'Expert', weapon: first, troop: { prefab: 'Ork Smasher', variant: 'Goblin' } }));
     r.run(500);
     expect(g.state!.teams[1]![1]).toEqual({ kind: 'AI', difficulty: 'Expert', weapon: first, troop });
   });
@@ -164,7 +164,7 @@ describe('Lobby sync', () => {
     const g = r.connect('Bo');
     r.guests.push(g);
     r.run(1000);
-    r.host.edit((s) => setSeat(s, { team: 1, index: 1 }, { kind: 'AI', difficulty: 'Skilled', weapon: first, troop: { prefab: 'Revenant', variant: 'Wraith Lord' } }));
+    r.host.edit((s) => setSeat(s, { team: 1, index: 1 }, { kind: 'AI', difficulty: 'Skilled', weapon: first, troop: { prefab: 'Wraith', variant: 'Wraith Lord' } }));
     g.setMine({ ready: true });
     r.run(1000);
     expect(r.host.start(true)).toBeNull();
@@ -183,13 +183,13 @@ describe('Lobby sync', () => {
     const [h, gs] = sessions!;
     expect(h.status).toBe('Running');
     expect(gs.status).toBe('Running');
-    const wraith = resolveTroop(tuning, { prefab: 'Revenant', variant: 'Wraith Lord' });
+    const wraith = resolveTroop(tuning, { prefab: 'Wraith', variant: 'Wraith Lord' });
     // Both peers resolved the Troop from the same Lineup: the same config, and the same Duel start.
     expect(gs.state!.config).toEqual(h.state!.config);
-    expect(h.state!.config.troops).toEqual([null, null, { body: 'wraith', maxHp: wraith.maxHp, mods: storedMods(wraith.mods) }]);
+    expect(h.state!.config.troops).toEqual([null, null, { body: 'wraith', maxHp: wraith.maxHp, mods: storedMods(wraith.mods), special: 'Life Link' }]);
     const start = (s: RollbackSession) => createMatch(tuning, lineupMatch(tuning, s.lineup!, [first, second], { bestOf: 3, arena: 'circle', seed: 5 }));
     expect(hashValue(start(gs))).toBe(hashValue(start(h)));
-    expect(gs.state!.duel.fighters[2]).toMatchObject({ weapon: 'Longsword', maxHp: wraith.maxHp, size: wraith.size, mods: storedMods(wraith.mods) });
+    expect(gs.state!.duel.fighters[2]).toMatchObject({ weapon: 'Flail', maxHp: wraith.maxHp, size: wraith.size, mods: storedMods(wraith.mods) });
   });
 
   it("an online Lobby starts the same Match on both peers, each Player and AI with its own Throwable (docs/plans/throwables.md, Stage 3)", () => {

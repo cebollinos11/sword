@@ -74,7 +74,7 @@ function freeCage(m: MatchState, i = 0): MatchState {
 const descend = (m: MatchState): MatchState => step({ ...m, nextDuelTick: m.tick + 1 });
 
 describe('the Prisoner (prisonerTroop)', () => {
-  it("picks a Prefab its tier fields, as its Expert Variant, the same for the same Run and Floor, and differs over Runs", () => {
+  it("picks a rare Prefab its tier fields, as its Expert Variant, the same for the same Run and Floor, and differs over Runs", () => {
     const { delver } = tuning;
     const troops = floorTroops(delver);
     const seen = new Set<number>();
@@ -87,6 +87,7 @@ describe('the Prisoner (prisonerTroop)', () => {
         expect(fieldedIn(delver.troops[prefab]!, tierOf(delver, floor)), `seed ${seed}, Floor ${floor}`).toBe(true);
         expect(delver.troops[prefab]!.variants[variant]!.difficulty).toBe(PRISONER_DIFFICULTY);
         expect(troops.troops[k]!.boss).toBeUndefined();
+        expect(delver.troops[prefab]!.rarity).toBe('rare');
         seen.add(prefab);
       }
     expect(seen.size).toBeGreaterThan(4);

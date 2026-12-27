@@ -26,6 +26,11 @@ export interface DungeonLoot {
   readonly grade: GradeTuning;
   /** The chance (whole percent, 0 to 100), on every tier, that a Weapon found has another Special than its kind's, any of data/specials.json but the bare hands' evenly. 0 when the file leaves it out. */
   readonly otherSpecial: number;
+  /**
+   * The chance (whole percent, 0 to 100) by its rank that a wiped Warband's first drop is the Weapon a rare Soldier of it (a Boss Warband's: its Boss)
+   * fought with, its Special and all (docs/plans/delver-troops.md). Absent in Tuning Data: 0.
+   */
+  readonly ownWeapon: { readonly Fight: number; readonly Elite: number; readonly Boss: number };
 }
 
 export interface DungeonTuning {
@@ -66,6 +71,7 @@ export function parseDungeon(raw: unknown): DungeonTuning {
   const loot = record(d.loot, 'dungeon.loot');
   const lootWeights = record(loot.weights, 'dungeon.loot.weights');
   const lootDrops = record(loot.drops, 'dungeon.loot.drops');
+  const own = loot.ownWeapon === undefined ? { Fight: 0, Elite: 0, Boss: 0 } : record(loot.ownWeapon, 'dungeon.loot.ownWeapon');
   const weights = {
     Relic: nonNegativeNumber(lootWeights, 'Relic', 'dungeon.loot.weights'),
     Weapon: nonNegativeNumber(lootWeights, 'Weapon', 'dungeon.loot.weights'),
@@ -96,6 +102,11 @@ export function parseDungeon(raw: unknown): DungeonTuning {
       pedestals: wholeNumber(loot, 'pedestals', 'dungeon.loot', 1, MAX_LOOT_SPOTS),
       grade: parseGrade(loot.grade, 'dungeon.loot.grade'),
       otherSpecial: loot.otherSpecial === undefined ? 0 : wholeNumber(loot, 'otherSpecial', 'dungeon.loot', 0, 100),
+      ownWeapon: {
+        Fight: wholeNumber(own, 'Fight', 'dungeon.loot.ownWeapon', 0, 100),
+        Elite: wholeNumber(own, 'Elite', 'dungeon.loot.ownWeapon', 0, 100),
+        Boss: wholeNumber(own, 'Boss', 'dungeon.loot.ownWeapon', 0, 100),
+      },
     },
   };
 }

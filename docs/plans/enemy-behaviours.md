@@ -2,6 +2,8 @@
 
 > Status: done (2026-11-26). All seven Stages (0–6) are built; what is left to check by hand is listed under "Not checked by hand, across the Stages", after Stage 6. Scope agreed with the user the same day: five new Styles (Showoff, Chambermaster, Skirmisher, Pack Hunter, Reckless), three Quirks (Dumb, Slow, Hopper; Hopper moved from the Styles on 2026-11-26), and any Delver Troop playable as a Duel opponent in dev mode. Builds on the AI Controller (`src/controllers/ai.ts`, `docs/plans/ai-behaviour.md`), its Styles (`ai.styles`), the Delver Troops (`docs/plans/delver-troops.md`) and the Mods (`src/sim/mods.ts`, `docs/plans/dungeon.md`). Each Stage ends with a `### Result`, as in the other plans.
 
+> The roster named here (Uruk, Bruiser, Squire, Revenant and others) was replaced on 2026-12-27: docs/plans/delver-troops.md, "The roster by rarity".
+
 ## Context
 A Delver enemy is a Prefab (its Body, Weapon, Style and Mods) with one Variant per skill (`data/delver.json`, `delver.troops`). Its Variant sets its HP, its AI difficulty (Beginner, Skilled or Expert) and optionally its Relics or another Style. A Warband names only skills and counts, and each Floor fills them from its own Prefabs.
 

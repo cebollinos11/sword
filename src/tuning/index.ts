@@ -829,6 +829,11 @@ export interface AiDifficulty {
    * when it does defend. Only a Quirk sets it (Dumb, 0); a difficulty never does.
    */
   readonly defendRate?: number;
+  /**
+   * How much (0..1) of its Special's rest (`SpecialTuning.aiRestSeconds`) is still to go as a fight begins (default 0.5; 0: ready at once). Only a
+   * Quirk sets it (`AI_QUIRK_KEYS`): the Eager one's.
+   */
+  readonly startRest?: number;
 }
 
 /** The optional AI difficulty parameters (each a chance 0..1), in the order the Editor shows them. */
@@ -859,10 +864,10 @@ export function styleEntry(mul: number, min: number): AiStyleEntry {
 }
 
 /**
- * The AI settings a Quirk's `ai` part may name: every optional chance of a difficulty (`AI_DIFFICULTY_EXTRAS`), `defendRate` and
+ * The AI settings a Quirk's `ai` part may name: every optional chance of a difficulty (`AI_DIFFICULTY_EXTRAS`), `defendRate`, `startRest` and
  * `jumpNav`. Never Reaction Time or the mistake rate.
  */
-export const AI_QUIRK_KEYS = [...AI_DIFFICULTY_EXTRAS, 'defendRate', 'jumpNav'] as const satisfies readonly (keyof AiDifficulty)[];
+export const AI_QUIRK_KEYS = [...AI_DIFFICULTY_EXTRAS, 'defendRate', 'startRest', 'jumpNav'] as const satisfies readonly (keyof AiDifficulty)[];
 export type AiQuirkKey = (typeof AI_QUIRK_KEYS)[number];
 
 /**

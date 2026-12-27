@@ -169,9 +169,9 @@ describe('Bodies that never bleed', () => {
   });
   const run = runDuel(tuning, { distance: 1.2, a: attack('Overhead'), b: [] });
 
-  it('are the wraith and the skeleton', () => {
-    for (const b of ['wraith', 'bones']) expect(isBloodless(b), b).toBe(true);
-    for (const b of ['female', 'invisible', undefined]) expect(isBloodless(b), b).toBe(false);
+  it('are the wraith, the skeleton, and the ones of tin, of snow and of nothing at all', () => {
+    for (const b of ['wraith', 'bones', 'tinman', 'snowman', 'invisible']) expect(isBloodless(b), b).toBe(true);
+    for (const b of ['female', 'croc', undefined]) expect(isBloodless(b), b).toBe(false);
   });
 
   it('burst in chips, and leave no blood on themselves or the Weapon', () => {

@@ -10,7 +10,7 @@ import { arenaTuning, floorArenaName, floorOf } from './delver/world';
 import { withFixtureRoom } from './delver/rooms.testdata';
 import { onlySetPiece, type DelverRoom } from './delver';
 import { DROP_MARGIN, dropSpots, lootSlot, treasurePickups, warbandDrops, warbandLoot } from './delverLoot';
-import { pickupVisibleTo } from './pickups';
+import { ownWeaponAt, pickupVisibleTo } from './pickups';
 import { floorDuel } from './delverRun';
 import { runSeed } from './dungeon';
 import { createMatch, type MatchState } from './match';
@@ -81,6 +81,60 @@ describe('warbandLoot', () => {
     const firstBoss = first.t.delver.warbands[0]!.boss!;
     const wears = first.t.delver.troops[firstBoss.prefab]!.variants[firstBoss.variant]!.relics.length > 0 ? 1 : 0;
     expect(warbandLoot(first.t, first.crowd, first.crowd.warbands!.rank.indexOf(BOSS), SEED, 1)).toHaveLength(wears + drops.Boss);
+  });
+});
+
+describe("a rare enemy's own Weapon (dungeon.loot.ownWeapon)", () => {
+  const own = (t: TuningData, percent: number): TuningData => ({ ...t, dungeon: { ...t.dungeon, loot: { ...t.dungeon.loot, ownWeapon: { Fight: percent, Elite: percent, Boss: percent } } } });
+  /** The (kind, Special or null for the kind's own) of every rare armed Soldier of Warband q, or of its Boss alone. */
+  const wielded = (t: TuningData, crowd: ReturnType<typeof floor>['crowd'], q: number) => {
+    const all = crowd.squad.flatMap((s, i) => (s === q ? [t.battle.troops[crowd.troop[i]!]!] : []));
+    const boss = all.filter((x) => x.boss);
+    return (boss.length > 0 ? boss : all.filter((x) => t.delver.troops[x.prefab!]!.rarity === 'rare')).filter((x) => !x.unarmed).map((x) => `${x.weapon} + ${x.special}`);
+  };
+
+  it('takes the place of the first item picked at 100%, with its Special at the slot\'s own Grade; the Relic an elite or Boss carries and the count are as without', () => {
+    const met = { rare: 0, none: 0, boss: 0 };
+    for (const f of [1, 2, 3]) {
+      const { crowd, t } = floor(f);
+      crowd.warbands!.rank.forEach((rank, q) => {
+        const before = warbandLoot(own(t, 0), crowd, q, SEED, f);
+        const after = warbandLoot(own(t, 100), crowd, q, SEED, f);
+        const from = wielded(t, crowd, q);
+        expect(after).toHaveLength(before.length);
+        if (from.length === 0) {
+          met.none++;
+          expect(after).toEqual(before);
+          return;
+        }
+        met.rare++;
+        if (rank === BOSS) met.boss++;
+        const at = before.length - (rank === BOSS ? drops.Boss : rank === ELITE ? drops.Elite : drops.Fight);
+        expect(after.slice(0, at)).toEqual(before.slice(0, at));
+        const drop = after[at]!;
+        if (drop.kind !== 'weapon') throw new Error(`not a Weapon: ${drop.kind}`);
+        expect(from).toContain(`${drop.item.name} + ${drop.item.special}`);
+        // Never its kind's own: an Item names its Special only when it is another.
+        expect(drop.item.special).not.toBe(t.weapons[drop.item.name]!.special);
+        if (rank === BOSS) expect(drop.item.grade).toBeGreaterThan(1);
+      });
+    }
+    expect(met.rare).toBeGreaterThan(met.boss);
+    expect(met.boss).toBe(3);
+    expect(met.none).toBeGreaterThan(0);
+  });
+
+  it('turns up about as often as its rank says, and never at 0', () => {
+    const pieces = [{ weapon: 'Halberd', special: 'Whirlwind' }];
+    const share = (percent: number) => Array.from({ length: 2000 }, (_, slot) => ownWeaponAt(own(tuning, percent), SEED, 1, slot, pieces, { tier: 1, rank: 'Fight' })).filter(Boolean).length / 2000;
+    expect(share(0)).toBe(0);
+    expect(share(25)).toBeGreaterThan(0.2);
+    expect(share(25)).toBeLessThan(0.3);
+    expect(share(100)).toBe(1);
+    expect(ownWeaponAt(own(tuning, 100), SEED, 1, 0, [], { tier: 1, rank: 'Fight' })).toBeNull();
+    // One fought with its kind's own Special is the plain kind.
+    const plain = ownWeaponAt(own(tuning, 100), SEED, 1, 0, [{ weapon: 'Halberd', special: tuning.weapons.Halberd!.special! }], { tier: 1, rank: 'Fight' })!;
+    expect(plain.item).not.toHaveProperty('special');
   });
 });
 

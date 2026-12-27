@@ -1,6 +1,6 @@
 # Delver Troops: Prefabs and Variants
 
-> Status: done (2026-11-17). Agreed with the user the same day. The Delver gets its own roster, so Battles keep their four Troops. Each Floor fields a few of the roster's kinds, so the impostor bake stays small. Builds on the Delver (`docs/plans/delver.md`, Stages 3 and 4: Warbands, elites, Bosses) and the Big Battle's impostors (`docs/plans/big-battle.md`, Stage 2).
+> Status: done (2026-11-17); a new roster on 2026-12-27 ("The roster by rarity"). Agreed with the user the same day. The Delver gets its own roster, so Battles keep their four Troops. Each Floor fields a few of the roster's kinds, so the impostor bake stays small. Builds on the Delver (`docs/plans/delver.md`, Stages 3 and 4: Warbands, elites, Bosses) and the Big Battle's impostors (`docs/plans/big-battle.md`, Stage 2).
 
 ## Context
 A Delver Floor used the Battles' Troops (Levy, Halberdier, Swordsman, Brute). Each tier's Boss and its elites were added on top. That is fine for a Battle, but a dungeon should be more varied, both in how the enemies fight and in how they look.
@@ -25,7 +25,88 @@ A Run baked 10 atlases at its start. Four of them were Team 0 looks (templar and
 - **`delver.troops` is the Delver's own list.** The Bosses and the elites are in it too: a Boss is a Variant flagged `boss` that its tier names, and an elite is an ordinary Variant wearing the elite template's Relics too.
 - **The starting roster is written by Claude**, with every Body and every Weapon used at least once.
 
-## The roster (data/delver.json)
+## The roster by rarity (data/delver.json, 2026-12-27)
+Agreed with the user, who asked for a new roster now that there are more Bodies, Throwables and a Special for every Weapon. It replaces the first roster (below, kept for its history).
+
+- **Troop Rarity decides everything.** A Prefab has one Variant, of its rarity's skill, so a template row names only a rarity and a count (`{ "count": 2, "rarity": "common" }`; a `skill` is still taken) and the tint (`skillTints`) shows the rarity.
+  - **Common** (5): Beginner, dies in seconds, never throws (NoThrow), and hardly ever uses its Weapon's Special (the Dabbler Quirk).
+  - **Uncommon** (11): Skilled, an even fight, with its Weapon's own Special.
+  - **Rare** (15): Expert, one hand-picked Weapon that fits its Body, with a Special that is **not** its Weapon's own.
+- **The same enemy with other Weapons** is another Prefab (one Body and one Weapon per atlas): three Goblins, two Old Bones, two of the mercenary, two Orks.
+- **Height and thickness** tell them apart from afar: Goblins 0.7, the Snowman 1.25 × 1.4, the Bosses 1.3 to 1.4.
+- **Warbands stay random by rarity.** Rares lead only elites in tier 1, some Warbands in tier 2 and most in tier 3. A template's first row, which a bigger party adds to, is never the rare one. `rarityMix` is 2 common, 3 uncommon, 3 rare.
+- **A freed Prisoner is always a rare** (`prisonerTroop`).
+
+### Common
+| Troop | Body, height × thickness | Weapon + Special | Style + Quirks | Throws | HP | Damage | Relics, tiers |
+|---|---|---|---|---|---|---|---|
+| Goblin | goblin 0.7 × 0.7 | Arming Sword | Tricky + Dumb | no | 25 | ×0.5 |  |
+| Goblin Halberdier | goblin 0.7 × 0.7 | Halberd | Tricky + Dumb | no | 25 | ×0.45 |  |
+| Goblin Knifer | goblin 0.7 × 0.7 | Dagger | Tricky + Dumb | no | 22 | ×0.45 |  |
+| Old Bones | bones 1 × 0.8 | Arming Sword | Aggressive + Dumb | no | 30 | ×0.5 |  |
+| Old Bones Guard | bones 1 × 0.8 | Sword and Shield | Defensive | no (its hands are full) | 30 | ×0.5 |  |
+
+### Uncommon
+| Troop | Body, height × thickness | Weapon + Special | Style + Quirks | Throws | HP | Damage | Relics, tiers |
+|---|---|---|---|---|---|---|---|
+| Sellsword | female 1 × 1 | Arming Sword | Balanced | Throwing Daggers | 50 | ×0.5 |  |
+| Mercenary | female 1 × 1 | Longsword | Balanced | Throwing Daggers | 50 | ×0.5 |  |
+| Ork Smasher | uruk 1.05 × 1.15 | Sledge Hammer | Reckless + Slow | no | 75 | ×0.53 |  |
+| Ork | uruk 1.05 × 1.15 | Halberd | Aggressive | no | 70 | ×0.46 |  |
+| Crusader | templar 1 × 1.1 | Sword and Shield | Defensive + Armored | no (its hands are full) | 60 | ×0.5 |  |
+| Flagellant | templar 1 × 0.9 | Flail | Aggressive | no | 60 | ×0.47 |  |
+| Acolyte | monk 0.95 × 1 | Quarterstaff | Defensive + Hopper | no | 55 | ×0.5 |  |
+| Cutthroat | snake 1 × 0.85 | Dagger | Skirmisher | Fuma Shuriken | 42 | ×0.45 | Throwable Bandolier |
+| Halberdier | asturian 1.1 × 1.1 | Halberd | Balanced | Throwing Spear | 60 | ×0.46 | Throwable Bandolier |
+| Ranger | ranger 1.05 × 0.9 | Twin Swords | Skirmisher + Watchful | no (its hands are full) | 50 | ×0.5 |  |
+| Pugilist | brawler 1.1 × 1.15 | none (unarmed) | Aggressive + Armored | no | 70 | ×0.65 | Steel Boots |
+
+### Rare
+| Troop | Body, height × thickness | Weapon + Special | Style + Quirks | Throws | HP | Damage | Relics, tiers |
+|---|---|---|---|---|---|---|---|
+| Cinder | cinder 1.15 × 1.1 | Sledge Hammer + **Hellfire** | Reckless + Armored | no | 95 | ×0.65 |  from tier 2 |
+| Jester | jester 0.85 × 0.8 | Dagger + **Fan of Knives** | Tricky + Quick, Hopper | Throwing Daggers | 60 | ×0.55 |  |
+| Pirate Queen | pirate 1 × 1 | Arming Sword + **Hook and Fling** | Aggressive | Grappling Hook | 80 | ×0.6 |  |
+| Snowman | snowman 1.25 × 1.4 | Sledge Hammer + **Fan of Knives** | Reckless + Slow, Armored | no | 130 | ×0.95 |  from tier 2 |
+| Croc | croc 1.2 × 1.2 | Halberd + **Whirlwind** | Aggressive + Armored | no | 120 | ×0.85 |  from tier 2 |
+| Tin Man | tinman 1.2 × 1.3 | Halberd + **Earthshaker** | Defensive + Slow, Armored | no | 130 | ×1.2 |  from tier 2 |
+| Hamster | hamster 0.7 × 0.8 | Longsword + **Flurry** | Showoff + Quick, Hopper, Thrower | Fuma Shuriken | 50 | ×0.4 |  |
+| Vampiress | vampiress 1.05 × 0.9 | Longsword + **Life Link** | Aggressive | no | 80 | ×0.7 |  |
+| Wizard | wizard 1.15 × 0.85 | Quarterstaff + **Crescent Wave** | Skirmisher + Watchful | Throwing Daggers | 80 | ×0.8 | Throwable Bandolier |
+| Fortune Teller | seer 0.85 × 1 | Dagger + **Primed Blade** | Counter + Watchful | Throwing Daggers | 70 | ×0.5 |  |
+| Wraith | wraith 1.15 × 0.85 | Flail + **Hook and Fling** | Pack Hunter | no | 90 | ×0.7 |  |
+| Prince | prince 0.95 × 0.9 | Arming Sword + **Aegis** | Defensive | Throwing Daggers | 75 | ×0.6 |  |
+| Duelist | duelist 1 × 0.95 | Longsword + **Primed Blade** | Counter | Throwing Daggers | 75 | ×0.6 |  |
+| Librarian | librarian 1 × 0.9 | Quarterstaff + **Earthshaker** | Chambermaster | no | 85 | ×0.7 |  |
+| Dancing Swords | invisible 1 × 1 | Twin Swords + **Whirlwind** | Showoff + Watchful | no (its hands are full) | 80 | ×0.75 |  |
+
+### Bosses (tiers 1, 2, 3)
+| Troop | Body, height × thickness | Weapon + Special | Style + Quirks | Throws | HP | Damage | Relics, tiers |
+|---|---|---|---|---|---|---|---|
+| Wraith Lord | wraith 1.4 × 1.25 | Flail + **Life Link** | Aggressive + Juggernaut, Watchful | Grappling Hook | 300 | ×0.93 | Heavy Gauntlet |
+| Grand Duelist | duelist 1.3 × 1.2 | Longsword + **Flurry** | Counter + Juggernaut, Watchful | Throwing Daggers | 250 | ×0.45 |  |
+| Warden | uruk 1.3 × 1.35 | Flail + **Earthshaker** | Aggressive + Juggernaut, Watchful | Throwing Spear | 250 | ×0.93 | Throwable Bandolier |
+
+### What was added for it
+- **Eager** (Quirk, every rare and Boss): its Special is ready at once. An AI's first Special waits `startRest` of its rest (0.5; a Quirk may set it), so a rare could die before it showed what it does.
+- **Quick** (Quirk; the Hamster and the Jester): walks ×1.25, Wind-ups ×0.85.
+- **Thrower** (Quirk; the Hamster): throws at an enemy standing its ground too. Only a Skirmisher did so with a Fuma, so the Hamster never threw its own.
+- **Dabbler** (Quirk, every common): a `specialRate` of 0.004, where a Beginner has none.
+- **Dry Bodies**: the Tin Man, the Snowman and the Dancing Swords no longer bleed.
+- **Its own Weapon** (`dungeon.loot.ownWeapon`, percent by rank: Fight 25, Elite 50, Boss 100): the first item a Warband drops is, that often, the Weapon one of its rare Soldiers fought with, with its Special, at the drop's own Grade (`ownWeaponAt`). A Boss's Warband drops the Boss's. It takes the place of an item, so there are no more drops than before.
+
+The Ranger's Twin Swords leave it no hand to throw with (`canThrow`), so its Throwable Bandolier was left out.
+
+### The balance check
+`src/controllers/delverTroops.measure.test.ts` fights every Troop (tier 2 HP) against an AI with 100 HP and an Arming Sword, 12 Duels each, once an Expert and once a Skilled one. It is a stand-in for a Player: it says who is out of line, not how hard a Floor is. HP and damage were tuned with it:
+- Commons win none, and last 4 to 16 s.
+- Uncommons win none against the Expert, and 0 to 5 of 12 against the Skilled one.
+- Rares win 0 to 6 of 12 against the Expert, and 6 to 12 against the Skilled one.
+- The Bosses win most Duels against the Expert: the Warden is the easiest, and the Grand Duelist wins all 12.
+
+Still to playtest: whole Floors with a party, and how the rares' Specials read on screen.
+
+## The first roster (replaced 2026-12-27)
 Fifteen Prefabs (eleven at first; the Goblin, Ranger, Tin Man and Ork since 2026-11-27), one per Body but the croc, and the uruk twice (Uruk and Ork). Each has a Beginner, a Skilled and an Expert Variant.
 
 | Prefab | Body | Weapon | Style | HP (B/S/E) | Notes |
@@ -73,6 +154,7 @@ Every Weapon is used: Arming Sword, Dagger, Flail, Halberd, Longsword, Quarterst
   - Its look is always 0.
 - **Drawing** (`src/play/floorCrowd.ts`, `src/render/crowdView.ts`, `src/render/impostorAtlas.ts`):
   - `FloorCrowd` bakes Prefabs, not a Battle's looks, and only Team 1's.
+  - *Later (2026-12-27):* it bakes only the Prefabs with a Soldier on the Floor (`placedLooks`, read from the same `deployWarbands` the Simulation calls), not all of its `floorLooks`: 6.1 a Floor solo and 6.5 for four, not 8.2; 11.2 to 11.6 held at once, not 14.1; 5.1 new a Floor, not 5.9 (15 seeds, 9 Floors). Reading the next Floor's needs it built, which the loading bar or the dark between Floors has done.
   - The first Floor's looks bake behind the loading bar.
   - Once a Floor is shown, the next Floor's new looks bake in the background. `bakeImpostorAtlas` takes a `pace` that hands the renderer back between frames: about 4 ms of baking per frame (`PACE_MS`).
   - On the next Floor, the view is rebuilt from the atlases already baked. If one is not ready, it bakes at full speed while the last view draws what it can.

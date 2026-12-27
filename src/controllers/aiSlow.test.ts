@@ -104,10 +104,10 @@ describe('Slow on a Duel Seat: a plain AI Seat and a Duel Troop both walk and wi
   });
 
   it('a Duel Troop with Slow (its Variant\'s Quirks) carries it in its Troop Mods, with its own (damage 0.53), and walks and winds up slowly', () => {
-    // The bundled Uruk is Slow (the roster pass, Stage 6); the same Uruk with no Quirks is the baseline.
+    // The bundled Ork Smasher is Slow; the same one with no Quirks is the baseline.
     const quirky: TuningData = repo;
-    const quiet: TuningData = { ...repo, delver: { ...repo.delver, troops: repo.delver.troops.map((p) => (p.name !== 'Uruk' ? p : { ...p, quirks: [], variants: p.variants.map(({ quirks: _q, ...v }) => v) })) } };
-    const uruk = { prefab: 'Uruk', variant: 'Uruk (Beginner)' };
+    const quiet: TuningData = { ...repo, delver: { ...repo.delver, troops: repo.delver.troops.map((p) => (p.name !== 'Ork Smasher' ? p : { ...p, quirks: [], variants: p.variants.map(({ quirks: _q, ...v }) => v) })) } };
+    const uruk = { prefab: 'Ork Smasher', variant: 'Ork Smasher (Skilled)' };
     const troopSeat: Lineup = [
       { team: 0, pilot: { kind: 'Player', player: 0 } },
       { team: 1, pilot: { kind: 'AI', difficulty: 'Expert' }, troop: uruk },
@@ -116,7 +116,7 @@ describe('Slow on a Duel Seat: a plain AI Seat and a Duel Troop both walk and wi
     const slow = play(quirky, troopSeat);
     expect(resolveTroop(quirky, uruk).mods).toMatchObject({ damage: 0.53, walkSpeed: 0.7, windUp: 1.35 });
     expect(slow.mods).toMatchObject({ damage: 0.53, walkSpeed: 0.7, windUp: 1.35 });
-    expect(plain.mods).toEqual(storedMods({ ...NO_MODS, damage: 0.53, daggers: 1 }));
+    expect(plain.mods).toEqual(storedMods({ ...NO_MODS, damage: 0.53 }));
     expect('fighterMods' in slow.m.config).toBe(false);
     slow.walked.forEach((d, k) => expect(d / plain.walked[k]!).toBeCloseTo(0.7, 12));
     const weapon = slow.m.duel.fighters[1]!.weapon;

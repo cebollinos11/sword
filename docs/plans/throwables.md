@@ -4,6 +4,8 @@
 
 > Status: built (Stages 1 to 6, 2026-12-08); the hands-on playtest and its tuning are left to the user. Scope agreed with the user (2026-12-08), open points settled the same day. Decisions under **Decisions** are the user's answers and are fixed. Items marked _(default)_ are Claude's proposals the user has not ruled on: change them here before Stage 1 if they are wrong. Numbers are starting values for tuning.
 
+> The roster named here (Uruk, Bruiser, Squire, Revenant and others) was replaced on 2026-12-27: docs/plans/delver-troops.md, "The roster by rarity".
+
 ## Context
 
 The ask: support different thrown weapons. Today every Fighter carries Throwing Daggers (ADR 0008, `src/sim/dagger.ts`, `data/dagger.json`). Add two more, each with its own rules:

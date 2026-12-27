@@ -1,5 +1,6 @@
 /**
- * The roster pass (docs/plans/enemy-behaviours.md, Stage 6): each changed Delver Prefab fought as a Duel Troop (Stage 0's `?dev=1`
+ * The roster pass (docs/plans/enemy-behaviours.md, Stage 6): Styles and Quirks as Delver Prefabs wear them, each at all three skills (`PASS`: the roster of
+ * that pass, not the one the game ships now, whose Prefabs have one skill each), fought as a Duel Troop (Stage 0's `?dev=1`
  * Troop select, headless: `lineupMatch` → `createMatch`), counting its signature move against the same Troop with its old Style and
  * no Quirks. Its opponent is a plain Balanced AI of its Variant's tier. Nobody dies (each Fighter's HP is set very high after
  * `lineupMatch`, so a Troop keeps the Size its own HP gives), so every Duel runs its whole length, on the Editor's flat Arena. Counts over a few seeds, not sequences.
@@ -11,13 +12,29 @@ import { createAiController, lineupAis, lineupMatch, stepMatchWith, type Control
 import { immortal } from './testFixtures';
 
 const repo = loadTuningData();
+const TIERS = ['Beginner', 'Skilled', 'Expert'] as const;
+type Prefab = TuningData['delver']['troops'][number];
+/** Prefab `name` of the pass: a Prefab the game ships (`from`) under its Style there, a Variant of each skill with that skill's Quirks and no Special. */
+const passed = (name: string, from: string, style: string, quirks: readonly (readonly string[])[], patch: Partial<Prefab> = {}): Prefab => {
+  const base = repo.delver.troops.find((p) => p.name === from)!;
+  const { special: _s, quirks: _q, ...variant } = base.variants[0]!;
+  return { ...base, ...patch, name, variants: TIERS.map((difficulty, i) => ({ ...variant, name: `${name} (${difficulty})`, difficulty, style, size: [1, 1] as const, ...(quirks[i]!.length > 0 ? { quirks: quirks[i]! } : {}) })) };
+};
+const PASS: readonly Prefab[] = [
+  passed('Lorekeeper', 'Librarian', 'Chambermaster', [[], [], []]),
+  passed('Skirmishing Cutthroat', 'Cutthroat', 'Skirmisher', [[], [], []]),
+  passed('Bruiser', 'Ork Smasher', 'Reckless', [['Dumb'], [], []]),
+  passed('Uruk', 'Ork Smasher', 'Reckless', [['Slow'], ['Slow'], ['Slow']]),
+  passed('Revenant', 'Wraith', 'Pack Hunter', [[], [], []], { weapon: 'Longsword' }),
+  passed('Squire', 'Prince', 'Defensive', [[], ['Hopper'], ['Hopper']]),
+];
 /** The plain opponents never die. */
-const endless: TuningData = immortal(repo);
+const endless: TuningData = immortal({ ...repo, delver: { ...repo.delver, troops: [...repo.delver.troops, ...PASS] } });
 const SEEDS = [1, 2, 3, 4, 5, 6, 7, 8];
 const TICKS = TICK_RATE * 60;
 
 /** Each changed Prefab's Style before the roster pass (its Variants had no Quirks then). */
-const OLD_STYLE: Readonly<Record<string, string>> = { Lorekeeper: 'Counter', Cutthroat: 'Tricky', Bruiser: 'Aggressive', Uruk: 'Aggressive', Revenant: 'Aggressive', Squire: 'Defensive' };
+const OLD_STYLE: Readonly<Record<string, string>> = { Lorekeeper: 'Counter', 'Skirmishing Cutthroat': 'Tricky', Bruiser: 'Aggressive', Uruk: 'Aggressive', Revenant: 'Aggressive', Squire: 'Defensive' };
 
 /** `endless` with every changed Prefab's plain Variants back on their old Style and no Quirks (its Boss Variants are as shipped). */
 const old: TuningData = {
@@ -127,7 +144,6 @@ function fight(tuning: TuningData, prefab: string, variant: string, tier: string
 }
 
 const median = (xs: readonly number[]): number => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)] ?? 0;
-const TIERS = ['Beginner', 'Skilled', 'Expert'] as const;
 /** A Prefab's plain Variant name at a tier. */
 const v = (prefab: string, tier: string) => `${prefab} (${tier})`;
 /** [old, new] counts of `prefab` at every tier (and a third column under `also`, when given). */
@@ -150,7 +166,7 @@ describe('the roster pass: each changed Prefab against itself in its old Style, 
   });
 
   it('Cutthroat (Tricky → Skirmisher) throws its daggers sooner at every tier (3 a Duel at most, so the totals cap)', () => {
-    const r = both('Cutthroat');
+    const r = both('Skirmishing Cutthroat');
     log('Cutthroat throws in the first 10 s / in all', r, (c) => `${c.early}/${c.throws}`);
     for (const t of TIERS) expect(r[t]![1].early, t).toBeGreaterThan(r[t]![0].early);
   });

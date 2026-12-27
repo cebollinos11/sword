@@ -179,27 +179,27 @@ describe('the Lobby view: an AI Seat fighting as a Delver Troop (docs/plans/enem
     const choices = troopChoices(tuning);
     const labels = choices.map(([, label]) => label);
     expect(choices[0]).toEqual([NO_TROOP, '(none)', null]);
-    expect(labels).toContain('Uruk · Beginner');
+    expect(labels).toContain('Ork Smasher · Skilled');
     expect(labels).toContain('Warden · Warden (Boss)');
-    expect(labels).toContain('Revenant · Wraith Lord (Boss)');
+    expect(labels).toContain('Wraith · Wraith Lord (Boss)');
     expect(choices.length).toBe(1 + tuning.delver.troops.reduce((n, p) => n + p.variants.length, 0));
-    expect(choices.find(([, label]) => label === 'Uruk · Beginner')![2]).toEqual({ prefab: 'Uruk', variant: 'Uruk (Beginner)' });
+    expect(choices.find(([, label]) => label === 'Ork Smasher · Skilled')![2]).toEqual({ prefab: 'Ork Smasher', variant: 'Ork Smasher (Skilled)' });
     expect(new Set(choices.map(([value]) => value)).size).toBe(choices.length);
   });
 
   it("reads the Troop out in place of the Seat's own settings: Body, Weapon, HP and tier, difficulty and Style, Relics", () => {
-    expect(troopLine(tuning, { prefab: 'Uruk', variant: 'Uruk (Beginner)' })).toBe('uruk · Sledge Hammer · Throwing Spear · 80 HP (Floor tier 2) · Beginner Reckless + Slow · Throwable Bandolier');
-    expect(troopLine(tuning, { prefab: 'Uruk', variant: 'Uruk (Beginner)', tier: 3 })).toBe('uruk · Sledge Hammer · Throwing Spear · 120 HP (Floor tier 3) · Beginner Reckless + Slow · Throwable Bandolier');
-    expect(troopLine(tuning, { prefab: 'Revenant', variant: 'Wraith Lord' })).toBe('wraith · Longsword · 300 HP (Boss) · Expert Aggressive + Juggernaut + Watchful · Heavy Gauntlet');
-    expect(troopLine(tuning, { prefab: 'Uruk', variant: 'Goblin' })).toBe('Unknown Troop Uruk · Goblin');
+    expect(troopLine(tuning, { prefab: 'Ork Smasher', variant: 'Ork Smasher (Skilled)' })).toBe('uruk · Sledge Hammer · 75 HP (Floor tier 2) · Skilled Reckless + Slow + NoThrow · no Relics');
+    expect(troopLine(tuning, { prefab: 'Ork Smasher', variant: 'Ork Smasher (Skilled)', tier: 3 })).toBe('uruk · Sledge Hammer · 113 HP (Floor tier 3) · Skilled Reckless + Slow + NoThrow · no Relics');
+    expect(troopLine(tuning, { prefab: 'Wraith', variant: 'Wraith Lord' })).toBe('wraith · Flail (Life Link) · Grappling Hook · 300 HP (Boss) · Expert Aggressive + Juggernaut + Watchful + Eager · Heavy Gauntlet');
+    expect(troopLine(tuning, { prefab: 'Ork Smasher', variant: 'Goblin' })).toBe('Unknown Troop Ork Smasher · Goblin');
     expect(troopName(tuning, { prefab: 'Warden', variant: 'Warden' })).toBe('Warden · Warden (Boss)');
-    // The Warden, a Boss-only Prefab of its own, is an uruk with a Flail, and not Slow as the Uruk is.
-    expect(troopLine(tuning, { prefab: 'Warden', variant: 'Warden' })).toBe('uruk · Flail · Throwing Spear · 250 HP (Boss) · Skilled Aggressive + Juggernaut + Watchful · Throwable Bandolier');
+    // The Warden, a Boss-only Prefab of its own, is an uruk with a Flail, and not Slow as the Ork Smasher is.
+    expect(troopLine(tuning, { prefab: 'Warden', variant: 'Warden' })).toBe('uruk · Flail (Earthshaker) · Throwing Spear · 250 HP (Boss) · Skilled Aggressive + Juggernaut + Watchful + Eager · Throwable Bandolier');
   });
 
   it("lists a Troop's Quirks after its Style (Stage 4)", () => {
-    const quirky = { ...tuning, delver: { ...tuning.delver, troops: tuning.delver.troops.map((p) => (p.name !== 'Uruk' ? p : { ...p, variants: p.variants.map((v) => ({ ...v, quirks: ['Dumb', 'Hopper'] })) })) } };
-    expect(troopLine(quirky, { prefab: 'Uruk', variant: 'Uruk (Beginner)' })).toBe('uruk · Sledge Hammer · Throwing Spear · 80 HP (Floor tier 2) · Beginner Reckless + Dumb + Hopper · Throwable Bandolier');
+    const quirky = { ...tuning, delver: { ...tuning.delver, troops: tuning.delver.troops.map((p) => (p.name !== 'Ork Smasher' ? p : { ...p, variants: p.variants.map((v) => ({ ...v, quirks: ['Dumb', 'Hopper'] })) })) } };
+    expect(troopLine(quirky, { prefab: 'Ork Smasher', variant: 'Ork Smasher (Skilled)' })).toBe('uruk · Sledge Hammer · 75 HP (Floor tier 2) · Skilled Reckless + Dumb + Hopper · no Relics');
   });
 });
 

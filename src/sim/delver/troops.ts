@@ -187,7 +187,7 @@ function quirkBodies(tuning: Pick<TuningData, 'ai'>, names: readonly string[]): 
 
 /**
  * A Delver Troop to fight in a Duel (docs/plans/enemy-behaviours.md, Stage 0): a Prefab by its name, one of its Variants by the Variant's own
- * `name` ("Uruk (Beginner)" for a plain one, "Warden" for a Boss), and the Floor tier whose HP it has (1 to `delver.tiers`; absent:
+ * `name` ("Ork (Skilled)" for a plain one, "Warden" for a Boss), and the Floor tier whose HP it has (1 to `delver.tiers`; absent:
  * `duelTroopTier`). Plain data, on an AI Seat and its Lineup slot, and over the wire.
  */
 export interface TroopRef {
@@ -234,7 +234,7 @@ export interface ResolvedTroop {
   readonly size: Size;
 }
 
-/** How the Lobby names a Variant: "Uruk · Beginner" for a plain one with its default name, "Uruk · Warden (Boss)", else "Prefab · its name". */
+/** How the Lobby names a Variant: "Ork · Skilled" for a plain one with its default name, "Warden · Warden (Boss)", else "Prefab · its name". */
 export function troopLabel(p: Pick<DelverPrefab, 'name'>, v: Pick<DelverVariant, 'name' | 'difficulty' | 'boss'>): string {
   if (v.boss) return `${p.name} · ${v.name} (Boss)`;
   return `${p.name} · ${v.name === `${p.name} (${v.difficulty})` ? v.difficulty : v.name}`;

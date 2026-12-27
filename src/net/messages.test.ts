@@ -973,7 +973,7 @@ describe('Peer message validation: a Gauntlet Run (docs/plans/delver.md)', () =>
   });
 
   it('accepts an Intent that wields, places, uses a Consumable, buys an Upgrade, combines or chooses a Troop, refuses malformed ones, and the protocol is 86', () => {
-    expect(PROTOCOL_VERSION).toBe(86);
+    expect(PROTOCOL_VERSION).toBe(87);
     const bag = { kind: 'bag', slot: 0 };
     for (const extra of [{ wield: 1 }, { wield: 0 }, { place: { from: bag, to: { kind: 'relic', slot: 2 } } }, { place: { from: { kind: 'weapon', slot: 1 }, to: 'drop' } }, { place: { from: bag, to: 'destroy' } }, { place: { from: { kind: 'throwable', slot: 0 }, to: { kind: 'belt', slot: 1 } } }, { troop: 2 }, { troop: -1 }, { soldier: 7 }, { soldier: -1 }, { use: { kind: 'belt', slot: 1 } }, { use: bag }, { buy: 0 }, { buy: 6 }, { combine: { a: bag, b: { kind: 'relic', slot: 1 } } }, { combine: { a: bag, b: { kind: 'relic', slot: 1 }, missed: true } }, { combine: { a: bag, b: { kind: 'weapon', slot: 0 }, special: 'b' } }, { wield: 0, place: { from: bag, to: bag }, use: { kind: 'belt', slot: 0 } }]) {
       const m = intents([{ ...IDLE_INTENT, ...extra }]);
@@ -1191,7 +1191,7 @@ describe('Peer message validation: Quirks (docs/plans/enemy-behaviours.md, Stage
 });
 
 describe('Peer message validation: a Delver Troop in a Duel (docs/plans/enemy-behaviours.md, Stage 0)', () => {
-  const uruk = { prefab: 'Uruk', variant: 'Uruk (Beginner)' };
+  const uruk = { prefab: 'Ork Smasher', variant: 'Ork Smasher (Skilled)' };
   const withTroop = (troop: unknown) => ({
     type: 'hello',
     protocol: 1,
@@ -1207,7 +1207,7 @@ describe('Peer message validation: a Delver Troop in a Duel (docs/plans/enemy-be
 
   it("a hello's Lineup carries an AI's Troop ref: a Prefab and a Variant name and an optional whole tier (Tuning Data judges the names)", () => {
     for (const troop of [uruk, { ...uruk, tier: 1 }, { prefab: 'Goblin', variant: 'Anything' }]) expect(parseNetMessage(withTroop(troop))).toEqual(withTroop(troop));
-    for (const troop of [null, 'Uruk', { prefab: 'Uruk' }, { ...uruk, variant: '' }, { ...uruk, tier: 0 }, { ...uruk, tier: 1.5 }, { ...uruk, tier: 10 }, { ...uruk, quirks: [] }, { ...uruk, prefab: 'x'.repeat(65) }])
+    for (const troop of [null, 'Ork Smasher', { prefab: 'Ork Smasher' }, { ...uruk, variant: '' }, { ...uruk, tier: 0 }, { ...uruk, tier: 1.5 }, { ...uruk, tier: 10 }, { ...uruk, quirks: [] }, { ...uruk, prefab: 'x'.repeat(65) }])
       expect(parseNetMessage(withTroop(troop)), JSON.stringify(troop)).toBeNull();
   });
 
