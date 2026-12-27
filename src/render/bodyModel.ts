@@ -46,6 +46,12 @@ export const GHOST_OPACITY = 0.015;
 /** How a Fighter is drawn: the bare Skeleton from primitives, or a skinned model driven by it. */
 export type Body = 'skeleton' | BodyModelName;
 
+/** The Bodies with no blood in them (the wraith in each of its styles, and the skeleton, Old Bones). */
+const BLOODLESS: ReadonlySet<string> = new Set<BodyModelName>(['wraith', 'wraith_psx', 'wraith_old', 'bones']);
+
+/** Whether Body `body` never bleeds: a Hit on it draws no blood anywhere, and its cut ends are dry. */
+export const isBloodless = (body: string | undefined): boolean => body !== undefined && BLOODLESS.has(body);
+
 /** The models' names in the menu. */
 const LABELS: Record<(typeof BODY_MODELS)[number], string> = {
   female: 'Warrior',

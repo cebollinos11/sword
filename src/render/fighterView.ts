@@ -4,7 +4,7 @@ import { carriesWave, sendingWave } from './waveView';
 import { arenaOf, BONES, fighterPose, JOINT_NAMES, shieldFrame, specialOn, TICK_SECONDS, weaponless, type BladeTransform, type ShieldFrame, type JointName, type SimState, type SkeletonPose, type Vec3 } from '../sim';
 import { sizedTuning, weaponByName, type Grade, type Size, type SkeletonTuning, type TuningData, type WeaponTuning } from '../tuning';
 import { BodyCut } from './bodyCut';
-import { defaultBody, loadBodyModel, type Body, type BodyModel } from './bodyModel';
+import { defaultBody, isBloodless, loadBodyModel, type Body, type BodyModel } from './bodyModel';
 import { piecesOfFall, severing, type Pieces } from './dismember';
 import { ragdollPose } from './ragdoll';
 import { lostWeaponFrame, type LostWeaponFrame } from './lostWeapon';
@@ -101,6 +101,8 @@ export class FighterView {
   /** The flesh on each cut end of the bare Skeleton, two per severed bone, made as needed, sharing `fleshMaterial`. */
   private readonly caps: THREE.Mesh[] = [];
   private flesh: THREE.MeshLambertMaterial | undefined;
+  /** Its Body never bleeds (`isBloodless`): its cut ends are dry. */
+  private readonly bloodless: boolean;
   private readonly primitive: { readonly material: THREE.Material; readonly cylinder: THREE.BufferGeometry };
   private readonly joints = new Map<JointName, THREE.Mesh>();
   private readonly head: THREE.Mesh;
@@ -142,6 +144,7 @@ export class FighterView {
 
   constructor(colour: number, tuning: TuningData, wears: Body = defaultBody()) {
     const body = new THREE.MeshLambertMaterial({ color: colour, flatShading: true });
+    this.bloodless = isBloodless(wears);
     const steel = bladeSteel();
     this.steel = steel;
     patchShader(steel, 'enchantGlint', steelGlintPatch(this.glint));
@@ -412,7 +415,7 @@ export class FighterView {
   /** The view's flesh material, made the first time something is cut. */
   private fleshOf(): THREE.MeshLambertMaterial {
     if (!this.flesh) {
-      this.flesh = fleshMaterial();
+      this.flesh = fleshMaterial(this.bloodless);
       this.owned.push(this.flesh);
     }
     return this.flesh;
@@ -588,9 +591,10 @@ export function bladeBloodMaterial(): THREE.MeshLambertMaterial {
 
 /**
  * The flesh of a cut (Dismemberment): dark red, a little emissive so it reads in shadow, like the blood on a blade
- * (`bladeBloodMaterial`) but darker and without its smear. A view's own, so its Fighter's dither fade reaches it.
+ * (`bladeBloodMaterial`) but darker and without its smear; on a `bloodless` Body, dry old bone. A view's own, so its Fighter's dither fade reaches it.
  */
-export function fleshMaterial(): THREE.MeshLambertMaterial {
+export function fleshMaterial(bloodless = false): THREE.MeshLambertMaterial {
+  if (bloodless) return new THREE.MeshLambertMaterial({ color: 0xb0a48c, flatShading: true });
   return new THREE.MeshLambertMaterial({ color: 0x8e0e14, emissive: 0x3a0000, flatShading: true });
 }
 

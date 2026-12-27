@@ -4,7 +4,7 @@ import { arenaOf, fighterPose, swingingBlade, type Layout, type MatchEvent, type
 import { sizedTuning, weaponByName, type ThrowableLook, type TroopTuning, type TuningData } from '../tuning';
 import { BlobShadows } from './blobShadow';
 import { closeCameraFade, inHoldWith, PARTNER_FADE } from './closeCamera';
-import { forcedBody, isBody, randomBody, type Body } from './bodyModel';
+import { forcedBody, isBloodless, isBody, randomBody, type Body } from './bodyModel';
 import { DaggerViews } from './daggerView';
 import { DelverMarks, type DelverMarksView } from './delverMarks';
 import { wieldedStyles } from './enchantGlow';
@@ -151,6 +151,7 @@ export class Renderer {
     this.effects = new EffectViews(this.stage.scene);
     this.impacts.effects = this.effects;
     this.impacts.sways = this.sways;
+    this.impacts.bloodless = (i) => isBloodless(this.bodyOf(i));
     this.stage.scene.add(this.shadows.root);
     this.stage.scene.add(this.delverMarks.root);
     this.stage.scene.add(this.pickupMarks.root);
