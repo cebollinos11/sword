@@ -24,6 +24,7 @@ MATERIALS = {
     'KeepLight': (0x9a9288,), 'KeepDark': (0x5e5852,), 'DungeonBlock': (0x6a625c,), 'PlanksDark': (0x5a402a,), 'PlanksStraw': (0xb0924e,),
     'MetalIron': (0x3c3e44,), 'ClothRed': (0x8a1f1c,), 'ClothGold': (0xc89a3a,), 'ClothBlue': (0x24406e,),
     'GlowMoon': (0x9cc4ff, 0x5c90ff, 1.3), 'GlowRuby': (0xff6a5a, 0xd8281c, 1.2), 'GlowAmber': (0xffcf7a, 0xff9a2c, 1.5), 'Fire': (0xffa040, 0xff8a2a, 3),
+    'KeepWall': (0x746c64,), 'KeepShade': (0x26221f,), 'KeepSlab': (0x6e665e,), 'KeepTrim': (0xaaa195,), 'KeepPale': (0xaca28f,), 'MetalBlade': (0x9aa2ac,),
     # Palace.
     'PalaceStucco': (0xe2c08a,), 'PalaceRed': (0xa8442c,), 'MarbleWhite': (0xe6dcc8,), 'MarbleGreen': (0x4e7a68,), 'ZelligeBlue': (0x5f86a0,), 'ZelligeTeal': (0x4f9a8c,),
     'CarpetRed': (0x9c3a30,), 'CarpetBlue': (0x3a4a86,), 'GoldLeaf': (0xe0aa3c, 0x6a4208, 0.6), 'ClothPurple': (0x6a2c6e,), 'ClothTeal': (0x1f7a78,), 'ClothSaffron': (0xd88a24,),
@@ -323,6 +324,9 @@ class Room:
     def write(self):
         """The room's Blender collection (kept, for art/rooms.blend) and its .glb."""
         self.tuck()
+        return self.export(ROOT / f'public/models/rooms/{self.name}.glb')
+
+    def export(self, out):
         col = bpy.data.collections.new(self.name)
         bpy.context.scene.collection.children.link(col)
         objects = []
@@ -348,7 +352,6 @@ class Room:
         bpy.ops.object.select_all(action='DESELECT')
         for o in objects:
             o.select_set(True)
-        out = ROOT / f'public/models/rooms/{self.name}.glb'
         bpy.ops.export_scene.gltf(filepath=str(out), export_format='GLB', use_selection=True, export_yup=True, export_normals=False, export_texcoords=False, export_animations=False, export_skins=False)
         # The next room's nodes take the same names.
         for o in objects:
@@ -385,3 +388,34 @@ def lumps(x, y, seed, size=2.2):
 def steps(a, b, d):
     n = max(1, round((b - a) / d))
     return [lerp(a, b, k / n) for k in range(n + 1)]
+
+
+class Kit(Room):
+    """The parts of a theme's kit (art/build_castle_kit.py; src/render/themeKit.ts lays them): a node a part, each in its own frame, (u along, y up, d out of its wall)."""
+
+    def __init__(self, name):
+        self.name, self.theme = name, name
+        self.faces, self.lights, self.node = {}, [], None
+        self.rng = random.Random(name)
+        self.hidden = {}
+
+    def part(self, name, *hidden):
+        """Lay the next shapes into part `name`; no face lying wholly in one of the planes `hidden` ((axis, at) each) is kept: it is against a wall, or another part."""
+        self.node = name
+        self.hidden[name] = hidden
+
+    def write(self):
+        for (node, _), polys in self.faces.items():
+            for axis, at in self.hidden.get(node, ()):
+                polys[:] = [pts for pts in polys if not all(abs(p[axis] - at) < 1e-3 for p in pts)]
+        # Each part's bounds (x0, y0, z0, x1, y1, z1), for the layout and its test, neither of which reads the .glb.
+        bounds = {}
+        for (node, _), polys in self.faces.items():
+            b = bounds.setdefault(node, [1e9] * 3 + [-1e9] * 3)
+            for pts in polys:
+                for q in pts:
+                    for a in range(3):
+                        b[a], b[a + 3] = min(b[a], q[a]), max(b[a + 3], q[a])
+        rows = ',\n'.join(f'  "{k}": [{", ".join(f"{v:g}" for v in (round(x, 3) + 0.0 for x in b))}]' for k, b in bounds.items())
+        (ROOT / f'data/delver/{self.name}Kit.json').write_text('{\n' + rows + '\n}\n')
+        return self.export(ROOT / f'public/models/kits/{self.name}.glb')

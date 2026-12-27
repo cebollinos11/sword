@@ -452,9 +452,9 @@ function wedgeBottom(draft: DraftMap, r: RampBrush, p: THREE.Vector3, q: THREE.V
 /**
  * The model of `source` as compiled (`draft`, from `compileDraft(source, …)`): a group of one mesh per material, the torches' lights, and its sky.
  * The Blocks named in `hidden` (Brush ids) are not drawn, nor the Walls they stand: something else draws them (a Delver Floor's cage, as bars). Nor are
- * those in `dressed` (a room's Blender model draws them, `roomArt.ts`), but they still stop the camera.
+ * those in `dressed` (a room's Blender model or a theme's kit draws them, `roomArt.ts`, `kitModel.ts`), but they still stop the camera. `deadly`: what lava's floor is drawn as (a castle's pits, `themeLook.ts`).
  */
-export function mapModel(source: MapSource, draft: DraftMap, hidden: ReadonlySet<string> = new Set(), dressed: ReadonlySet<string> = new Set()): THREE.Group {
+export function mapModel(source: MapSource, draft: DraftMap, hidden: ReadonlySet<string> = new Set(), dressed: ReadonlySet<string> = new Set(), deadly: MaterialLook = HAZARD_LOOKS.lava): THREE.Group {
   const buckets = new MeshBuckets();
   // What the camera stops at (`cameraSolidsOf`), laid beside the meshes.
   const solid = new MeshBuckets();
@@ -472,7 +472,7 @@ export function mapModel(source: MapSource, draft: DraftMap, hidden: ReadonlySet
   // The floors: each Walk Surface in its Brush's material, a Hazard's (and any deadly floor's) in its own look; a Deck's as a slab.
   map.walk.forEach((w, i) => {
     const owner = brushes.get(draft.surfaceBrush[i]!);
-    const look = w.lava ? HAZARD_LOOKS.lava : w.water ? HAZARD_LOOKS.water : w.abyss ? HAZARD_LOOKS.abyss : lookOf(draft.surfaceBrush[i]!);
+    const look = w.lava ? deadly : w.water ? HAZARD_LOOKS.water : w.abyss ? HAZARD_LOOKS.abyss : lookOf(draft.surfaceBrush[i]!);
     const slab = !!owner && isSlab(owner, w.points[0]!.y);
     // A Ramp's slope is drawn as stairs below, not as a plane.
     if (!(slab && w.roof) && owner?.kind !== 'ramp') both.polygon(look, w.points);

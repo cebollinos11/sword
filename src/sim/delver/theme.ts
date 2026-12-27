@@ -35,7 +35,7 @@ export const PLAIN_FLOOR: FloorTheme = {
 export const FLOOR_THEMES: Readonly<Partial<Record<ThemeName, FloorTheme>>> = {
   // A castle's dungeon: rough dungeon stone where it is fought in, a keep's dressed blocks where it was lived in.
   castle: {
-    halls: { Entrance: 'keep', Stairs: 'cobble', Boss: 'bloodstone', Rest: 'keep', Treasure: 'keep', Prisoner: 'dungeon', Fight: 'dungeon', Empty: 'keep' },
+    halls: { Entrance: 'keep', Stairs: 'cobble', Boss: 'bloodstone', Rest: 'keep', Treasure: 'keep', Prisoner: 'dungeon', Fight: 'dungeon', Empty: 'cobble' },
     passage: 'keep',
     stone: 'keep',
     caverns: false,

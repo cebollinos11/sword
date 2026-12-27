@@ -13,6 +13,9 @@ import { CLUTTER, CLUTTER_SHADE, clutterEnabled, clutterModel, clutterOf } from 
 import { cameraSolidsOf, mapModel } from './mapModel';
 import { floorCages } from './floorCages';
 import { artFlames, dressedBlocks, dressedHalls, dressedRoom, roomArt } from './roomArt';
+import { hasKit, layTheme } from './kitModel';
+import { kitFloorOf, kitHallOf, kitPillars, type KitFloor } from './themeKit';
+import { deadlyLook, madeOver, pitLook } from './themeLook';
 import { SEAM_SHADE, seamShadeMaterial } from './seamShade';
 import type { ArenaGeometry, Kit, TuningData } from '../tuning';
 import { CameraCollider } from './cameraCollider';
@@ -735,10 +738,17 @@ function floorModelOf(tuning: TuningData, name: string): THREE.Object3D | null {
     const cages = floorCages(floor.plan);
     // The Halls a Blender model dresses (`roomArt.ts`): it draws their Blocks, and brings its own flames in place of sconces and clutter.
     const dressed = dressedHalls(floor.plan);
-    const drawn = mapModel(floor.source, draft, cages, dressedBlocks(dressed.values()));
+    const theme = floor.plan.theme;
+    const doors = floorDoors(floor.plan, tuning.delver.doors);
+    // Its theme's kit (`themeKit.ts`) over every other Hall and every Passage: it draws their square pillars.
+    const bareKit = hasKit(theme) ? kitFloorOf(floor.plan, floor.source.brushes, draft, doors, [], dressed) : null;
+    const pillars = bareKit ? kitPillars(bareKit.halls, floor.source.brushes).filter((b) => !cages.has(b.id)) : [];
+    const drawn = mapModel(madeOver(floor.source, theme), draft, cages, new Set([...dressedBlocks(dressed.values()), ...pillars.map((b) => b.id)]), deadlyLook(theme));
+    // A spiked pit gives no light.
+    const lit = pitLook(theme) === 'lava' ? floor.plan : { ...floor.plan, halls: floor.plan.halls.map((h) => ({ ...h, lava: undefined })) };
     // Its wall and pillar sconces, the braziers at its features, and every flame (theirs and the fires') for the lights that follow the camera.
     const bare = { ...floor.plan, halls: floor.plan.halls.filter((_, k) => !dressed.has(k)) };
-    const sconces = [...sconcesOf(bare, draft.arena, floorDoors(floor.plan, tuning.delver.doors)), ...pillarSconcesOf(floor.plan, draft.arena)];
+    const sconces = [...sconcesOf(bare, draft.arena, doors), ...pillarSconcesOf(floor.plan, draft.arena)];
     const braziers = braziersOf(floor.plan, draft.arena, sconces);
     drawn.add(...sconceMeshes(sconces), ...brazierMeshes(braziers));
     const fires: Flame[] = [];
@@ -746,14 +756,15 @@ function floorModelOf(tuning: TuningData, name: string): THREE.Object3D | null {
       if (o instanceof THREE.PointLight) fires.push({ x: o.position.x, y: o.position.y, z: o.position.z, colour: o.color.getHex() });
     });
     drawn.userData.flames = [...sconces, ...braziers, ...artFlames(dressed.values()), ...fires];
-    drawn.userData.lava = lavaPointsOf(floor.plan);
-    drawn.userData.glow = glowUniforms(glowMapOf(floor.plan, drawn.userData.flames as Flame[]));
+    drawn.userData.lava = lavaPointsOf(lit);
+    drawn.userData.glow = glowUniforms(glowMapOf(lit, drawn.userData.flames as Flame[]));
     // Its clutter (rubble, bones, cobwebs, chains, cracked tiles), its webs lit by those flames.
     drawn.add(clutterModel(clutterOf(floor.plan, draft.arena, { fireRadius: tuning.delver.fireRadius, flames: drawn.userData.flames as Flame[], braziers, dressed: new Set(dressed.keys()) })));
     model = drawnMapModel(drawn);
     const { group, loaded } = roomArt(dressed.values(), drawn.userData.glow as GlowUniforms);
     model.add(group);
-    model.userData.loaded = loaded;
+    const kit = bareKit && theme ? layTheme(model, theme, { ...bareKit, keep: [...sconces, ...braziers] }, pillars, drawn.userData.glow as GlowUniforms) : undefined;
+    model.userData.loaded = Promise.all([loaded, kit]).then(() => undefined);
     if (floorModels.size >= KEPT_FLOOR_MODELS) {
       // The oldest goes: never the one just asked for, nor the one still drawn (one of the two latest before it: the Stage swaps settings in
       // order, and builds at most the next Floor's ahead, `prepare`).
@@ -787,9 +798,13 @@ function roomModelOf(tuning: TuningData, name: string): THREE.Object3D | null {
     const room = built.source.brushes.find((b) => b.kind === 'enclosure')!;
     const art = dressedRoom(built.room.name, room.rect, built.source.brushes);
     const dressed = art ? [art] : [];
-    const drawn = mapModel(built.source, draft, new Set(), dressedBlocks(dressed));
+    const theme = built.room.theme;
     const pillars = built.source.brushes.flatMap((b) => (b.kind === 'block' ? [b.rect] : []));
-    const pools = built.source.brushes.flatMap((b) => (b.kind === 'hazard' && b.hazard === 'lava' ? [b] : []));
+    // Its theme's kit, as over a Delver Floor's Halls: every Brush is this one Hall's.
+    const kit: KitFloor | null = !art && hasKit(theme) ? { seed: 1, halls: [kitHallOf(room, built.room.top)], passages: [], brushes: built.source.brushes, draft, keep: [], bare: [], doors: [] } : null;
+    const square = kit ? kitPillars(kit.halls, built.source.brushes) : [];
+    const drawn = mapModel(madeOver(built.source, theme), draft, new Set(), new Set([...dressedBlocks(dressed), ...square.map((b) => b.id)]), deadlyLook(theme));
+    const pools = pitLook(theme) !== 'lava' ? [] : built.source.brushes.flatMap((b) => (b.kind === 'hazard' && b.hazard === 'lava' ? [b] : []));
     const sconces = art ? [] : sconcesOf({ halls: [{ kind: 'Fight', rects: [room.rect], pillars, top: built.room.top }], passages: [] }, built.arena);
     if (sconces.length > 0) drawn.add(...sconceMeshes(sconces));
     const fires: Flame[] = [];
@@ -803,7 +818,8 @@ function roomModelOf(tuning: TuningData, name: string): THREE.Object3D | null {
     model = drawnMapModel(drawn);
     const { group, loaded } = roomArt(dressed, drawn.userData.glow as GlowUniforms);
     model.add(group);
-    model.userData.loaded = loaded;
+    const kitted = kit && theme ? layTheme(model, theme, { ...kit, keep: sconces }, square, drawn.userData.glow as GlowUniforms) : undefined;
+    model.userData.loaded = Promise.all([loaded, kitted]).then(() => undefined);
     if (roomModels.size >= KEPT_ROOM_MODELS) {
       const oldest = roomModels.keys().next().value!;
       disposeModel(roomModels.get(oldest)!);

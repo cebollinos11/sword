@@ -6,6 +6,7 @@
  * Most sounds come from a Tick's events; a Duel starting and the Match
  * ending come from the Match's own events.
  */
+import { arenaTheme, pitLook } from '../render/themeLook';
 import type { UiCue } from './ui';
 import { clamp } from '../math';
 import { CHASE, lostWeaponAt, TICK_SECONDS, whirlwindTimings, type CrowdState, type DaggerState, type DeathCause, type Direction, type FighterState, type MatchEvent, type SimEvent, type SimState, type StepPace, type Vec3 } from '../sim';
@@ -264,11 +265,13 @@ export interface LandCue extends Placed {
   readonly surface: Surface;
 }
 
-/** A Fighter fell (its Death): its death cry, and a hiss of Lava or a splash of Water (with no cry recorded, a deep, final blow). */
+/** A Fighter fell (its Death): its death cry, and a hiss of Lava (or the bite of a pit's spikes) or a splash of Water (with no cry recorded, a deep, final blow). */
 export interface DeathCue extends Placed, Voiced {
   readonly sound: 'Death';
   readonly fighter: number;
   readonly cause: DeathCause;
+  /** Present where the lava is drawn as a pit of spikes (`themeLook.ts`): they are heard in its place. */
+  readonly spiked?: true;
 }
 
 /** A Throw entered Release: the dagger whooshes out of the hand; a Spear (`look`) with a heavier, lower whoosh, a Fuma with a whirl, a hook as a Spear. */
@@ -710,7 +713,7 @@ export function soundCues(events: readonly SimEvent[], now?: SimState, tuning?: 
         if (e.phase === 'Down') cues.push({ sound: 'BodyFall', fighter: e.fighter, surface, at: body(e.fighter) });
         break;
       case 'Death':
-        cues.push({ sound: 'Death', fighter: e.fighter, cause: e.cause, at: body(e.fighter) });
+        cues.push({ sound: 'Death', fighter: e.fighter, cause: e.cause, ...(e.cause === 'Lava' && now?.arena !== undefined && tuning && pitLook(arenaTheme(tuning, now.arena)) === 'spikes' ? { spiked: true as const } : {}), at: body(e.fighter) });
         break;
       case 'PunchLanded':
         if (e.absorbed) {

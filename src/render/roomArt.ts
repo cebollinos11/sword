@@ -144,7 +144,7 @@ export function layRoom(r: DressedRoom, model: THREE.Object3D): THREE.Mesh[] {
 }
 
 /** `meshes` made ready to draw as the rest of the Floor is: Lambert materials, textured by name, lit by the Floor's baked glow. */
-function drawn(meshes: THREE.Mesh[], glow: GlowUniforms | undefined): THREE.Mesh[] {
+export function drawnMeshes(meshes: THREE.Mesh[], glow: GlowUniforms | undefined): THREE.Mesh[] {
   for (const mesh of meshes) {
     const from = mesh.material as THREE.MeshStandardMaterial;
     const m = new THREE.MeshLambertMaterial({ name: from.name, color: from.color, emissive: from.emissive, emissiveIntensity: from.emissiveIntensity, side: from.side });
@@ -171,7 +171,7 @@ export function roomArt(rooms: Iterable<DressedRoom>, glow: GlowUniforms | undef
   for (const r of rooms) {
     const plain = new MeshBuckets();
     for (const { rect, top } of r.blocks) plain.box(MATERIAL_LOOKS.stone, rect.x0, r.y - 1, rect.z0, rect.x1, top, rect.z1);
-    const standIns = drawn(plain.meshes(), glow);
+    const standIns = drawnMeshes(plain.meshes(), glow);
     if (standIns.length > 0) group.add(...standIns);
     waits.push(
       modelOf(r.name)
@@ -181,7 +181,7 @@ export function roomArt(rooms: Iterable<DressedRoom>, glow: GlowUniforms | undef
             m.geometry.dispose();
             (m.material as THREE.Material).dispose();
           }
-          group.add(...drawn(layRoom(r, model), glow));
+          group.add(...drawnMeshes(layRoom(r, model), glow));
         })
         .catch((e: unknown) => console.error(`Room model "${r.name}" failed to load`, e)),
     );

@@ -15,7 +15,7 @@
 import { ATTACK, companionSlot, inDuel, presentPlayers, RESPAWN, traitorOf, type MapObjective, type MatchConfig, type SimState } from '../sim';
 import type { BattleTuning } from '../tuning';
 import { objectiveLetter } from './objectiveMarks';
-import { LAVA_MAP_COLOUR } from './delverLava';
+import { pitMapColour } from './themeLook';
 import { delverDoorStubs, delverMapMarks, markLabel, type DelverMapStatus } from './delverMapMarks';
 import { paintKeyGlyph } from './keyGlyph';
 import { ALLY, ENEMY, fillPolygon, INK, INK_FADED, ME, paintArrow, paintPlan, paintSlantStub, paintStub, paintText, paperSheet, type PixelRect } from './parchment';
@@ -186,8 +186,8 @@ export class Minimap {
         return h.rects.map((rect) => ({ ...box(rect), kind: h.kind }));
       }),
     );
-    // The revealed Halls' lava, orange over their floor (Stage 7d).
-    ctx.fillStyle = LAVA_MAP_COLOUR;
+    // The revealed Halls' lava, orange over their floor (Stage 7d), or a castle's spiked pits, dark.
+    ctx.fillStyle = pitMapColour(plan.theme);
     for (const h of plan.halls.filter((_, i) => isRevealed(revealed, i))) {
       // A free pool (a drawn room's, free Brushes Stage 5; a rolled Hall's free pit, river or trough, Stage 7) by its outline, not its bounds.
       if ((h.feature?.kind === 'room' && h.feature.brushes.some((b) => b.kind === 'hazard' && isFree(b))) || h.lava?.outlines?.some((o) => o.length > 0)) {
