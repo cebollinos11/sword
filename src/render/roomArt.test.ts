@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { beforeAll, describe, expect, it } from 'vitest';
 import art from '../../data/delver/roomArt.json';
-import { SIDES, type Side } from '../map/source';
+import { SIDES, type GroundPoint, type Side } from '../map/source';
 import { arenaOf } from '../sim/arena';
 import { arenaTuning, floorArenaName, floorOf } from '../sim/delver';
 import { LEVEL_RISE } from '../sim/delver/dims';
@@ -41,10 +41,19 @@ beforeAll(async () => {
 /** Room `name` in the room frame, with doorways in use on `doors`. */
 const standing = (name: string, doors: readonly Side[], over: Partial<DressedRoom> = {}): DressedRoom => ({ name, frame: 0, x: 0, y: 0, z: 0, shift: [0, 0], doors: new Set(doors), blocks: [], ...over });
 
+/** How far (x, z) is from the segment a to b (m). */
+function offRail(a: GroundPoint, b: GroundPoint, x: number, z: number): number {
+  const [dx, dz] = [b.x - a.x, b.z - a.z];
+  const t = Math.max(0, Math.min(1, ((x - a.x) * dx + (z - a.z) * dz) / (dx * dx + dz * dz)));
+  return Math.hypot(x - a.x - dx * t, z - a.z - dz * t);
+}
+
 /** Whether (x, z) is in something solid at height `y`: past a wall, in a Block, or in a Platform or Ramp higher than the floor at `from`. */
 function solidAt(room: DrawnRoom, x: number, z: number, y: number, from: number): boolean {
   if (Math.abs(x) >= room.half[0] || Math.abs(z) >= room.half[1]) return true;
   if (room.brushes.some((b) => b.kind === 'block' && x >= b.rect.x0 && x <= b.rect.x1 && z >= b.rect.z0 && z <= b.rect.z1)) return true;
+  // A Rail stops a Fighter as a Wall does: what is laid on and round it (a table, a pew, a tomb) is no further in the way.
+  if (room.brushes.some((b) => b.kind === 'rail' && y > b.y - 0.1 && y <= b.y + b.height + 1 && offRail(b.a, b.b, x, z) < 0.06)) return true;
   const floor = roomFloorAt(room, x, z);
   return floor !== null && floor > from + 0.3 && y <= floor + 0.25;
 }
@@ -89,9 +98,10 @@ describe('the themed rooms', () => {
     }
   });
 
-  it('come two to a theme: castle, palace, cave and hell', () => {
-    const themes = Object.keys(art).map((name) => drawnRoom(name).theme).sort();
-    expect(themes).toEqual(['castle', 'castle', 'cave', 'cave', 'hell', 'hell', 'palace', 'palace']);
+  it('are nine of a castle, and two each of a palace, a cave and hell', () => {
+    const count: Record<string, number> = {};
+    for (const name of Object.keys(art)) count[drawnRoom(name).theme!] = (count[drawnRoom(name).theme!] ?? 0) + 1;
+    expect(count).toEqual({ castle: 9, cave: 2, hell: 2, palace: 2 });
   });
 
   it('are textured by name, but for what is meant to be plain', () => {

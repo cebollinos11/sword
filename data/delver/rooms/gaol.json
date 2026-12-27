@@ -3,6 +3,7 @@
   "half": [12, 12],
   "doorways": {"n": 0, "e": 0, "s": 0, "w": 0},
   "centre": [0, 0],
+  "weight": 2,
   "material": "dungeon",
   "theme": "castle",
   "brushes": [

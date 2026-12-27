@@ -5,7 +5,6 @@
   "centre": [-4,-6],
   "island": 5,
   "weight": 6,
-  "theme": "castle",
   "brushes": [
     {"kind":"platform","id":"cliff-0","outline":[{"x":-13,"z":6.5},{"x":-7,"z":8},{"x":-7,"z":13},{"x":-13,"z":13}],"top":2,"material":"basalt"},
     {"kind":"platform","id":"cliff-1","outline":[{"x":-7,"z":8},{"x":-3,"z":8},{"x":-3,"z":13},{"x":-7,"z":13}],"top":2,"material":"basalt"},

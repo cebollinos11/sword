@@ -5,7 +5,6 @@
   "centre": [0,-4],
   "kinds": ["Fight","Empty","Stairs"],
   "duel": true,
-  "weight": 2,
   "theme": "castle",
   "brushes": [
     {"kind":"platform","id":"terrace","rect":{"x0":-12,"z0":4,"x1":12,"z1":12},"top":2,"material":"brick"},

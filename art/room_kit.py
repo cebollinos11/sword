@@ -286,6 +286,10 @@ class Room:
         for b in self.raw['brushes']:
             if b['kind'] == 'block' and b['rect']['x0'] <= x <= b['rect']['x1'] and b['rect']['z0'] <= z <= b['rect']['z1']:
                 return True
+            if b['kind'] == 'rail' and b['y'] - 0.1 < y <= b['y'] + b['height'] + 0.9:
+                (ax, az), (bx, bz) = ((b[k]['x'], b[k]['z']) for k in 'ab')
+                if abs(x - ax) <= 0.06 and min(az, bz) <= z <= max(az, bz) and ax == bx or abs(z - az) <= 0.06 and min(ax, bx) <= x <= max(ax, bx) and az == bz:
+                    return True
         there = self.floor(x, z)
         return there > floor + 0.3 and y <= there + 0.25
 
@@ -293,7 +297,7 @@ class Room:
         """`p`, drawn back to `OUT` from the nearest solid if it stands further out within a Fighter's reach."""
         x, y, z = p
         floor = self.floor(x, z)
-        if y >= floor + REACH or self.solid(x, z, y, floor):
+        if y >= floor + REACH or y < floor or self.solid(x, z, y, floor):
             return p
         for k in range(1, 50):
             d = k * 0.04

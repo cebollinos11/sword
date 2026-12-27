@@ -3,7 +3,7 @@
   "half": [13, 13],
   "doorways": {"n": 1, "e": 0, "s": 0, "w": 0},
   "centre": [0, -4],
-  "weight": 8,
+  "weight": 14,
   "material": "keep",
   "theme": "castle",
   "brushes": [

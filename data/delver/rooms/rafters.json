@@ -14,7 +14,6 @@
     0
   ],
   "duel": true,
-  "weight": 2,
   "theme": "castle",
   "brushes": [
     {"kind":"platform","id":"north-walk","rect":{"x0":-12,"z0":10,"x1":12,"z1":12},"top":4,"material":"wood"},
