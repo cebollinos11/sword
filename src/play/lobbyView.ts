@@ -8,7 +8,7 @@
  * the Skirmish setup, the online Room Lobby and the in-game Match setup alike; who may change what follows the Lobby
  * (the host edits Seats and settings, everyone their own Weapon and Seat).
  */
-import { ARENA_SEED_RANGE, attackTimings, DIRECTIONS, MATCH_FORMATS, MAX_TEAM_SIZE, OPEN_FIELD, duelRooms, parseGeneratedName, parseRoomArena, roomArenaName } from '../sim';
+import { ARENA_SEED_RANGE, MATCH_FORMATS, MAX_TEAM_SIZE, OPEN_FIELD, duelRooms, parseGeneratedName, parseRoomArena, roomArenaName } from '../sim';
 import { armySizeCap, battleMapPicked, DEFAULT_STYLE, RANDOM_PICK, standardArmySize, startingTickets, storedSize, throwableNames, throwableTuning, THROWING_DAGGERS, type BattleKnobs, type BattleMapLobby, type Size, type TuningData } from '../tuning';
 import { duelTroopTier, resolveTroop, troopLabel, type ResolvedTroop, type TroopRef } from '../sim/delver';
 import { teamColour } from '../render/fighterView';
@@ -1018,30 +1018,6 @@ function battleKnobsBlock(ctx: LobbyViewContext, state: LobbyState): HTMLElement
   return section('Battle options', ...rows, note, reset);
 }
 
-// --- Your Weapon ---
-
-/**
- * Each Weapon's Speed bar on its card (0..1, the fastest 1): how fast it swings, the inverse of its mean Wind-up plus
- * Release Ticks (`attackTimings`, so its Motions and Tempo) over the Directions it attacks in. Not `speed`, the reference
- * Blade Speed damage is read against, which says nothing of how soon a swing lands (the Flail's is the roster's highest).
- * A Spin-up held longer is not counted: this is the swing at its quickest.
- */
-export function swingSpeedBars(tuning: TuningData): Readonly<Record<string, number>> {
-  const known = swingBars.get(tuning);
-  if (known) return known;
-  const swing = (name: string): number => {
-    const ticks = (tuning.weapons[name]!.attacks ?? DIRECTIONS).map((d) => attackTimings(tuning, name, d).releaseEnd);
-    return 1 / (ticks.reduce((a, b) => a + b, 0) / ticks.length);
-  };
-  const speeds = Object.keys(tuning.weapons).map((name) => [name, swing(name)] as const);
-  const top = Math.max(...speeds.map(([, v]) => v));
-  const bars = Object.fromEntries(speeds.map(([name, v]) => [name, v / top]));
-  swingBars.set(tuning, bars);
-  return bars;
-}
-/** The bars for each Tuning Data seen: they depend on nothing else, and the Lobby redraws on every pick. */
-const swingBars = new WeakMap<TuningData, Readonly<Record<string, number>>>();
-
 // --- You: your Fighter and your Weapon ---
 
 /** Your Fighter, live over the hall behind the menu; a still picture of your Body where there is no WebGL. */
@@ -1058,7 +1034,7 @@ function figureBlock(ctx: LobbyViewContext, state: LobbyState, mine: Member | un
   return figure;
 }
 
-/** Your Weapon as a grid of pictures, its name, grip and bars under it, and your Throwable. */
+/** Your Weapon as a grid of pictures, its name and grip under it, and your Throwable. */
 function armsBlock(ctx: LobbyViewContext, state: LobbyState, mine: Member): HTMLElement {
   const grid = h('div', 'lb-weapons');
   grid.setAttribute('aria-label', 'Your Weapon');
@@ -1075,9 +1051,8 @@ function armsBlock(ctx: LobbyViewContext, state: LobbyState, mine: Member): HTML
   }
   const picked = ctx.tuning.weapons[mine.weapon];
   const line = h('div', 'lb-weapon-line', null, h('span', 'lb-weapon-name', mine.weapon), picked ? h('span', '', picked.grip === 'twoHanded' ? 'Two-handed' : 'One-handed') : null);
-  const stats = picked ? weaponStats(ctx.tuning, picked) : null;
   const note = ctx.inGame ? h('p', 'lb-note', 'Changes apply when the Match restarts.') : null;
-  return h('div', 'lb-arms lb-panel menu-scroll', null, grid, line, stats, picksThrowables(state) ? throwablePicker(ctx, mine) : null, note);
+  return h('div', 'lb-arms lb-panel menu-scroll', null, grid, line, picksThrowables(state) ? throwablePicker(ctx, mine) : null, note);
 }
 
 /** Your Throwable (docs/plans/throwables.md, Stage 3): one button per kind, its icon and name, and what it does under them. Duels only. */
@@ -1104,16 +1079,4 @@ export function throwableLine(tuning: TuningData, name: string): string {
   const hit = t.onHit === 'knockdown' ? 'knocks down' : t.onHit === 'slow' ? 'wounds and slows' : 'staggers';
   const through = t.pierces ? ', cuts through everyone in its path' : '';
   return `${t.count} a Duel · ${hit}${through} · ${blocked}`;
-}
-
-/** The picked Weapon's Reach, Damage and Speed bars, each against the roster's best. */
-function weaponStats(tuning: TuningData, w: TuningData['weapons'][string]): HTMLElement {
-  const roster = Object.values(tuning.weapons);
-  const top = (k: 'length' | 'damage') => Math.max(...roster.map((x) => x[k]));
-  const stat = (label: string, value: number, max: number) => {
-    const bar = h('span', 'stat-fill');
-    bar.style.width = `${Math.round((100 * value) / max)}%`;
-    return h('span', 'stat', null, h('span', 'stat-label', label), h('span', 'stat-bar', null, bar));
-  };
-  return h('div', 'lb-weapon-stats', null, stat('Reach', w.length, top('length')), stat('Damage', w.damage, top('damage')), stat('Speed', swingSpeedBars(tuning)[w.name]!, 1));
 }
