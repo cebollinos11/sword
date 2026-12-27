@@ -12,7 +12,8 @@ import { HEADROOM, KIT_BOUNDS, kitFloorOf, kitPillars, layKit, type KitPiece } f
 
 /** The theme's kit laid on real generated Floors (docs/plans/castle-dungeon.md): what the plan's "Done when" asks of it, read off the pieces. */
 const tuning = loadTuningData();
-const FLOORS: readonly (readonly [number, number])[] = [[1, 1], [2, 5], [3, 9], [5, 7]];
+// `KIT_FLOORS=all` checks Floors 1, 5 and 9 of ten seeds (about a minute); a run of the suite, four Floors.
+const FLOORS: readonly (readonly [number, number])[] = process.env.KIT_FLOORS === 'all' ? [1, 5, 9].flatMap((n) => Array.from({ length: 10 }, (_, k) => [k + 1, n] as const)) : [[1, 1], [2, 5], [3, 9], [5, 7]];
 const built = new Map<string, ReturnType<typeof build>>();
 function build(seed: number, n: number) {
   const { plan, source, battle } = floorOf(tuning, floorArenaName(seed, n))!;
@@ -74,9 +75,9 @@ describe('the castle kit laid over a Floor', () => {
     const blocks = [...source.brushes.flatMap((b) => (b.kind === 'block' ? [b.rect] : [])), ...floor.halls.flatMap((h) => (h.skin ? h.pillars : []))];
     const height = (x: number, z: number, under: number) => Math.max(-Infinity, ...surfacesAt(arena, x, z).filter((j) => !map.walk[j]!.roof).map((j) => surfaceHeight(arena, j, x, z)).filter((y) => y < under));
     const walls = map.walls;
-    // Within 0.45 m of a wall's face (drawn up to 0.3 m off its line), of a Block, or of a ledge's edge.
+    // `y` is 0.1 m over the floor, so a ledge is a floor 0.2 m higher. Within 0.45 m of a wall's face (drawn up to 0.3 m off its line), of a Block, or of a ledge's edge.
     const near = (x: number, y: number, z: number): boolean =>
-      [0, 1, 2, 3, 4, 5, 6, 7].some((k) => height(x + 0.45 * Math.cos((k * Math.PI) / 4), z + 0.45 * Math.sin((k * Math.PI) / 4), y + 2.5) > y + 0.2) ||
+      [0, 1, 2, 3, 4, 5, 6, 7].some((k) => height(x + 0.45 * Math.cos((k * Math.PI) / 4), z + 0.45 * Math.sin((k * Math.PI) / 4), y + 2.5) > y + 0.1) ||
       blocks.some((r) => Math.hypot(Math.max(r.x0 - x, 0, x - r.x1), Math.max(r.z0 - z, 0, z - r.z1)) < 0.47) ||
       walls.some((w) => {
         if (w.top < y - 0.9 || w.bottom > y + 0.1) return false;
@@ -97,7 +98,7 @@ describe('the castle kit laid over a Floor', () => {
           if (floors.length === 0) continue;
           const y = Math.max(...floors);
           if (!near(c.x, Math.max(lowest, y + 0.1), c.z)) {
-            out.push(`${r.id} ${p.part} at ${c.x.toFixed(1)}, ${lowest.toFixed(1)}, ${c.z.toFixed(1)} over ${y.toFixed(1)}`);
+            out.push(`${r.id} ${p.part} at ${c.x.toFixed(1)}, ${lowest.toFixed(2)} to ${highest.toFixed(2)}, ${c.z.toFixed(1)} over ${y.toFixed(2)}`);
             break;
           }
         }

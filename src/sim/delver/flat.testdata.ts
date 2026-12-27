@@ -175,11 +175,12 @@ export function plainHalls(tuning: TuningData): TuningData {
   return { ...t, delver: { ...t.delver, floor: { ...f, shapes: { ...f.shapes, percent: 0 }, pillars: { ...f.pillars, percent: 0 } } } };
 }
 
-/** `tuning` without `delver.floor.themes` and the castle's own new rooms (docs/plans/castle-dungeon.md): every room dealt on every Floor, caverns and diamond pillars rolled, so a Floor is the one of `DELVER_VERSION` 45. */
+/** `tuning` without `delver.floor.themes` and the castle's own new rooms (docs/plans/castle-dungeon.md): every room dealt on every Floor, caverns and diamond pillars rolled, the rooms picked by their weights then, so a Floor is the one of `DELVER_VERSION` 45. */
 export function noThemes(tuning: TuningData): TuningData {
   const { themes: _, ...floor } = tuning.delver.floor;
   const old = new Set(['gaol', 'crypt', 'divan', 'alcazar', 'geode', 'grotto', 'maw', 'brimstone']);
-  const drawnRooms = floor.drawnRooms.filter((r) => old.has(r.name) || !(r.name in roomArt));
+  const weights: Readonly<Record<string, number>> = { bastion: 2, crypt: 8, gaol: 1, rafters: 2 };
+  const drawnRooms = floor.drawnRooms.filter((r) => old.has(r.name) || !(r.name in roomArt)).map((r) => (r.name in weights ? { ...r, weight: weights[r.name]! } : r));
   return { ...tuning, delver: { ...tuning.delver, floor: { ...floor, drawnRooms } } };
 }
 

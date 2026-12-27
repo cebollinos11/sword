@@ -1,6 +1,6 @@
 # Room art: drawn rooms modelled in Blender
 
-> Status: done (2026-12-27). Eight themed rooms, two to a theme, in the Delver's Floors.
+> Status: done (2026-12-27). Eight themed rooms, two to a theme; seven more of a castle came with `castle-dungeon.md`, which also keeps the other themes' rooms out of Runs until a tier has their theme.
 
 The user asked for custom rooms modelled in Blender for the Delver, for more variety: a medieval castle's dungeon, an Arabian palace, a magical cave and the pits of hell.
 
@@ -10,6 +10,13 @@ The user asked for custom rooms modelled in Blender for the Delver, for more var
 |---|---|---|---|
 | Castle | **gaol** | 24 × 24 | Four barred cells round a vaulted crossing, with a drain in its floor. |
 | Castle | **crypt** | 26 × 26 | A ribbed vault on four columns, and a choir 2 m up with tombs in its face. |
+| Castle | **greathall** | 26 × 26 | A Boss room: a throne under a canopy on its dais, laid tables, banners. |
+| Castle | **cells** | 24 × 24 | Barred cells on two storeys, two galleries 2 m up that face each other. |
+| Castle | **torture** | 20 × 20 | A floor sunk under two ledges: a hearth for the irons, a rack, a wheel, cages. |
+| Castle | **chapel** | 20 × 26 | Pews to fight round, coloured glass, the altar on a choir 2 m up. |
+| Castle | **catacombs** | 24 × 24 | Lanes 2 m wide between walls of the dead, two crypts up a stair. |
+| Castle | **armoury** | 24 × 24 | A forge as wide as a gate, a loft round and behind it, racks of arms. |
+| Castle | **cellars** | 20 × 20 | Barrel vaults on squat piers, great tuns, casks: short sight lines. |
 | Palace | **divan** | 26 × 26 | A pavilion of striped arches over a carpet, daises 1 m up in two corners. |
 | Palace | **alcazar** | 20 × 26 | Arcades beside a water channel, and a stair up to a throne end 2 m up. |
 | Cave | **geode** | 26 × 26 | Giant crystals, a rock shelf 2 m up along the north side. |
@@ -29,10 +36,9 @@ How they look: `delver-rooms/themed-rooms.jpg`.
 - **Cost**: 13,000 to 29,000 triangles and 11 to 26 draw calls with the walls and floor a room, one mesh per material, 190 to 380 kB a file.
 - **The rule for a model**: below 3.2 m over the floor under it, nothing stands more than 0.45 m out from a wall, a Block or a Platform's side, but what lies flat on the floor. A Fighter would walk through it. `Room.tuck` (`art/room_kit.py`) draws back what does, and `src/render/roomArt.test.ts` checks every surface.
 
-- **How often**: about seven a Run (30 Runs of 9 Floors, plans only: castle 2.3, palace 1.8, cave 1.9, hell 1.0). A 26 m room fits fewer Halls than a 24 m or 20 m one whatever its `weight`, so gaol, alcazar and grotto are met most.
+- **A Rail is solid** to that rule: a table, a pew or a tomb is laid on one.
+- **How often**, before castle Floors: about seven a Run (30 Runs of 9 Floors, plans only: castle 2.3, palace 1.8, cave 1.9, hell 1.0). A 26 m room fits fewer Halls than a 24 m or 20 m one whatever its `weight`, so gaol, alcazar and grotto are met most.
 - **Build time**: no slower (38 Floors, 749 ms with the rooms, 775 without).
-
-`DELVER_VERSION` is 45.
 
 ## Changing or adding one
 

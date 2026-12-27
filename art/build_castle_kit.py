@@ -214,7 +214,8 @@ def walls():
         K.part(name, BACK)
         heraldry(K, ident, 0, 1.5, 3.9, 1.15, cloth, charge)
     K.part('knight', BACK)
-    knight(K, ident, 0, 0.35)
+    # A little flatter than the crypt's: his sword would stand out of the wall's reach.
+    knight(K, lambda u, y, d: (u, y, d * 0.88), 0, 0.35)
     K.part('shackles', BACK)
     for k in (-0.34, 0.34):
         K.box('MetalIron', k - 0.08, 1.95, 0, k + 0.08, 2.12, 0.07, ident)

@@ -15,12 +15,12 @@ import { surfacesAt } from '../ground';
 import { hashValue } from '../hash';
 import { centreDry } from './edges';
 import { LAVA_CENTRE, OCTAGON_CUT_MIN, OUTLINE_KEEP } from './dims';
-import { everyFloorRests, noAngled, noFreeHalls, noRooms, noSkeleton } from './flat.testdata';
+import { noThemes, everyFloorRests, noAngled, noFreeHalls, noRooms, noSkeleton } from './flat.testdata';
 import { flatOf, insetBy, keepsOff, octagonOutline, pullIn } from './geometry';
 import { delverFloor, isBossFloor, judgePlan, onlyDais, onlyHall, onlyLava, onlyPillars, planFloor, tierOf, type DelverFloor, type DelverHall, type FloorPlan } from './index';
 import { floorTuningOf } from './troops';
 
-const shipped = loadTuningData();
+const shipped = noThemes(loadTuningData());
 const planOf = (t: TuningData, seed: number, floor: number): FloorPlan => planFloor(floorTuningOf(t.delver, floor), seed, floor, 0, isBossFloor(t.delver, floor), tierOf(t.delver, floor));
 const judged = (t: TuningData, p: FloorPlan): string[] => judgePlan(floorTuningOf(t.delver, p.floor), p, t.battle.field.size, t.battle);
 const CASES = Array.from({ length: 20 }, (_, k) => [k + 1, (k % 9) + 1] as const);

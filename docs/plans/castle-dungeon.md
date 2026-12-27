@@ -1,6 +1,6 @@
 # Castle dungeon: the whole Floor looks like the themed rooms
 
-> Status: scope agreed with the user (2026-12-27), not started. The prompt for a new session is at the end.
+> Status: done (2026-12-27). "What was built" says what differs from the Design, and why.
 
 The user likes how the themed rooms look (`room-art.md`) and wants the whole dungeon to look like the castle ones, **gaol** and **crypt**. Rewriting parts of the generator, and adding or removing rooms and code, is allowed.
 
@@ -61,6 +61,40 @@ The user likes how the themed rooms look (`room-art.md`) and wants the whole dun
 | cellars | 20 × 20 | Barrel vaults, rows of casks, short sight lines. |
 
 Rooms of 20 to 24 m are placed about three times as often as 26 m ones, whatever their `weight`. Each needs its own fight, not only its own look.
+
+## What was built
+
+**Theme** (`src/sim/delver/theme.ts`): `delver.floor.themes` names a theme by tier (the last one named covers the tiers after it), a room file has a `theme`, and a themed Floor deals only its own theme's rooms. A Hall's stone is its theme's, by its kind. Castle Floors roll no caverns and no diamond pillars. `DELVER_VERSION` 46.
+
+**Kit** (`art/build_castle_kit.py`): 72 parts in `public/models/kits/castle.glb`, and their bounds in `data/delver/castleKit.json`. `src/render/themeKit.ts` lays it (pure, seeded from the plan), `kitModel.ts` builds its meshes, `themeLook.ts` holds what else a theme changes: its stones and what Lava is drawn as.
+
+What differs from the Design:
+
+- **No size or pillar spacing was snapped to a bay.** The kit is laid along the walls as compiled, so it fits any length: carved parts keep their size and only plain lengths stretch. Floors keep their shapes.
+- **Stone is changed as it is drawn**, not in the room files (`madeOver`): the same file serves a Duel map and, later, another theme. Timber stays for Decks; a wooden Rail or Ramp is drawn in stone.
+- **A Hall's kit is at most four meshes** (stone surfaces, plain, glowing), its colours in the vertices: 20 to 50 draw calls in a Run's light rather than one a material.
+- **Hiding**: each Hall and Passage has its own meshes and bounds, and the camera's far plane already follows the fog, so nothing past it is drawn. No other hiding was needed.
+- **Danger is a spiked pit**, not a chasm: the spikes catch the lantern. Pale broken kerbs mark its edge, its floor is nearly black, and it gives no light. A death there sounds and bleeds as spikes do, the maps draw it dark, and the Aegis text names spikes.
+- **The knight** in the kit is a little flatter than the crypt's, and the nine modelled castle rooms bring their own trim: the kit is not laid in them.
+- **The gantry** is a walkway behind the forge, 2 m up, and the catacombs' **lower level** is the lanes, with two crypts 2 m over them: a drawn room may hold no Deck and no floor under its doorways' lowest.
+- **Tables, pews, tombs, the rack and the anvil** stand on a Rail, which stops a Fighter and can be jumped; `roomArt.test.ts` now counts a Rail as solid.
+
+**Rooms taken out of Runs**, judged on screenshots. The kit dressed each of them soundly, and still they read as shapes, not as parts of a castle:
+
+| Room | Why |
+|---|---|
+| helix | A ramp curled round a drum in an open floor. |
+| crescent | A half-moon ramp that leads round to nothing a castle has. |
+| pinwheel | Four triangular pits turned about a middle. |
+| fault | Zigzag cracks: a cave's, not masonry. |
+| throne | A bare disc in the largest room; the great hall replaces it. |
+| brink | Star-shaped causeways under a low roof. Still a Duel map. |
+
+The six palace, cave and hell rooms are out until a tier has their theme. All twelve stay in the Set Piece Gallery.
+
+**How often** (30 Runs, plans only): 18 to 27 different drawn rooms a Run (mean 23), 32 in all, of which 14 are modelled (2 before). `setPieces.rooms` did not need to change; the modelled rooms' weights went up and bastion's and rafters' down.
+
+**Checks**: `src/render/themeKit.test.ts` holds the kit to "Done when" on four Floors: framed doorways, dressed pillars, a plinth and a cornice in every Hall and Passage, nothing in a Fighter's way. `KIT_FLOORS=all npx vitest run --project fast src/render/themeKit.test.ts` does so on Floors 1, 5 and 9 of ten seeds.
 
 ## What the last session learned
 

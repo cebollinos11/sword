@@ -3,7 +3,8 @@ import { enclosureTop, type Brush } from '../../map/source';
 import { loadTuningData } from '../../tuning';
 import { buildFloor, delverFloor, floorName, highId, holeId, isFloorName, landingId, lavaId, onlySetPiece, pieceId, planFloor, floorSource, stepId, type BuiltFloor, type DelverFloor, type DelverHall, type DelverPassage, type SetPieceKind } from './index';
 import { checkMap } from '../../mapEditor/checks';
-import { flatHalls, flatRooms, fullFloors, noAngled, noLava, noRooms, noSetPieces, plainHalls } from './flat.testdata';
+import { FLOOR_THEMES } from './theme';
+import { noThemes, flatHalls, flatRooms, fullFloors, noAngled, noLava, noRooms, noSetPieces, plainHalls } from './flat.testdata';
 import { withFixtureRoom } from './rooms.testdata';
 import { deadly, groundBelow } from '../ground';
 import { floorTuningOf, isBossFloor, tierOf } from './troops';
@@ -26,7 +27,7 @@ describe('isFloorName', () => {
 
 describe('a Floor\'s source with turning Passages (Stage 7a)', () => {
   // No angled Passages (Stage 12): their pieces are not the width of a doorway (`angledPassages.test.ts` builds them).
-  const tuning = noAngled(fullFloors(loadTuningData()));
+  const tuning = noAngled(fullFloors(noThemes(loadTuningData())));
   let floors: DelverFloor[];
   beforeAll(() => {
     floors = [1, 2, 3, 4, 5, 6].map((seed) => delverFloor(tuning, seed, 1));
@@ -83,7 +84,7 @@ describe('a Floor\'s source with turning Passages (Stage 7a)', () => {
   }, 120_000);
 
   it('writes only `pass<n>` Passage Brushes on Stage 6\'s lattice (`flatRooms`), whose Floors are all straight', () => {
-    const bundled = flatRooms(loadTuningData());
+    const bundled = flatRooms(noThemes(loadTuningData()));
     for (const seed of [1, 2, 3]) {
       const plan = planFloor(bundled.delver.floor, seed, 1, 0, false);
       const source = floorSource(plan, bundled.battle.field.size);
@@ -98,7 +99,7 @@ describe('a Floor\'s source with turning Passages (Stage 7a)', () => {
 
 describe('a Floor\'s source with shaped and pillared Halls (Stage 7b)', () => {
   // Stage 7g's drawn rooms off (`noRooms`): a room's Blocks are its own, not a 7b Hall's.
-  const tuning = fullFloors(noRooms(loadTuningData()));
+  const tuning = fullFloors(noRooms(noThemes(loadTuningData())));
   let floors: DelverFloor[];
   beforeAll(() => {
     floors = [1, 2, 3, 4, 5, 6].map((seed) => delverFloor(tuning, seed, 1 + (seed % 3)));
@@ -139,7 +140,7 @@ describe('a Floor\'s source with shaped and pillared Halls (Stage 7b)', () => {
   });
 
   it('writes no Block, and the same bytes as the bundled data\'s, with the 7b knobs off (`plainHalls`)', () => {
-    const bundled = fullFloors(loadTuningData());
+    const bundled = fullFloors(noThemes(loadTuningData()));
     const plain = plainHalls(bundled);
     for (const [seed, floor] of [[1, 1], [2, 2], [3, 3]] as const) {
       const a = floorSource(planFloor(plain.delver.floor, seed, floor, 0, floor === 3), plain.battle.field.size);
@@ -156,7 +157,7 @@ describe('a Floor\'s source with shaped and pillared Halls (Stage 7b)', () => {
 
 describe('a Floor\'s source with vertical features and wrapped galleries (Stage 7c)', () => {
   // Stage 7f's set pieces off (`noSetPieces`): these Floors were found, and the Brush order written, on 7c's Floors.
-  const tuning = noSetPieces(fullFloors(loadTuningData()));
+  const tuning = noSetPieces(fullFloors(noThemes(loadTuningData())));
   let floors: DelverFloor[];
   beforeAll(() => {
     // Seeds 1 to 4 of Floors 1 to 3 (Floor 3 a Boss Floor): they hold every kind of feature and both wraps (asserted below).
@@ -297,7 +298,7 @@ describe('a Floor\'s source with vertical features and wrapped galleries (Stage 
   });
 
   it('is byte for byte the old source with the 7c knobs off (`flatHalls`): no feature Brush, no wrap Deck', () => {
-    const flat = flatHalls(loadTuningData());
+    const flat = flatHalls(noThemes(loadTuningData()));
     for (const [seed, floor] of [[1, 1], [2, 2], [3, 3]] as const) {
       const plan = planFloor(flat.delver.floor, seed, floor, 0, floor === 3);
       const source = floorSource(plan, flat.battle.field.size);
@@ -321,7 +322,7 @@ const distToCentre = (b: BuiltFloor, x: number, z: number, s: number) => distanc
 
 describe('a Floor\'s source with lava (Stage 7d)', () => {
   // Stage 7f's set pieces off (`noSetPieces`): these Floors were found on 7d's data.
-  const bundled = noSetPieces(loadTuningData());
+  const bundled = noSetPieces(noThemes(loadTuningData()));
   const on = bundled;
   const planOf = (tuning: typeof on, seed: number, floor: number) =>
     planFloor(floorTuningOf(tuning.delver, floor), seed, floor, 0, isBossFloor(tuning.delver, floor), tierOf(tuning.delver, floor));
@@ -523,7 +524,7 @@ describe('a Floor\'s source with lava (Stage 7d)', () => {
 });
 
 describe('a Floor\'s source with set pieces (Stage 7f)', () => {
-  const bundled = loadTuningData();
+  const bundled = noThemes(loadTuningData());
   const planOf = (tuning: typeof bundled, seed: number, floor: number) =>
     planFloor(floorTuningOf(tuning.delver, floor), seed, floor, 0, isBossFloor(tuning.delver, floor), tierOf(tuning.delver, floor));
   // Found by scanning seeds 1 to 6, Floors 1, 4 and 7, each on `onlySetPiece`: Uphills of 1 and 2 levels, Spirals of several bases and turns, Lava Bridges of 1 to 4 arms (one in a great hall).
@@ -664,7 +665,7 @@ describe('a Floor\'s source with set pieces (Stage 7f)', () => {
 });
 
 describe('a Floor\'s source with drawn rooms (Stage 7g)', () => {
-  const bundled = loadTuningData();
+  const bundled = noThemes(loadTuningData());
   const on = onlySetPiece(withFixtureRoom(noSetPieces(bundled)), 'room');
   const planOf = (tuning: typeof bundled, seed: number, floor: number) =>
     planFloor(floorTuningOf(tuning.delver, floor), seed, floor, 0, isBossFloor(tuning.delver, floor), tierOf(tuning.delver, floor));
@@ -736,6 +737,23 @@ describe('a Floor\'s source with drawn rooms (Stage 7g)', () => {
   it('writes today\'s source, byte for byte, with no room', () => {
     for (const [seed, floor] of [[1, 1], [1, 7], [4, 7]] as const) {
       expect(JSON.stringify(floorSource(planOf(noRooms(withFixtureRoom(bundled)), seed, floor), bundled.battle.field.size))).toBe(JSON.stringify(floorSource(planOf(noRooms(bundled), seed, floor), bundled.battle.field.size)));
+    }
+  });
+});
+
+describe('a castle Floor', () => {
+  it('is built in its theme\'s stone, with no cavern and no diamond pillar', () => {
+    const tuning = noRooms(loadTuningData());
+    const castle = FLOOR_THEMES.castle!;
+    for (const [seed, floor] of [[1, 3], [2, 5], [3, 9]] as const) {
+      const f = delverFloor(tuning, seed, floor);
+      expect(f.plan.theme).toBe('castle');
+      for (const h of f.plan.halls) {
+        expect(f.source.brushes.find((b) => b.id === h.id)).toMatchObject({ kind: 'enclosure', material: castle.halls[h.kind] });
+        expect(h.shape).not.toBe('cavern');
+        expect(h.pillarShape).not.toBe('diamond');
+      }
+      for (const b of f.source.brushes) if (/^pass\d+$/.test(b.id)) expect(b).toMatchObject({ material: castle.passage });
     }
   });
 });
