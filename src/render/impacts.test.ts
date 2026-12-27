@@ -1,7 +1,9 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { loadTuningData } from '../tuning';
-import { attack, hold, runDuel, createInitialState, duelPlacements } from '../sim';
-import { DISARM_SPARK, dustPuffs, FUMA_BOUNCE_SPARK, impactBursts } from './impacts';
+import { attack, hold, runDuel, createInitialState, duelPlacements, type SimState } from '../sim';
+import { bloodlessHits, DISARM_SPARK, dustPuffs, FUMA_BOUNCE_SPARK, impactBursts, ImpactEffects } from './impacts';
+import * as THREE from 'three';
+import { isBloodless } from './bodyModel';
 
 const tuning = loadTuningData();
 
@@ -157,5 +159,42 @@ describe('a Bind', () => {
     expect(at(30, true)).toEqual([]);
     const point = { x: 0, y: 1, z: 0 };
     expect(impactBursts({ fighters, events: [{ type: 'Disarmed', fighter: 1, by: 0, point, at: point, wrenched: true }] }, tuning).map((b) => b.kind)).toEqual(['Spark', 'Chamber']);
+  });
+});
+
+describe('Bodies that never bleed', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+  const run = runDuel(tuning, { distance: 1.2, a: attack('Overhead'), b: [] });
+
+  it('are the wraith and the skeleton', () => {
+    for (const b of ['wraith', 'bones']) expect(isBloodless(b), b).toBe(true);
+    for (const b of ['female', 'invisible', undefined]) expect(isBloodless(b), b).toBe(false);
+  });
+
+  it('burst in chips, and leave no blood on themselves or the Weapon', () => {
+    // The blood's sprites are painted on canvases, which Node has none of.
+    const g: unknown = new Proxy(() => g, { get: () => g, set: () => true });
+    vi.spyOn(THREE.TextureLoader.prototype, 'load').mockImplementation(() => new THREE.Texture());
+    vi.stubGlobal('document', { createElement: () => ({ getContext: () => g }) });
+    for (const dry of [false, true]) {
+      const impacts = new ImpactEffects(new THREE.Scene(), tuning);
+      impacts.bloodless = (i) => dry && i === 1;
+      run.states.forEach((s, t) => impacts.onTick(t, s));
+      expect(impacts.bodies.marksOf(1)).toHaveLength(dry ? 0 : 1);
+      expect(impacts.blades.marksOf(0)).toHaveLength(dry ? 0 : 1);
+    }
+    const bursts = run.states.flatMap((s) => impactBursts(s, tuning, bloodlessHits(s, tuning, (i) => i === 1)));
+    expect(bursts).toMatchObject([{ kind: 'Hit', bloodless: true }]);
+  });
+
+  it('include a Soldier of the Crowd by its Troop', () => {
+    const troop = tuning.battle.troops.findIndex((t) => t.teamBodies?.[0]?.includes('wraith'));
+    const crowd = { troop: [troop, troop], look: [0, 0], team: [0, 1] } as unknown as NonNullable<SimState['crowd']>;
+    const hit = (soldier: number) => ({ type: 'SoldierHit', thrower: 0, soldier, zone: 'head', point: { x: 0, y: 1, z: 0 }, damage: 9, travel: { x: 1, y: 0, z: 0 }, ground: 0, killed: true }) as const;
+    const dry = bloodlessHits({ crowd }, tuning, () => false);
+    expect([dry(hit(0)), dry(hit(1))]).toEqual([true, false]);
   });
 });

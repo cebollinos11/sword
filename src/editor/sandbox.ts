@@ -60,6 +60,7 @@ import { drawnPose, FighterView, teamColour } from '../render/fighterView';
 import { DaggerViews } from '../render/daggerView';
 import { cameraSight } from '../render/sight';
 import { canThrow } from '../sim/actions/throw';
+import { defaultBody, isBloodless } from '../render/bodyModel';
 import { ImpactEffects } from '../render/impacts';
 import { CameraShake } from '../render/cameraShake';
 import { FovShift } from '../render/fovShift';
@@ -696,6 +697,8 @@ export function startSandbox(container: HTMLElement, loaded: TuningData): void {
   const impacts = new ImpactEffects(stage.scene, tuning);
   impacts.effects = effects;
   impacts.sways = sways;
+  // Every Fighter here wears the default Body.
+  impacts.bloodless = () => isBloodless(defaultBody());
   // Only a live run's third-person camera shakes, on your Fighter (yellow); the orbit camera stays still.
   const shake = new CameraShake();
   // ...and only its view narrows and widens.

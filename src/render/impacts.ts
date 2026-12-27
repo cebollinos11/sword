@@ -4,13 +4,15 @@
  * events (ADR 0001); which burst or puff each event makes is pure, so it is tested headlessly.
  */
 import * as THREE from 'three';
-import { bindPoint, type SimState, type Vec3 } from '../sim';
+import { bindPoint, soldierBody, type SimEvent, type SimState, type Vec3 } from '../sim';
+import { arenaTuning } from '../sim/delver';
 import { projectileTuning, weaponByName, type TuningData } from '../tuning';
 import { BladeBlood, floorUnder } from './bladeBlood';
 import { BodyBlood } from './bodyBlood';
 import { BloodEffects, bloodSpurts, stumpGush, stumpPulses, stumpSpurts } from './blood';
 import type { EffectViews } from './effectView';
 import type { DrawnPose } from './fighterView';
+import { isBloodless } from './bodyModel';
 import { goreEnabled } from './gore';
 import type { BodySways } from './bodySway';
 import { Strikes } from './strike';
@@ -28,6 +30,25 @@ export interface ImpactBurst {
   readonly ring?: Vec3;
   /** The way a `Kick` drives its victim (a unit vector along the floor): its spray flies that way, and its ring opens across it. */
   readonly push?: { readonly x: number; readonly z: number };
+  /** A `Hit` or `Heavy` on a Body that never bleeds (`isBloodless`): pale chips instead of red bits. */
+  readonly bloodless?: true;
+}
+
+/** Whether an event drew its blow on a Body that never bleeds. */
+export type BloodlessHit = (e: SimEvent) => boolean;
+
+/**
+ * Which of a Tick's Hits landed on a Body that never bleeds: `fighter` tells for the Fighters, and a Soldier in the Crowd
+ * is asked by its Troop's look (`soldierBody`).
+ */
+export function bloodlessHits(duel: Partial<Pick<SimState, 'arena' | 'crowd'>>, tuning: TuningData, fighter: (i: number) => boolean): BloodlessHit {
+  return (e) => {
+    if (e.type === 'Hit' || e.type === 'DaggerHit') return fighter(e.defender);
+    if (e.type !== 'SoldierHit' || !duel.crowd) return false;
+    // A Delver Floor's Troops are its own (the Bosses and elites too).
+    const { battle } = duel.arena === undefined ? tuning : arenaTuning(tuning, duel.arena);
+    return isBloodless(soldierBody(battle, duel.crowd, e.soldier));
+  };
 }
 
 /** A Kick's burst by its outcome: a Knockdown at full strength, a Shove a light tap, one resisted (a Buckler Rim) between. */
@@ -86,7 +107,7 @@ export const DISARM_SPARK = 0.7;
 const BIND_SPARK_EVERY = 2;
 
 /** The bursts triggered by one Tick's events, in event order (strength: Blade Speed over the attacker's Weapon's reference speed). */
-export function impactBursts(duel: Pick<SimState, 'events' | 'fighters'>, tuning: TuningData): ImpactBurst[] {
+export function impactBursts(duel: Pick<SimState, 'events' | 'fighters'>, tuning: TuningData, bloodless: BloodlessHit = () => false): ImpactBurst[] {
   const bursts: ImpactBurst[] = [];
   // Two blades grinding in a Bind shed sparks where they cross.
   for (const f of duel.fighters) {
@@ -122,7 +143,7 @@ export function impactBursts(duel: Pick<SimState, 'events' | 'fighters'>, tuning
     // Light where a wave cuts, over the blood, or is Blocked.
     if ((e.type === 'DaggerHit' || e.type === 'SoldierHit' || e.type === 'DaggerBlocked') && e.kind !== undefined && projectileTuning(tuning, e.kind).arc) bursts.push({ kind: 'Wave', point: e.point, strength: 0.85 });
     if (e.type === 'DaggerHit' || e.type === 'SoldierHit') {
-      bursts.push({ kind: 'Hit', point: e.point, strength: Math.min(1, Math.max(0.3, e.damage / DAGGER_FULL_DAMAGE)) });
+      bursts.push({ kind: 'Hit', point: e.point, strength: Math.min(1, Math.max(0.3, e.damage / DAGGER_FULL_DAMAGE)), ...(bloodless(e) ? { bloodless: true } : {}) });
       continue;
     }
     if (e.type === 'DaggerBlocked') {
@@ -160,7 +181,7 @@ export function impactBursts(duel: Pick<SimState, 'events' | 'fighters'>, tuning
     const { speed } = weaponByName(tuning, duel.fighters[e.attacker]!.weapon);
     // A blade stopped by a Wall sparks off it like steel on steel.
     const kind = e.type !== 'Hit' ? 'Block' : e.heavy ? 'Heavy' : 'Hit';
-    bursts.push({ kind, point: e.point, strength: e.type === 'Block' && e.broken ? 1 : Math.min(1, Math.max(0.3, e.bladeSpeed / speed)) });
+    bursts.push({ kind, point: e.point, strength: e.type === 'Block' && e.broken ? 1 : Math.min(1, Math.max(0.3, e.bladeSpeed / speed)), ...(bloodless(e) ? { bloodless: true } : {}) });
   }
   return bursts;
 }
@@ -251,7 +272,7 @@ interface Look {
   readonly flashLife: number;
 }
 
-/** A Hit's or Heavy Blow's look with Blood & gore off (`goreEnabled`): its red bits are pale chips instead. */
+/** A Hit's or Heavy Blow's look with Blood & gore off (`goreEnabled`), or on a Body that never bleeds: its red bits are pale chips instead. */
 const CLEAN_COLOURS = [0xf2ead8, 0xd8cbb0, 0xb0a48c];
 
 const LOOKS: Record<ImpactBurst['kind'], Look> = {
@@ -454,6 +475,8 @@ export class ImpactEffects {
   effects: EffectViews | null = null;
   /** The bodies' sway, told of each Tick's blows as the strikes are (none: no blow jolts it). */
   sways: BodySways | null = null;
+  /** Whether Fighter `i`'s Body never bleeds (`isBloodless`): a Hit on it sheds and leaves no blood, and its stumps are dry. */
+  bloodless: (i: number) => boolean = () => false;
   private lastTick = -Infinity;
   /** Each body in pieces' time since its Death as last drawn (`DrawnPose.since`), so its stumps gush for the time gone by since. */
   private readonly bled: (number | undefined)[] = [];
@@ -475,18 +498,21 @@ export class ImpactEffects {
   }
 
   /** `tuning`: the Tuning Data the Duel is played with, if not the one this was made with (the Editor's live edits), so the stumps bleed where they are drawn. */
-  onTick(tick: number, duel: Pick<SimState, 'events' | 'fighters' | 'tick'> & Partial<Pick<SimState, 'arena'>>, tuning: TuningData = this.tuning): void {
+  onTick(tick: number, duel: Pick<SimState, 'events' | 'fighters' | 'tick'> & Partial<Pick<SimState, 'arena' | 'crowd'>>, tuning: TuningData = this.tuning): void {
     if (tick <= this.lastTick) return;
     this.lastTick = tick;
     this.blood.setArena(duel.arena);
     this.blood.setTick(tick);
+    const dry = bloodlessHits(duel, tuning, this.bloodless);
     if (this.washed()) {
-      for (const s of bloodSpurts(duel)) this.blood.spurt(s);
-      for (const s of stumpSpurts(duel, tuning)) this.blood.spurt(s, false);
-      this.blades.onTick(tick, duel);
-      this.bodies.onTick(tick, duel, tuning);
+      // Blood only comes of the Hits on Bodies that bleed.
+      const bleeding = { ...duel, events: duel.events.filter((e) => !dry(e)) };
+      for (const s of bloodSpurts(bleeding)) this.blood.spurt(s);
+      for (const s of stumpSpurts({ tick: duel.tick, fighters: duel.fighters.filter((_, i) => !this.bloodless(i)) }, tuning)) this.blood.spurt(s, false);
+      this.blades.onTick(tick, bleeding);
+      this.bodies.onTick(tick, bleeding, tuning);
     }
-    for (const b of impactBursts(duel, this.tuning)) this.burst(b);
+    for (const b of impactBursts(duel, this.tuning, dry)) this.burst(b);
     this.strikes.onTick(duel.tick, duel.events, tuning.fighter.hitStop, (attacker, defender) => kickPush(duel, attacker, defender));
     this.sways?.onTick(duel.events, (from, to) => kickPush(duel, from, to));
     this.effects?.onTick(duel);
@@ -528,7 +554,7 @@ export class ImpactEffects {
       // First seen in pieces: from its Death, unless the loop just jumped there (then it gushes from now on).
       const before = this.bled[i] ?? (this.sought ? since : 0);
       this.bled[i] = since;
-      if (since === undefined || before === undefined) return;
+      if (since === undefined || before === undefined || this.bloodless(i)) return;
       const pulses = stumpPulses(before, since);
       if (pulses.length === 0) return;
       const floor = floorUnder(pose!);
@@ -593,7 +619,7 @@ export class ImpactEffects {
     }
   }
 
-  private burst({ kind, point, strength, ring, push }: ImpactBurst): void {
+  private burst({ kind, point, strength, ring, push, bloodless }: ImpactBurst): void {
     const look = LOOKS[kind];
     const at = new THREE.Vector3(point.x, point.y, point.z);
     const by = kind === 'Ward' ? WARD_RING_SCALE : 1;
@@ -609,7 +635,7 @@ export class ImpactEffects {
     flash.flashRadius = look.flashRadius * (0.6 + 0.4 * strength);
     if (drive) flash.velocity.copy(drive).multiplyScalar(KICK_FOLLOW * strength);
     const count = Math.round(look.count * (0.5 + 0.5 * strength));
-    const colours = (kind === 'Hit' || kind === 'Heavy') && !goreEnabled() ? CLEAN_COLOURS : look.colours;
+    const colours = (kind === 'Hit' || kind === 'Heavy') && (bloodless || !goreEnabled()) ? CLEAN_COLOURS : look.colours;
     for (let k = 0; k < count; k++) {
       const colour = colours[Math.floor(Math.random() * colours.length)]!;
       const p = this.spawn(this.box, colour, at, look.life * (0.6 + 0.4 * Math.random()), look.gravity);
