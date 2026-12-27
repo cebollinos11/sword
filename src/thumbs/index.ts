@@ -17,7 +17,7 @@ import { weaponByName, type TuningData } from '../tuning';
 import { Stage } from '../render/stage';
 import { bakeSkies } from '../render/sky';
 import { drawnPose, FighterView, teamColour } from '../render/fighterView';
-import { ALL_BODIES, preloadBody, type BodyModelName } from '../render/bodyModel';
+import { BODY_MODELS, preloadBody, type BodyModelName } from '../render/bodyModel';
 import { arenaThumbName } from '../play/dom';
 import { battleMaps } from '../play/lobbyView';
 import { battleNameFor, OPEN_FIELD } from '../sim';
@@ -36,7 +36,7 @@ const HEAD_SIZE = { w: 128, h: 128 };
 /** A head's picture shows this much of the Body, top to bottom (m): the head and a little round it, within these. */
 const HEAD_SHOT = { room: 1.25, least: 0.4, most: 0.62 };
 /** Heads whose shot from the model itself is off: how much of the model (m) below its top is taken for the head (a hat's strings, a beard to the waist...). */
-const HEAD_TALL: Partial<Record<BodyModelName, number>> = { duelist: 0.42, duelist_old: 0.42, duelist_psx: 0.42, snowman: 0.44, jester: 0.42, seer: 0.42, pirate: 0.42 };
+const HEAD_TALL: Partial<Record<BodyModelName, number>> = { duelist: 0.42, snowman: 0.44, jester: 0.42, seer: 0.42, pirate: 0.42 };
 /** A neutral colour for the Bodies' Team-coloured parts in their own pictures. */
 const NEUTRAL = 0x8a8f99;
 
@@ -88,8 +88,8 @@ export async function startThumbs(container: HTMLElement, tuning: TuningData): P
     await save('arenas/random.webp', await arenaShot(container, random.tuning, RANDOM_SHOT, random.layout));
   }
   for (const map of battleMaps(tuning)) if (wanted(`battlemaps/${map.id}`)) await save(`battlemaps/${map.id}.webp`, await battleShot(container, tuning, map.id));
-  for (const body of ALL_BODIES) if (wanted(`bodies/${body}`)) await save(`bodies/${body}.webp`, await bodyShot(tuning, body));
-  for (const body of ALL_BODIES) if (wanted(`heads/${body}`)) await save(`heads/${body}.webp`, await headShot(tuning, body));
+  for (const body of BODY_MODELS) if (wanted(`bodies/${body}`)) await save(`bodies/${body}.webp`, await bodyShot(tuning, body));
+  for (const body of BODY_MODELS) if (wanted(`heads/${body}`)) await save(`heads/${body}.webp`, await headShot(tuning, body));
   say('done');
   document.title = 'Thumbnails done';
 }
