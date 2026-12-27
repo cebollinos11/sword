@@ -106,6 +106,8 @@ export interface ClutterContext {
   readonly flames?: readonly P3[];
   /** Things drawn on its floor (`delverBraziers`), which no heap or crack lies under. */
   readonly braziers?: readonly { readonly x: number; readonly z: number }[];
+  /** The Halls (by index) a Blender model dresses (`roomArt.ts`): they hold what it holds, and no clutter. */
+  readonly dressed?: ReadonlySet<number>;
 }
 
 /** How much clutter a Hall of each kind holds (a share of the full chances below). */
@@ -230,6 +232,7 @@ export function clutterOf(plan: FloorPlan, arena: ArenaGeometry, context: Clutte
   const web = (w: Omit<Web, 'light'>) => webs.push({ ...w, light: lightAt(w.hub) });
 
   plan.halls.forEach((h, hi) => {
+    if (context.dressed?.has(hi)) return;
     const density = DENSITY[h.kind];
     const below = h.top - 0.5;
     const keep = keepOuts(h, hi, plan, context.fireRadius);

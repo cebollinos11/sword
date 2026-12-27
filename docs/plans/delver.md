@@ -167,6 +167,9 @@ The user asked for ten more drawn rooms on the free Brushes (`free-brushes.md`),
 - **terraces** (26 × 26): two round terraces, 2 m and 4 m, step up into the north-east corner; the Ramp to the top turns off the way up. Doors: north and east 2 m, south and west at the floor.
 - **amphitheatre** (26 × 26, Boss-preferred): the Boss on a stage under two curved tiers of seats, 1 m and 2 m up. A grand Ramp in the middle, and a step up to each end of the lower tier. Doors: north, east and west 2 m, south at the floor.
 
+## Eight themed rooms modelled in Blender (2026-12-27)
+The user asked for custom rooms modelled in Blender, on four themes: gaol and crypt (a castle's dungeon), divan and alcazar (an Arabian palace), geode and grotto (a magical cave), maw and brimstone (the pits of hell). They are ordinary drawn rooms that a model dresses: `room-art.md`. `DELVER_VERSION` 45.
+
 ## Height rooms and Boss rooms (2026-12-07)
 The user asked for seven more drawn rooms on 2 m paths (`ARM_WIDE`) with height as their theme, and for three of them to be preferred for Boss Halls. All seven are Duel maps and may serve as any of the four kinds. The lava rooms have `"island": 5`. Rails stand on some edges and not on others, so the rooms look like ruins. The rooms are written by a script that is not committed (cell grids to JSON). Edit them in the Map Editor as any room.
 - **cascade** (26 × 26, lava): the north door is 6 m up, on the top terrace. Three terraces, each 2 m deep and the full width, step down at 6, 4 and 2 m. The descent zig-zags: a ramp in the top row at the east end, one in the middle row at the west end, and one in the bottom row at the east end, down to the floor. A causeway then crosses the lava lake to the island and the south door. Each ramp lies in the upper of two rows, so a Fighter who falls off its side lands on the terrace below, not in the lava.

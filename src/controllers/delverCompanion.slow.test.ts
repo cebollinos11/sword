@@ -27,7 +27,7 @@ const JOIN_SECONDS = 90;
  * Which Run seed with a cage on Floor 2 the test plays (0: the first). A whole Run is one long fixed path, so a change to the Simulation sends it
  * elsewhere; a fair lava death of the Player no longer ends it (the Companion is then measured to the nearest living party Fighter).
  */
-const CAGE_SEED = 1;
+const CAGE_SEED = 3;
 
 /** The `CAGE_SEED`-th Run seed name (`gen:greybox:<n>`) whose Floor 2 has a Prisoner Hall under `tuning`. */
 function seedWithCage(): string {

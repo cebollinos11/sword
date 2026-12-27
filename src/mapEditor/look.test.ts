@@ -109,6 +109,9 @@ describe('the palette', () => {
     mossy: 'mossy',
     keep: 'keep',
     onyx: 'onyx',
+    palace: 'palace',
+    geode: 'geode',
+    brimstone: 'brimstone',
   };
 
   it('names each material so the game’s texturing gives it the Surface meant', () => {

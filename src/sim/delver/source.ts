@@ -129,7 +129,7 @@ export function floorSource(plan: FloorPlan, fieldSize: number): MapSource {
   const levels = [...heights].sort((a, b) => a - b);
   const roof = (y: number, top: number): { top?: number } => (enclosureTop({ y }, levels) === top ? {} : { top });
   const halls: Brush[] = plan.halls.flatMap((h): Brush[] => {
-    const hall: Extract<Brush, { kind: 'enclosure' }> = { kind: 'enclosure', id: h.id, rect: h.rect, y: hallBase(h), doors: {}, ...roof(hallBase(h), h.top), material: HALL_MATERIAL[h.kind] };
+    const hall: Extract<Brush, { kind: 'enclosure' }> = { kind: 'enclosure', id: h.id, rect: h.rect, y: hallBase(h), doors: {}, ...roof(hallBase(h), h.top), material: (h.feature?.kind === 'room' ? h.feature.material : undefined) ?? HALL_MATERIAL[h.kind] };
     // Free Brushes, Stage 11a: a free Hall's doorways are on the edges that face the axes, keyed by their sides as a rect's are.
     if (h.shape !== 'cavern') return [{ ...(h.outline ? withOutline(hall, h.outline) : hall), doors: h.doors }];
     // Free Brushes, Stage 11c: a cavern is its convex pieces, one group. A flat off the middle of its side names no doorway (it would open centred on the flat): the Passage

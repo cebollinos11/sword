@@ -10,7 +10,7 @@
  */
 import type { TuningData } from '../../tuning';
 import type { DelverFloorTuning, GalleryPiece } from '../../tuning/delver';
-import { isFree, type Brush, type Doors, type GroundPoint, type Rect, type Side } from '../../map/source';
+import { isFree, type Brush, type Doors, type GroundPoint, type MapMaterial, type Rect, type Side } from '../../map/source';
 import { LEVEL_RISE } from './dims';
 import { floorRects } from './geometry';
 import { FloorBuilder } from './planner/builder';
@@ -334,6 +334,8 @@ export interface DelverRoom {
   readonly island?: number;
   /** Its pieces as the source writes them: the room's Brushes in its frame, moved to the Hall's centre (world metres) and up to its `y`, ids `<hall>-<brush id>`, each Block to the Hall's ceiling. */
   readonly brushes: readonly Brush[];
+  /** What its Hall is drawn in (`DrawnRoom.material`, render-only). Absent: its kind's. */
+  readonly material?: MapMaterial;
 }
 
 /** A Hall's vertical feature besides a gallery. */

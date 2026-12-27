@@ -12,6 +12,7 @@ import { LavaLights, lavaPointsOf, type LavaPoint } from './delverLava';
 import { CLUTTER, CLUTTER_SHADE, clutterEnabled, clutterModel, clutterOf } from './delverClutter';
 import { cameraSolidsOf, mapModel } from './mapModel';
 import { floorCages } from './floorCages';
+import { artFlames, dressedBlocks, dressedHalls, dressedRoom, roomArt } from './roomArt';
 import { SEAM_SHADE, seamShadeMaterial } from './seamShade';
 import type { ArenaGeometry, Kit, TuningData } from '../tuning';
 import { CameraCollider } from './cameraCollider';
@@ -676,7 +677,7 @@ function battle(name: string, field: Battlefield, current: () => boolean, floor:
   // other (a frame drawn without its lights would compile every shader on screen again for those, as the party arrives on the Floor).
   if (floor) {
     apply(floor);
-    return { ...setting, animate, far };
+    return { ...setting, loaded: floor.userData.loaded as Promise<void> | undefined, animate, far };
   }
   const loaded = (draft ?? arenaModel(`battle_${map}`, BATTLE_LAMPS))
     .then(apply)
@@ -718,21 +719,27 @@ function floorModelOf(tuning: TuningData, name: string): THREE.Object3D | null {
     const draft = compileDraft(floor.source, floor.battle);
     // Its Prisoner Hall's cage (docs/plans/prisoner.md) is drawn as bars (`PrisonerCage`), not as the solid Block it is.
     const cages = floorCages(floor.plan);
-    const drawn = mapModel(floor.source, draft, cages);
+    // The Halls a Blender model dresses (`roomArt.ts`): it draws their Blocks, and brings its own flames in place of sconces and clutter.
+    const dressed = dressedHalls(floor.plan);
+    const drawn = mapModel(floor.source, draft, cages, dressedBlocks(dressed.values()));
     // Its wall and pillar sconces, the braziers at its features, and every flame (theirs and the fires') for the lights that follow the camera.
-    const sconces = [...sconcesOf(floor.plan, draft.arena, floorDoors(floor.plan, tuning.delver.doors)), ...pillarSconcesOf(floor.plan, draft.arena)];
+    const bare = { ...floor.plan, halls: floor.plan.halls.filter((_, k) => !dressed.has(k)) };
+    const sconces = [...sconcesOf(bare, draft.arena, floorDoors(floor.plan, tuning.delver.doors)), ...pillarSconcesOf(floor.plan, draft.arena)];
     const braziers = braziersOf(floor.plan, draft.arena, sconces);
     drawn.add(...sconceMeshes(sconces), ...brazierMeshes(braziers));
     const fires: Flame[] = [];
     drawn.traverse((o) => {
       if (o instanceof THREE.PointLight) fires.push({ x: o.position.x, y: o.position.y, z: o.position.z, colour: o.color.getHex() });
     });
-    drawn.userData.flames = [...sconces, ...braziers, ...fires];
+    drawn.userData.flames = [...sconces, ...braziers, ...artFlames(dressed.values()), ...fires];
     drawn.userData.lava = lavaPointsOf(floor.plan);
     drawn.userData.glow = glowUniforms(glowMapOf(floor.plan, drawn.userData.flames as Flame[]));
     // Its clutter (rubble, bones, cobwebs, chains, cracked tiles), its webs lit by those flames.
-    drawn.add(clutterModel(clutterOf(floor.plan, draft.arena, { fireRadius: tuning.delver.fireRadius, flames: drawn.userData.flames as Flame[], braziers })));
+    drawn.add(clutterModel(clutterOf(floor.plan, draft.arena, { fireRadius: tuning.delver.fireRadius, flames: drawn.userData.flames as Flame[], braziers, dressed: new Set(dressed.keys()) })));
     model = drawnMapModel(drawn);
+    const { group, loaded } = roomArt(dressed.values(), drawn.userData.glow as GlowUniforms);
+    model.add(group);
+    model.userData.loaded = loaded;
     if (floorModels.size >= KEPT_FLOOR_MODELS) {
       // The oldest goes: never the one just asked for, nor the one still drawn (one of the two latest before it: the Stage swaps settings in
       // order, and builds at most the next Floor's ahead, `prepare`).
@@ -763,21 +770,26 @@ function roomModelOf(tuning: TuningData, name: string): THREE.Object3D | null {
     const built = roomArenaOf(tuning, name);
     if (!built) return null;
     const draft = compileDraft(built.source, tuning.battle);
-    const drawn = mapModel(built.source, draft);
     const room = built.source.brushes.find((b) => b.kind === 'enclosure')!;
+    const art = dressedRoom(built.room.name, room.rect, built.source.brushes);
+    const dressed = art ? [art] : [];
+    const drawn = mapModel(built.source, draft, new Set(), dressedBlocks(dressed));
     const pillars = built.source.brushes.flatMap((b) => (b.kind === 'block' ? [b.rect] : []));
     const pools = built.source.brushes.flatMap((b) => (b.kind === 'hazard' && b.hazard === 'lava' ? [b] : []));
-    const sconces = sconcesOf({ halls: [{ kind: 'Fight', rects: [room.rect], pillars, top: built.room.top }], passages: [] }, built.arena);
-    drawn.add(...sconceMeshes(sconces));
+    const sconces = art ? [] : sconcesOf({ halls: [{ kind: 'Fight', rects: [room.rect], pillars, top: built.room.top }], passages: [] }, built.arena);
+    if (sconces.length > 0) drawn.add(...sconceMeshes(sconces));
     const fires: Flame[] = [];
     drawn.traverse((o) => {
       if (o instanceof THREE.PointLight) fires.push({ x: o.position.x, y: o.position.y, z: o.position.z, colour: o.color.getHex() });
     });
-    drawn.userData.flames = [...sconces, ...fires];
+    drawn.userData.flames = [...sconces, ...artFlames(dressed), ...fires];
     const poolLava = pools.length > 0 ? { rects: pools.map((b) => b.rect), y: pools[0]!.y } : undefined;
     drawn.userData.lava = poolLava ? lavaPointsOf({ halls: [{ lava: poolLava }] }) : [];
     drawn.userData.glow = glowUniforms(glowMapOf({ halls: [{ rect: room.rect, y: room.y, top: built.room.top, lava: poolLava }], passages: [] }, drawn.userData.flames as Flame[]));
     model = drawnMapModel(drawn);
+    const { group, loaded } = roomArt(dressed, drawn.userData.glow as GlowUniforms);
+    model.add(group);
+    model.userData.loaded = loaded;
     if (roomModels.size >= KEPT_ROOM_MODELS) {
       const oldest = roomModels.keys().next().value!;
       disposeModel(roomModels.get(oldest)!);
@@ -808,6 +820,7 @@ function roomSetting(model: THREE.Object3D): Setting {
   const clutter = model.getObjectByName(CLUTTER);
   return {
     ...setting,
+    loaded: model.userData.loaded as Promise<void> | undefined,
     animate: (seconds, camera) => {
       torches.update(camera, seconds);
       lava.update(camera, seconds);

@@ -1,0 +1,17 @@
+{
+  "name": "gaol",
+  "half": [12, 12],
+  "doorways": {"n": 0, "e": 0, "s": 0, "w": 0},
+  "centre": [0, 0],
+  "material": "dungeon",
+  "brushes": [
+    {"kind":"block","id":"cell-ne","rect":{"x0":8,"z0":8,"x1":12,"z1":12},"top":6},
+    {"kind":"block","id":"cell-nw","rect":{"x0":-12,"z0":8,"x1":-8,"z1":12},"top":6},
+    {"kind":"block","id":"cell-se","rect":{"x0":8,"z0":-12,"x1":12,"z1":-8},"top":6},
+    {"kind":"block","id":"cell-sw","rect":{"x0":-12,"z0":-12,"x1":-8,"z1":-8},"top":6},
+    {"kind":"block","id":"pier-ne","rect":{"x0":4,"z0":4,"x1":6,"z1":6},"top":6},
+    {"kind":"block","id":"pier-nw","rect":{"x0":-6,"z0":4,"x1":-4,"z1":6},"top":6},
+    {"kind":"block","id":"pier-se","rect":{"x0":4,"z0":-6,"x1":6,"z1":-4},"top":6},
+    {"kind":"block","id":"pier-sw","rect":{"x0":-6,"z0":-6,"x1":-4,"z1":-4},"top":6}
+  ]
+}

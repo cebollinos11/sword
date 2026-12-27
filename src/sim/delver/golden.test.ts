@@ -57,6 +57,8 @@ import { delverFloor } from './index';
  * Fight guarding a cache (or, in line with the Entrance, Empty with a cache alone), a leaf Fight holds a cache by `cachePercent`, and the Empty share moves onto the Halls
  * that are no dead end. The plan's kinds and `markers.caches` moved, so plan hashes moved wherever a Floor has a dead end; no map hash or attempt count moved (a cache's
  * crate is a render-only prop of the source's `look`, which the map file's hash does not read).
+ *
+ * `DELVER_VERSION` 45 (`docs/plans/room-art.md`): eight themed rooms, and a drawn room may name its own `material`. Every pin runs without drawn rooms, so none moved.
  */
 // The pins were taken with 1 or 2 Rest Halls on every Floor.
 const tuning = everyFloorRests(noRooms(loadTuningData()));

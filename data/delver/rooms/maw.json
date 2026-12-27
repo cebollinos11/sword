@@ -1,0 +1,19 @@
+{
+  "name": "maw",
+  "half": [13, 13],
+  "doorways": {"e": 0, "s": 0, "w": 0},
+  "centre": [0, -2],
+  "weight": 14,
+  "material": "brimstone",
+  "brushes": [
+    {"kind":"block","id":"skull","rect":{"x0":-5,"z0":9,"x1":5,"z1":13},"top":6},
+    {"kind":"hole","id":"drool","rect":{"x0":-3,"z0":5,"x1":3,"z1":9},"y":0},
+    {"kind":"hazard","id":"drool-lava","rect":{"x0":-3,"z0":5,"x1":3,"z1":9},"y":-4,"hazard":"lava"},
+    {"kind":"hole","id":"pool-se","rect":{"x0":7,"z0":-11,"x1":11,"z1":-7},"y":0},
+    {"kind":"hazard","id":"pool-se-lava","rect":{"x0":7,"z0":-11,"x1":11,"z1":-7},"y":-4,"hazard":"lava"},
+    {"kind":"hole","id":"pool-sw","rect":{"x0":-11,"z0":-11,"x1":-7,"z1":-7},"y":0},
+    {"kind":"hazard","id":"pool-sw-lava","rect":{"x0":-11,"z0":-11,"x1":-7,"z1":-7},"y":-4,"hazard":"lava"},
+    {"kind":"block","id":"fang-e","rect":{"x0":7,"z0":7,"x1":9,"z1":9},"top":6},
+    {"kind":"block","id":"fang-w","rect":{"x0":-9,"z0":7,"x1":-7,"z1":9},"top":6}
+  ]
+}

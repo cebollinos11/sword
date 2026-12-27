@@ -451,9 +451,10 @@ function wedgeBottom(draft: DraftMap, r: RampBrush, p: THREE.Vector3, q: THREE.V
 
 /**
  * The model of `source` as compiled (`draft`, from `compileDraft(source, …)`): a group of one mesh per material, the torches' lights, and its sky.
- * The Blocks named in `hidden` (Brush ids) are not drawn, nor the Walls they stand: something else draws them (a Delver Floor's cage, as bars).
+ * The Blocks named in `hidden` (Brush ids) are not drawn, nor the Walls they stand: something else draws them (a Delver Floor's cage, as bars). Nor are
+ * those in `dressed` (a room's Blender model draws them, `roomArt.ts`), but they still stop the camera.
  */
-export function mapModel(source: MapSource, draft: DraftMap, hidden: ReadonlySet<string> = new Set()): THREE.Group {
+export function mapModel(source: MapSource, draft: DraftMap, hidden: ReadonlySet<string> = new Set(), dressed: ReadonlySet<string> = new Set()): THREE.Group {
   const buckets = new MeshBuckets();
   // What the camera stops at (`cameraSolidsOf`), laid beside the meshes.
   const solid = new MeshBuckets();
@@ -461,7 +462,7 @@ export function mapModel(source: MapSource, draft: DraftMap, hidden: ReadonlySet
     polygon: (look: MaterialLook, points: readonly THREE.Vector3Like[]) => (buckets.polygon(look, points), solid.polygon(look, points)),
     quad: (look: MaterialLook, a: THREE.Vector3Like, b: THREE.Vector3Like, c: THREE.Vector3Like, d: THREE.Vector3Like) => (buckets.quad(look, a, b, c, d), solid.quad(look, a, b, c, d)),
   };
-  const brushes = new Map<string, Brush>(source.brushes.filter((b) => !(b.kind === 'block' && hidden.has(b.id))).map((b) => [b.id, b]));
+  const brushes = new Map<string, Brush>(source.brushes.filter((b) => !(b.kind === 'block' && (hidden.has(b.id) || dressed.has(b.id)))).map((b) => [b.id, b]));
   const lookOf = (id: string) => {
     const b = brushes.get(id);
     return b ? brushLook(b, source) : MATERIAL_LOOKS.stone;
@@ -612,6 +613,7 @@ export function mapModel(source: MapSource, draft: DraftMap, hidden: ReadonlySet
   });
 
   for (const b of source.brushes) {
+    if (b.kind === 'block' && dressed.has(b.id)) solid.box(MATERIAL_LOOKS.stone, b.rect.x0, Math.min(-BELOW, source.levels[0]! - BELOW), b.rect.z0, b.rect.x1, b.top, b.rect.z1);
     if (!brushes.has(b.id)) continue;
     const look = brushLook(b, source);
     // A Block from its floor (the map's lowest level: a Block stands only on a map of one) or the Simulation's -1 m, whichever is lower, to its top.

@@ -9,6 +9,7 @@ import { navMesh } from '../../sim';
 import { delverFloor, setPieceLines, setPieceOf, type DelverFloor, type DelverHall } from '../../sim/delver';
 import { isFloorName } from '../../sim/delver/source';
 import { mapModel } from '../../render/mapModel';
+import { dressedBlocks, dressedHalls, roomArt } from '../../render/roomArt';
 import { cameraCheck, cameraIssues, cameraSummary } from '../../render/cameraCheck';
 import { floorCages } from '../../render/floorCages';
 import { checkMap, EDGE_KINDS, fieldClearance, issueBounds, type ClearanceNode, type MapChecks, type MapIssue } from '../checks';
@@ -175,8 +176,18 @@ export function addChecks(editor: EditorUi, host: ChecksHost): EditorChecks {
   };
   /** The model the 3D view shows for the checks' source: built once per source (an overlay toggled draws the same one again). */
   let shownModel: { readonly of: MapChecks; readonly model: THREE.Object3D | null } | null = null;
+  /** `mapModel`, with the Blender models of an open Delver Floor's themed rooms (`roomArt.ts`) as they load. */
+  const dressedModel = (source: MapChecks['source'], draft: NonNullable<MapChecks['draft']>): THREE.Object3D => {
+    const rooms = openFloor?.source.name === source.name ? [...dressedHalls(openFloor.plan).values()] : [];
+    const model = mapModel(source, draft, new Set(), dressedBlocks(rooms));
+    if (rooms.length === 0) return model;
+    const { group, loaded } = roomArt(rooms, undefined);
+    model.add(group);
+    void loaded.then(() => drawChecks());
+    return model;
+  };
   const lookModel = (c: MapChecks): THREE.Object3D | null => {
-    if (shownModel?.of !== c) shownModel = { of: c, model: c.draft ? mapModel(c.source, c.draft) : null };
+    if (shownModel?.of !== c) shownModel = { of: c, model: c.draft ? dressedModel(c.source, c.draft) : null };
     return shownModel.model;
   };
   const drawChecks = () => {

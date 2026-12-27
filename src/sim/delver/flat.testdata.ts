@@ -3,6 +3,7 @@
  * Stage 5's plus the new fields (every `y` 0) and its compiled map is byte for byte Stage 5's. Delver tests whose expectations are about a
  * flat Floor run on it.
  */
+import roomArt from '../../../data/delver/roomArt.json';
 import type { TuningData } from '../../tuning';
 
 /** `tuning` with 1 or 2 Rest Halls on every Floor (no `delver.restEvery`), as before the campfires went to the even Floors. */
@@ -172,4 +173,10 @@ export function plainHalls(tuning: TuningData): TuningData {
   const t = flatHalls(tuning);
   const f = t.delver.floor;
   return { ...t, delver: { ...t.delver, floor: { ...f, shapes: { ...f.shapes, percent: 0 }, pillars: { ...f.pillars, percent: 0 } } } };
+}
+
+/** `tuning` without the themed rooms (docs/plans/room-art.md): the drawn rooms are dealt as before them, so a Floor is the one of `DELVER_VERSION` 44, on whose Floors a suite's seeds were found. */
+export function noThemedRooms(tuning: TuningData): TuningData {
+  const drawnRooms = tuning.delver.floor.drawnRooms.filter((r) => !(r.name in roomArt));
+  return { ...tuning, delver: { ...tuning.delver, floor: { ...tuning.delver.floor, drawnRooms } } };
 }

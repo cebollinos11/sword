@@ -1,0 +1,16 @@
+{
+  "name": "geode",
+  "half": [13, 13],
+  "doorways": {"n": 1, "e": 0, "s": 0, "w": 0},
+  "centre": [0, -3],
+  "weight": 8,
+  "material": "geode",
+  "brushes": [
+    {"kind":"platform","id":"ledge-w","outline":[{"x":-13,"z":4},{"x":-8,"z":6},{"x":-5,"z":9},{"x":-5,"z":13},{"x":-13,"z":13}],"top":2,"material":"geode"},
+    {"kind":"platform","id":"ledge","rect":{"x0":-5,"z0":9,"x1":5,"z1":13},"top":2,"material":"geode"},
+    {"kind":"ramp","id":"scree","rect":{"x0":5,"z0":9,"x1":9,"z1":13},"lo":0,"hi":2,"up":"w","material":"geode"},
+    {"kind":"block","id":"crystal-sw","rect":{"x0":-9,"z0":-9,"x1":-7,"z1":-7},"top":8},
+    {"kind":"block","id":"crystal-se","rect":{"x0":5,"z0":-11,"x1":7,"z1":-9},"top":8},
+    {"kind":"block","id":"crystal-e","rect":{"x0":7,"z0":5,"x1":9,"z1":7},"top":8}
+  ]
+}
