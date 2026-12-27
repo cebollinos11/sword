@@ -47,7 +47,7 @@ Start from the finished script nearest to yours, and copy its way of working, no
 | balls, ice, a knitted scarf | `art/build_snowman.py` |
 | no feet, rags, an empty hood, a see-through cage | `art/build_wraith.py` |
 
-Redoing a character that has a `_psx` or detailed version: its sizes and weights already work in every pose, so begin from those numbers.
+Redoing a character: its sizes and weights already work in every pose, so begin from those numbers.
 
 1. **Silhouette**: plain colours, `$PY art/preview_body.py <name> --fast --out $W/<name>/a.png`. Look only at the black pictures.
 2. **Poses**: stride, crouch, arms up, across, from both sides. Suspicious spots: `--view "crouch,200,1.7,0.8"`.
@@ -80,7 +80,7 @@ Fix and repeat until you would show it to the user without excuses. Note the sma
 
 As "Wiring it in" in `body-model-painted`, with these additions:
 
-- A **new** character: add it to `BODY_MODELS` and `LABELS` (`src/render/bodyModel.ts`), before `invisible`; its Voice and Footsteps in `data/audio.json`; its name in `CONTEXT.md`'s Body entry. It needs no `_psx` version, but `bodyModel.test.ts` expects one of every main Body: leave the new name out there, as `invisible` is.
+- A **new** character: add it to `BODY_MODELS` and `BODY_LABELS` (`src/render/bodyModel.ts`), before `invisible`; its Voice and Footsteps in `data/audio.json`; its name in `CONTEXT.md`'s Body entry.
 - Main Bodies are worn by AIs at random and **all load in the background**: each adds about 1.2 MB. (19 are 23.7 MB, about 14 s on 20 Mbit/s; the menu does not wait for them.)
 - The menu picture: start the dev server (`npx vite --port 5199 --strictPort`), then `node $SK/thumb.cjs <name>`. It draws only that one. Then look at the picture.
 

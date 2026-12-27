@@ -1,5 +1,5 @@
 import { clampSize, MAX_SIZE, MIN_SIZE, SIZE_STEP, storedSize, STANDARD_SIZE, type Size, type TuningData } from '../tuning';
-import { ALL_BODIES, BODY_GROUPS, BODY_LABELS, type BodyModelName } from '../render/bodyModel';
+import { BODY_LABELS, BODY_MODELS, type BodyModelName } from '../render/bodyModel';
 import { cleanName, MAX_NAME, member, startProblem, type Lobby } from '../lobby';
 import { devMode } from '../devMode';
 import { button, h, select, thumbImage } from './dom';
@@ -116,7 +116,7 @@ function storedBroker(): string {
 
 function storedBody(): BodyModelName {
   const saved = stored(BODY_STORAGE_KEY);
-  return ALL_BODIES.find((b) => b === saved) ?? 'female';
+  return BODY_MODELS.find((b) => b === saved) ?? 'female';
 }
 
 function storedSizePick(): Size {
@@ -740,23 +740,13 @@ export class Menu {
 
   // --- Your look ---
 
-  /** The group of Bodies the look picker shows, once one is picked; until then, your Body's own. */
-  private bodyGroup: number | null = null;
-
   /**
-   * Your look (a grid of heads, one group of Bodies at a time) and build (Height and Weight sliders), for the Lobby.
+   * Your look (a grid of heads) and build (Height and Weight sliders), for the Lobby.
    * A slider sends its value to the Lobby when let go (the Lobby redraws on every change, which would end a drag), and
    * meanwhile only moves its own number and your stored pick.
    */
-  private lookControls(): { groups: HTMLElement; grid: HTMLElement; sliders: HTMLElement } {
+  private lookControls(): { grid: HTMLElement; sliders: HTMLElement } {
     const grid = h('div', 'body-grid menu-scroll');
-    const groups = h('div', 'segmented body-groups');
-    groups.setAttribute('role', 'radiogroup');
-    groups.setAttribute('aria-label', 'Which characters');
-    const show = (group: number) => {
-      grid.replaceChildren(...BODY_GROUPS[group]!.bodies.map(card));
-      [...groups.children].forEach((b, i) => b.setAttribute('aria-checked', String(i === group)));
-    };
     const card = (b: BodyModelName): HTMLElement => {
       const label = BODY_LABELS[b];
       const c = button('body-card', '', () => {
@@ -772,15 +762,7 @@ export class Menu {
       c.title = label;
       return c;
     };
-    BODY_GROUPS.forEach((g, i) => {
-      const b = button('', g.name, () => {
-        this.bodyGroup = i;
-        show(i);
-      });
-      b.setAttribute('role', 'radio');
-      groups.append(b);
-    });
-    show(this.bodyGroup ?? Math.max(0, BODY_GROUPS.findIndex((g) => g.bodies.includes(this.body))));
+    grid.append(...BODY_MODELS.map(card));
     const sizeSlider = (label: string, part: keyof Size) => {
       const input = h('input', 'size-slider');
       input.type = 'range';
@@ -800,7 +782,7 @@ export class Menu {
     };
     const sliders = h('div', '', null, sizeSlider('Height', 'height'), sizeSlider('Weight', 'thick'));
     sliders.title = 'Height lengthens your body and your Weapon; weight widens you. Taller reaches further, wider is harder to miss and takes more room.';
-    return { groups, grid, sliders };
+    return { grid, sliders };
   }
 
   // --- How to Play ---
@@ -908,9 +890,9 @@ export class Menu {
     const go = h('div', 'lb-go', null, status ? h('p', 'lb-status', status) : null, ...actions);
     // Watching (no Member of your own here): nothing of yours to show or pick.
     if (!me) return h('div', 'lb-stage lb-stage-watching', null, head, this.messageLine(), h('div', 'lb-right', null, match, go));
-    const { groups, grid, sliders } = this.lookControls();
+    const { grid, sliders } = this.lookControls();
     sliders.className = 'lb-build';
-    const look = h('div', 'lb-look', null, h('div', 'lb-look-head', null, name, groups), grid);
+    const look = h('div', 'lb-look', null, name, grid);
     return h('div', 'lb-stage', null, figure, head, this.messageLine(), h('div', 'lb-you', null, arms, sliders), look, h('div', 'lb-right', null, match, go));
   }
 

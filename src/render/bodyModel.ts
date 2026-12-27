@@ -10,27 +10,7 @@ import { BodyRig } from './bodyRig';
  */
 export const BODY_MODELS = ['female', 'monk', 'prince', 'brawler', 'librarian', 'duelist', 'snake', 'wraith', 'asturian', 'templar', 'uruk', 'croc', 'tinman', 'goblin', 'ranger', 'vampiress', 'hamster', 'snowman', 'wizard', 'bones', 'cinder', 'jester', 'seer', 'pirate', 'invisible'] as const;
 
-/**
- * The same characters in a simpler, PlayStation 1 style (about 1,200 triangles, nearly flat colours): only for a Player to pick. They are
- * never worn at random, nor loaded before someone wears them.
- */
-export const PSX_BODIES = [
-  'female_psx', 'monk_psx', 'prince_psx', 'brawler_psx', 'librarian_psx', 'duelist_psx', 'snake_psx', 'wraith_psx', 'asturian_psx',
-  'templar_psx', 'uruk_psx', 'croc_psx', 'tinman_psx', 'goblin_psx', 'ranger_psx', 'vampiress_psx', 'hamster_psx', 'snowman_psx',
-  'wizard_psx',
-] as const;
-
-/**
- * The models from before both: only for a Player to pick, as the `PSX_BODIES`, and listed last in the menu.
- */
-export const OLD_BODIES = [
-  'female_old', 'monk_old', 'prince_old', 'brawler_old', 'librarian_old', 'duelist_old', 'snake_old', 'wraith_old', 'asturian_old',
-  'templar_old', 'uruk_old', 'croc_old', 'tinman_old', 'goblin_old', 'ranger_old', 'vampiress_old', 'hamster_old', 'snowman_old',
-] as const;
-
-/** Every Body model there is, in the menu's order. */
-export const ALL_BODIES = [...BODY_MODELS, ...PSX_BODIES, ...OLD_BODIES] as const;
-export type BodyModelName = (typeof ALL_BODIES)[number];
+export type BodyModelName = (typeof BODY_MODELS)[number];
 
 /** The Bodies drawn from another Body's model file rather than one of their own. */
 const MODEL_FILES: Partial<Record<BodyModelName, BodyModelName>> = {
@@ -46,14 +26,14 @@ export const GHOST_OPACITY = 0.015;
 /** How a Fighter is drawn: the bare Skeleton from primitives, or a skinned model driven by it. */
 export type Body = 'skeleton' | BodyModelName;
 
-/** The Bodies with no blood in them (the wraith in each of its styles, and the skeleton, Old Bones). */
-const BLOODLESS: ReadonlySet<string> = new Set<BodyModelName>(['wraith', 'wraith_psx', 'wraith_old', 'bones']);
+/** The Bodies with no blood in them (the wraith, and the skeleton, Old Bones). */
+const BLOODLESS: ReadonlySet<string> = new Set<BodyModelName>(['wraith', 'bones']);
 
 /** Whether Body `body` never bleeds: a Hit on it draws no blood anywhere, and its cut ends are dry. */
 export const isBloodless = (body: string | undefined): boolean => body !== undefined && BLOODLESS.has(body);
 
-/** The models' names in the menu. */
-const LABELS: Record<(typeof BODY_MODELS)[number], string> = {
+/** Each model's name in the menu. */
+export const BODY_LABELS: Record<BodyModelName, string> = {
   female: 'Warrior',
   monk: 'Monk',
   prince: 'Prince',
@@ -81,63 +61,8 @@ const LABELS: Record<(typeof BODY_MODELS)[number], string> = {
   invisible: 'Invisible Man',
 };
 
-/** The PlayStation-style models' names. */
-const PSX_LABELS: Record<(typeof PSX_BODIES)[number], string> = {
-  female_psx: 'Warrior (PS1)',
-  monk_psx: 'Monk (PS1)',
-  prince_psx: 'Prince (PS1)',
-  brawler_psx: 'Brawler (PS1)',
-  librarian_psx: 'Librarian (PS1)',
-  duelist_psx: 'Duelist (PS1)',
-  snake_psx: 'Snake (PS1)',
-  wraith_psx: 'Wraith (PS1)',
-  asturian_psx: 'Asturian (PS1)',
-  templar_psx: 'Templar (PS1)',
-  uruk_psx: 'Uruk (PS1)',
-  croc_psx: 'Croc (PS1)',
-  tinman_psx: 'TinMan (PS1)',
-  goblin_psx: 'Goblin (PS1)',
-  ranger_psx: 'Ranger (PS1)',
-  vampiress_psx: 'Vampiress (PS1)',
-  hamster_psx: 'Hamster (PS1)',
-  snowman_psx: 'Snowman (PS1)',
-  wizard_psx: 'Wizard (PS1)',
-};
-
-/** The old models' names, kept as they were whatever the ones that replaced them are called. */
-const OLD_LABELS: Record<(typeof OLD_BODIES)[number], string> = {
-  female_old: 'Warrior (old)',
-  monk_old: 'Monk (old)',
-  prince_old: 'Prince (old)',
-  brawler_old: 'Brawler (old)',
-  librarian_old: 'Librarian (old)',
-  duelist_old: 'Duelist (old)',
-  snake_old: 'Snake (old)',
-  wraith_old: 'Wraith (old)',
-  asturian_old: 'Asturian (old)',
-  templar_old: 'Templar (old)',
-  uruk_old: 'Uruk (old)',
-  croc_old: 'Croc (old)',
-  tinman_old: 'TinMan (old)',
-  goblin_old: 'Goblin (old)',
-  ranger_old: 'Ranger (old)',
-  vampiress_old: 'Vampiress (old)',
-  hamster_old: 'Hamster (old)',
-  snowman_old: 'Snowman (old)',
-};
-
-/** Each model's name in the menu. */
-export const BODY_LABELS: Record<BodyModelName, string> = { ...LABELS, ...PSX_LABELS, ...OLD_LABELS };
-
-/** The models in the menu's groups, each with its short name: the main ones, and the two older sets. */
-export const BODY_GROUPS: readonly { readonly name: string; readonly bodies: readonly BodyModelName[] }[] = [
-  { name: 'Main', bodies: BODY_MODELS },
-  { name: 'PS1', bodies: PSX_BODIES },
-  { name: 'Old', bodies: OLD_BODIES },
-];
-
 /** A Body this game knows (e.g. one named over the wire). */
-export const isBody = (s: string | null): s is Body => s === 'skeleton' || (ALL_BODIES as readonly string[]).includes(s ?? '');
+export const isBody = (s: string | null): s is Body => s === 'skeleton' || (BODY_MODELS as readonly string[]).includes(s ?? '');
 
 /** The Body every Fighter must wear when the page URL asks for one (`?body=skeleton`, `?body=monk`...), else null. */
 export function forcedBody(): Body | null {
@@ -151,7 +76,7 @@ export function defaultBody(): Body {
   return forcedBody() ?? 'female';
 }
 
-/** Any one of the main models (`BODY_MODELS`), at random (render-only, so not from the Simulation's RNG). */
+/** Any one of the models, at random (render-only, so not from the Simulation's RNG). */
 export function randomBody(): BodyModelName {
   return BODY_MODELS[Math.floor(Math.random() * BODY_MODELS.length)]!;
 }
@@ -174,7 +99,7 @@ export function preloadBody(body: BodyModelName): Promise<void> {
 }
 
 /**
- * Fetch every main Body model (`BODY_MODELS`) in the background, those in `first` first, `parallel` at a time, so they do not crowd out what the
+ * Fetch every Body model in the background, those in `first` first, `parallel` at a time, so they do not crowd out what the
  * page needs now (the menu's Arena). Nothing waits on it: a Fighter drawn before its model is in is drawn as its Skeleton
  * until it arrives, and a model drawn before its turn here is fetched at once.
  */
