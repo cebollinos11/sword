@@ -18,8 +18,8 @@ A **Body** is render-only: a skinned mesh whose 15 bones are put on the solved S
 
 ## The contract
 
-- `python art/build_<name>.py` with `--save` writes `art/<name>.blend` and `public/models/<name>.glb`. The `<name>_old` files are the first model of that character: do not open, copy or rework them. `<name>_psx` is the same character in the PS1 style (below): its concept, shapes, proportions and weights work in every pose, so keep the design and rebuild it with rich shapes and paint, not just texture on the low-poly mesh.
-- **4,000 to 6,500 triangles.** One 1024px atlas (`Model(name)`, never `ps1=True`), .glb about 1 to 1.3 MB.
+- `python art/build_<name>.py` with `--save` writes `art/<name>.blend` and `public/models/<name>.glb`.
+- **4,000 to 6,500 triangles.** One 1024px atlas (`Model(name)`), .glb about 1 to 1.3 MB.
 - Faces **-Y**, its **left on +X**, up +Z, metres, **T-pose**. Author the left side; `mirror=True` makes the right one.
 - Joints: pelvis z 1.02, chest 1.52, head joint 1.73, shoulders x 0.20, elbows 0.50, wrists 0.78, hips x 0.10, knees z 0.54, ankles 0.06, toes 0.14 ahead. The arms lie along z 1.52. Bones: `hips spine head` and `upperArm forearm hand thigh shin foot` with `_L`/`_R`.
 - **Hits are judged on the Skeleton**: the head stays round (0, 0, 1.73) and the limbs and trunk round their bones. A head may be bigger; hats, horns, ears, tails and capes may stick out; nothing that looks like a head, arm or leg may be anywhere else.
@@ -88,7 +88,3 @@ Work big to small: first the silhouette (black pictures only, plain colours), th
 4. `npx tsc --noEmit`, `npx vitest run src/render src/audio`, then a look at it in a Match: `/sword/?body=<name>`.
 
 `tools/body-poses/gen.mjs` remakes the preview's poses (`art/poses.json`) if the motions change.
-
-## The PS1 versions (`<name>_psx`)
-
-Each character also exists in a plain PlayStation 1 style: about 1,200 triangles, a 256px atlas (`Model(name, ps1=True)`), nearly flat colours, `M.mitts` for hands, no materials, trims or painted eyes. They are only there to be picked. The guide to that style is this page as it was in commit 007c964 (`git show 007c964:.claude/skills/body-model-painted/SKILL.md`).

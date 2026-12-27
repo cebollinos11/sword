@@ -88,7 +88,6 @@ export const MENU_CSS = `
 .body-picture { display: block; width: 100%; aspect-ratio: 1; }
 .body-unseen { display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; font-family: var(--font-display); font-weight: 700; font-size: 1.4rem; color: var(--muted); }
 .body-grid.menu-scroll { flex: none; overflow: visible; margin: 0; padding: 0; }
-.body-groups { align-self: flex-start; }
 .body-picture img { width: 100%; height: 100%; object-fit: contain; }
 
 .body-card[aria-pressed="true"] { border-color: var(--gold); background: #4a3a14; }
@@ -141,10 +140,6 @@ export const MENU_CSS = `
 /* Each Seat's own settings need the room. */
 .lb-right .lb-main:has(.lb-more[open]) { align-self: flex-end; width: min(26rem, 60vw); max-height: calc(100% - 9.5rem); }
 .lb-look { grid-area: look; align-self: end; justify-self: center; width: 100%; max-width: max(46rem, 88vh); display: flex; flex-direction: column; gap: 0.4rem; }
-.lb-look-head { display: grid; grid-template-columns: 1fr auto 1fr; align-items: end; gap: 0.6rem; }
-.lb-look-head .body-groups { order: -1; justify-self: start; }
-.lb-look-head::after { content: ''; }
-.lb-look-head .segmented button { padding: 0.15rem 0.6rem; font-size: 1.1rem; }
 .lb-name { font-family: var(--font-display); font-weight: 700; font-size: 1.7rem; line-height: 1; text-align: center; text-transform: uppercase; color: var(--gold-2); text-shadow: var(--px) var(--px) 0 #000, calc(var(--px) * -1) 0 0 #000, 0 calc(var(--px) * -1) 0 #000; }
 .lb-look .body-grid { grid-template-columns: repeat(11, minmax(0, 1fr)); gap: 0.25rem; }
 .lb-look .body-card { padding: 0; background: var(--panel-2); }
@@ -170,7 +165,6 @@ export const MENU_CSS = `
 .lb-weapon svg { display: block; width: 100%; height: 100%; }
 .lb-weapon-line { display: flex; justify-content: space-between; gap: 0.5rem; margin-top: 0.5rem; font-size: 1.1rem; color: var(--muted); }
 .lb-weapon-name { color: var(--text); }
-.lb-weapon-stats { display: flex; flex-direction: column; gap: 0.25rem; margin-top: 0.4rem; }
 .lb-throwable-pick { margin-top: 0.6rem; }
 .lb-throwables { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.3rem; }
 .lb-throwable { display: flex; flex-direction: column; align-items: center; gap: 0.15rem; padding: 0.25rem; border: var(--px) solid var(--panel-2); background: var(--panel); color: var(--muted); font-size: 0.95rem; line-height: 1.1; }
@@ -283,9 +277,6 @@ export const MENU_CSS = `
 
 .weapon-name { font-family: var(--font-display); font-weight: 700; font-size: 0.6rem; text-transform: uppercase; }
 .weapon-grip { font-size: 1.05rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.08em; }
-.stat { display: grid; grid-template-columns: 3.6rem 1fr; align-items: center; gap: 0.4rem; font-size: 1.05rem; color: var(--muted); }
-.stat-bar { height: calc(var(--px) * 3); background: #0d0a14; border: var(--px) solid var(--ink); box-sizing: content-box; }
-.stat-fill { display: block; height: 100%; background: var(--gold); }
 @media (max-width: 820px) {
   .link-input { width: 100%; }
   .menu-card { padding: 1rem 1rem 1.1rem; }
