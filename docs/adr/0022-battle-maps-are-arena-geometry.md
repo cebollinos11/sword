@@ -58,3 +58,12 @@ The map is its own half turn (every Walk Surface and Wall has its half turn amon
 ## The Cavern (lava)
 
 The fourth hand-built map, a sci-fi cave of cube platforms, ramps and bridges over a river of lava, 150 a side (`art/build_battle_cavern.py`). The river is a Walk Surface marked `lava`, 8 m under every walkable floor, so it is deadly ground for full Fighters (a Fighter that steps or is knocked off a bridge or bank dies there) while Soldiers never reach it: no ground lies within `battle.levels.drop` of any ledge over it, so they slide along an open ledge as along a wall (a Soldier that dies in the lava is not simulated; they simply never enter it). Two rules came with it: `walkCheck` leaves deadly surfaces out (they are never walked to or from), and a map's floor, where Players spawn, is its lowest ground that is not deadly. The generator shifts its 4 m plan by half a metre so that no Wall of it lies on a centre of the 5 m destination fields (Squads pinned against rails otherwise).
+
+## The Palace (light baked, a model of its own look)
+
+The fifth hand-built map, a Sultan's palace by moonlight, 144 a side (`art/build_battle_palace.py`, whose docstring says how to run it). Its floors are a raster of 1.5 m cells (`art/palace_plan.py`) at 0, 5 and 10 m; it is its own half turn, its Walk Surfaces made for the south half and turned, so both Teams have the same ones. Pools are 0.3 m deep, within `levels.stepUp`, so they are waded through and need no rule. Where a ramp is cut down into a floor, that floor's side is a Wall from outside.
+
+What it does that the maps before it do not, all render-only:
+- **Its materials are unlit** (`KHR_materials_unlit`), each with a painted texture in the .glb: the moon, the sky and some 300 lanterns, with their shadows, are baked into its vertex colours. The Stage leaves an unlit material as it is (no Lambert, no triplanar texture), so a lantern costs no light at run time.
+- **It names its sky** (`moonlit`) on its root node, as a Map Editor map's model does; the Map Editor offers that sky too.
+- **Nodes with a `motion`** (glTF `extras`) move by themselves, and its water drifts (`src/render/mapMotion.ts`): the genie and the flying carpets. They are out of reach and in no geometry.

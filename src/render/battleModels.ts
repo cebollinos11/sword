@@ -9,7 +9,7 @@
  */
 
 /** The maps built by a generator in `art/`. */
-export const GENERATED_BATTLE_MAPS: readonly string[] = ['fort', 'ziggurat', 'city', 'cavern'];
+export const GENERATED_BATTLE_MAPS: readonly string[] = ['fort', 'ziggurat', 'city', 'cavern', 'palace'];
 
 /** The Map Sources that ship, by path (only their names are read here: nothing is loaded). */
 const sources = import.meta.glob('../../data/battlemaps/*.source.json');

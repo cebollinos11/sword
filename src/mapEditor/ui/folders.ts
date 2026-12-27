@@ -19,7 +19,7 @@ import type { EditorChecks } from './checks';
 import type { EditorMenus } from './menus';
 
 /** The sky choices as the Look folder shows them: each the look of an existing Arena or of the Battlefield. */
-const SKY_LABELS: Record<BattleSky, string> = { dusk: 'dusk (the Battlefield)', mystic: 'mystic space (the Kit)', sunset: 'wasteland sunset (the train)', fog: 'sea fog (the ship)', snow: 'snowstorm (the summit)', ember: 'lava glow (the chamber)', crypt: 'torchlit crypt (the Delver)' };
+const SKY_LABELS: Record<BattleSky, string> = { dusk: 'dusk (the Battlefield)', mystic: 'mystic space (the Kit)', sunset: 'wasteland sunset (the train)', fog: 'sea fog (the ship)', snow: 'snowstorm (the summit)', ember: 'lava glow (the chamber)', crypt: 'torchlit crypt (the Delver)', moonlit: 'moonlit night (the Palace)' };
 
 /** The selected Brush's numbers as the panel edits them: one flat record for every kind, read back by `brushFromProps`. */
 interface BrushProps {
