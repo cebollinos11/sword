@@ -106,12 +106,12 @@ const COPY_EVERY = 10;
 /** The chase-given-up scenario: how long (s) the Player walks away. */
 const AWAY_SECONDS = 60;
 /** The patrols test: how long (s) the party stands in the Entrance. */
-const PATROL_SECONDS = 120;
+const PATROL_SECONDS = 240;
 
 /** An excursion (leaving GUARD or PATROL to being back) may not last longer (s), nor a RETURN, nor a patrol's leg; a leg may take twice its walking time plus `LEG_SLACK`. */
 const EXCURSION_MAX = 150;
 const RETURN_MAX = 60;
-const LEG_MAX = 60;
+const LEG_MAX = 120;
 const LEG_SLACK = 10;
 /** A Soldier further than this (m) from its Formation place is "off" it; one off it by `LOST` for longer than `LOST_SECONDS` is lost. */
 const OFF_PLACE = 3;
@@ -1635,7 +1635,7 @@ describe("the Warband soak", { timeout: 120 * 60_000 }, () => {
       const rows = tracker.rows;
       const lostTicks = new Map<number, number>();
       const out: [number, number] = [0, 0];
-      const walkSpeed = t.battle.crowd.walkSpeed * t.battle.squad.speed;
+      const walkSpeed = t.battle.crowd.walkSpeed * t.battle.squad.speed * t.delver.patrolPace;
       const wasIdle = rows.map(() => true);
       for (
         let tick = 0;
@@ -3703,7 +3703,7 @@ describe("levelled Floors", { timeout: 60 * 60_000 }, () => {
     };
 
     /** The longest (s) a patrol may be given to walk its whole loop. */
-    const PATROL_CAP = 420;
+    const PATROL_CAP = 840;
     /** A turning Passage's leg may take this much longer (s) than its walking time. */
     const TURN_SLACK = 3;
     /** No Soldier may be further (m) than this from its Formation place while its Warband walks a turning Passage. */
@@ -3794,7 +3794,7 @@ describe("levelled Floors", { timeout: 60 * 60_000 }, () => {
         const plan = floorOf(tuning, arena)!;
         const homes = warbandHomes(plan.plan);
         const tracker = new Tracker(m, homes);
-        const walkSpeed = t.battle.crowd.walkSpeed * t.battle.squad.speed;
+        const walkSpeed = t.battle.crowd.walkSpeed * t.battle.squad.speed * t.delver.patrolPace;
         const w0 = m.duel.crowd!.warbands!;
         interface Track {
           q: number;

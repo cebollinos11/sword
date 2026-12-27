@@ -15,6 +15,9 @@ const tuning: TuningData = { ...flat, delver: { ...flat.delver, tiers: 1, floors
 const LINEUP = partyLineup([]);
 const CONTROLLERS = gauntletControllers(tuning, LINEUP, { intent: () => IDLE_INTENT });
 
+/** How far (m) a patrol walks in the two seconds watched, less a little for its turns and its Soldiers' keeping of places. */
+const WALKED = 1.5 * tuning.battle.crowd.walkSpeed * tuning.battle.squad.speed * tuning.delver.patrolPace;
+
 /** Floor 1's first patrol of two Soldiers or more, alone on the Floor, five seconds into its walk, the Player just put 7 m behind it. */
 function followed(): { m: MatchState; q: number; members: readonly number[] } {
   let m = gauntlet(tuning, 'gen:greybox:4242', LINEUP);
@@ -43,10 +46,10 @@ it('a patrol that has not seen the party walks on with all its Soldiers promoted
   }
   const to = m.duel.crowd!.squads;
   expect(m.duel.crowd!.warbands!.mode[q]).toBe(PATROL);
-  expect(Math.hypot(to.x[q]! - from.x[q]!, to.z[q]! - from.z[q]!)).toBeGreaterThan(3);
+  expect(Math.hypot(to.x[q]! - from.x[q]!, to.z[q]! - from.z[q]!)).toBeGreaterThan(WALKED);
   for (const f of promoted(m, members)) {
     const was = before.find((g) => g.soldier!.index === f.soldier!.index)!;
-    expect(Math.hypot(f.position.x - was.position.x, f.position.z - was.position.z)).toBeGreaterThan(3);
+    expect(Math.hypot(f.position.x - was.position.x, f.position.z - was.position.z)).toBeGreaterThan(WALKED);
   }
 });
 

@@ -207,7 +207,7 @@ export function warbandBrain(homes: WarbandHomes, rules: DelverTuning, doors: re
  *    past the Floor's Walls, shut Doors and floors (`seesBody`: Sizes and a crouch count);
  *    while it GUARDS or PATROLS, only inside that Soldier's view cone (`sightCone` round its heading, a promoted one's facing) (`inView`), or within `sense` all round for `senseSeconds` on end (`senseDiscs`, every Tick).
  *  - GUARD holds its post: each `wander.seconds` it picks its post or a wander spot round it (`wanderLeg`, `wanderSpots`) and strolls there at
- *    `wander.pace`, facing its guard facing at the post and out from it at a spot. PATROL walks its loop, the leg advancing at each point.
+ *    `wander.pace`, facing its guard facing at the post and out from it at a spot. PATROL walks its loop at `patrolPace`, the leg advancing at each point.
  *    Either, not broken, that sees the party CHASES the nearest it sees (to its anchor), and shouts: every other unaware Warband of its Team
  *    whose anchor is within `hearing` (flat, through Walls) CHASES that Fighter too. A broken PATROL becomes a GUARD at its point.
  *  - CHASE follows its Fighter by that Fighter's field, halting `closeIn` short of it in a LINE. A broken Warband RETURNS falling back (`fall`, LOOSE).
@@ -658,7 +658,7 @@ function thinkWarband(step: WarbandStep, q: number, members: readonly number[]):
       to = fieldAt(target.x, target.z, target.y);
     }
     shape[q] = fall[q] ? LOOSE : COLUMN;
-    walkTo(to.dest, target.x, target.z, to.on, walk * p.speed);
+    walkTo(to.dest, target.x, target.z, to.on, walk * p.speed * rules.patrolPace);
   }
 
   if (mode[q] === CHASE) {
