@@ -50,7 +50,9 @@ describe('specialOf', () => {
   });
 
   it('is named in the data: `unarmed` is read, checked and kept', () => {
-    const raw = { ...tuning, weapons: Object.values(tuning.weapons), motions: Object.values(tuning.motions), motionOverrides: Object.fromEntries(Object.entries(tuning.motionOverrides).map(([w, m]) => [w, Object.values(m)])) };
+    // (A Troop of its own data has no Special of the bare hands, so the roster here names none.)
+    const troops = tuning.delver.troops.map((p) => ({ ...p, variants: p.variants.map(({ special: _s, ...v }) => v) }));
+    const raw = { ...tuning, delver: { ...tuning.delver, troops }, weapons: Object.values(tuning.weapons), motions: Object.values(tuning.motions), motionOverrides: Object.fromEntries(Object.entries(tuning.motionOverrides).map(([w, m]) => [w, Object.values(m)])) };
     expect(parseTuningData({ ...raw, specials: { ...tuning.specials, unarmed: 'Fan of Knives' } }).specials.unarmed).toBe('Fan of Knives');
     expect(parseTuningData(raw).specials.unarmed).toBe('Suplex');
     expect('unarmed' in parseTuningData({ ...raw, specials: handless.specials }).specials).toBe(false);

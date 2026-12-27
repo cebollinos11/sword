@@ -2,6 +2,7 @@ import { loadTuningData, type TuningData } from '../../tuning';
 import type { DelverFloor } from './generate';
 import { planFloor, type FloorPlan } from './plan';
 import { floorTuningOf, isBossFloor, tierOf } from './troops';
+import type { CrowdState } from '../crowd';
 import { deployWarbands } from './warbands';
 import { floorArenaName, floorOf } from './world';
 import { fullFloors, noPrisoners } from './flat.testdata';
@@ -60,3 +61,6 @@ export const FACINGS = [0, Math.PI / 2, Math.PI, -Math.PI / 2];
 export const startPoint = (plan: FloorPlan, loop: number): number => Math.max(0, plan.markers.patrols[loop]!.halls.findIndex((h) => plan.halls[h]!.kind !== 'Fight' && plan.halls[h]!.kind !== 'Stairs'));
 export const startHall = (plan: FloorPlan, loop: number): number => plan.markers.patrols[loop]!.halls[startPoint(plan, loop)]!;
 export const members = (crowd: ReturnType<typeof deal>['crowd'], q: number) => crowd.squad.map((s, i) => (s === q ? i : -1)).filter((i) => i >= 0);
+
+/** The Troop Rarity of Soldier `i`'s Prefab. */
+export const rarityOf = (t: TuningData, crowd: CrowdState, i: number) => t.delver.troops[t.battle.troops[crowd.troop[i]!]!.prefab!]!.rarity;

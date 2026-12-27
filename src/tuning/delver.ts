@@ -330,21 +330,22 @@ export interface DelverGalleriesTuning {
 export const TROOP_RARITIES = ['common', 'uncommon', 'rare'] as const;
 export type TroopRarity = (typeof TROOP_RARITIES)[number];
 
-/** A Warband template's row: `count` Soldiers of `skill`, of a Prefab of `rarity` when it names one. */
+/** A Warband template's row: `count` Soldiers of a Prefab of `rarity` when it names one, each a Variant of `skill` when it names one (absent: any that is not a Boss's). */
 export interface WarbandRow {
-  readonly skill: string;
+  readonly skill?: string;
   readonly count: number;
   readonly rarity?: TroopRarity;
 }
 
 /**
  * A Warband template (docs/plans/delver.md, Stage 3; its rows by skill since docs/plans/delver-troops.md): the Soldiers a Warband deploys
- * with, in list order (the first its rank and file), and its HP scale. Each row names an AI difficulty (its skill) and a count; each of its
- * Soldiers is a Variant of that skill of one of its Floor's Prefabs (`floorPrefabs`), picked from the Run seed.
+ * with, in list order (the first its rank and file, which a bigger party adds to), and its HP scale. Each row names a count and, if it likes, a
+ * Troop Rarity and an AI difficulty (its skill); each of its Soldiers is a Variant (of that skill) of one of its Floor's Prefabs (`floorPrefabs`, of
+ * that rarity), picked from the Run seed.
  */
 export interface WarbandTemplate {
   /**
-   * Each row's skill (a name from `ai.difficulties`), how many Soldiers of it, and the Troop Rarity its Soldiers' Prefabs are of (absent:
+   * Each row's skill (a name from `ai.difficulties`; absent: any), how many Soldiers of it, and the Troop Rarity its Soldiers' Prefabs are of (absent:
    * any of the Floor's Prefabs; see `rarityPrefabs`).
    */
   readonly troops: readonly WarbandRow[];
@@ -667,7 +668,7 @@ const MAX_LEVELS = 12;
 export const MAX_FLOOR_TROOPS = 256;
 
 /** The most Prefabs `delver.troops` names. */
-export const MAX_PREFABS = 32;
+export const MAX_PREFABS = 48;
 
 function fail(where: string, what: string, v: unknown): never {
   throw new TuningDataError(`${where} must be ${what}, got ${JSON.stringify(v)}`);
@@ -764,11 +765,12 @@ function parsePool(raw: unknown, path: string, battle: Pick<BattleTuning, 'squad
       const w = `${where}.troops[${k}]`;
       const row = record(r, w);
       const skill = row.skill;
-      if (typeof skill !== 'string' || !names.difficulties.includes(skill)) fail(`${w}.skill`, `one of the AI difficulties (${names.difficulties.join(', ')})`, skill);
+      if (skill !== undefined && (typeof skill !== 'string' || !names.difficulties.includes(skill))) fail(`${w}.skill`, `one of the AI difficulties (${names.difficulties.join(', ')})`, skill);
       const count = whole(row, 'count', w, 1);
       total += count;
-      if (row.rarity === undefined) return { skill, count };
-      return { skill, count, rarity: oneOf(row, 'rarity', w, TROOP_RARITIES, 'a Troop Rarity') as TroopRarity };
+      // A row says who it wants: a mistyped key must not field just anyone.
+      for (const k of Object.keys(row)) if (k !== 'skill' && k !== 'count' && k !== 'rarity') fail(`${w}.${k}`, 'absent (a row has a skill, a count and a rarity)', row[k]);
+      return { ...(skill === undefined ? {} : { skill: skill as string }), count, ...(row.rarity === undefined ? {} : { rarity: oneOf(row, 'rarity', w, TROOP_RARITIES, 'a Troop Rarity') as TroopRarity }) };
     });
     if (total > room) fail(`${where}.troops`, `1 to ${room} Soldiers in all (battle.squad.size ${battle.squad.size}${opts.reserve ? ` less the Boss's ${opts.reserve}` : ''})`, total);
     let relics: string[] = [];
@@ -1070,7 +1072,7 @@ function parseRoster(root: Record<string, unknown>, tiers: number, battle: Pick<
         fail(`delver.warbands[${i}]`, `rows of rarity ${rarity} only when tier ${i + 1} fields a Prefab of it`, rarity);
   });
   // Every template row must be fillable on any Floor: each Prefab that fills rows has a non-Boss Variant of every skill a row names.
-  const skills = [...new Set(warbands.flatMap((t) => [...t.guard, ...t.patrol, ...(t.elite ?? []), ...(t.boss?.guard ?? [])].flatMap((tp) => tp.troops.map((r) => r.skill))))];
+  const skills = [...new Set(warbands.flatMap((t) => [...t.guard, ...t.patrol, ...(t.elite ?? []), ...(t.boss?.guard ?? [])].flatMap((tp) => tp.troops.flatMap((r) => (r.skill === undefined ? [] : [r.skill])))))];
   troops.forEach((p, i) => {
     if (!regularPrefab(p)) return;
     for (const skill of skills)

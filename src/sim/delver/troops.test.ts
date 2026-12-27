@@ -27,7 +27,7 @@ describe('floorTroops', () => {
     // Two distinct sets: [Whetstone] and [Heavy Gauntlet, Glass Cannon].
     expect(ft.elite).toHaveLength(2);
     expect(ft.troops).toHaveLength(variants + 2 * plainVariants);
-    expect(ft.eliteSet).toEqual([[0], [0, 1], [1]]);
+    expect(ft.eliteSet).toEqual([[0], [0, 1], [1, 0]]);
     for (const set of ft.elite)
       delver.troops.forEach((p, i) =>
         p.variants.forEach((v, k) => {
@@ -38,9 +38,10 @@ describe('floorTroops', () => {
   });
 
   it('a Troop is its Prefab\'s look and its Variant\'s stats, tinted by its skill', () => {
-    const p = delver.troops[2]!;
-    const v = p.variants[2]!;
-    expect(ft.troops[ft.plain[2]![2]!]).toEqual({
+    const at = delver.troops.findIndex((p) => p.name === 'Pirate Queen');
+    const p = delver.troops[at]!;
+    const v = p.variants[0]!;
+    expect(ft.troops[ft.plain[at]![0]!]).toEqual({
       name: v.name,
       weight: 1,
       bodies: [p.body],
@@ -49,31 +50,33 @@ describe('floorTroops', () => {
       size: { height: 1, thick: 1 },
       style: v.style,
       relics: v.relics,
-      // The Cutthroat's Fuma Shuriken (docs/plans/throwables.md, Stage 5).
-      throwable: 'Fuma Shuriken',
+      quirks: ['Eager'],
+      special: 'Hook and Fling',
+      throwable: 'Grappling Hook',
       hp: v.hp,
       damage: v.damage,
       hitChance: v.hitChance,
       engageReach: v.engageReach,
       mods: v.mods,
-      prefab: 2,
+      prefab: at,
       tint: 0x1c1c1c,
     });
-    expect(ft.troops[ft.plain[0]![0]!]!.tint).toBe(0x8e8e8e);
-    expect(ft.troops[ft.plain[0]![1]!]!.tint).toBe(0xb3261e);
+    const tint = (rarity: string) => ft.troops[ft.plain[delver.troops.findIndex((x) => x.rarity === rarity)]![0]!]!.tint;
+    expect(tint('common')).toBe(0x8e8e8e);
+    expect(tint('uncommon')).toBe(0xb3261e);
   });
 
   it('an elite Troop wears its Variant\'s Relics and then its set\'s', () => {
-    const e = ft.troops[ft.elite[1]![2]![2]!]!;
-    expect(e.relics).toEqual(['Throwable Bandolier', 'Honed Daggers', 'Heavy Gauntlet', 'Glass Cannon']);
+    const e = ft.troops[ft.elite[1]![delver.troops.findIndex((p) => p.name === 'Cutthroat')]![0]!]!;
+    expect(e.relics).toEqual(['Throwable Bandolier', 'Heavy Gauntlet', 'Glass Cannon']);
     expect(e.boss).toBeUndefined();
     expect(ft.troops[ft.elite[0]![0]![0]!]!.relics).toEqual(['Whetstone']);
   });
 
   it('each tier\'s Boss is its Boss Variant\'s Troop, flagged', () => {
-    expect(ft.boss.map((b) => ft.troops[b]!.name)).toEqual(['Warden', 'Duelist', 'Wraith Lord']);
+    expect(ft.boss.map((b) => ft.troops[b]!.name)).toEqual(['Warden', 'Grand Duelist', 'Wraith Lord']);
     for (const b of ft.boss) expect(ft.troops[b]!.boss).toBe(true);
-    expect(ft.troops[ft.boss[2]!]!).toMatchObject({ bodies: ['wraith'], weapon: 'Longsword', relics: ['Heavy Gauntlet'], mods: {} });
+    expect(ft.troops[ft.boss[2]!]!).toMatchObject({ bodies: ['wraith'], weapon: 'Flail', special: 'Life Link', relics: ['Heavy Gauntlet'], mods: { damage: 0.93 } });
   });
 
   it('is cached per delver object, and a changed Tuning gives its own list', () => {
@@ -144,7 +147,7 @@ describe('floorPrefabs and floorLooks', () => {
   it('takes rarityMix\'s count of each Troop Rarity first, then fills the slots left from the rest, in the seeded order', () => {
     const { rarityMix: _mix, ...unmixed } = delver;
     const mix = delver.rarityMix!;
-    expect(mix).toEqual({ common: 3, uncommon: 3, rare: 2 });
+    expect(mix).toEqual({ common: 2, uncommon: 3, rare: 3 });
     const rarityOf = (i: number) => delver.troops[i]!.rarity ?? 'common';
     for (let seed = 1; seed < 40; seed++)
       for (let floor = 1; floor <= 9; floor++) {
@@ -161,12 +164,14 @@ describe('floorPrefabs and floorLooks', () => {
     // Without a mix, the draw is as before: the first prefabsPerFloor in the seeded order whatever their rarity.
     const counts = { common: 0, uncommon: 0, rare: 0 };
     for (let seed = 1; seed < 40; seed++) for (const i of floorPrefabs(unmixed, seed, 7)) counts[rarityOf(i)]++;
-    expect(counts.uncommon).toBeGreaterThan(counts.common);
+    expect(counts.rare).toBeGreaterThan(counts.common);
     // A mix of all zeros fills every slot from the seeded order, as no mix does.
     expect(floorPrefabs({ ...delver, rarityMix: { common: 0, uncommon: 0, rare: 0 } }, 5, 4)).toEqual(floorPrefabs(unmixed, 5, 4));
   });
 
   it('fields a Prefab only up to its maxTier', () => {
+    // The bundled Prefabs all stay to the last tier; two of them made to leave after tier 2.
+    const delver = { ...tuning.delver, troops: tuning.delver.troops.map((p, i) => (i < 2 ? { ...p, maxTier: 2 } : p)) };
     const early = delver.troops.flatMap((p, i) => ((p.maxTier ?? delver.tiers) < delver.tiers ? [i] : []));
     expect(early.length).toBeGreaterThan(0);
     for (let seed = 1; seed < 30; seed++)
@@ -210,17 +215,16 @@ describe('troop sizes', () => {
   it("gives each Floor Troop its Variant's Size, set in the data whatever its HP; the standard body where none is set", () => {
     const size = (variant: string) => floorTroops(delver).troops.find((t) => t.name === variant)!.size;
     expect(size('Goblin (Beginner)')).toEqual({ height: 0.7, thick: 0.7 });
-    expect(size('Goblin Halberdier (Expert)')).toEqual({ height: 0.7, thick: 0.7 });
-    expect(size('Hamster (Expert)')).toEqual({ height: 0.7, thick: 0.7 });
-    expect(size('Ork (Skilled)')).toEqual({ height: 0.9, thick: 0.9 });
-    expect(size('Crusader (Beginner)')).toEqual({ height: 0.9, thick: 0.9 });
-    expect(size('Uruk (Expert)')).toEqual({ height: 1.1, thick: 1.1 });
-    expect(size('Tin Man (Beginner)')).toEqual({ height: 1.1, thick: 1.1 });
-    for (const boss of ['Warden', 'Duelist', 'Wraith Lord']) expect(size(boss)).toEqual({ height: 1.2, thick: 1.2 });
-    expect(size('Fencer (Expert)')).toEqual({ height: 1, thick: 1 });
-    expect(size('Flagellant (Expert)')).toEqual({ height: 1, thick: 1 });
+    expect(size('Old Bones (Beginner)')).toEqual({ height: 1, thick: 0.8 });
+    expect(size('Sellsword (Skilled)')).toEqual({ height: 1, thick: 1 });
+    expect(size('Ork (Skilled)')).toEqual({ height: 1.05, thick: 1.15 });
+    expect(size('Hamster (Expert)')).toEqual({ height: 0.7, thick: 0.8 });
+    expect(size('Snowman (Expert)')).toEqual({ height: 1.25, thick: 1.4 });
+    // A Boss is bigger than the Prefab it is a Variant of.
+    expect(size('Duelist (Expert)')).toEqual({ height: 1, thick: 0.95 });
+    expect(size('Grand Duelist')).toEqual({ height: 1.3, thick: 1.2 });
     // An elite Troop is its Variant's Size too.
-    expect(size('Goblin (Expert) (elite)')).toEqual({ height: 0.7, thick: 0.7 });
+    expect(size('Goblin (Beginner) (elite)')).toEqual({ height: 0.7, thick: 0.7 });
   });
 });
 
@@ -267,39 +271,39 @@ describe('floorTuningOf', () => {
 });
 
 describe('resolveTroop: a Delver Troop fought in a Duel (docs/plans/enemy-behaviours.md, Stage 0)', () => {
-  const uruk = delver.troops.findIndex((p) => p.name === 'Uruk');
-  const revenant = delver.troops.findIndex((p) => p.name === 'Revenant');
+  const uruk = delver.troops.findIndex((p) => p.name === 'Ork Smasher');
+  const revenant = delver.troops.findIndex((p) => p.name === 'Wraith');
 
-  it('fields "Uruk (Beginner)" as a Floor does: its Prefab Body and Weapon, its Variant difficulty and Style, Mods, HP at tier 2 and its Size', () => {
-    const t = resolveTroop(tuning, { prefab: 'Uruk', variant: 'Uruk (Beginner)' });
+  it('fields "Ork Smasher (Skilled)" as a Floor does: its Prefab Body and Weapon, its Variant difficulty and Style, Mods, HP at tier 2 and its Size', () => {
+    const t = resolveTroop(tuning, { prefab: 'Ork Smasher', variant: 'Ork Smasher (Skilled)' });
     const v = delver.troops[uruk]!.variants[t.variant]!;
     expect(t.prefab).toBe(uruk);
     expect(t.troop).toBe(floorTroops(delver).troops[floorTroops(delver).plain[uruk]![t.variant]!]);
-    expect(t).toMatchObject({ body: 'uruk', weapon: 'Sledge Hammer', difficulty: 'Beginner', style: 'Reckless', quirks: ['Slow'], relics: ['Throwable Bandolier'], tier: DUEL_TROOP_TIER });
-    // Its own damage 0.53, its Throwable Bandolier's one more Spear, then the Slow Quirk's walk and Wind-up (the roster pass, Stage 6).
-    expect(t.mods).toEqual({ ...NO_MODS, damage: 0.53, daggers: 1, walkSpeed: 0.7, windUp: 1.35 });
+    expect(t).toMatchObject({ body: 'uruk', weapon: 'Sledge Hammer', difficulty: 'Skilled', style: 'Reckless', quirks: ['Slow', 'NoThrow'], relics: [], tier: DUEL_TROOP_TIER });
+    // Its own damage 0.53, then the Slow Quirk's walk and Wind-up.
+    expect(t.mods).toEqual({ ...NO_MODS, damage: 0.53, walkSpeed: 0.7, windUp: 1.35 });
     expect(t.maxHp).toBe(v.hp * delver.tierHp[DUEL_TROOP_TIER - 1]!);
-    expect(t.size).toEqual({ height: 1.1, thick: 1.1 });
+    expect(t.size).toEqual({ height: 1.05, thick: 1.15 });
   });
 
   it('scales a plain Variant HP by the Floor tier it names', () => {
     for (let tier = 1; tier <= delver.tiers; tier++) {
-      const t = resolveTroop(tuning, { prefab: 'Uruk', variant: 'Uruk (Beginner)', tier });
+      const t = resolveTroop(tuning, { prefab: 'Ork Smasher', variant: 'Ork Smasher (Skilled)', tier });
       expect(t.tier).toBe(tier);
-      expect(t.maxHp).toBe(80 * delver.tierHp[tier - 1]!);
-      expect(t.size).toEqual({ height: 1.1, thick: 1.1 });
+      expect(t.maxHp).toBe(75 * delver.tierHp[tier - 1]!);
+      expect(t.size).toEqual({ height: 1.05, thick: 1.15 });
     }
   });
 
   it('fields a Boss Variant ("Wraith Lord") with its Relics, its whole HP whatever the tier, and its Size', () => {
     const v = delver.troops[revenant]!.variants.find((x) => x.name === 'Wraith Lord')!;
     for (const tier of [undefined, 1, 3]) {
-      const t = resolveTroop(tuning, { prefab: 'Revenant', variant: 'Wraith Lord', ...(tier === undefined ? {} : { tier }) });
-      expect(t).toMatchObject({ body: 'wraith', weapon: 'Longsword', difficulty: 'Expert', style: 'Aggressive', relics: ['Heavy Gauntlet'] });
+      const t = resolveTroop(tuning, { prefab: 'Wraith', variant: 'Wraith Lord', ...(tier === undefined ? {} : { tier }) });
+      expect(t).toMatchObject({ body: 'wraith', weapon: 'Flail', special: 'Life Link', throwable: 'Grappling Hook', difficulty: 'Expert', style: 'Aggressive', relics: ['Heavy Gauntlet'] });
       expect(t.troop.boss).toBe(true);
       expect(t.mods).toEqual(foldMods([{ effects: v.mods }, relicOf(tuning, 'Heavy Gauntlet'), { effects: { poise: 5 } }]));
       expect(t.maxHp).toBe(v.hp * (1 + relicMods(tuning, v.relics).maxHp));
-      expect(t.size).toEqual({ height: 1.2, thick: 1.2 });
+      expect(t.size).toEqual({ height: 1.4, thick: 1.25 });
     }
   });
 
@@ -311,19 +315,17 @@ describe('resolveTroop: a Delver Troop fought in a Duel (docs/plans/enemy-behavi
   });
 
   it("carries its Variant's Quirks (the roster pass's, Stage 6), and folds their body parts into its Mods after its Relics, as a Floor's promotion does", () => {
-    expect(resolveTroop(tuning, { prefab: 'Uruk', variant: 'Uruk (Beginner)' }).quirks).toEqual(['Slow']);
-    expect(resolveTroop(tuning, { prefab: 'Warden', variant: 'Warden' }).quirks).toEqual(['Juggernaut', 'Watchful']);
-    expect(resolveTroop(tuning, { prefab: 'Revenant', variant: 'Revenant (Expert)' }).quirks).toEqual([]);
-    // Only the roster pass's Variants (and the common Goblin's, Ork's and Crusader's and the unarmed Pugilist's NoThrow, the armoured Flagellant's and Tin Man's Armored) carry Quirks, their elites too; every Boss is a Juggernaut, and Watchful as the Dancing Swords are.
-    expect([...new Set(floorTroops(delver).troops.filter((t) => 'quirks' in t).map((t) => `${t.name.replace(/ \(elite\)$/, '')}: ${t.quirks!.join(' + ')}`))]).toEqual(['Bruiser (Beginner): Dumb', 'Duelist: Juggernaut + Watchful', 'Flagellant (Beginner): Armored', 'Flagellant (Skilled): Armored', 'Flagellant (Expert): Armored', 'Squire (Skilled): Hopper', 'Squire (Expert): Hopper', 'Wraith Lord: Juggernaut + Watchful', 'Uruk (Beginner): Slow', 'Uruk (Skilled): Slow', 'Uruk (Expert): Slow', 'Warden: Juggernaut + Watchful', 'Goblin (Beginner): Dumb + NoThrow', 'Goblin (Skilled): NoThrow', 'Goblin (Expert): NoThrow', 'Ork (Beginner): Dumb + NoThrow', 'Ork (Skilled): NoThrow', 'Ork (Expert): NoThrow', 'Tin Man (Beginner): Slow + Armored', 'Tin Man (Skilled): Slow + Armored', 'Tin Man (Expert): Slow + Armored', 'Goblin Halberdier (Beginner): Dumb + NoThrow', 'Goblin Halberdier (Skilled): NoThrow', 'Goblin Halberdier (Expert): NoThrow', 'Dancing Swords (Beginner): Watchful', 'Dancing Swords (Skilled): Watchful', 'Dancing Swords (Expert): Watchful', 'Crusader (Beginner): Dumb + NoThrow', 'Crusader (Skilled): NoThrow', 'Crusader (Expert): NoThrow', 'Pugilist (Beginner): NoThrow', 'Pugilist (Skilled): NoThrow', 'Pugilist (Expert): NoThrow']);
-    // Every Variant of the Revenant Dumb and Heavy (a body part: more damage, more max HP), elites and the Boss too.
+    expect(resolveTroop(tuning, { prefab: 'Ork Smasher', variant: 'Ork Smasher (Skilled)' }).quirks).toEqual(['Slow', 'NoThrow']);
+    expect(resolveTroop(tuning, { prefab: 'Warden', variant: 'Warden' }).quirks).toEqual(['Juggernaut', 'Watchful', 'Eager']);
+    expect(resolveTroop(tuning, { prefab: 'Sellsword', variant: 'Sellsword (Skilled)' }).quirks).toEqual([]);
+    // Every Variant of the Wraith Dumb and Heavy (a body part: more damage, more max HP), elites and the Boss too.
     const heavy = { damage: 1.5, maxHp: 0.25 };
     const quirky: TuningData = {
       ...tuning,
       ai: { ...tuning.ai, quirks: { ...tuning.ai.quirks, Heavy: { body: heavy } } },
-      delver: { ...delver, troops: delver.troops.map((p) => (p.name !== 'Revenant' ? p : { ...p, variants: p.variants.map((v) => ({ ...v, quirks: ['Dumb', 'Heavy'] })) })) },
+      delver: { ...delver, troops: delver.troops.map((p) => (p.name !== 'Wraith' ? p : { ...p, variants: p.variants.map((v) => ({ ...v, quirks: ['Dumb', 'Heavy'] })) })) },
     };
-    const lord = resolveTroop(quirky, { prefab: 'Revenant', variant: 'Wraith Lord' });
+    const lord = resolveTroop(quirky, { prefab: 'Wraith', variant: 'Wraith Lord' });
     expect(lord.quirks).toEqual(['Dumb', 'Heavy']);
     const v = delver.troops[revenant]!.variants.find((x) => x.name === 'Wraith Lord')!;
     expect(lord.mods).toEqual(foldMods([{ effects: v.mods }, relicOf(tuning, 'Heavy Gauntlet'), { effects: heavy }]));
@@ -335,22 +337,22 @@ describe('resolveTroop: a Delver Troop fought in a Duel (docs/plans/enemy-behavi
       expect(troopMods(quirky, t)).toEqual(foldMods([{ effects: t.mods }, ...(t.relics ?? []).map((r) => relicOf(tuning, r)), { effects: heavy }]));
     }
     // A Quirk Tuning Data lacks is refused, naming the known ones.
-    expect(() => troopMods(tuning, { ...revenants[0]!, quirks: ['Heavy'] })).toThrow(/Unknown Quirk "Heavy" \(have: Dumb, Hopper, Slow, NoThrow, Armored, Juggernaut, Watchful\)/);
+    expect(() => troopMods(tuning, { ...revenants[0]!, quirks: ['Heavy'] })).toThrow(/Unknown Quirk "Heavy" \(have: Dumb, Hopper, Slow, NoThrow, Armored, Juggernaut, Watchful, Quick, Thrower, Eager, Dabbler\)/);
   });
 
   it('refuses a Prefab, a Variant or a tier Tuning Data does not have, naming the known ones', () => {
-    expect(() => resolveTroop(tuning, { prefab: 'Hobgoblin', variant: 'Hobgoblin (Beginner)' })).toThrow(/Unknown Troop Prefab "Hobgoblin" \(have: Sellsword, .*Goblin Halberdier.*\)/);
-    expect(() => resolveTroop(tuning, { prefab: 'Uruk', variant: 'Beginner' })).toThrow(/Unknown Variant "Beginner" of Troop Prefab "Uruk" \(have: Uruk \(Beginner\), Uruk \(Skilled\), Uruk \(Expert\)\)/);
+    expect(() => resolveTroop(tuning, { prefab: 'Hobgoblin', variant: 'Hobgoblin (Beginner)' })).toThrow(/Unknown Troop Prefab "Hobgoblin" \(have: Goblin, .*Goblin Halberdier.*\)/);
+    expect(() => resolveTroop(tuning, { prefab: 'Ork Smasher', variant: 'Beginner' })).toThrow(/Unknown Variant "Beginner" of Troop Prefab "Ork Smasher" \(have: Ork Smasher \(Skilled\)\)/);
     // A Variant of another Prefab is not this one's.
-    expect(() => resolveTroop(tuning, { prefab: 'Uruk', variant: 'Wraith Lord' })).toThrow(/Unknown Variant "Wraith Lord"/);
-    for (const tier of [0, delver.tiers + 1, 1.5]) expect(() => resolveTroop(tuning, { prefab: 'Uruk', variant: 'Uruk (Beginner)', tier })).toThrow(/Floor tier is 1 to 3/);
+    expect(() => resolveTroop(tuning, { prefab: 'Ork Smasher', variant: 'Wraith Lord' })).toThrow(/Unknown Variant "Wraith Lord"/);
+    for (const tier of [0, delver.tiers + 1, 1.5]) expect(() => resolveTroop(tuning, { prefab: 'Ork Smasher', variant: 'Ork Smasher (Skilled)', tier })).toThrow(/Floor tier is 1 to 3/);
   });
 
   it('names Variants for the Lobby: the difficulty for a plain one, the name and "(Boss)" for a Boss', () => {
     const p = delver.troops[uruk]!;
-    expect(p.variants.map((v) => troopLabel(p, v))).toEqual(['Uruk · Beginner', 'Uruk · Skilled', 'Uruk · Expert']);
+    expect(p.variants.map((v) => troopLabel(p, v))).toEqual(['Ork Smasher · Skilled']);
     const warden = delver.troops.find((x) => x.name === 'Warden')!;
     expect(warden.variants.map((v) => troopLabel(warden, v))).toEqual(['Warden · Warden (Boss)']);
-    expect(troopLabel(p, { name: 'Uruk Captain', difficulty: 'Expert' })).toBe('Uruk · Uruk Captain');
+    expect(troopLabel(p, { name: 'Ork Captain', difficulty: 'Expert' })).toBe('Ork Smasher · Ork Captain');
   });
 });

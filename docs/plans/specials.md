@@ -85,7 +85,7 @@ Sketch (numbers are first guesses):
 
 Asked for by the user on 2026-12-26. One Weapon may have another Special than its kind's:
 
-- **Loot:** every Weapon found in a Run has another Special than its kind's `dungeon.loot.otherSpecial` percent of the time (50), on every tier, any of
+- **Loot:** every Weapon found in a Run has another Special than its kind's `dungeon.loot.otherSpecial` percent of the time (50), on every tier, any of A rare enemy may also drop its own Weapon with its Special (`dungeon.loot.ownWeapon`; docs/plans/delver-troops.md, 2026-12-27).
   `data/specials.json` evenly (the Fan of Knives too), but never the Suplex: the bare hands' Special (`unarmed`) is theirs alone, and the loader refuses it on
   a Weapon or a Troop. It is on the Item (`Item.special`), absent when it is the kind's.
 - **Combining:** two Weapons of different Specials make one that has one of them. Pressing Combine first asks the Player which (`.inv-choice`), and the

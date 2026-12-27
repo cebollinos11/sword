@@ -4,7 +4,7 @@ import { GUARD, PATROL } from '../warband';
 import type { DelverPassage, FloorPlan } from './plan';
 import { floorPrefabs, troopSize } from './troops';
 import { deployWarbands, warbandHomes } from './warbands';
-import { tuning, SEEDS, TIMEOUT, noElites, fractional, deal, planOf, FACINGS, startPoint, startHall, members } from './warbands.testdata';
+import { tuning, SEEDS, TIMEOUT, noElites, fractional, deal, planOf, FACINGS, startPoint, startHall, members, rarityOf } from './warbands.testdata';
 
 describe('deployWarbands', { timeout: TIMEOUT }, () => {
   it('fills ceil(posts x postFill) posts and ceil(loops x patrolFill) loops, guards first in post order, then patrols in loop order', () => {
@@ -65,7 +65,7 @@ describe('deployWarbands', { timeout: TIMEOUT }, () => {
     }
   });
 
-  it('gives each Warband a Soldier of each skill of its template, in list order, of the Floor\'s Prefabs, and stands them inside their Hall on the floor', () => {
+  it('gives each Warband a Soldier of each Troop Rarity of its template, in list order, of the Floor\'s Prefabs, and stands them inside their Hall on the floor', () => {
     for (const seed of SEEDS) {
       for (const floor of [1, 7]) {
         const { plan, crowd, t, field } = deal(seed, floor, 1, noElites);
@@ -73,9 +73,9 @@ describe('deployWarbands', { timeout: TIMEOUT }, () => {
         const tier = t.delver.warbands[Math.ceil(floor / t.delver.floorsPerTier) - 1]!;
         for (let q = 0; q < w.mode.length; q++) {
           const template = (w.mode[q] === GUARD ? tier.guard : tier.patrol)[w.encounter[q]!]!;
-          const expected = template.troops.flatMap((r) => new Array<string>(r.count).fill(r.skill));
+          const expected = template.troops.flatMap((r) => new Array<string | undefined>(r.count).fill(r.rarity));
           const ids = members(crowd, q);
-          expect(ids.map((i) => t.battle.troops[crowd.troop[i]!]!.difficulty)).toEqual(expected);
+          expect(ids.map((i) => rarityOf(t, crowd, i))).toEqual(expected);
           const prefabs = floorPrefabs(t.delver, seed, floor);
           for (const i of ids) {
             const troop = t.battle.troops[crowd.troop[i]!]!;
@@ -173,7 +173,7 @@ describe('deployWarbands', { timeout: TIMEOUT }, () => {
     }
   });
 
-  it('adds the extras of the template\'s first row\'s skill, after the template\'s own Soldiers', () => {
+  it('adds the extras of the template\'s first row\'s Troop Rarity, after the template\'s own Soldiers', () => {
     const { crowd, t } = deal(7, 7, 3, noElites);
     const w = crowd.warbands!;
     const tier = t.delver.warbands[2]!;
@@ -181,12 +181,12 @@ describe('deployWarbands', { timeout: TIMEOUT }, () => {
       const template = (w.mode[q] === GUARD ? tier.guard : tier.patrol)[w.encounter[q]!]!;
       const own = template.troops.reduce((n, r) => n + r.count, 0);
       const ids = members(crowd, q);
-      for (const i of ids.slice(own)) expect(t.battle.troops[crowd.troop[i]!]!.difficulty).toBe(template.troops[0]!.skill);
+      for (const i of ids.slice(own)) expect(rarityOf(t, crowd, i)).toBe(template.troops[0]!.rarity);
     }
   });
 
   it('holds a full template at squad.size however big the party', () => {
-    const full = { ...tuning.delver, warbands: tuning.delver.warbands.map((tier) => ({ guard: tier.guard.map((g) => ({ ...g, troops: [{ skill: 'Beginner', count: tuning.battle.squad.size }] })), patrol: tier.patrol })) };
+    const full = { ...tuning.delver, warbands: tuning.delver.warbands.map((tier) => ({ guard: tier.guard.map((g) => ({ ...g, troops: [{ count: tuning.battle.squad.size }] })), patrol: tier.patrol })) };
     const { crowd } = deal(7, 1, 4, { ...tuning, delver: full });
     const w = crowd.warbands!;
     for (let q = 0; q < w.mode.length; q++) if (w.mode[q] === GUARD) expect(w.size[q]).toBe(tuning.battle.squad.size);

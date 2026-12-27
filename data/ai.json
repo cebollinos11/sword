@@ -232,6 +232,10 @@
     "NoThrow": { "ai": { "throwRate": 0, "kite": 0 } },
     "Armored": { "body": { "poise": 3 } },
     "Juggernaut": { "body": { "poise": 5 } },
-    "Watchful": { "sight": 160 }
+    "Watchful": { "sight": 160 },
+    "Quick": { "body": { "walkSpeed": 1.25, "windUp": 0.85 } },
+    "Thrower": { "ai": { "throwRate": { "min": 0.07 }, "throwStanding": { "min": 0.6 } } },
+    "Eager": { "ai": { "startRest": 0 } },
+    "Dabbler": { "ai": { "specialRate": { "min": 0.004 } } }
   }
 }

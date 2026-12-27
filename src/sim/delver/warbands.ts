@@ -228,7 +228,7 @@ interface Planned {
 }
 
 /**
- * A Soldier's row as planned: the template's row (its skill, an AI difficulty, and its Troop Rarity, if any), the template's `hpScale`, and its Relic set
+ * A Soldier's row as planned: the template's row (its skill, an AI difficulty, and its Troop Rarity, each if any), the template's `hpScale`, and its Relic set
  * (an elite's, an index into `floorTroops`' `elite`, or -1). Per row, since the Prisoner Hall's guard (docs/plans/prisoner.md) merges two templates.
  */
 interface PlannedRow {
@@ -366,7 +366,7 @@ export function deployWarbands(tuning: TuningData, plan: FloorPlan, field: Battl
     const slot = q * PICK_PLACES + p;
     const from = prefabsFor(row);
     const prefab = from[runPick(seed, floor, slot, WARBAND_SALT.prefab, from.length)]!;
-    const variants = delver.troops[prefab]!.variants.flatMap((v, k) => (!v.boss && v.difficulty === skill ? [k] : []));
+    const variants = delver.troops[prefab]!.variants.flatMap((v, k) => (!v.boss && (skill === undefined || v.difficulty === skill) ? [k] : []));
     const k = variants[runPick(seed, floor, slot, WARBAND_SALT.variant, variants.length)]!;
     return eliteSet >= 0 ? indices.elite[eliteSet]![prefab]![k]! : indices.plain[prefab]![k]!;
   };

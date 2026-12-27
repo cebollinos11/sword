@@ -18,6 +18,7 @@ We want a rare side room where the party can win a new fighter: a **Prisoner Hal
 - **Off the main path**, as a Treasure Hall is: a side Hall the party chooses to go to.
 
 ## Claude's calls, flagged for the user
+- **The prisoner is always a rare Prefab** its tier fields (2026-12-27, with the roster by rarity): every rare is an Expert.
 - **The prisoner plays its Troop's Expert variant** (its difficulty, Style and Quirks), whatever the tier, since you asked for a skilled AI. Only the variant's HP is replaced by 100. (A Bruiser's Beginner variant is `Dumb`, for one, so the Expert variant also avoids an ally that never defends.)
 - **"100 max HP" is final.** The Troop's own `maxHp` Mod (if it has one) and `delver.tierHp` don't change it, but its other Mods (damage, pace) apply.
 - **The Companion's Pool slot is always kept for it**, even while there is no Companion, as a traitor's slot is (`traitorSlot`). The Bubble then has one Attack Slot fewer for enemies all Run. That's simpler and safer for Rollback than a slot that changes hands; with 16 slots, one fewer for enemies is a small cost.

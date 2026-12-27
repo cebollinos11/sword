@@ -40,7 +40,7 @@ describe('Lineup: AI Styles', () => {
 });
 
 describe('Lineup: a Delver Troop on an AI slot (docs/plans/enemy-behaviours.md, Stage 0)', () => {
-  const uruk = { prefab: 'Uruk', variant: 'Uruk (Beginner)' };
+  const uruk = { prefab: 'Ork Smasher', variant: 'Ork Smasher (Skilled)' };
   const vsTroop = (troop = uruk): Lineup => [
     { team: 0, pilot: { kind: 'Player', player: 0 } },
     // Its own difficulty, Style, Weapon and Size are ignored while it has a Troop.
@@ -69,23 +69,23 @@ describe('Lineup: a Delver Troop on an AI slot (docs/plans/enemy-behaviours.md, 
     const state = createMatch(tuning, options).duel;
     const ais = lineupAis(tuning, vsTroop(), 'Duels', { seed });
     expect(ais[0]).toBeNull();
-    const same: Controller[] = [scriptedController([]), createAiController(tuning, 'Beginner', 'Reckless', { quirks: ['Slow'] })];
+    const same: Controller[] = [scriptedController([]), createAiController(tuning, 'Skilled', 'Reckless', { quirks: ['Slow', 'NoThrow'] })];
     const ran = runControllers(tuning, state, [scriptedController([]), ais[1]!], 400).final;
     expect(hashValue(ran)).toBe(hashValue(runControllers(tuning, state, same, 400).final));
     expect(ran.tick).toBe(400);
   });
 
-  it("plays a Style's minimum (`{ mul, min }`) on a Troop whose Variant has that Style (Lorekeeper, Chambermaster since Stage 6)", () => {
+  it("plays a Style's minimum (`{ mul, min }`) on a Troop whose Variant has that Style (the Librarian, a Chambermaster)", () => {
     // Chambermaster's chamberRate given a higher minimum: the Troop's AI (built by lineupAis from its Variant) is that Chambermaster's, and plays differently.
-    const withMin = { ...tuning, ai: { ...tuning.ai, styles: { ...tuning.ai.styles, Chambermaster: { ...tuning.ai.styles.Chambermaster, chamberRate: { mul: 3, min: 0.5 } } } } };
-    const lorekeeper = { prefab: 'Lorekeeper', variant: 'Lorekeeper (Skilled)' };
+    const withMin = { ...tuning, ai: { ...tuning.ai, styles: { ...tuning.ai.styles, Chambermaster: { ...tuning.ai.styles.Chambermaster, chamberRate: { mul: 3, min: 1 } } } } };
+    const librarian = { prefab: 'Librarian', variant: 'Librarian (Expert)' };
     const attacks = Array.from({ length: 40 }, (_, i) => [...wait(30), ...attack(DIRECTIONS[i % DIRECTIONS.length])]).flat();
     const play = (t: typeof tuning, ai?: Controller) => {
       // A seed whose fight the minimum changes: some (seed 7, since Troops' sizes were set per Troop) never reach a Chamber it decides.
-      const state = createMatch(t, lineupMatch(t, vsTroop(lorekeeper), ['Longsword'], { bestOf: 1, seed: 3 })).duel;
-      return hashValue(runControllers(t, state, [scriptedController(attacks), ai ?? lineupAis(t, vsTroop(lorekeeper), 'Duels', { seed: 3 })[1]!], 1200).final);
+      const state = createMatch(t, lineupMatch(t, vsTroop(librarian), ['Longsword'], { bestOf: 1, seed: 3 })).duel;
+      return hashValue(runControllers(t, state, [scriptedController(attacks), ai ?? lineupAis(t, vsTroop(librarian), 'Duels', { seed: 3 })[1]!], 1200).final);
     };
-    expect(play(withMin)).toBe(play(withMin, createAiController(withMin, 'Skilled', { ...tuning.ai.styles.Chambermaster, chamberRate: { mul: 3, min: 0.5 } })));
+    expect(play(withMin)).toBe(play(withMin, createAiController(withMin, 'Expert', { ...tuning.ai.styles.Chambermaster, chamberRate: { mul: 3, min: 1 } }, { quirks: ['NoThrow', 'Eager'] })));
     expect(play(withMin)).not.toBe(play(tuning));
   });
 
@@ -94,21 +94,21 @@ describe('Lineup: a Delver Troop on an AI slot (docs/plans/enemy-behaviours.md, 
     const quirky: TuningData = {
       ...tuning,
       ai: { ...tuning.ai, quirks: { ...tuning.ai.quirks, Heavy: { body: heavy } } },
-      delver: { ...tuning.delver, troops: tuning.delver.troops.map((p) => (p.name !== 'Uruk' ? p : { ...p, variants: p.variants.map((v) => (v.name === uruk.variant ? { ...v, quirks: ['Dumb', 'Heavy'] } : v)) })) },
+      delver: { ...tuning.delver, troops: tuning.delver.troops.map((p) => (p.name !== 'Ork Smasher' ? p : { ...p, variants: p.variants.map((v) => (v.name === uruk.variant ? { ...v, quirks: ['Dumb', 'Heavy'] } : v)) })) },
     };
     const options = lineupMatch(quirky, vsTroop(), ['Longsword'], { bestOf: 1, seed: 5 });
     expect(options.troops![1]!.mods!.damage).toBeCloseTo(resolveTroop(tuning, uruk).mods.damage * 1.5, 12);
     const attacks = Array.from({ length: 30 }, (_, i) => [...wait(30), ...attack(DIRECTIONS[i % DIRECTIONS.length])]).flat();
     const play = (t: TuningData, ai: Controller) => hashValue(runControllers(t, createMatch(t, options).duel, [scriptedController(attacks), ai], 900).final);
     const troopAi = lineupAis(quirky, vsTroop(), 'Duels', { seed: 5 })[1]!;
-    expect(play(quirky, troopAi)).toBe(play(quirky, createAiController(quirky, 'Beginner', 'Reckless', { quirks: ['Dumb', 'Heavy'] })));
-    expect(play(quirky, lineupAis(quirky, vsTroop(), 'Duels', { seed: 5 })[1]!)).not.toBe(play(quirky, createAiController(quirky, 'Beginner', 'Reckless')));
+    expect(play(quirky, troopAi)).toBe(play(quirky, createAiController(quirky, 'Skilled', 'Reckless', { quirks: ['Dumb', 'Heavy'] })));
+    expect(play(quirky, lineupAis(quirky, vsTroop(), 'Duels', { seed: 5 })[1]!)).not.toBe(play(quirky, createAiController(quirky, 'Skilled', 'Reckless')));
   });
 
   it("a plain AI slot plays its Pilot's Quirks; checkLineup refuses an unknown one (naming the known ones), an empty list and a repeat", () => {
     const withQuirks = (quirks: string[]): Lineup => [vsAi()[0]!, { team: 1, pilot: { kind: 'AI', difficulty: 'Skilled', quirks } }];
     expect(() => checkLineup(tuning, withQuirks(['Dumb', 'Hopper']), 1)).not.toThrow();
-    expect(() => checkLineup(tuning, withQuirks(['Clumsy']), 1)).toThrow(/Unknown AI Quirk "Clumsy" \(have: Dumb, Hopper, Slow, NoThrow, Armored, Juggernaut, Watchful\)/);
+    expect(() => checkLineup(tuning, withQuirks(['Clumsy']), 1)).toThrow(/Unknown AI Quirk "Clumsy" \(have: Dumb, Hopper, Slow, NoThrow, Armored, Juggernaut, Watchful, Quick, Thrower, Eager, Dabbler\)/);
     expect(() => checkLineup(tuning, withQuirks([]), 1)).toThrow(/names none/);
     expect(() => checkLineup(tuning, withQuirks(['Dumb', 'Dumb']), 1)).toThrow(/each Quirk once/);
     const attacks = Array.from({ length: 20 }, (_, i) => [...wait(30), ...attack(DIRECTIONS[i % DIRECTIONS.length])]).flat();
@@ -120,7 +120,7 @@ describe('Lineup: a Delver Troop on an AI slot (docs/plans/enemy-behaviours.md, 
 
   it('refuses a Troop Tuning Data lacks (naming the known ones), on a Player slot, or outside Duels', () => {
     expect(() => checkLineup(tuning, vsTroop(), 1)).not.toThrow();
-    expect(() => checkLineup(tuning, vsTroop({ prefab: 'Uruk', variant: 'Beginner' }), 1)).toThrow(/Unknown Variant "Beginner" of Troop Prefab "Uruk" \(have: /);
+    expect(() => checkLineup(tuning, vsTroop({ prefab: 'Ork Smasher', variant: 'Skilled' }), 1)).toThrow(/Unknown Variant "Skilled" of Troop Prefab "Ork Smasher" \(have: /);
     expect(() => checkLineup(tuning, vsTroop({ prefab: 'Hobgoblin', variant: 'x' }), 1)).toThrow(/Unknown Troop Prefab "Hobgoblin" \(have: /);
     const player: Lineup = [{ team: 0, pilot: { kind: 'Player', player: 0 }, troop: uruk }, { team: 1, pilot: { kind: 'AI', difficulty: 'Skilled' } }];
     expect(() => checkLineup(tuning, player, 1)).toThrow(/Only an AI slot fights as a Troop/);
@@ -150,9 +150,9 @@ describe("Lineup: each Fighter's Throwable (docs/plans/throwables.md, Stage 3)",
   });
 
   it("gives a Troop's slot its Troop's Throwable, whatever the slot picks (Stage 5), and refuses an unknown Throwable", () => {
-    const uruk: Lineup = [armed()[0]!, { ...armed(undefined, FUMA)[1]!, troop: { prefab: 'Uruk', variant: 'Uruk (Beginner)' } }];
-    expect(lineupMatch(tuning, uruk, ['Longsword'], { bestOf: 1 }).throwables).toEqual([null, SPEAR]);
-    const goblin: Lineup = [armed()[0]!, { ...armed(undefined, SPEAR)[1]!, troop: { prefab: 'Goblin', variant: 'Goblin (Skilled)' } }];
+    const halberdier: Lineup = [armed()[0]!, { ...armed(undefined, FUMA)[1]!, troop: { prefab: 'Halberdier', variant: 'Halberdier (Skilled)' } }];
+    expect(lineupMatch(tuning, halberdier, ['Longsword'], { bestOf: 1 }).throwables).toEqual([null, SPEAR]);
+    const goblin: Lineup = [armed()[0]!, { ...armed(undefined, SPEAR)[1]!, troop: { prefab: 'Goblin', variant: 'Goblin (Beginner)' } }];
     expect('throwables' in lineupMatch(tuning, goblin, ['Longsword'], { bestOf: 1 })).toBe(false);
     expect(() => checkLineup(tuning, armed(SPEAR, FUMA), 1)).not.toThrow();
     expect(() => checkLineup(tuning, armed('Boomerang'), 1)).toThrow(/Unknown Throwable/);

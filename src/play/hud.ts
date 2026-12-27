@@ -235,7 +235,7 @@ export function floorFade(match: MatchState, tuning: TuningData): number {
   return Math.max(0, 1 - match.duel.tick / ticks);
 }
 
-/** A Fighter's short HUD label: "You", the other human Player by name, an AI by difficulty, or an AI fighting as a Delver Troop by its Variant ("Uruk (Beginner)"). */
+/** A Fighter's short HUD label: "You", the other human Player by name, an AI by difficulty, or an AI fighting as a Delver Troop by its Variant ("Ork (Skilled)"). */
 function label(lineup: Lineup | null, fighter: number, me: number, names: readonly string[] | null | undefined): string {
   if (fighter === me) return 'You';
   const slot = lineup?.[fighter];

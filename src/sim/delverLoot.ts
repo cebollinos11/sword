@@ -11,11 +11,11 @@ import { surfaceHeight } from './ground';
 import { LAVA_KEEP, lavaDry, type FloorPlan, type PassagePiece } from './delver/plan';
 import { insetBy, onPiece, pullIn } from './delver/geometry';
 import { floorNear } from './levels';
-import { tierOf } from './delver/troops';
+import { floorTroops, tierOf } from './delver/troops';
 import { presentPlayers } from './party';
 import type { Dropped } from './inventory';
 import type { MatchConfig } from './match';
-import { pickItemAt, type LootSource, type Pickup, type PickupAt } from './pickups';
+import { ownWeaponAt, pickItemAt, type LootSource, type Pickup, type PickupAt, type Wielded } from './pickups';
 import { BOSS, ELITE } from './warband';
 
 /** The most items of one source's set (`lootSlot`'s k is below it). */
@@ -37,7 +37,7 @@ export function lootSlot(source: 0 | 1, index: number, k: number): number {
 
 /**
  * What Warband q drops (for the whole party) when it is wiped: the Relic it carried first (an elite template's first, or the Boss Troop's first, when it has
- * one: its Boss Variant's), then `dungeon.loot.drops` of its rank (`Fight`, `Elite`, `Boss`) picked by `pickItemAt` (each at its rank's Grade roll), each avoiding the items so far. The carried Relic drops at its tier's Grade (`carriedGrade`; a Boss's one step higher). `tuning` is the
+ * one: its Boss Variant's), then `dungeon.loot.drops` of its rank (`Fight`, `Elite`, `Boss`) picked by `pickItemAt` (each at its rank's Grade roll), each avoiding the items so far; the first of them may be the Weapon a rare Soldier of it, or its Boss, fought with (`ownWeaponAt`). The carried Relic drops at its tier's Grade (`carriedGrade`; a Boss's one step higher). `tuning` is the
  * Floor's own (`arenaTuning`), so the tier's templates are `tuning.delver.warbands[tierOf - 1]`. Pure.
  */
 export function warbandLoot(tuning: TuningData, crowd: CrowdState, q: number, seed: number, floor: number): Dropped[] {
@@ -48,10 +48,23 @@ export function warbandLoot(tuning: TuningData, crowd: CrowdState, q: number, se
   const carried = rank === BOSS ? (tier.boss && tuning.delver.troops[tier.boss.prefab]?.variants[tier.boss.variant]?.relics[0]) : rank === ELITE ? tier.elite?.[warbands.encounter[q]!]?.relics[0] : undefined;
   const { drops, grade } = tuning.dungeon.loot;
   const items: Dropped[] = carried === undefined ? [] : [{ kind: 'relic', item: { name: carried, grade: carriedGrade(grade, tierNo, rank === BOSS) } }];
-  const source: LootSource = { tier: tierNo, rank: rank === BOSS ? 'Boss' : rank === ELITE ? 'Elite' : 'Fight' };
+  const source = { tier: tierNo, rank: rank === BOSS ? 'Boss' : rank === ELITE ? 'Elite' : 'Fight' } as const;
   const count = rank === BOSS ? drops.Boss : rank === ELITE ? drops.Elite : drops.Fight;
-  for (let k = 0; k < count; k++) items.push(pickItemAt(tuning, seed, floor, lootSlot(0, q, k), items, source));
+  const wielded = count > 0 ? prizedWeapons(tuning, crowd, q) : [];
+  for (let k = 0; k < count; k++) {
+    const slot = lootSlot(0, q, k);
+    items.push((k === 0 && ownWeaponAt(tuning, seed, floor, slot, wielded, source)) || pickItemAt(tuning, seed, floor, slot, items, source));
+  }
   return items;
+}
+
+/** The Weapons worth dropping of Warband q's Soldiers, fallen or not, in the Crowd's order: its Boss's alone if it has one, else each rare Soldier's (none of an unarmed one's). */
+function prizedWeapons(tuning: TuningData, crowd: CrowdState, q: number): Wielded[] {
+  const { troops } = floorTroops(tuning.delver);
+  const own = crowd.squad.flatMap((s, i) => (s === q ? [troops[crowd.troop[i]!]!] : []));
+  const boss = own.find((t) => t.boss);
+  const prized = boss ? [boss] : own.filter((t) => tuning.delver.troops[t.prefab!]!.rarity === 'rare');
+  return prized.flatMap((t) => (t.unarmed ? [] : [{ weapon: t.weapon, ...(t.special ? { special: t.special } : {}) }]));
 }
 
 /** How far (m) inside a Hall's or Passage's walls a drop lies. */

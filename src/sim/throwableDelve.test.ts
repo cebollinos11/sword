@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { loadTuningData, parseBattle, parseDelver, throwableNames, type TuningData } from '../tuning';
-import { arenaTuning, floorTroops, resolveTroop } from './delver';
+import { arenaTuning, floorTroops, resolveTroop, troopMods } from './delver';
 import { flatFloors } from './delver/flat.testdata';
 import { floorDuel } from './delverRun';
 import { promotedFighter } from './bubble';
@@ -160,26 +160,28 @@ describe("Troops' Throwables", () => {
   const troops = floorTroops(repo.delver).troops;
   const named = (name: string) => troops.find((t) => t.name === name)!;
 
-  it('gives the Cutthroat the Fuma and the Uruk, the Warden and the Halberdier the Spear; every other Troop the Throwing Daggers', () => {
+  it('gives the Cutthroat and the Hamster the Fuma, the Halberdier and the Warden the Spear, the Pirate Queen and the Wraith Lord the Hook; every other Troop the Throwing Daggers', () => {
     const carrying = troops.filter((t) => t.throwable).map((t) => `${t.name}: ${t.throwable}`);
-    expect(new Set(carrying.map((c) => c.replace(/ \(.*\)(?=:)/, '')))).toEqual(new Set([`Cutthroat: ${FUMA}`, `Uruk: ${SPEAR}`, `Warden: ${SPEAR}`, `Halberdier: ${SPEAR}`]));
-    expect(named('Goblin (Skilled)').throwable).toBeUndefined();
+    expect(new Set(carrying.map((c) => c.replace(/ \(.*\)(?=:)/, '')))).toEqual(new Set([`Cutthroat: ${FUMA}`, `Hamster: ${FUMA}`, `Halberdier: ${SPEAR}`, `Warden: ${SPEAR}`, 'Pirate Queen: Grappling Hook', 'Wraith Lord: Grappling Hook']));
+    expect(named('Goblin (Beginner)').throwable).toBeUndefined();
     expect(repo.battle.troops.every((t) => t.throwable === undefined)).toBe(true);
   });
 
   it("puts a Troop's Throwable on its Duel Fighter (a Lobby Troop), its promoted Soldier and a Companion of it, with a full count", () => {
     expect(resolveTroop(repo, { prefab: 'Cutthroat', variant: 'Cutthroat (Skilled)' }).throwable).toBe(FUMA);
-    expect(resolveTroop(repo, { prefab: 'Goblin', variant: 'Goblin (Skilled)' }).throwable).toBeNull();
+    expect(resolveTroop(repo, { prefab: 'Goblin', variant: 'Goblin (Beginner)' }).throwable).toBeNull();
     const duel = createMatch(repo, { format: 'Duels', bestOf: 1, seed: 1, teams: [0, 1], throwables: [null, SPEAR] }).duel;
     expect([duel.fighters[1]!.throwable, duel.fighters[1]!.daggers]).toEqual([SPEAR, repo.throwables[SPEAR]!.count]);
-    // A Duel Troop wearing a Throwable Bandolier (the Uruk) starts with its extra one.
-    const uruk = resolveTroop(repo, { prefab: 'Uruk', variant: 'Uruk (Beginner)' });
-    expect(uruk.relics).toContain('Throwable Bandolier');
-    const armed = createMatch(repo, { format: 'Duels', bestOf: 1, seed: 1, teams: [0, 1], throwables: [null, SPEAR], troops: [null, { body: uruk.body, maxHp: uruk.maxHp, mods: uruk.mods }] }).duel.fighters[1]!;
+    // A Duel Troop wearing a Throwable Bandolier (the Halberdier) starts with its extra one.
+    const halberdier = resolveTroop(repo, { prefab: 'Halberdier', variant: 'Halberdier (Skilled)' });
+    expect(halberdier.relics).toContain('Throwable Bandolier');
+    const armed = createMatch(repo, { format: 'Duels', bestOf: 1, seed: 1, teams: [0, 1], throwables: [null, SPEAR], troops: [null, { body: halberdier.body, maxHp: halberdier.maxHp, mods: halberdier.mods }] }).duel.fighters[1]!;
     expect([armed.daggers, daggerCapacity(repo, armed)]).toEqual([repo.throwables[SPEAR]!.count + 1, repo.throwables[SPEAR]!.count + 1]);
 
-    const m = createMatch(tuning, { format: 'Gauntlet', bestOf: 1, seed: 7, arena: ARENA, teams: [0, ...Array<number>(MAX_TEAM_SIZE).fill(1)] });
-    const t = arenaTuning(tuning, m.arena);
+    // Every Cutthroat fielded alone, so the Floor's Warbands hold one whatever its seed draws.
+    const only: TuningData = { ...tuning, delver: { ...tuning.delver, troops: tuning.delver.troops.map((p) => ({ ...p, minTier: p.name === 'Cutthroat' || p.rarity !== 'uncommon' ? p.minTier : 2 })) } };
+    const m = createMatch(only, { format: 'Gauntlet', bestOf: 1, seed: 7, arena: ARENA, teams: [0, ...Array<number>(MAX_TEAM_SIZE).fill(1)] });
+    const t = arenaTuning(only, m.arena);
     const floorList = floorTroops(t.delver).troops;
     const c = m.duel.crowd!;
     const s = c.troop.findIndex((k) => floorList[k]?.throwable !== undefined);
@@ -187,8 +189,8 @@ describe("Troops' Throwables", () => {
     {
       const f = promotedFighter(t, m.arena, c, s);
       const kind = floorList[c.troop[s]!]!.throwable!;
-      // Its full count with its Mods: every Spear or Fuma Troop wears a Throwable Bandolier, one more.
-      expect([f.throwable, f.daggers]).toEqual([kind, t.throwables[kind]!.count + 1]);
+      // Its full count with its Mods: a Throwable Bandolier's one more.
+      expect([f.throwable, f.daggers]).toEqual([kind, t.throwables[kind]!.count + (troopMods(t, floorList[c.troop[s]!]!).daggers ?? 0)]);
       expect(f.daggers).toBe(daggerCapacity(t, f));
     }
     const k = floorList.findIndex((x) => x.throwable === FUMA);
@@ -226,7 +228,7 @@ describe('Tuning Data: Throwables on Troops', () => {
   });
 
   it("refuses a common Prefab's Variant without NoThrow: a common Prefab's Soldiers never throw", () => {
-    expect(() => delver((t) => (variants(named(t, 'Goblin'))[1]!.quirks = ['Dumb']))).toThrow(/NoThrow/);
+    expect(() => delver((t) => (variants(named(t, 'Goblin'))[0]!.quirks = ['Dumb']))).toThrow(/NoThrow/);
     expect(() => delver((t) => (named(t, 'Goblin').rarity = 'uncommon'))).not.toThrow();
   });
 
@@ -235,7 +237,7 @@ describe('Tuning Data: Throwables on Troops', () => {
     expect(() => delver((t) => (variants(named(t, 'Ork'))[0]!.throwable = 'Boomerang'))).toThrow(/throwable/);
     expect(() => battle((t) => (t[0]!.throwable = 'Boomerang'))).toThrow(/not a Throwable/);
     const own = delver((t) => (variants(named(t, 'Cutthroat'))[0]!.throwable = SPEAR));
-    expect(own.troops.find((p) => p.name === 'Cutthroat')!.variants.map((v) => v.throwable)).toEqual([SPEAR, FUMA, FUMA]);
+    expect(own.troops.find((p) => p.name === 'Cutthroat')!.variants.map((v) => v.throwable)).toEqual([SPEAR]);
     // The Throwing Daggers are left out, as on a Fighter.
     const daggers = delver((t) => (variants(named(t, 'Cutthroat'))[0]!.throwable = 'Throwing Daggers'));
     expect('throwable' in daggers.troops.find((p) => p.name === 'Cutthroat')!.variants[0]!).toBe(false);

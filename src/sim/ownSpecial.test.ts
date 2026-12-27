@@ -122,7 +122,7 @@ describe('Troops', () => {
   const sellsword = (raw: Raw) => raw.troops.find((p) => p.name === 'Sellsword')!;
 
   it('take a Special from their Prefab or their own Variant, on a Floor, in a Duel and as a Companion', () => {
-    const t: TuningData = { ...tuning, delver: delver((raw) => { sellsword(raw).special = 'Whirlwind'; sellsword(raw).variants[2]!.special = 'Earthshaker'; }) };
+    const t: TuningData = { ...tuning, delver: delver((raw) => { sellsword(raw).special = 'Whirlwind'; sellsword(raw).variants = ['Beginner', 'Skilled', 'Expert'].map((difficulty, i) => ({ difficulty, hp: 50, ...(i === 2 ? { special: 'Earthshaker' } : {}) })); }) };
     const specials = t.delver.troops.find((p) => p.name === 'Sellsword')!.variants.map((v) => v.special);
     expect(specials).toEqual(['Whirlwind', 'Whirlwind', 'Earthshaker']);
     const troop = floorTroops(t.delver).troops.findIndex((x) => x.name === 'Sellsword (Expert)');
@@ -146,8 +146,8 @@ describe('Troops', () => {
     const armed = (JSON.parse(delverText) as Raw).troops.filter((p) => !p.unarmed);
     for (const { name } of armed) {
       const set = withTroopSpecial(delverText, name, 'Aegis');
-      expect((JSON.parse(set) as Raw).troops.filter((p) => p.special === 'Aegis').map((p) => p.name)).toEqual([name]);
-      expect(withTroopSpecial(withTroopSpecial(set, name, 'Flurry'), name, undefined)).toBe(delverText);
+      expect((JSON.parse(set) as Raw).troops.filter((p) => p.special === 'Aegis').map((p) => p.name)).toEqual((JSON.parse(delverText) as Raw).troops.filter((p) => p.special === 'Aegis' || p.name === name).map((p) => p.name));
+      expect(withTroopSpecial(withTroopSpecial(set, name, 'Flurry'), name, undefined)).toBe(delverText.replace(new RegExp(`("name": "${name}", [^{}\\n]*?), "special": "[^"]*"`), '$1'));
     }
     const session = new EditorSession(tuning);
     session.setTroopSpecial('Sellsword', 'Aegis');

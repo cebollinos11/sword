@@ -184,6 +184,20 @@ describe('an AI rests between uses', () => {
     }
   });
 
+  it('but one with a `startRest` of 0 (the Eager Quirk) opens with it, and a Dabbler Beginner uses one now and then', () => {
+    const t = armed('Flurry', true);
+    const s = scene(t, [{ x: 0, z: 1.3, f: { hp: 1e7, maxHp: 1e7 } }], { self: { hp: 1e7, maxHp: 1e7 } });
+    const first = (ai: Controller) => {
+      const use = began(runControllers(t, s, [ai, idle], secondsToTicks(70)).events);
+      return use && 'tick' in use ? (use.tick as number) : Infinity;
+    };
+    const rest = secondsToTicks(t.specials.specials.Flurry!.aiRestSeconds);
+    expect(first(createAiController(t, calm(), 'Balanced'))).toBeGreaterThanOrEqual(rest / 2);
+    expect(first(createAiController(t, calm(), 'Balanced', { quirks: ['Eager'] }))).toBeLessThan(60);
+    expect(first(createAiController(t, 'Beginner'))).toBe(Infinity);
+    expect(first(createAiController(t, 'Beginner', 'Balanced', { quirks: ['Dabbler'] }))).toBeLessThan(Infinity);
+  });
+
   it('a Beginner, and an Easy, Normal or Hard one, uses none, reads none and keeps nothing of either', () => {
     for (const tier of ['Beginner', 'Easy', 'Normal', 'Hard']) {
       const t = armed('Earthshaker', true);

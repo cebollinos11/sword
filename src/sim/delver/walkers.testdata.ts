@@ -26,10 +26,12 @@ export function floorWalker(T: TuningData, seed: number, floor: number) {
   const brain = warbandBrain(warbandHomes(built.plan), { ...t.delver, leash: 1e9, forgetSeconds: 1e6 });
   const start = deployWarbands(t, built.plan, built.field, seed, floor, 1);
   const mine = start.squad.map((q) => q === 0);
+  /** A band of more than three stands in line in a Passage, each one 2 m behind the last. */
+  const queue = 2 * Math.max(0, mine.filter(Boolean).length - 3);
   const height = (p: Spot) => surfaceHeight(arena, p.s, p.x, p.z);
   const spot = (x: number, z: number, y: number): Spot => ({ x, z, s: floorNear(arena, x, z, y) });
 
-  /** Whether Warband 0, all of it put at `from`, comes within `within` (`closeIn` and a Formation's depth) of a Fighter standing at `to`, by walking: the anchor and every Soldier. */
+  /** Whether Warband 0, all of it put at `from`, comes within `within` (`closeIn` and a Formation's depth; more by `queue` for a big band) of a Fighter standing at `to`, by walking: the anchor and every Soldier. */
   const chases = (from: Spot, to: Spot, within = t.delver.closeIn + 4): boolean => {
     const at = <A,>(a: readonly A[], v: A): A[] => a.map((u, i) => (mine[i] ? v : u));
     const first = <A,>(a: readonly A[], v: A): A[] => a.map((u, q) => (q === 0 ? v : u));
@@ -49,7 +51,7 @@ export function floorWalker(T: TuningData, seed: number, floor: number) {
     for (let tick = 1; tick <= PATIENCE * 60; tick++) {
       c = stepCrowd(c, tick, t.battle, [quarry], map, brain);
       if (tick % 30 !== 0) continue;
-      const near = (x: number, z: number, s: number) => walkDistance(way, x, z, s) <= within;
+      const near = (x: number, z: number, s: number) => walkDistance(way, x, z, s) <= within + queue;
       if (near(c.squads.x[0]!, c.squads.z[0]!, c.squads.surface[0]!) && mine.every((m, i) => !m || near(c.x[i]!, c.z[i]!, c.surface[i]!))) return true;
     }
     return false;

@@ -47,14 +47,16 @@ const PICK_SLOT = 0;
 export const companionSlot = (config: Pick<MatchConfig, 'teams' | 'traitors'>): number => config.teams.length + (config.traitors?.length ?? 0);
 
 /**
- * The Prisoner of Floor `floor` of the Run of `seed` (docs/plans/prisoner.md): one of the Prefabs the Floor's tier may field (`fieldedIn`, in
- * `delver.troops` order), picked by `runPick`, as its Variant of PRISONER_DIFFICULTY (absent: its last non-Boss Variant). An index into the Floor
+ * The Prisoner of Floor `floor` of the Run of `seed` (docs/plans/prisoner.md): one of the rare Prefabs the Floor's tier may field (`fieldedIn`, in
+ * `delver.troops` order; of all it fields when none is rare), picked by `runPick`, as its Variant of PRISONER_DIFFICULTY (absent: its last non-Boss Variant). An index into the Floor
  * Troops (`floorTroops(delver).troops`). Every peer picks the same with nothing sent. Pure.
  */
 export function prisonerTroop(tuning: Pick<TuningData, 'delver'>, seed: number, floor: number): number {
   const { delver } = tuning;
   const tier = tierOf(delver, floor);
-  const prefabs = delver.troops.flatMap((p, i) => (fieldedIn(p, tier) ? [i] : []));
+  const fielded = delver.troops.flatMap((p, i) => (fieldedIn(p, tier) ? [i] : []));
+  const rares = fielded.filter((i) => delver.troops[i]!.rarity === 'rare');
+  const prefabs = rares.length > 0 ? rares : fielded;
   const prefab = prefabs[runPick(seed, floor, PICK_SLOT, PICK_SALT, prefabs.length)]!;
   const variants = delver.troops[prefab]!.variants;
   let variant = variants.findIndex((v) => !v.boss && v.difficulty === PRISONER_DIFFICULTY);

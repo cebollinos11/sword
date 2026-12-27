@@ -33,7 +33,7 @@ describe('a Delver Soldier’s full model (docs/plans/delver-troops.md)', () => 
     const { troops, plain } = floorTroops(tuning.delver);
     const duel = createMatch(tuning, { format: 'Gauntlet', bestOf: 1, seed: 7, arena: 'gen:greybox:4242', teams: [0, 0] }).duel;
     const crowd = duel.crowd!;
-    const expert = plain[0]![2]!;
+    const expert = plain[tuning.delver.troops.findIndex((p) => p.rarity === 'rare')]![0]!;
     const held = { ...duel, fighters: duel.fighters.map((f, i) => (i === 2 || i === 3 ? { ...f, team: 1 } : f)), crowd: { ...crowd, slot: crowd.slot.map((_, s) => (s === 0 ? 2 : -1)), troop: crowd.troop.map((t, s) => (s === 0 ? expert : t)) } };
     const drawn = drawColours(held, colours, troops);
     expect(drawn[2]).toBe(tuning.delver.skillTints.Expert);

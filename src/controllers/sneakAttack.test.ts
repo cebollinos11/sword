@@ -9,7 +9,9 @@ import { gauntlet, gauntletControllers, partyLineup } from './testFixtures';
  * Stealth's sense disc (docs/plans/delver.md, "Stealth"): a Player sneaking up behind a patrol, played through the whole Match with the Pool AI
  * driving the promoted Soldiers. A party Fighter within `delver.sense` of a Soldier, outside its view cone, is spotted only `senseSeconds` later.
  */
-const base = flatFloors(loadTuningData());
+const flat = flatFloors(loadTuningData());
+/** Every Troop the standard Size: a held side swing goes over a Goblin's head, and the timing is what is tested. */
+const base: TuningData = { ...flat, delver: { ...flat.delver, troops: flat.delver.troops.map((p) => ({ ...p, variants: p.variants.map((v) => ({ ...v, size: [1, 1] as const })) })) } };
 const tuning: TuningData = { ...base, delver: { ...base.delver, tiers: 1, floorsPerTier: 3 } };
 const ARENA = 'gen:greybox:4242';
 const LINEUP = partyLineup([]);
@@ -99,7 +101,7 @@ function sneak(how: Approach): Sneak {
 
 describe('Stealth: sneaking up on a patrol', { timeout: 120_000 }, () => {
   it('a Player who starts the Wind-up outside the sense disc and lets go in reach hits the rear Soldier before its Warband spots them', () => {
-    const s = sneak({ wind: 3.6, strike: 2.2, attack: true });
+    const s = sneak({ wind: 3.4, strike: 2.05, attack: true });
     expect(s.near).toBeGreaterThan(0);
     expect(s.hit).toBeGreaterThan(0);
     expect(s.spotted).toBe(-1);
@@ -110,7 +112,7 @@ describe('Stealth: sneaking up on a patrol', { timeout: 120_000 }, () => {
   });
 
   it('the blow alerts the whole Warband: it chases the Player, and the other Soldier, promoted, fights (it is no longer Unaware)', () => {
-    const s = sneak({ wind: 3.6, strike: 2.2, attack: true });
+    const s = sneak({ wind: 3.4, strike: 2.05, attack: true });
     const cs = gauntletControllers(tuning, LINEUP, { intent: () => IDLE_INTENT });
     expect(s.m.duel.crowd!.warbands!.mode[s.q]).toBe(PATROL);
     // The Bubble notices the hurt Soldier on the next Tick.

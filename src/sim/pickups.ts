@@ -43,7 +43,7 @@ export interface Pickup extends Dropped {
 export const PICKUP_RADIUS = 0.5;
 
 /** `runPick` salts of a pickup's item. */
-const SALT = { kind: 50, relic: 51, weapon: 52, consumable: 53, throwable: 54, grade: 73, enchanted: 74, enchant: 75, enchantGrade: 76, otherSpecial: 77, special: 78 } as const;
+const SALT = { kind: 50, relic: 51, weapon: 52, consumable: 53, throwable: 54, grade: 73, enchanted: 74, enchant: 75, enchantGrade: 76, otherSpecial: 77, special: 78, ownWeapon: 110, ownFighter: 111 } as const;
 
 /** Where a drop comes from: the tier (1-based) of its Floor and the rank of its source, which set how its Grade rolls (`rollGrade`). */
 export interface LootSource {
@@ -113,6 +113,25 @@ export function pickItemAt(tuning: TuningData, seed: number, floor: number, slot
   if (kind === 'consumable') return { kind, item: gradeOneItem(name) };
   const item: Item = { name, grade: rollGrade(tuning.dungeon.loot.grade, seed, floor, slot, source) };
   return { kind, item: kind === 'weapon' ? withLootSpecial(tuning, seed, floor, slot, withLootEnchant(tuning, seed, floor, slot, source, item)) : item };
+}
+
+/** The Weapon an enemy fought with: its kind, and its own Special when it had another than its kind's. */
+export interface Wielded {
+  readonly weapon: string;
+  readonly special?: string;
+}
+
+/**
+ * The Weapon that pick slot `slot` of Floor `floor` drops in place of `pickItemAt`'s item, from the Weapons `wielded` of the enemies worth it
+ * (docs/plans/delver-troops.md, "Its own Weapon"): `dungeon.loot.ownWeapon` percent of the time by the source's rank (`runPick`, salt 110), one of them evenly
+ * (salt 111), with the Special it had, at the slot's own Grade (`rollGrade`) and enchanted as any dropped Weapon may be. Null when the roll misses or there is none. Pure.
+ */
+export function ownWeaponAt(tuning: TuningData, seed: number, floor: number, slot: number, wielded: readonly Wielded[], source: LootSource & { readonly rank: 'Fight' | 'Elite' | 'Boss' }): Dropped | null {
+  if (wielded.length === 0 || runPick(seed, floor, slot, SALT.ownWeapon, 100) >= tuning.dungeon.loot.ownWeapon[source.rank]) return null;
+  const { weapon, special } = wielded[runPick(seed, floor, slot, SALT.ownFighter, wielded.length)]!;
+  const item = withLootEnchant(tuning, seed, floor, slot, source, { name: weapon, grade: rollGrade(tuning.dungeon.loot.grade, seed, floor, slot, source) });
+  // An Item names its Special only when it is not its kind's.
+  return { kind: 'weapon', item: special === undefined || special === tuning.weapons[weapon]!.special ? item : { ...item, special } };
 }
 
 /**

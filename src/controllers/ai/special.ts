@@ -21,9 +21,6 @@ import { answerTo, committedFor, reaching } from './specialSeen';
 import { openingLeft } from './sight';
 import { landingOf } from './hold';
 
-/** It begins a Duel (or a fight it takes over) with this share of its rest still to go, so nobody opens with its Special. */
-const START_REST = 0.5;
-
 /** Having pressed for a cast or a hold, it keeps the button down for at most this many Ticks, until it is free to begin it (its shield lowered, its Punch over). */
 const PRESS_FOR = 24;
 
@@ -74,7 +71,7 @@ function using(ctx: AiContext, f: FighterState): string | null {
   return f.special?.name ?? null;
 }
 
-/** Its rest (`SpecialTuning.aiRestSeconds`), counted from the end of its last use, or for the first one, partly over already (START_REST). Draws nothing. */
+/** Its rest (`SpecialTuning.aiRestSeconds`), counted from the end of its last use, or for the first one, partly over already (`startRest`). Draws nothing. */
 export function keepRest(ctx: AiContext, tick: number, self: FighterState): void {
   if (!usesAny(ctx)) return;
   // Its Jump for a slam is over once it is down, or something else has become of it.
@@ -85,7 +82,7 @@ export function keepRest(ctx: AiContext, tick: number, self: FighterState): void
   if (name !== null) ctx.memory.special = { rest: rest(ctx.tuning.specials.specials[name], 1), ...(leap && { leap }) };
   else if (!ctx.memory.special) {
     const special = specialOf(self, ctx.tuning);
-    if (special) ctx.memory.special = { rest: rest(special, START_REST) };
+    if (special) ctx.memory.special = { rest: rest(special, ctx.skill.startRest) };
   }
 }
 
