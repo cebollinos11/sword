@@ -5,7 +5,8 @@
  * catches in the Release, and a miss stands through the Recovery. With a victim caught it plays the second (Lift), holds its last pose for as long as it
  * carries (Carry), and lets go at the `releaseEnd` marker of the third (Throw), whose rest is its Recovery. A press of the Special button, or attack, while it
  * carries throws at once. Nothing else it asks for does anything, and there is no letting go. But one with `chargeSeconds` (the Hook and Fling) is charged first, as a
- * Whirlwind is coiled: the button held through the start of the first Motion (Charge), and it goes on by itself; let go sooner it is off, for no Rage.
+ * Whirlwind is coiled: the button held through the start of the first Motion (Charge), whose pose it keeps for as long as it is
+ * held on; let go once charged it reaches out, let go sooner it is off, for no Rage.
  *
  * It starts where a cast does, but only on the ground: Idle, one press one hold (`specialHeld`). Its Rage is spent when it catches (`stepRage`).
  */
@@ -95,7 +96,7 @@ export const updateHold: ActionHandler<HoldAction> = (f, intent, ctx) => {
   const { tick } = motion;
   const to = (phase: HoldPhase, name = f.motion.name, at = tick) => {
     if (phase !== a.phase) ctx.emit({ type: 'HoldPhase', fighter: ctx.fighter, name: a.name, phase });
-    const { carried, with: held, ...rest } = a;
+    const { carried, charged: _charged, with: held, ...rest } = a;
     return {
       action: { ...rest, phase, ...(held !== undefined && phase !== 'Recovery' && { with: held }), ...(phase === 'Carry' && { carried: a.phase === 'Carry' ? (carried ?? 0) + 1 : 0 }) },
       motion: { name, tick: at },
@@ -103,8 +104,9 @@ export const updateHold: ActionHandler<HoldAction> = (f, intent, ctx) => {
   };
   switch (a.phase) {
     case 'Charge':
-      if (intent.special !== true) return { action: IDLE_ACTION, motion: IDLE_MOTION };
-      return to(tick >= t.chargeEnd ? 'Wind-up' : 'Charge');
+      if (intent.special !== true) return a.charged === undefined ? { action: IDLE_ACTION, motion: IDLE_MOTION } : to('Wind-up');
+      if (tick < t.chargeEnd) return to('Charge');
+      return { action: { ...a, charged: a.charged === undefined ? 0 : a.charged + 1 }, motion: { name: f.motion.name, tick: t.chargeEnd } };
     case 'Wind-up':
       return to(tick >= t.windUpEnd ? 'Release' : 'Wind-up');
     case 'Release':

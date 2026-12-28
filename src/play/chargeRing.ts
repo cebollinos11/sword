@@ -11,11 +11,7 @@ export function heldCharge(f: FighterState | undefined, tuning: TuningData): num
   const a = f.action;
   if (a.kind === 'Whirlwind' && a.phase === 'Wind-up') return a.armed ? 1 : Math.min(1, a.ticks / whirlwindTimings(tuning).armTicks);
   if (a.kind === 'Attack' && a.phase === 'Wind-up' && a.wave) return Math.min(1, a.wave.ticks / waveArmTicks(tuning, f.weapon, a.wave));
-  if (a.kind === 'Hold' && a.role === 'Holder' && (a.phase === 'Charge' || a.phase === 'Wind-up')) {
-    const { chargeEnd } = holdTimings(tuning, f.weapon, holdOf(a, tuning));
-    // Full, it goes on by itself: the ring flashes on until it reaches out.
-    return chargeEnd > 0 ? Math.min(1, f.motion.tick / chargeEnd) : null;
-  }
+  if (a.kind === 'Hold' && a.role === 'Holder' && a.phase === 'Charge') return Math.min(1, f.motion.tick / holdTimings(tuning, f.weapon, holdOf(a, tuning)).chargeEnd);
   return null;
 }
 

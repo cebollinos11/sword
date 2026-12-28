@@ -36,9 +36,9 @@ describe('a hold', () => {
     expect(sounds(miss).filter((c) => c.sound !== 'Footstep').map((c) => c.sound)).toEqual(['Cast', 'Cast', 'Kick']);
   });
 
-  it('by the hook warns first: a sound as it is pressed, another as it is charged, and a glint on its Weapon until it reaches; by the hands has none of it', () => {
+  it('by the hook warns first: a sound as it is pressed, another as it is let go, and a glint on its Weapon until it reaches; by the hands has none of it', () => {
     const cast = (run: typeof hook) => run.states.flatMap((s) => soundCues(s.events, s, tuning).flatMap((c) => (c.sound === 'Cast' ? [[s.tick, c.fighter, c.of]] : [])));
-    expect(cast(hook)).toEqual([[1, 0, 'hook'], [1 + secondsToTicks(HOOK.chargeSeconds!), 0, 'hooked']]);
+    expect(cast(hook)).toEqual([[1, 0, 'hook'], [2 + secondsToTicks(HOOK.chargeSeconds!), 0, 'hooked']]);
     expect(cast(suplex)).toEqual([]);
     const glints = hook.states.map((_, k) => tellGlint(hook.states[k]!, 0, 0, tuning));
     const lit = glints.flatMap((g, k) => (g ? [k] : []));

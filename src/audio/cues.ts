@@ -120,7 +120,7 @@ export interface DrainCue extends Placed {
   readonly fighter: number;
 }
 
-/** A cast began to wind up: the ground groaning under its wielder (`of` its shock), or knives fanned out in the hand (its shots). Or a hold began to be charged (`hook`: a scrape of steel drawn back) or is (`hooked`: two hard, high pings). */
+/** A cast began to wind up: the ground groaning under its wielder (`of` its shock), or knives fanned out in the hand (its shots). Or a hold began to be charged (`hook`: a scrape of steel drawn back) or, charged, is let go (`hooked`: two hard, high pings). */
 export interface CastCue extends Placed {
   readonly sound: 'Cast';
   readonly fighter: number;

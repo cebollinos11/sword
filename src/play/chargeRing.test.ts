@@ -26,13 +26,16 @@ describe('the charge ring', () => {
     expect(m.duel.fighters[0]!.action.kind).not.toBe('Idle');
   });
 
-  it('fills for the Hook and Fling, is full as it is charged and until it reaches out by itself, and never shows for a Suplex', () => {
-    const { chargeEnd, windUpEnd } = holdTimings(tuning, 'Halberd', holdOf({ name: 'Hook and Fling' }, tuning));
+  it('fills for the Hook and Fling, stays full while it is held on and goes as it is let go, and never shows for a Suplex', () => {
+    const { chargeEnd } = holdTimings(tuning, 'Halberd', holdOf({ name: 'Hook and Fling' }, tuning));
     let m = start('Halberd');
-    for (let k = 0; k <= windUpEnd; k++) {
-      m = step(m, { special: k <= chargeEnd });
-      expect(ring(m), `Tick ${k}`).toBe(k < windUpEnd ? Math.min(1, k / chargeEnd) : null);
+    for (let k = 0; k <= chargeEnd + 20; k++) {
+      m = step(m, { special: true });
+      expect(ring(m), `Tick ${k}`).toBe(Math.min(1, k / chargeEnd));
     }
+    m = step(m, {});
+    expect(ring(m)).toBeNull();
+    expect(m.duel.fighters[0]!.action).toMatchObject({ kind: 'Hold', phase: 'Wind-up' });
     const f = m.duel.fighters[0]!;
     expect(heldCharge({ ...f, action: { kind: 'Hold', role: 'Holder', name: 'Suplex', phase: 'Wind-up' } }, tuning)).toBeNull();
   });

@@ -147,7 +147,7 @@ describe('what a hold catches', () => {
     const kicked = play({ others: [at(0, 1.1)], tracks: [[...press, ...hold(60, { move: { x: 0, z: 1 } })], hold(1, { kick: true })] });
     expect(caught(kicked)).toEqual([]);
     expect(of(kicked, 'KickLanded')).toHaveLength(1);
-    const hit = play({ others: [at(0, 1.1)], tracks: [[...wait(16), ...press], attack('Left')] });
+    const hit = play({ others: [at(0, 1.1)], tracks: [[...wait(12), ...press], attack('Left')] });
     expect(of(hit, 'Hit').filter((e) => e.defender === 0)).toHaveLength(1);
     expect(caught(hit)).toEqual([]);
     expect(phases(hit)).toEqual(['Wind-up']);
@@ -227,12 +227,15 @@ describe('what a hold catches', () => {
     expect(of(first, 'Grab')[0]!.tick).toBe(tick);
   });
 
-  it('the hook is charged: held to the end it goes on by itself, held on or not; let go a Tick sooner, or pressed, it is off for no Rage, and can be begun again', () => {
+  it('the hook is charged: let go once it is, it reaches out, however long it was held on; let go a Tick sooner, or pressed, it is off for no Rage, and can be begun again', () => {
     const metered = (f: FighterState, i: number): FighterState => (i === 0 ? { ...f, rage: { points: 60 } } : f);
     for (const held of [13, 60]) {
-      const run = hook({ tracks: [hold(held, G)], change: metered });
+      const run = hook({ tracks: [[...hold(held, G), ...wait(1)]], change: metered });
+      expect(run.states[held]!.fighters[0]!.action).toMatchObject({ phase: 'Charge', charged: held - 13 });
+      expect(run.states[held]!.fighters[0]!.rage!.points).toBe(60);
       expect(everyPhase(run)).toEqual(['Charge', 'Wind-up', 'Release', 'Lift', 'Throw', 'Recovery']);
-      expect(of(run, 'Grab')[0]!.tick).toBe(CATCH.hook);
+      expect(of(run, 'Grab')[0]!.tick).toBe(CATCH.hook + held - 13);
+      allSound(run);
     }
     for (const held of [1, 12]) {
       const run = hook({ tracks: [[...hold(held, G), ...wait(1)]], change: metered, ticks: 30 });

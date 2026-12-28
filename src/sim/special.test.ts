@@ -132,7 +132,11 @@ const PLAYS: Readonly<Record<SpecialKind, (t: TuningData, weapon: string, cost: 
     const { windUpEnd, liftEnd, carry, letGo } = holdTimings(t, weapon, special);
     const seen: SimEvent[] = [];
     // Held from the press on: one press is one hold, and does not throw at once either.
-    let m = run(t, start(t, weapon, cost, 1), windUpEnd + 1, G, IDLE_INTENT, seen);
+    // (One that is charged is let go once it is, and pressed again at once.)
+    const { chargeEnd } = holdTimings(t, weapon, special);
+    let m = start(t, weapon, cost, 1);
+    if (chargeEnd > 0) m = run(t, run(t, m, chargeEnd + 1, G, IDLE_INTENT, seen), 1, IDLE_INTENT, IDLE_INTENT, seen);
+    m = run(t, m, windUpEnd + 1 - (chargeEnd > 0 ? chargeEnd + 2 : 0), G, IDLE_INTENT, seen);
     expect(me(m).action).toMatchObject({ kind: 'Hold', role: 'Holder', name: special.name, phase: 'Lift', with: 1 });
     expect(m.duel.fighters[1]!.action).toEqual({ kind: 'Hold', role: 'Held', name: special.name, with: 0 });
     expect(me(m).rage!.points).toBe(0);

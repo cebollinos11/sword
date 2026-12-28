@@ -119,7 +119,7 @@ export interface HoldSpecial extends SpecialBase {
   readonly high?: true;
   /**
    * Its button must be held for this long before it reaches: its wielder stands wound up as for an Overhead, with a sound of its own, and as it is charged its
-   * Weapon glints and it goes on by itself. Its `Reach` Motion begins with that pose, for as long. Absent: a press is enough.
+   * Weapon glints, and it reaches once the button is let go. Its `Reach` Motion begins with that pose, for as long. Absent: a press is enough.
    */
   readonly chargeSeconds?: number;
   /** How far (m) it catches, from the wielder's middle to the victim's. One held by the Weapon catches no further than that Weapon reaches. */

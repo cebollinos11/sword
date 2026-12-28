@@ -950,7 +950,7 @@ export class WebAudioPlayer implements SoundPlayer {
     this.tone(out, { freq: 62, to: 110, glide: 0.3, dur: 0.38, peak: 0.45, attack: 0.2 });
   }
 
-  /** A hook being charged: a scrape of steel drawn back, rising. Charged (`ready`): two hard, high notes a fourth apart, like no swing's sound. */
+  /** A hook being charged: a scrape of steel drawn back, rising. Let go once charged (`ready`): two hard, high notes a fourth apart, like no swing's sound. */
   private hookTell(ready: boolean): void {
     const out = this.bus(0.25, 1.3);
     if (!ready) {

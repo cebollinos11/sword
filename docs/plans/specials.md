@@ -139,7 +139,7 @@ victim, which lands on its feet unhurt.
 
 **Hook and Fling.** The same rules at the Halberd's reach with no carrying: caught, up, over the head, released behind. But it comes in `high`: a Jump, Backflip or Cartwheel does not
 escape it, and one crouched past half on the ground is under it. It is charged first (phase `Charge`, `chargeSeconds`, 0.2 s of the 0.67 s before it catches): its button is held,
-the ring round the crosshair filling, and it goes on by itself; let go sooner it is off, for no Rage. Meanwhile the Weapon snapped back over the head as for an Overhead and held there,
+the ring round the crosshair filling; let go once it is full, whenever its wielder likes, it reaches out, 0.47 s before it catches; let go sooner it is off, for no Rage. Meanwhile the Weapon snapped back over the head as for an Overhead and held there,
 then glinting as an armed Whirlwind's does (`tellGlint`, `src/render/whirlwindView.ts`), with a rising scrape and two pings (cue `Cast`, `hook`).
 
 **Both holds.** The victim leaves the hold in a Knockdown in the air, marked as pushed by its thrower. So today's rules already make it bowl over whoever it

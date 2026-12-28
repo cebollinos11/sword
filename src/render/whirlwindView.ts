@@ -94,16 +94,16 @@ export function armedFlash(_prev: SimState, curr: SimState, i: number, alpha: nu
 }
 
 /**
- * Fighter `i`'s glint at drawn Tick `prev.tick + alpha` as it winds up a hold that was charged (`HoldSpecial.chargeSeconds`), or null: as an armed Whirlwind's,
- * from the Tick it is charged until it reaches out.
+ * Fighter `i`'s glint at drawn Tick `prev.tick + alpha` with a hold that is charged (`HoldSpecial.chargeSeconds`), or null: as an armed Whirlwind's,
+ * from the Tick it is charged until it reaches out, flashing as it is charged and again as it is let go.
  */
 export function tellGlint(curr: SimState, i: number, alpha: number, tuning: TuningData): { flash: number; glow: number } | null {
   const f = curr.fighters[i];
   const a = f?.action;
-  if (!f || f.death || f.sheathed || a?.kind !== 'Hold' || a.role !== 'Holder' || a.phase !== 'Wind-up') return null;
+  if (!f || f.death || f.sheathed || a?.kind !== 'Hold' || a.role !== 'Holder' || (a.phase !== 'Charge' && a.phase !== 'Wind-up')) return null;
   const { chargeSeconds } = holdOf(a, tuning);
-  const since = chargeSeconds === undefined ? -1 : f.motion.tick - secondsToTicks(chargeSeconds);
-  return since < 0 ? null : { flash: Math.max(0, 1 - (since + alpha) / FLASH_TICKS), glow: ARMED_GLOW };
+  const since = chargeSeconds === undefined ? undefined : a.phase === 'Charge' ? a.charged : f.motion.tick - secondsToTicks(chargeSeconds);
+  return since === undefined ? null : { flash: Math.max(0, 1 - (since + alpha) / FLASH_TICKS), glow: ARMED_GLOW };
 }
 
 /** A small white radial gradient (opaque centre, clear edge), built in code so it needs no DOM. */

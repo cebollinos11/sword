@@ -216,6 +216,10 @@ describe('Peer message validation', () => {
     for (const more of [{ name: '' }, { role: 'Both' }, { phase: 'Spin' }, { with: undefined }, { with: 1.5 }, { with: 0 }, { with: 7 }, { with: '1' }, { carried: undefined }, { carried: -1 }, { phase: 'Lift' }, { stray: 1 }]) expect(bad(carrying, 0, more), JSON.stringify(more)).toBeNull();
     expect(bad(reaching, 0, { with: 1 })).toBeNull();
     expect(bad(reaching, 0, { carried: 1 })).toBeNull();
+    // One being charged, and how long it has been: only then.
+    for (const charged of [undefined, 0, 9]) expect(bad(reaching, 0, { phase: 'Charge', ...(charged !== undefined && { charged }) }), String(charged)).not.toBeNull();
+    expect(bad(reaching, 0, { phase: 'Charge', charged: -1 })).toBeNull();
+    expect(bad(reaching, 0, { charged: 3 })).toBeNull();
     // The held one's, and one that does not answer the other.
     for (const more of [{ with: 1 }, { with: undefined }, { phase: 'Lift' }, { name: 'Hook and Fling' }, { role: 'Holder', phase: 'Lift' }]) expect(bad(carrying, 1, more), JSON.stringify(more)).toBeNull();
     for (const i of [0, 1]) {

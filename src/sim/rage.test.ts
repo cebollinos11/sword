@@ -157,9 +157,9 @@ describe('a Special with a start cost (`startCost`)', () => {
   const points = (m: MatchState) => mine(m).rage!.points;
   /** Fighter 0 with `weapon` at `rage` Rage, 9 m from the other unless said. */
   const armed = (weapon: string, rage: number, distance = 9): MatchState => withRage(createMatch(tuning, { bestOf: 3, arena: 'circle', distance, weapons: [weapon, 'Longsword'], metered: [0] }), rage);
-  /** The Tick each starts on, held from the first: a Hook and Fling once it is charged. */
+  /** The Tick each starts on, held from the first: a Hook and Fling as it is let go, charged. */
   const HELD = 13;
-  const startOf = (weapon: string): number => (weapon === 'Halberd' ? HELD - 1 : 0);
+  const startOf = (weapon: string): number => (weapon === 'Halberd' ? HELD : 0);
   /** Every Tick's Match from a press on the first (held as long as a hook is charged), for `ticks`; `change` alters the Match before a Tick. */
   const press = (m: MatchState, ticks: number, change: (m: MatchState, t: number) => MatchState = (x) => x, t = tuning): MatchState[] =>
     Array.from({ length: ticks }, (_, k) => (m = stepMatch(change(m, k), [k < HELD ? G : IDLE_INTENT, IDLE_INTENT], t)));

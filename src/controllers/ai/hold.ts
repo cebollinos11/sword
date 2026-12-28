@@ -89,8 +89,8 @@ export function ownHold(ctx: AiContext, state: SimState, self: FighterState, ene
     const o = enemies[0];
     if (!o) return IDLE_INTENT;
     const toward = unit({ x: o.o.position.x - self.position.x, z: o.o.position.z - self.position.z });
-    // (One that is charged: its button held until it goes on by itself.)
-    return { ...IDLE_INTENT, ...(a.phase === 'Charge' && { special: true }), face: Math.atan2(toward.x, toward.z), move: o.flat > 2 * ctx.tuning.fighter.radius + 0.1 ? safeMove(ctx, state, self, toward) : ZERO };
+    // (One that is charged: its button held until it is, then let go.)
+    return { ...IDLE_INTENT, ...(a.phase === 'Charge' && a.charged === undefined && { special: true }), face: Math.atan2(toward.x, toward.z), move: o.flat > 2 * ctx.tuning.fighter.radius + 0.1 ? safeMove(ctx, state, self, toward) : ZERO };
   }
   const others = enemies.filter(({ i }) => i !== a.with);
   const left = a.phase === 'Carry' ? holdTimings(ctx.tuning, self.weapon, special).carry - (a.carried ?? 0) : a.phase === 'Lift' ? holdTimings(ctx.tuning, self.weapon, special).carry : 0;
