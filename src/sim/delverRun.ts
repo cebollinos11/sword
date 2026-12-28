@@ -30,7 +30,7 @@ import type { Rect } from '../map/source';
 import { runSeed } from './dungeon';
 import { inDuel } from './duel';
 import { stairsCounters, stairsTicksNeeded, presentPlayers, runPlayers, standsWithin, ZONE_HEIGHT } from './party';
-import { canChangeInventory, canUseConsumable, consumableOf, holdInventory, spendConsumable, startingInventory, upgradeRank, useCombine, useInventory, withStartingRelics, wieldedWeapon, xpSpent } from './inventory';
+import { canChangeInventory, canUseConsumable, consumableOf, holdInventory, spendConsumable, startingInventory, upgradeRank, useCombine, moveItems, withStartingRelics, wieldedWeapon, xpSpent } from './inventory';
 import type { Intent } from './intent';
 import type { MatchConfig, MatchEvent, MatchState } from './match';
 import { daggerCapacity, NO_MODS, setMods } from './mods';
@@ -872,16 +872,13 @@ function useItems(s: DelverStep, { plan, t, arena }: ExploredFloor): void {
   // The Inventory: a Player's Fighter changes what it holds anywhere on the Floor, in a fight too (refused mid-Action); what it drops is the pickups'.
   s.duel = {
     ...s.duel,
-    fighters: s.duel.fighters.map((f, i) => {
-      if (!f.inventory || (intents[i]?.wield === undefined && !intents[i]?.place)) return f;
-      const used = useInventory(f, intents[i]!, t);
-      if (used.destroyed) events.push({ type: 'ItemDestroyed', fighter: i, ...used.destroyed });
-      if (used.dropped) {
-        const drop = { fighter: i, ...used.dropped, at: { x: f.position.x, y: f.y, z: f.position.z } };
+    fighters: moveItems(s.duel.fighters, intents, t, (i, { fighter: f, dropped, destroyed }) => {
+      if (destroyed) events.push({ type: 'ItemDestroyed', fighter: i, ...destroyed });
+      if (dropped) {
+        const drop = { fighter: i, ...dropped, at: { x: f.position.x, y: f.y, z: f.position.z } };
         s.next = placeDrop(s.next, drop);
         events.push({ type: 'ItemDropped', ...drop });
       }
-      return used.fighter;
     }),
   };
   // The combines: two Items of the same name become one at the higher Grade + 1, a Weapon and a Relic enchant the Weapon or raise its socket; or, the

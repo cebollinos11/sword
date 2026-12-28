@@ -1,5 +1,5 @@
 /**
- * A Player's inventory in a Run (docs/plans/dungeon.md, docs/plans/delver.md "The inventory"): the Items its Fighter has in fixed slots. Equipped: two Weapon
+ * A Player's inventory (outside a Run a `plain` one: its Weapon and Throwable, to swap and put away, and nothing they give; ADR 0042). In a Run (docs/plans/dungeon.md, docs/plans/delver.md "The inventory"): the Items its Fighter has in fixed slots. Equipped: two Weapon
  * slots (main and secondary, one of them wielded), the Relic slots (whose Relics give their effects), one Throwable slot (empty: the Throwing Daggers) and the
  * belt (Consumables, used by a key). Carried: the bag, whose slots take any Item (a Consumable there is used by a right-click on the screen). It changes only through the Intent's `wield`, `place` and `use`; `wield` and a
  * `place` that touches an equipped slot or drops an item only while its Fighter is Idle on the ground (`canChangeInventory`), so a Weapon swap is never
@@ -8,10 +8,11 @@
 import { combinedGrade, damageMultiplier, destroyXp, effectMultiplier, enchantCap, RELIC_COUNTS, RELIC_GOOD_LOW, RELIC_MULTIPLIERS, THROWING_DAGGERS, throwableTuning, weaponByName, strikeWindow, type Grade, type RelicEffect, type RelicEffects, type RelicSight, type TuningData } from '../tuning';
 import { inDuel } from './duel';
 import type { InventoryCombine, InventoryPlace, InventoryRef, SlotArea } from './intent';
-import { daggerCapacity, foldMods, modsOf, scaleEffects, setMods, type Mods, type StoredMods } from './mods';
+import { daggerCapacity, foldMods, modsOf, NO_MODS, scaleEffects, setMods, type Mods, type StoredMods } from './mods';
 import { withPose } from './pose';
 import { withWeaponSpecial } from './special';
 import type { FighterState } from './state';
+import type { Intent } from './intent';
 
 /** One thing held or lying on a Floor (docs/plans/loot-rarity.md): the Tuning Data name of a Weapon, Relic, Consumable or Throwable, and its Grade (docs/plans/item-grades.md). */
 export interface Item {
@@ -71,6 +72,11 @@ export interface Inventory {
   readonly upgrades?: readonly number[];
   /** The XP got back by destroying items (`upgrades.xp.destroy`); absent while none was. */
   readonly salvage?: number;
+  /**
+   * Present on a Player's inventory in Duels and in a Battle (ADR 0042): its Items are plain gear. They give no Mods at all (`inventoryMods`: not even a
+   * Weapon's own `loot.effects`), so a Player fights there on the same terms as everyone else, and none can be dropped or destroyed. Absent in a Run.
+   */
+  readonly plain?: true;
 }
 
 /** The slot sizes of an inventory: `dungeon.inventory` as `slotSizes` raises it. */
@@ -126,6 +132,27 @@ export function upgradeEffects(tuning: Pick<TuningData, 'upgrades'>, inv: Pick<I
 
 /** The inventory of a Player's Fighter at the Run's start: the Weapon the Lineup chose, wielded in the main slot, and nothing else. */
 export const startingInventory = (weapon: string): Inventory => ({ weapons: [gradeOneItem(weapon)], weapon: 0, relics: [], belt: [], bag: [] });
+
+/**
+ * The `plain` inventory of a Player's Fighter outside a Run (ADR 0042): the Weapon in its hand (its own Special with it; none when `f` has no Weapon at all)
+ * and its Throwable, at Grade 1.
+ */
+export const plainInventory = (f: Pick<FighterState, 'weapon' | 'weaponSpecial' | 'noWeapon' | 'throwable'>): Inventory => ({
+  weapons: f.noWeapon ? [] : [{ ...gradeOneItem(f.weapon), ...(f.weaponSpecial === undefined ? {} : { special: f.weaponSpecial }) }],
+  weapon: 0,
+  relics: [],
+  ...(f.throwable === undefined ? {} : { throwable: gradeOneItem(f.throwable) }),
+  belt: [],
+  bag: [],
+  plain: true,
+});
+
+/** `f` without an inventory: a body left behind, whose Player went on as another Fighter. One that had put its Weapon away stays without one. */
+export function withoutInventory(f: FighterState): FighterState {
+  if (!f.inventory) return f;
+  const { inventory, ...rest } = f;
+  return wieldedItem(inventory) || f.noWeapon ? rest : { ...rest, noWeapon: true };
+}
 
 /** What kind of Item a name is: a Weapon's, a Consumable's, a Throwable's (one that is an Item), a Key's or, else, a Relic's. */
 export type ItemKind = 'weapon' | 'relic' | 'consumable' | 'throwable' | 'key';
@@ -251,9 +278,10 @@ export function inventorySees(tuning: Pick<TuningData, 'relics'>, inv: Inventory
  * its Grade (`scaleEffects`); then the wielded Weapon's `loot.effects`, scaled by its Grade; then its enchantments in the order added, each scaled
  * by its own Grade (docs/plans/delver.md, "Enchanting Weapons"); then the Weapon's Grade damage (`damageMultiplier`, on `damage` only, so
  * a Grade 1 Weapon adds exactly 1); then the Throwable's Grade damage; then the Upgrades (`upgradeEffects`, docs/plans/delver-xp.md), only when some are bought.
- * Throws on a Relic or Weapon Tuning Data lacks. `bare` leaves out all the wielded Weapon gives (its effects, enchantments and Grade), as having none does.
+ * A `plain` inventory (Duels, a Battle) gives none. Throws on a Relic or Weapon Tuning Data lacks. `bare` leaves out all the wielded Weapon gives (its effects, enchantments and Grade), as having none does.
  */
 export function inventoryMods(tuning: Pick<TuningData, 'relics' | 'dungeon' | 'weapons' | 'upgrades'>, inv: Inventory, bare = false): Mods {
+  if (inv.plain) return NO_MODS;
   const { grade } = tuning.dungeon.loot;
   const weapon = bare ? null : wieldedItem(inv);
   return foldMods([
@@ -289,7 +317,7 @@ function keepWielding(inv: Inventory): Inventory {
 /**
  * The inventory after `place` (Intent `place`): the item in `from` moved to the slot `to`, swapped with what that holds, or taken out to be dropped or
  * destroyed (`removed`). Null when refused: `from` is empty or no slot, `to` is no slot or `from` itself, an item does not fit the slot it would go to
- * (`fits`, by `kindOf`), or it would destroy a Key (docs/plans/keys.md: a Key may be dropped, never destroyed). The Weapon wielded follows its item between the Weapon slots; one moved out leaves the other
+ * (`fits`, by `kindOf`), it would leave a `plain` inventory, or it would destroy a Key (docs/plans/keys.md: a Key may be dropped, never destroyed). The Weapon wielded follows its item between the Weapon slots; one moved out leaves the other
  * wielded, or none: a Fighter may put every Weapon away and fight with its fists.
  */
 export function placeItem(inv: Inventory, place: InventoryPlace, sizes: SlotSizes, kindOf: (name: string) => ItemKind): { readonly inventory: Inventory; readonly removed: Item | null } | null {
@@ -297,6 +325,7 @@ export function placeItem(inv: Inventory, place: InventoryPlace, sizes: SlotSize
   if (!isSlot(from, sizes)) return null;
   const a = itemAt(inv, from);
   if (!a) return null;
+  if (inv.plain && typeof to === 'string') return null;
   if (to === 'destroy' && kindOf(a.name) === 'key') return null;
   if (to === 'drop' || to === 'destroy') {
     return { inventory: keepWielding(withItem(inv, from, null)), removed: a };
@@ -322,7 +351,8 @@ export function holdInventory(f: FighterState, inventory: Inventory, tuning: Tun
   const held = wieldedWeapon(inventory);
   const weapon = held ?? f.weapon;
   const sheathed = held === null || f.sheathed;
-  const modded = setMods({ ...carryThrowable(f, inventory.throwable?.name, tuning), inventory, weapon, sheathed }, inventoryMods(tuning, inventory), tuning.fighter.maxHp);
+  const holding = { ...carryThrowable(f, inventory.throwable?.name, tuning), inventory, weapon, sheathed };
+  const modded = inventory.plain ? holding : setMods(holding, inventoryMods(tuning, inventory), tuning.fighter.maxHp);
   const armed = withWeaponSpecial(modded, wieldedItem(inventory)?.special, tuning);
   return weapon === f.weapon && sheathed === f.sheathed ? armed : withPose(armed, tuning);
 }
@@ -628,6 +658,19 @@ export function useInventory(f: FighterState, intent: { readonly wield?: number;
   }
   fighter = holdInventory(fighter, placed.inventory, tuning);
   return { fighter, dropped: removed ? { kind: itemKind(tuning, removed.name), item: removed } : null, destroyed: null };
+}
+
+/**
+ * `fighters` after each one's Intent `wield` and `place` (`useInventory`), in every Format the same: a Player changes what it holds anywhere, in a fight too
+ * (refused mid-Action). `left` is told what a Fighter dropped or destroyed (never outside a Run). The same array when nobody asks for anything.
+ */
+export function moveItems(fighters: readonly FighterState[], intents: readonly (Intent | undefined)[], tuning: TuningData, left: (fighter: number, use: InventoryUse) => void = () => undefined): readonly FighterState[] {
+  if (!fighters.some((f, i) => f.inventory && (intents[i]?.wield !== undefined || intents[i]?.place))) return fighters;
+  return fighters.map((f, i) => {
+    const use = useInventory(f, intents[i] ?? {}, tuning);
+    if (use.dropped || use.destroyed) left(i, use);
+    return use.fighter;
+  });
 }
 
 /** The bag slot of `inv` holding Key `name` (`EXIT_KEY`, `CELL_KEY`), the first one, or -1 when it holds none. */
