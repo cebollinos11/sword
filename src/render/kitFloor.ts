@@ -41,13 +41,18 @@ export interface KitHall {
   readonly alone?: true;
   /** The way down in its floor, half its side (m). */
   readonly stairs?: { readonly x: number; readonly z: number; readonly half: number };
+  /** The drawn room it holds, when a Blender model stands in it (`roomArt.ts`) and the kit lays only its shell: the model draws its Blocks. */
+  readonly room?: string;
 }
+
+/** Whether `theme`'s kit lays the shell of its modelled rooms too (walls, doorways, ledges, ceiling), or their models bring their own, as the first ones do. */
+export const dressesRooms = (theme: ThemeName | undefined): boolean => theme === 'palace';
 
 /** Whether Brush `id` is Hall or Passage `h`'s own. */
 export const ownsBrush = (h: { readonly id: string; readonly alone?: true }, id: string): boolean => h.alone === true || id === h.id || id.startsWith(`${h.id}-`);
 
 /** A Duel room (its closed Enclosure `room`, `top` m high) as the one Hall of its Arena. */
-export const kitHallOf = (room: EnclosureBrush, top: number): KitHall => ({ id: room.id, kind: 'Fight', rect: room.rect, y: room.y, top: room.y + top, pillars: [], skin: false, alone: true });
+export const kitHallOf = (room: EnclosureBrush, top: number, model?: string): KitHall => ({ id: room.id, kind: 'Fight', rect: room.rect, y: room.y, top: room.y + top, pillars: [], skin: false, alone: true, ...(model ? { room: model } : {}) });
 
 /** What the kit reads of a Passage: its straight pieces' centre lines, and its corners' middles. */
 export interface KitPassage {
@@ -71,14 +76,14 @@ export interface KitFloor {
   readonly doors: readonly FloorDoor[];
 }
 
-/** What the kit reads of a Floor: its plan's Halls but those a model of their own dresses (`dressed`, by index), and its Passages. `keep`: its sconces and braziers. */
+/** What the kit reads of a Floor: its plan's Halls but those a model of their own dresses whole (`dressed`, by index), and its Passages. `keep`: its sconces and braziers. */
 export function kitFloorOf(plan: FloorPlan, brushes: readonly Brush[], draft: DraftMap, doors: readonly FloorDoor[], keep: KitFloor['keep'], dressed: { has(hall: number): boolean }): KitFloor {
   const m = plan.markers;
   const { zone } = m.stairs;
   return {
     theme: plan.theme ?? 'castle',
     seed: kitSeed(plan),
-    halls: plan.halls.flatMap((h, k) => (dressed.has(k) ? [] : [{ id: h.id, kind: h.kind, rect: h.rect, y: h.y, top: h.top, pillars: h.layout === 'cover' ? [] : h.pillars, skin: h.pillarShape !== undefined, ...(m.stairs.hall === k ? { stairs: { x: (zone.x0 + zone.x1) / 2, z: (zone.z0 + zone.z1) / 2, half: (zone.x1 - zone.x0) / 2 } } : {}) }])),
+    halls: plan.halls.flatMap((h, k) => (dressed.has(k) && !dressesRooms(plan.theme) ? [] : [{ id: h.id, kind: h.kind, rect: h.rect, y: h.y, top: h.top, ...(dressed.has(k) && h.feature?.kind === 'room' ? { room: h.feature.name } : {}), pillars: h.layout === 'cover' || dressed.has(k) ? [] : h.pillars, skin: h.pillarShape !== undefined, ...(m.stairs.hall === k ? { stairs: { x: (zone.x0 + zone.x1) / 2, z: (zone.z0 + zone.z1) / 2, half: (zone.x1 - zone.x0) / 2 } } : {}) }])),
     passages: plan.passages.map((p) => {
       const top = Math.max(...p.pieces.map((q) => Math.max(q.y0, q.y1))) + 4;
       return {
@@ -104,7 +109,7 @@ export function kitFloorOf(plan: FloorPlan, brushes: readonly Brush[], draft: Dr
 
 /** The Blocks the kit draws as pillars in place of the map's boxes: the square ones, 2 m to a side, floor to ceiling. */
 export const kitPillars = (halls: readonly KitHall[], brushes: readonly Brush[]): BlockBrush[] =>
-  brushes.filter((b): b is BlockBrush => b.kind === 'block' && halls.some((h) => ownsBrush(h, b.id)) && Math.abs(b.rect.x1 - b.rect.x0 - 2) < 0.01 && Math.abs(b.rect.z1 - b.rect.z0 - 2) < 0.01);
+  brushes.filter((b): b is BlockBrush => b.kind === 'block' && halls.some((h) => !h.room && ownsBrush(h, b.id)) && Math.abs(b.rect.x1 - b.rect.x0 - 2) < 0.01 && Math.abs(b.rect.z1 - b.rect.z0 - 2) < 0.01);
 
 /** How far (m) apart the points are that a wall, an edge or a floor is read at. */
 export const CELL = 0.25;
@@ -542,7 +547,7 @@ export function hallWalls(read: Reader, h: KitHall): HallWalls | null {
   });
   const inside = (x: number, z: number) => rooms.some((r) => inEnclosure(r, x, z));
   const shell = linesOf(sides, inside, top, 'side');
-  const solids = mine.flatMap((b) => (b.kind === 'block' ? [b] : []));
+  const solids = mine.flatMap((b) => (b.kind === 'block' && !h.room ? [b] : []));
   const square = kitPillars([h], mine);
   const pillars = h.skin ? [...h.pillars] : square.map((b) => b.rect);
   const faces = solids

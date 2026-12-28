@@ -13,6 +13,7 @@ import { framePoint, frameSide, ROOM_FRAMES, roomFloorAt, type DrawnRoom } from 
 import { clutterOf } from './delverClutter';
 import { ART_NODES, artFlames, artRooms, dressedBlocks, dressedHalls, layRoom, nodeMatrix, type DressedRoom } from './roomArt';
 import { isLava } from './lavaMaterial';
+import { dressesRooms } from './themeKit';
 import { surfaceOf } from './triplanar';
 
 const tuning = loadTuningData();
@@ -93,15 +94,18 @@ describe('the themed rooms', () => {
       expect(room, name).toBeDefined();
       const doors = SIDES.filter((s) => room.doorways[s] !== undefined);
       const nodes = scenes.get(name)!.children.map((o) => o.name).sort();
-      expect(nodes, name).toEqual(ART_NODES.filter((n) => n === 'base' || doors.some((s) => n.endsWith(`_${s}`))).sort());
+      // A palace's kit lays its rooms' walls and doorways (`dressesRooms`; themeKit.test.ts), so those models have only what fills a wall with no doorway, if anything.
+const all = ART_NODES.filter((n) => n === 'base' || doors.some((s) => n.endsWith(`_${s}`)));
+      const own = (n: string) => n === 'base' || (n.startsWith('wall_') && nodes.includes(n));
+      expect(nodes, name).toEqual((dressesRooms(room.theme) ? all.filter(own) : all).sort());
       for (const l of (art as Record<string, { lights: { node: string }[] }>)[name]!.lights) expect(nodes, name).toContain(l.node);
     }
   });
 
-  it('are nine of a castle, and two each of a palace, a cave and hell', () => {
+  it('are nine of a castle, twelve of a palace, and two each of a cave and hell', () => {
     const count: Record<string, number> = {};
     for (const name of Object.keys(art)) count[drawnRoom(name).theme!] = (count[drawnRoom(name).theme!] ?? 0) + 1;
-    expect(count).toEqual({ castle: 9, cave: 2, hell: 2, palace: 2 });
+    expect(count).toEqual({ castle: 9, cave: 2, hell: 2, palace: 12 });
   });
 
   it('are textured by name, but for what is meant to be plain', () => {

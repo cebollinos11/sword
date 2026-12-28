@@ -11,7 +11,7 @@ import type { Flame } from './delverTorches';
 import { Reader, type KitFloor, type KitHall, type KitPassage, type KitPiece, type KitRegion } from './kitFloor';
 import * as palaceKit from './palaceKit';
 
-export { HEADROOM, kitFloorOf, kitHallOf, kitPillars, ownsBrush, type KitFloor, type KitHall, type KitPassage, type KitPiece, type KitRegion } from './kitFloor';
+export { dressesRooms, HEADROOM, kitFloorOf, kitHallOf, kitPillars, ownsBrush, type KitFloor, type KitHall, type KitPassage, type KitPiece, type KitRegion } from './kitFloor';
 
 /** Each part's bounds in its own frame: x0, y0, z0, x1, y1, z1. */
 export type KitBounds = Readonly<Record<string, readonly number[]>>;

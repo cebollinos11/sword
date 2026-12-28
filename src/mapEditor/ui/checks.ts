@@ -11,7 +11,7 @@ import { isFloorName } from '../../sim/delver/source';
 import { mapModel } from '../../render/mapModel';
 import { dressedBlocks, dressedHalls, roomArt } from '../../render/roomArt';
 import { layTheme } from '../../render/kitModel';
-import { hasKit, kitFloorOf, kitPillars } from '../../render/themeKit';
+import { dressesRooms, hasKit, kitFloorOf, kitPillars } from '../../render/themeKit';
 import { deadlyLook, flameColours, madeOver, pitSurface } from '../../render/themeLook';
 import { braziersOf, pillarSconcesOf } from '../../render/delverBraziers';
 import { sconcesOf } from '../../render/delverTorches';
@@ -190,7 +190,7 @@ export function addChecks(editor: EditorUi, host: ChecksHost): EditorChecks {
     const halls = dressedHalls(plan);
     const rooms = [...halls.values()];
     const doors = floorDoors(plan, tuning.delver.doors);
-    const bare = { ...plan, halls: plan.halls.filter((_, k) => !halls.has(k)) };
+    const bare = { ...plan, halls: plan.halls.filter((_, k) => !halls.has(k) || dressesRooms(theme)) };
     const sconces = [...sconcesOf(bare, draft.arena, doors, flameColours(theme)), ...pillarSconcesOf(plan, draft.arena)];
     const kit = hasKit(theme) ? kitFloorOf(plan, source.brushes, draft, doors, [...sconces, ...braziersOf(plan, draft.arena, sconces)], halls) : null;
     const pillars = kit ? kitPillars(kit.halls, source.brushes) : [];

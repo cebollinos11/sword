@@ -1,0 +1,22 @@
+{
+  "name": "screens",
+  "half": [12, 12],
+  "doorways": {"n": 0, "e": 1, "s": 0, "w": 1},
+  "centre": [0, 0],
+  "material": "palace",
+  "theme": "palace",
+  "brushes": [
+    {"kind":"platform","id":"gallery-e","rect":{"x0":8,"z0":-6,"x1":12,"z1":6},"top":2,"material":"palace"},
+    {"kind":"platform","id":"gallery-w","rect":{"x0":-12,"z0":-6,"x1":-8,"z1":6},"top":2,"material":"palace"},
+    {"kind":"ramp","id":"stair-se","rect":{"x0":8,"z0":-10,"x1":12,"z1":-6},"lo":0,"hi":2,"up":"n","material":"marble"},
+    {"kind":"ramp","id":"stair-ne","rect":{"x0":8,"z0":6,"x1":12,"z1":10},"lo":0,"hi":2,"up":"s","material":"marble"},
+    {"kind":"ramp","id":"stair-sw","rect":{"x0":-12,"z0":-10,"x1":-8,"z1":-6},"lo":0,"hi":2,"up":"n","material":"marble"},
+    {"kind":"ramp","id":"stair-nw","rect":{"x0":-12,"z0":6,"x1":-8,"z1":10},"lo":0,"hi":2,"up":"s","material":"marble"},
+    {"kind":"rail","id":"screen-e1","a":{"x":8,"z":2},"b":{"x":8,"z":6},"y":2,"height":1},
+    {"kind":"rail","id":"screen-e2","a":{"x":8,"z":-6},"b":{"x":8,"z":-2},"y":2,"height":1},
+    {"kind":"rail","id":"screen-w1","a":{"x":-8,"z":2},"b":{"x":-8,"z":6},"y":2,"height":1},
+    {"kind":"rail","id":"screen-w2","a":{"x":-8,"z":-6},"b":{"x":-8,"z":-2},"y":2,"height":1},
+    {"kind":"block","id":"curtain-ne","rect":{"x0":4,"z0":6,"x1":6,"z1":8},"top":8},
+    {"kind":"block","id":"curtain-sw","rect":{"x0":-6,"z0":-8,"x1":-4,"z1":-6},"top":8}
+  ]
+}

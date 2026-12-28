@@ -1,5 +1,5 @@
 """
-The themed Delver rooms' models (docs/plans/room-art.md): nine of a medieval castle, two each of an Arabian palace, a magical cave and the pits of hell.
+The themed Delver rooms' models (docs/plans/room-art.md): nine of a medieval castle, two each of a magical cave and the pits of hell; an Arabian palace's twelve are art/palace_rooms.py's.
 Reads each room's Brushes from data/delver/rooms/<name>.json and writes public/models/rooms/<name>.glb, the lights of all (data/delver/roomArt.json) and,
 with --save, art/rooms.blend (a collection a room).
 
@@ -18,6 +18,13 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import bpy  # noqa: E402
 from mathutils import Vector  # noqa: E402
 
+import room_kit  # noqa: E402
+
+OWN = dict(room_kit.MATERIALS)
+import palace_rooms  # noqa: E402
+
+# The palace's materials share names with the others', in its kit's colours: each theme is built with its own.
+PALACE = dict(room_kit.MATERIALS)
 from room_kit import ROOT, TAU, Room, lerp, lumps, smooth, steps  # noqa: E402
 
 WARM, COLD, AMBER, CYAN, VIOLET, SPORE, PINK, EMBER, BLOOD = '#ffa050', '#7aa8ff', '#ffc070', '#58d0ff', '#b478ff', '#6cffb4', '#ff78c8', '#ff6a28', '#ff3a1c'
@@ -1052,255 +1059,6 @@ def cellars():
     return r
 
 
-# ========================================================================================================================= Arabian palace
-
-def palace_door(r, fr, y):
-    """A horseshoe arch in red and white, in a gilded frame, on tiled jambs."""
-    r.arch(('MarbleWhite', 'PalaceRed'), fr, 'horseshoe', 2.9, y + 2.75, 0.46, 0, 0.3, 15)
-    for s in (-1, 1):
-        a, b = sorted((s * 1.52, s * 2.3))
-        r.box('ZelligeTeal', a, y, 0, b, y + 2.4, 0.2, fr)
-        r.lathe('MarbleWhite', s * 1.66, 0.24, [(0.15, y), (0.15, y + 0.16), (0.1, y + 0.24), (0.1, y + 2.2), (0.17, y + 2.45), (0.17, y + 2.6)], 8, fr=fr)
-        r.lathe('GoldLeaf', s * 1.66, 0.24, [(0.12, y + 2.16), (0.19, y + 2.5), (0.19, y + 2.62)], 8, fr=fr)
-        a, b = sorted((s * 2.3, s * 2.46))
-        r.box('GoldLeaf', a, y, 0, b, y + 5.05, 0.26, fr)
-    r.box('GoldLeaf', -2.46, y + 5.05, 0, 2.46, y + 5.22, 0.26, fr)
-    r.box('ZelligeBlue', -2.3, y + 4.75, 0, 2.3, y + 5.05, 0.12, fr)
-
-
-def screen(r, fr, u, y, w, h):
-    """A turned lattice screen before a lamplit window."""
-    r.box('GlowAmber', u - w / 2, y, 0, u + w / 2, y + h, 0.03, fr)
-    n = max(3, round(w / 0.3))
-    m = max(3, round(h / 0.3))
-    for k in range(n + 1):
-        v = u - w / 2 + w * k / n
-        r.box('PlanksDark', v - 0.035, y, 0.06, v + 0.035, y + h, 0.12, fr)
-    for k in range(m + 1):
-        v = y + h * k / m
-        r.box('PlanksDark', u - w / 2, v - 0.035, 0.06, u + w / 2, v + 0.035, 0.12, fr)
-    for i in range(n):
-        for j in range(m):
-            if (i + j) % 2 == 0:
-                a, b = u - w / 2 + w * (i + 0.5) / n, y + h * (j + 0.5) / m
-                r.poly('PlanksDark', [fr(a - 0.1, b, 0.09), fr(a, b - 0.1, 0.09), fr(a + 0.1, b, 0.09), fr(a, b + 0.1, 0.09)])
-
-
-def palace_shut(r, fr, y, side):
-    """The same arch blind, a lattice window behind it lit from within."""
-    r.arch(('MarbleWhite', 'PalaceRed'), fr, 'horseshoe', 2.3, y + 2.3, 0.4, 0, 0.26, 13)
-    screen(r, fr, 0, y + 1.35, 2.1, 2.1)
-    r.box('ZelligeTeal', -1.6, y, 0, 1.6, y + 1.3, 0.16, fr)
-    r.box('GoldLeaf', -1.7, y + 1.24, 0, 1.7, y + 1.36, 0.24, fr)
-    for s in (-1, 1):
-        a, b = sorted((s * 1.72, s * 1.86))
-        r.box('GoldLeaf', a, y, 0, b, y + 4.35, 0.2, fr)
-    r.box('GoldLeaf', -1.86, y + 4.35, 0, 1.86, y + 4.5, 0.2, fr)
-    r.light(fr(0, y + 2.4, 0.7), AMBER)
-
-
-def lantern(r, x, y, z, size, top, glow='GlowAmber', colour=AMBER):
-    """A pierced brass lantern on a chain: `y` its lowest point."""
-    s = size
-    r.lathe('GoldLeaf', x, z, [(0, y), (0.1 * s, y + 0.12 * s), (0.32 * s, y + 0.3 * s), (0.34 * s, y + 0.36 * s)], 8)
-    r.lathe(glow, x, z, [(0.28 * s, y + 0.36 * s), (0.4 * s, y + 0.62 * s), (0.28 * s, y + 0.95 * s)], 8)
-    r.lathe('GoldLeaf', x, z, [(0.34 * s, y + 0.95 * s), (0.36 * s, y + 1.0 * s), (0.2 * s, y + 1.25 * s), (0.05 * s, y + 1.45 * s), (0.07 * s, y + 1.52 * s), (0, y + 1.65 * s)], 8)
-    for k in range(8):
-        a = TAU * (k + 0.5) / 8
-        c, d = math.cos(a), math.sin(a)
-        r.tube('GoldLeaf', [(x + q * s * c, y + h * s, z + q * s * d) for q, h in ((0.31, 0.36), (0.43, 0.62), (0.31, 0.95))], 0.025 * s, 3)
-    r.chain((x, y + 1.62 * s, z), (x, top, z), 0.04)
-    if colour:
-        r.light((x, y + 0.6 * s, z), colour)
-
-
-def tiled_wall(r, crest):
-    """The walls every palace room has: a tiled dado under a gold band, and a frieze of battlements under a cornice at `crest`."""
-    for s, fr, runs in each_wall(r):
-        for a, b in runs:
-            us = steps(a, b, 1.0)
-            for u0, u1 in zip(us, us[1:]):
-                y = r.wall_floor(s, (u0 + u1) / 2)
-                hi = max(r.wall_floor(s, u0 + 0.02), r.wall_floor(s, u1 - 0.02))
-                r.box('ZelligeTeal', u0, y - 0.3, 0, u1, hi + 1.15, 0.07, fr)
-                r.box('GoldLeaf', u0, hi + 1.15, 0, u1, hi + 1.25, 0.11, fr)
-        h = r.half_of(s)
-        r.box('ZelligeBlue', -h, crest, 0, h, crest + 0.5, 0.08, fr)
-        r.box('GoldLeaf', -h, crest - 0.1, 0, h, crest, 0.14, fr)
-        r.box('GoldLeaf', -h, crest + 0.5, 0, h, crest + 0.62, 0.2, fr)
-        n = round(2 * h / 0.8)
-        for k in range(n):
-            u = -h + 2 * h * (k + 0.5) / n
-            r.box('MarbleWhite', u - 0.26, crest + 0.62, 0, u + 0.26, crest + 0.78, 0.12, fr)
-            r.box('MarbleWhite', u - 0.14, crest + 0.78, 0, u + 0.14, crest + 0.94, 0.12, fr)
-
-
-def carpet(r, x0, z0, x1, z1, y=0.0, mat='CarpetRed'):
-    r.box('ClothSaffron', x0, y, z0, x1, y + 0.015, z1)
-    r.box('ClothPurple', x0 + 0.15, y, z0 + 0.15, x1 - 0.15, y + 0.025, z1 - 0.15)
-    r.box(mat, x0 + 0.4, y, z0 + 0.4, x1 - 0.4, y + 0.035, z1 - 0.4)
-
-
-def cushions(r, fr, u0, u1, y):
-    """A low divan along a wall: a bolster and cushions against it."""
-    r.box('ClothPurple', u0, y, 0, u1, y + 0.3, 0.44, fr)
-    r.box('GoldLeaf', u0, y + 0.02, 0.4, u1, y + 0.09, 0.45, fr)
-    n = max(1, round((u1 - u0) / 0.62))
-    for k in range(n):
-        u = lerp(u0, u1, (k + 0.5) / n)
-        m = ('ClothSaffron', 'ClothTeal', 'ClothRed')[k % 3]
-        r.rock(m, fr(u, y + 0.52, 0.2), (0.29, 0.27, 0.16) if fr(1, 0, 0)[0] != fr(0, 0, 0)[0] else (0.16, 0.27, 0.29), k, 1, 0.08)
-
-
-def marble_cluster(r, x, z, top, shafts=True):
-    """A Block as a tiled pier with a slender marble column at each corner, one gilded head over all."""
-    q = math.pi / 4
-    r.lathe('MarbleWhite', x, z, [(1.4, 0), (1.4, 0.22), (1.3, 0.3)], 4, q)
-    r.lathe('ZelligeTeal', x, z, [(0.86, 0.3), (0.86, top - 0.6)], 4, q)
-    for sx in (-1, 1):
-        for sz in (-1, 1):
-            a, b = x + 0.72 * sx, z + 0.72 * sz
-            r.lathe('MarbleWhite', a, b, [(0.24, 0.28), (0.24, 0.42), (0.165, 0.52), (0.15, top - 0.95)], 8)
-            r.lathe('GoldLeaf', a, b, [(0.17, top - 1.0), (0.18, top - 0.92), (0.15, top - 0.86), (0.27, top - 0.5)], 8)
-    r.lathe('MarbleWhite', x, z, [(1.4, top - 0.52), (1.4, top - 0.3)], 4, q)
-    r.lathe('GoldLeaf', x, z, [(1.4, top - 0.3), (1.4, top - 0.2)], 4, q)
-
-
-
-def divan():
-    """The divan: a domed pavilion of horseshoe arches over a great carpet, cushioned daises in two corners, lamps of coloured glass."""
-    r = Room('divan', 'palace')
-    top = r.top
-    parts(r, palace_door, palace_shut)
-    tiled_wall(r, 5.6)
-    for p in ('ne', 'nw', 'se', 'sw'):
-        x, z = r.block(f'column-{p}')
-        marble_cluster(r, x, z, 3.5)
-        r.lathe('PalaceStucco', x, z, [(1.1, 3.28), (1.1, top)], 4, math.pi / 4)
-    # The pavilion's arches, and its walls up to the ceiling.
-    for s in (-1, 1):
-        for fr in (lambda u, y, d, s=s: (u, y, s * 6 + d - 0.4), lambda u, y, d, s=s: (s * 6 + d - 0.4, y, u)):
-            r.arch(('MarbleWhite', 'PalaceRed'), fr, 'flat', 10.4, 3.5, 0.5, 0.05, 0.75, 21, fill='PalaceStucco', fill_top=top, rise=2.2)
-            r.box('ZelligeBlue', -5.3, 6.3, 0.0, 5.3, 6.75, 0.8, fr)
-            r.box('GoldLeaf', -5.3, 6.2, -0.05, 5.3, 6.3, 0.85, fr)
-        # Outer arches, from the pavilion to the walls.
-        for e in (-1, 1):
-            for fr in (lambda u, y, d, s=s, e=e: (e * (9.85 + u), y, s * 6 + d - 0.3), lambda u, y, d, s=s, e=e: (s * 6 + d - 0.3, y, e * (9.85 + u))):
-                r.arch(('MarbleWhite', 'PalaceRed'), fr, 'flat', 6.1, 3.6, 0.36, 0, 0.6, 15, fill='PalaceStucco', fill_top=top, rise=2.0)
-    # Its dome: a shallow gilded star of ribs, and the great lamp.
-    for k in range(16):
-        a = TAU * k / 16
-        r.tube('GoldLeaf', [(5.4 * t * math.cos(a), lerp(6.95, 6.4, t), 5.4 * t * math.sin(a)) for t in (0.12, 0.5, 1.0)], 0.07, 3)
-    r.tube('GoldLeaf', [(2.7 * math.cos(TAU * k / 16), 6.7, 2.7 * math.sin(TAU * k / 16)) for k in range(17)], 0.08, 4)
-    lantern(r, 0, 3.9, 0, 1.45, top)
-    for k in range(6):
-        a = TAU * (k + 0.5) / 6
-        g, c = (('GlowRuby', None), ('GlowMoon', None), ('GlowAmber', None))[k % 3]
-        lantern(r, 2.6 * math.cos(a), 4.5 + 0.35 * (k % 2), 2.6 * math.sin(a), 0.6, 6.75, g, c)
-    for x, z, g, c in ((9.8, 0, 'GlowRuby', '#ff7a60'), (-9.8, 0, 'GlowMoon', COLD), (0, 9.8, 'GlowMoon', COLD), (0, -9.8, 'GlowRuby', '#ff7a60')):
-        lantern(r, x, 3.7, z, 0.9, top, g, c)
-    lantern(r, 10.2, 4.5, 11, 0.8, top), lantern(r, -10.2, 4.5, -11, 0.8, top)
-    carpet(r, -3.9, -3.9, 3.9, 3.9)
-    carpet(r, -9.6, 7.0, -3.9, 11.0, 0, 'CarpetBlue'), carpet(r, 3.9, -11.0, 9.6, -7.0, 0, 'CarpetBlue')
-    carpet(r, 8.0, 9.6, 12.3, 12.3, 1), carpet(r, -12.3, -12.3, -8.0, -9.6, 1)
-    cushions(r, r.wall('n'), 7.4, 12.5, 1), cushions(r, r.wall('e'), 9.4, 12.5, 1)
-    cushions(r, r.wall('s'), -12.5, -7.4, 1), cushions(r, r.wall('w'), -12.5, -9.4, 1)
-    cushions(r, r.wall('n'), -9.4, -4.4, 0), cushions(r, r.wall('s'), 4.4, 9.4, 0)
-    for s, u in (('n', -8), ('e', -7.2), ('s', 8), ('w', 7.2), ('n', 9.8), ('s', -9.8)):
-        screen(r, r.wall(s), u, 2.7 if abs(u) != 9.8 else 3.3, 2.2, 1.7)
-    return r
-
-
-def palm(r, fr, u, y, top):
-    """A palm in a tiled pot against a wall, its crown over a Fighter's head."""
-    r.lathe('ZelligeBlue', u, 0.24, [(0.15, y), (0.22, y + 0.35), (0.2, y + 0.5)], 8, fr=fr)
-    r.tube('BarkPalm', [fr(u, y + 0.45, 0.22), fr(u + 0.08, y + 1.8, 0.24), fr(u - 0.03, y + 3.4, 0.36), fr(u, top, 0.6)], [0.1, 0.085, 0.075, 0.09], 6)
-    c = Vector(fr(u, top, 0.6))
-    for k in range(9):
-        a = TAU * k / 9 + 0.2
-        way = Vector((math.cos(a), 0, math.sin(a)))
-        side = Vector((-way.z, 0, way.x))
-        spine = [c + way * t * 1.45 + Vector((0, 0.5 * math.sin(t * 2.6) - 0.35 * t * t, 0)) for t in (0, 0.35, 0.7, 1.0)]
-        for i in range(3):
-            w0, w1 = (0.05, 0.26, 0.2, 0.0)[i], (0.05, 0.26, 0.2, 0.0)[i + 1]
-            for e in (-1, 1):
-                p, q = spine[i], spine[i + 1]
-                r.poly('LeafPalm', [p, q, q + side * e * w1 - Vector((0, w1 * 0.6, 0)), p + side * e * w0 - Vector((0, w0 * 0.6, 0))][:4 if w1 else 3] if w1 else [p, q, p + side * e * w0 - Vector((0, w0 * 0.6, 0))])
-
-
-def alcazar():
-    """The alcazar: a hall of two-tiered red and white arches either side of a water channel, leading up to a golden sunburst."""
-    r = Room('alcazar', 'palace')
-    top = r.top
-    parts(r, palace_door, palace_shut)
-    tiled_wall(r, 6.6)
-    bi = ('MarbleWhite', 'PalaceRed')
-    for s, e in ((1, 'e'), (-1, 'w')):
-        for k in (1, 2):
-            x, z = r.block(f'column-{e}{k}')
-            marble_cluster(r, x, z, 3.4)
-            r.lathe('PalaceStucco', x, z, [(0.95, 3.18), (0.95, top)], 4, math.pi / 4)
-        # Along the hall: a horseshoe, and a round arch over it, as at Cordoba.
-        for z, w in ((-8, 2.3), (-11.95, 1.5)):
-            fr = lambda u, y, d, s=s, z=z: (s * 5 + d - 0.32, y, z + u)
-            r.arch(bi, fr, 'horseshoe', w, 3.45, 0.34, 0, 0.64, 13)
-            r.arch(bi, fr, 'round', w + 0.4, 5.55, 0.36, 0.06, 0.58, 11, fill='PalaceStucco', fill_top=top, half=(w + 1.7) / 2)
-        # Out to the side walls.
-        for z in (-10, -6):
-            fr = lambda u, y, d, s=s, z=z: (s * (7.85 + u), y, z + d - 0.3)
-            r.arch(bi, fr, 'round', 4.3, 3.6, 0.34, 0, 0.6, 13, fill='PalaceStucco', fill_top=top)
-        # Light towers at the foot of the stair: a tiled drum, a gallery and a gilded onion dome.
-        x, z = r.block(f'column-{e}3')
-        q = math.pi / 8
-        r.lathe('MarbleWhite', x, z, [(1.38, 0), (1.38, 0.3), (1.15, 0.45)], 8, q)
-        r.lathe('ZelligeTeal', x, z, [(1.05, 0.4), (0.98, 3.0)], 8, q)
-        r.lathe('GoldLeaf', x, z, [(1.0, 2.95), (1.25, 3.3), (1.25, 3.42)], 8, q)
-        r.lathe('GlowAmber', x, z, [(0.62, 3.4), (0.62, 4.6)], 8, q)
-        for k in range(8):
-            a = TAU * k / 8 + q
-            r.lathe('MarbleWhite', x + 0.92 * math.cos(a), z + 0.92 * math.sin(a), [(0.12, 3.4), (0.08, 3.55), (0.08, 4.4), (0.14, 4.6)], 6)
-        r.lathe('MarbleWhite', x, z, [(1.2, 4.58), (1.2, 4.8)], 8, q)
-        r.lathe('GoldLeaf', x, z, [(0.85, 4.8), (1.12, 5.25), (1.0, 5.8), (0.5, 6.4), (0.1, 6.8), (0.16, 6.95), (0, 7.3)], 8, q)
-        r.light((x - s * 1.4, 3.9, z - 1.2), AMBER)
-        palm(r, r.wall(e), -4.0, 0, 3.7), palm(r, r.wall(e), 4.2, 0, 3.7)
-        screen(r, r.wall(e), -8, 2.5, 1.9, 1.7), screen(r, r.wall(e), -11.9, 2.5, 1.2, 1.7)
-        screen(r, r.wall(e), 10, 3.8, 2.2, 1.8)
-        lantern(r, s * 7.9, 3.8, -8, 0.8, top)
-        cushions(r, r.wall(e), 7.8, 12.4, 2)
-    # Across the nave.
-    for z in (-10, -6):
-        fr = lambda u, y, d, z=z: (u, y, z + d - 0.4)
-        r.arch(bi, fr, 'flat', 8.7, 3.5, 0.55, 0, 0.8, 19, fill='PalaceStucco', fill_top=top, rise=3.0)
-    # The channel: a strip of water flush in the marble, a star basin at its head.
-    r.box('MarbleGreen', -0.95, 0, -12.6, 0.95, 0.02, 1.9), r.box('GoldLeaf', -0.72, 0, -12.4, 0.72, 0.03, 1.7), r.box('WaterBasin', -0.62, 0, -12.3, 0.62, 0.04, 1.6)
-    for t in (0, math.pi / 4):
-        r.lathe('MarbleGreen', 0, -3, [(2.5, 0), (2.5, 0.045)], 4, t), r.lathe('GoldLeaf', 0, -3, [(2.2, 0), (2.2, 0.05)], 4, t), r.lathe('WaterBasin', 0, -3, [(2.05, 0), (2.05, 0.055)], 4, t)
-    carpet(r, -1.6, 7.2, 1.6, 12.6, 2)
-    carpet(r, -9.0, 8.0, -3.0, 12.2, 2, 'CarpetBlue'), carpet(r, 3.0, 8.0, 9.0, 12.2, 2, 'CarpetBlue')
-    # The sunburst over the throne's end, and the throne's gilded screens.
-    n = r.wall('n')
-    for k in range(17):
-        a = math.pi * k / 16
-        l = 1.5 if k % 2 else 2.0
-        c, d = math.cos(a), math.sin(a)
-        w = 0.13
-        r.hexa('GoldLeaf', [n(*p) for p in ((c * 3.0 - d * w, 5.4 + d * 1.9 + c * w, 0), (c * 3.0 + d * w, 5.4 + d * 1.9 - c * w, 0), (c * 3.0 + d * w, 5.4 + d * 1.9 - c * w, 0.16), (c * 3.0 - d * w, 5.4 + d * 1.9 + c * w, 0.16),
-                                            (c * (3.0 + l) - d * 0.03, min(top, 5.4 + d * (1.9 + l * 0.35)), 0), (c * (3.0 + l) + d * 0.03, min(top, 5.4 + d * (1.9 + l * 0.35)), 0), (c * (3.0 + l) + d * 0.03, min(top, 5.4 + d * (1.9 + l * 0.35)), 0.1), (c * (3.0 + l) - d * 0.03, min(top, 5.4 + d * (1.9 + l * 0.35)), 0.1))])
-    for s in (-1, 1):
-        r.arch(bi, n, 'horseshoe', 2.0, 4.1, 0.36, 0, 0.26, 13, u=s * 6.2)
-        screen(r, n, s * 6.2, 3.3, 1.9, 1.7)
-        cushions(r, n, *sorted((s * 4.4, s * 8.2)), 2)
-        lantern(r, s * 6, 5.4, 10, 1.0, top)
-        r.light(n(s * 3.3, 4.6, 0.8), AMBER)
-    lantern(r, 0, 4.3, -8, 1.1, top), lantern(r, 0, 4.4, -1.5, 1.3, top)
-    # The stair's cheeks.
-    for s in (-1, 1):
-        face = lambda u, y, d: (u, y, 7 - d)
-        a, b = sorted((s * 4.0, s * 10))
-        r.box('ZelligeBlue', a, 0, 0, b, 1.75, 0.08, face), r.box('MarbleWhite', a, 1.75, 0, b, 2.0, 0.16, face), r.box('GoldLeaf', a, 1.68, 0, b, 1.76, 0.14, face)
-    return r
-
-
 # =========================================================================================================================== magical cave
 
 def cave_depth(r, side, u, y):
@@ -1813,7 +1571,7 @@ def brimstone():
     return r
 
 
-ROOMS = [gaol, crypt, greathall, cells, torture, chapel, catacombs, armoury, cellars, divan, alcazar, geode, grotto, maw, brimstone]
+ROOMS = [gaol, crypt, greathall, cells, torture, chapel, catacombs, armoury, cellars, *palace_rooms.ROOMS, geode, grotto, maw, brimstone]
 
 
 def main():
@@ -1824,6 +1582,9 @@ def main():
     for make in ROOMS:
         if asked and make.__name__ not in asked:
             continue
+        room_kit.MATERIALS.clear(), room_kit.MATERIALS.update(PALACE if make in palace_rooms.ROOMS else OWN)
+        for m in list(bpy.data.materials):
+            m.name = 'spent'
         r = make()
         out = r.write()
         art[r.name] = {'lights': r.lights}

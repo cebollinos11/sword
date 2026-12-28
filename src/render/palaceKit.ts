@@ -49,7 +49,11 @@ interface Style {
   readonly middle: 'lantern' | 'ring' | 'flyingcarpet' | null;
   readonly lamps: Tone | null;
   /** Whether still water may lie in its floor. */
-  readonly water?: true;
+  readonly water?: true | undefined;
+  /** Its rails are its model's to draw. */
+  readonly ownRails?: true;
+  /** No dome, however wide its ceiling: something of its model's is there. */
+  readonly flat?: true;
 }
 
 const WARM = { tone: 'warm', dado: 1.3, arch: 'scallop', ceiling: 'timber', lamps: 'warm' } as const;
@@ -70,8 +74,24 @@ const STYLES: Readonly<Record<Exclude<DelverHallKind, 'Fight'>, Style>> = {
   Stairs: { ...MOONLIT, stand: ['bench', 'vase'], hang: ['nightpanel', 'nightpanel', 'medallion'], narrow: ['window'], carpets: [], middle: null },
   Empty: { ...MOONLIT, stand: ['sheeted_a', 'fountain', 'sheeted_b'], hang: ['nightpanel', 'medallion'], narrow: ['window'], carpets: ['carpet_blue'], middle: null, lamps: 'dead' },
 };
+/** The shells of the rooms a Blender model stands in (art/palace_rooms.py): what is on their walls and overhead, round what the model brings. */
+const ROOM_STYLES: Readonly<Record<string, Style>> = {
+  divan: { ...FIGHT_STYLES.lounge, middle: null, carpets: [], water: undefined, flat: true },
+  alcazar: { ...WARM, stand: ['vase', 'divan', 'greatlamp'], hang: ['arabesque', 'sunscreen'], narrow: ['window', 'niche'], carpets: [], middle: null },
+  sultan: { ...STYLES.Boss, stand: ['greatlamp', 'rack', 'vase', 'drums'], hang: ['banner', 'swords', 'sunscreen'], carpets: [], middle: null },
+  lamp: { ...STYLES.Boss, stand: ['coins', 'vase', 'chest'], hang: ['banner', 'sunscreen'], carpets: [], middle: null },
+  bathhouse: { ...WARM, dado: 2.3, stand: ['fountain', 'bench', 'vase'], hang: ['arabesque', 'medallion'], narrow: ['niche', 'window'], carpets: [], middle: null },
+  library: { ...FIGHT_STYLES.library, stand: ['desk', 'scrolls', 'globe', 'scrolls'], middle: null, carpets: ['carpet_blue'] },
+  observatory: { ...FIGHT_STYLES.library, stand: ['desk', 'globe', 'scrolls'], hang: ['starmap', 'astrolabe', 'nightpanel'], middle: null, carpets: [] },
+  jars: { ...FIGHT_STYLES.stores, middle: null, ownRails: true, flat: true },
+  garden: { ...MOONLIT, stand: ['fountain', 'bench', 'vase'], hang: ['nightpanel', 'arabesque'], narrow: ['window', 'niche'], carpets: [], middle: null },
+  screens: { ...FIGHT_STYLES.lounge, carpets: [], middle: null, water: undefined, ownRails: true, flat: true },
+  causeway: { ...MOONLIT, flat: true, stand: ['vase'], hang: ['nightpanel', 'arabesque'], narrow: ['window'], carpets: [], middle: null },
+  menagerie: { ...WARM, stand: ['sacks', 'jars', 'bench'], hang: ['arabesque', 'shields', 'hanging_red'], narrow: ['window', 'medallion'], carpets: [], middle: null },
+};
 /** What Hall `h` of the Floor with `seed` is dressed as. */
-export function styleOf(h: Pick<KitHall, 'id' | 'kind'>, seed: number): Style {
+export function styleOf(h: Pick<KitHall, 'id' | 'kind' | 'room'>, seed: number): Style {
+  if (h.room && ROOM_STYLES[h.room]) return ROOM_STYLES[h.room]!;
   if (h.kind !== 'Fight') return STYLES[h.kind];
   const names = ['guardroom', 'lounge', 'library', 'stores'] as const;
   // Hall by Hall in turn from the Floor's own start, so a Floor shows them all.
@@ -82,6 +102,8 @@ export function styleOf(h: Pick<KitHall, 'id' | 'kind'>, seed: number): Style {
 /** The material Hall `id` of Floor `plan` is drawn in where its mood is not its kind's: a library is moonlit. Null for any other. */
 export function moodOf(plan: Pick<FloorPlan, 'halls' | 'seed' | 'floor'>, id: string): MapMaterial | null {
   const h = plan.halls.find((o) => o.id === id);
+  // A modelled room is made of what its file says.
+  if (h?.feature?.kind === 'room' && ROOM_STYLES[h.feature.name]) return null;
   return h?.kind === 'Fight' && styleOf(h, kitSeed(plan)).moon ? 'nightpalace' : null;
 }
 
@@ -514,7 +536,7 @@ export function layHall(read: Reader, h: KitHall): KitPiece[] {
 
   // Low walls and rails.
   const ends: Vec2[] = [];
-  for (const w of lowWalls) {
+  for (const w of style.ownRails ? [] : lowWalls) {
     const len = Math.hypot(w.b.x - w.a.x, w.b.z - w.a.z);
     if (len < 0.2) continue;
     const u = { x: (w.b.x - w.a.x) / len, z: (w.b.z - w.a.z) / len };
@@ -638,7 +660,7 @@ function ceiling(out: PalaceLayer, read: Reader, h: KitHall, style: Style, walls
   const large = Math.min(x1 - x0, z1 - z0) >= 20 && pillars.length === 0;
   const show = style.ceiling === 'honeycomb' ? 'rosette' : style.ceiling === 'stars' || large ? 'dome' : null;
   const depth = Math.min(1.3, top - (highestUnder(read, { x: centre.x - round, z: centre.z }, { x: centre.x + round, z: centre.z }, low, top) + HEADROOM + 0.4));
-  const crowned = show !== null && round >= 2.6 && depth > 0.5;
+  const crowned = show !== null && !style.flat && round >= 2.6 && depth > 0.5;
   if (crowned) out.at(show!, centre.x, top, centre.z, u, n, round, depth, round);
   const uncovered = (x: number, z: number, pad: number) => !crowned || Math.hypot(x - centre.x, z - centre.z) > round + pad;
 

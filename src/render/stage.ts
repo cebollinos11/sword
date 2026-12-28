@@ -14,7 +14,7 @@ import { cameraSolidsOf, mapModel } from './mapModel';
 import { floorCages } from './floorCages';
 import { artFlames, dressedBlocks, dressedHalls, dressedRoom, roomArt } from './roomArt';
 import { layTheme } from './kitModel';
-import { hasKit, kitFlames, kitFloorOf, kitHallOf, kitPillars, layKit, type KitFloor } from './themeKit';
+import { dressesRooms, hasKit, kitFlames, kitFloorOf, kitHallOf, kitPillars, layKit, type KitFloor } from './themeKit';
 import type { DelverHall } from '../sim/delver/plan';
 import { oilFireMesh, oilFlames } from './oilFire';
 import { deadlyLook, fittingsOf, flameColours, madeOver, pitLight, pitLook, pitSurface } from './themeLook';
@@ -755,7 +755,7 @@ function floorModelOf(tuning: TuningData, name: string): THREE.Object3D | null {
     const lit = pitLook(theme) === 'lava' ? floor.plan : { ...floor.plan, halls: floor.plan.halls.map((h) => ({ ...h, lava: shown(h) })) };
     const palatial = fittingsOf(theme) === 'palace';
     // Its wall and pillar sconces, the braziers at its features, and every flame (theirs and the fires') for the lights that follow the camera.
-    const bare = { ...floor.plan, halls: floor.plan.halls.filter((_, k) => !dressed.has(k)) };
+    const bare = { ...floor.plan, halls: floor.plan.halls.filter((_, k) => !dressed.has(k) || dressesRooms(theme)) };
     const sconces = [...sconcesOf(bare, draft.arena, doors, flameColours(theme)), ...pillarSconcesOf(floor.plan, draft.arena, flameColours(theme))];
     const braziers = braziersOf(floor.plan, draft.arena, sconces, flameColours(theme));
     drawn.add(...sconceMeshes(sconces, palatial), ...brazierMeshes(braziers, palatial));
@@ -815,12 +815,13 @@ function roomModelOf(tuning: TuningData, name: string): THREE.Object3D | null {
     const theme = built.room.theme;
     const pillars = built.source.brushes.flatMap((b) => (b.kind === 'block' ? [b.rect] : []));
     // Its theme's kit, as over a Delver Floor's Halls: every Brush is this one Hall's.
-    const kit: KitFloor | null = !art && hasKit(theme) ? { theme, seed: 1, halls: [kitHallOf(room, built.room.top)], passages: [], brushes: built.source.brushes, draft, keep: [], bare: [], doors: [] } : null;
+    const shelled = !art || dressesRooms(theme);
+    const kit: KitFloor | null = shelled && hasKit(theme) ? { theme, seed: 1, halls: [kitHallOf(room, built.room.top, art?.name)], passages: [], brushes: built.source.brushes, draft, keep: [], bare: [], doors: [] } : null;
     const square = kit ? kitPillars(kit.halls, built.source.brushes) : [];
     const surface = pitSurface(built.source, theme);
     const drawn = mapModel(madeOver(built.source, theme), draft, new Set(), new Set([...dressedBlocks(dressed), ...square.map((b) => b.id)]), deadlyLook(theme), surface);
     const pools = pitLook(theme) === 'spikes' ? [] : built.source.brushes.flatMap((b) => (b.kind === 'hazard' && b.hazard === 'lava' ? [b] : []));
-    const sconces = art ? [] : sconcesOf({ halls: [{ kind: 'Fight', rects: [room.rect], pillars, top: built.room.top }], passages: [] }, built.arena);
+    const sconces = !shelled ? [] : sconcesOf({ halls: [{ kind: 'Fight', rects: [room.rect], pillars, top: built.room.top }], passages: [] }, built.arena);
     if (sconces.length > 0) drawn.add(...sconceMeshes(sconces, fittingsOf(theme) === 'palace'));
     const fires: Flame[] = [];
     drawn.traverse((o) => {

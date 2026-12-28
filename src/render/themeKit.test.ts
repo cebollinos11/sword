@@ -9,7 +9,7 @@ import { loadTuningData, STEP_RISE } from '../tuning';
 import { braziersOf } from './delverBraziers';
 import { sconcesOf } from './delverTorches';
 import { dressedHalls } from './roomArt';
-import { HEADROOM, hasKit, kitBounds, kitFloorOf, kitPillars, layKit, type KitPiece } from './themeKit';
+import { dressesRooms, HEADROOM, hasKit, kitBounds, kitFloorOf, kitPillars, layKit, type KitPiece } from './themeKit';
 
 /** The theme's kit laid on real generated Floors (docs/plans/castle-dungeon.md, docs/plans/palace-dungeon.md): what the plans' "Done when" ask of it, read off the pieces. */
 const tuning = loadTuningData();
@@ -22,7 +22,7 @@ function build(seed: number, n: number) {
   const draft = compileDraft(source, battle);
   const doors = floorDoors(plan, tuning.delver.doors);
   const dressed = dressedHalls(plan);
-  const sconces = sconcesOf({ ...plan, halls: plan.halls.filter((_, k) => !dressed.has(k)) }, draft.arena, doors);
+  const sconces = sconcesOf({ ...plan, halls: plan.halls.filter((_, k) => !dressed.has(k) || dressesRooms(plan.theme)) }, draft.arena, doors);
   const floor = kitFloorOf(plan, source.brushes, draft, doors, [...sconces, ...braziersOf(plan, draft.arena, sconces)], dressed);
   return { plan, source, draft, floor, dressed, regions: layKit(floor) };
 }
