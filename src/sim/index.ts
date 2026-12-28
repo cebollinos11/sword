@@ -66,7 +66,7 @@ export { hasRageFor, NO_RAGE, owedRage } from './rage';
 export { effectOn, isSwitch, specialOf, specialOn, switchedOn, withoutSpecial, withWeaponSpecial } from './special';
 export { waveLineCount, waveOffset } from './wave';
 export { canBeStruck } from './duel';
-export { catchable, gripOf, holdPoint, holdReach, throwDistance } from './hold';
+export { catchable, gripOf, holdPoint, holdReach, throwDistance, UNDER_CROUCH } from './hold';
 export { shockGround, shockRay, shockReaches } from './shock';
 export { absorbs } from './wound';
 export { bindPoint } from './bind';

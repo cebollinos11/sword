@@ -137,7 +137,9 @@ arc to what lies behind them it passed over their heads. They home a little, in 
 shoulders; its carrier walks slowly and turns. Q or attack throws at once, else it throws when the time is up. Any wounding blow on the carrier drops the
 victim, which lands on its feet unhurt.
 
-**Hook and Fling.** The same rules at the Halberd's reach with no carrying: caught, up, over the head, released behind.
+**Hook and Fling.** The same rules at the Halberd's reach with no carrying: caught, up, over the head, released behind. But it comes in `high`: a Jump, Backflip or Cartwheel does not
+escape it, and one crouched past half on the ground is under it. Its Wind-up (0.67 s) begins with a tell, `chargeSeconds` (0.2 s): the Weapon snapped back as for a Crescent Wave and held there,
+lighting up venom green to a flare (`holdTell`, `src/render/castView.ts`), with a rising scrape and two pings (cue `Cast`, `hook`).
 
 **Both holds.** The victim leaves the hold in a Knockdown in the air, marked as pushed by its thrower. So today's rules already make it bowl over whoever it
 meets (Chain Knockdown), stop at Walls (ADR 0035), fall off ledges and die in lava.
@@ -256,11 +258,12 @@ Result (the why is in ADR 0039):
   (`holdMotions`: `HookReach`, `HookLift`, `HookThrow` and the victim's `HookHeldLift`, `HookHeldThrow`; one that carries has a `HeldCarry` too), from `npm run motions:holds`. One set serves every Weapon and Size, as
   the Simulation puts the body where the hands or the Head are. All nine Weapons play both; no list.
 - **Where:** the clocks in `src/sim/actions/hold.ts`, all between the two in `src/sim/hold.ts` (`resolveGrabs`, `placeHeld`, `resolveSlams`, `resolveHolds`). Events `HoldPhase`, `Grab`, `HoldEnd` (`dropped` or not), `Slam`.
-- **Seeing it come, in Ticks:** the hook catches from 29 to 36 Ticks after the press (0.48 s of Wind-up), the hands from 22 to 30 (0.36 s). A miss is open for 36 more, with either.
-- **Avoiding it:** no Block helps. A Jump at any time before the catch clears it, first and last Tick of the Wind-up alike. Walking straight back 15 Ticks after the press escapes the hook from 1.9 m on and the hands from 1.25 m on (standing,
+- **Seeing it come, in Ticks:** the hook catches from 41 to 48 Ticks after the press (0.67 s of Wind-up, the first 0.2 s its tell), the hands from 22 to 30 (0.36 s). A miss is open for 36 more, with either.
+- **Avoiding it:** no Block helps. The hook (`high`) is ducked: crouched past half (5 Ticks) for as long as it reaches out. It catches a jumper, unless their feet are more than 1.8 m up (a long Jump begun before it).
+  The Suplex a Jump at any time before the catch clears, first and last Tick of the Wind-up alike. (Measured before the hook had its tell, 12 Ticks shorter:) walking straight back 15 Ticks after the press escapes the hook from 1.9 m on and the hands from 1.25 m on (standing,
   they catch to 2.2 m and 1.55 m, lunge included); stepping aside gains little. Any Hit stops it, but most swings started at the press land just too late: a Thrust begun within 5 Ticks beats the hook, nothing begun after
   the press beats the hands. A Kick stops one that walks in; one that stands is only Shoved, and reaches on.
-- **Who:** the nearest enemy within the arc, on the same level, with no Wall or shut Door between. Not teammates, nor whoever is in the air, down, in a Bind or in a hold (this plan first let a hold break a Bind). One that
+- **Who:** the nearest enemy within the arc, on the same level, with no Wall or shut Door between. Not teammates, nor whoever is in the air (the Suplex) or crouched (the hook), down, in a Bind or in a hold (this plan first let a hold break a Bind). One that
   swings, casts, reaches out or is Staggered can be caught, which ends what it did. Soldiers in the Crowd cannot. Two that reach for each other on the same Ticks both miss, and one that two reach for goes to the nearer.
 - **What keeps its feet:** Poise left (spent as by a Heavy Blow; one that this breaks is lifted), a Buckler Rim by its chance, an Aegis always. Each is a miss for the Holder: Recovery, and no more Rage than its start cost.
 - **The Holder:** turns and walks at `walk` while it reaches and carries, stands for the rest. The Suplex walks at 0.35 of a bare-handed run, a bit under a drawn walk (0.6 would have outrun a Fighter with its Weapon out). Q again, or
@@ -294,7 +297,7 @@ Result:
 | `unblockable`, `fullSpinUp` | at one that Blocks, or closing in | Duck, Chamber or step out, never Block |
 | `shock` | two or more in the ring, or one busy or Blocking | hit first; else walk out of the ring, or Jump it; then punish |
 | `shots` | two or more in the spread, or one that flees, 1.8 to 6 m off | Block as the knives leave the hand, or step across |
-| a hold | on one that is busy or Blocks, the more so with a hazard to throw it into | hit first; else step back out of its reach, or Jump; then punish a miss |
+| a hold | on one that is busy or Blocks, the more so with a hazard to throw it into | hit first; else step back out of its reach, or Jump (duck a `high` one, the hook); then punish a miss |
 | a hold with someone up | aim at lava, water or an Abyss, then at the victim's friends, never at its own; carry it there | a Holder with a friend of its own up is whom it fights |
 | `whirlwind`, `primed` | as before (`whirlwindRate`, `primeRate`) | as before (`whirlwindRead`); a Primed Blade is Feinted at |
 

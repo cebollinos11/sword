@@ -107,8 +107,8 @@ export function waveScar(e: WaveBrokenEvent, age: number, arc: ArcTuning): Mote[
   return out;
 }
 
-/** The light of a wave charging, in a Weapon that is `path` (its points, hilt side first), at `seconds`: `charge` 0 to 1 (armed) as it gathers; `flare` 1 as it is armed, falling to 0. */
-export function chargedBlade(path: readonly Vec3[], seconds: number, flare: number, charge = 1): Mote[] {
+/** The light of a wave charging (or, in its `colour`, of a hook about to reach), in a Weapon that is `path` (its points, hilt side first), at `seconds`: `charge` 0 to 1 (armed) as it gathers; `flare` 1 as it is armed, falling to 0. */
+export function chargedBlade(path: readonly Vec3[], seconds: number, flare: number, charge = 1, colour: Mote['colour'] = TINT): Mote[] {
   const strength = 0.3 + 0.5 * charge + (charge >= 1 ? 0.2 : 0);
   const out: Mote[] = [];
   const point = (u: number): Vec3 => {
@@ -121,7 +121,7 @@ export function chargedBlade(path: readonly Vec3[], seconds: number, flare: numb
   for (let k = 0; k < N; k++) {
     const u = k / (N - 1);
     const pulse = Math.max(0, 1 - Math.abs(((u - seconds * 1.7) % 1 + 1) % 1 - 0.5) * 5);
-    out.push({ at: point(u), colour: TINT, size: 0.13 + 0.09 * u + 0.1 * pulse + 0.2 * flare, alpha: strength * (0.42 + 0.35 * pulse + 0.2 * flare), core: 0.3 + 0.5 * pulse });
+    out.push({ at: point(u), colour, size: 0.13 + 0.09 * u + 0.1 * pulse + 0.2 * flare, alpha: strength * (0.42 + 0.35 * pulse + 0.2 * flare), core: 0.3 + 0.5 * pulse });
   }
   // Flecks shed off it.
   for (let k = 0; k < 22; k++) {
@@ -130,10 +130,10 @@ export function chargedBlade(path: readonly Vec3[], seconds: number, flare: numb
     const age = t - Math.floor(t);
     const p = point(0.25 + 0.75 * scatter(k, n + 3));
     const turn = scatter(k, n + 4) * 2 * Math.PI;
-    out.push({ at: { x: p.x + Math.cos(turn) * age * 0.2, y: p.y + age * 0.24, z: p.z + Math.sin(turn) * age * 0.2 }, colour: TINT, size: 0.07 * (1 - 0.5 * age), alpha: strength * 0.9 * (1 - age) });
+    out.push({ at: { x: p.x + Math.cos(turn) * age * 0.2, y: p.y + age * 0.24, z: p.z + Math.sin(turn) * age * 0.2 }, colour, size: 0.07 * (1 - 0.5 * age), alpha: strength * 0.9 * (1 - age) });
   }
   const tip = path[path.length - 1]!;
-  out.push({ at: tip, colour: TINT, size: 0.42 * strength + 0.05 * Math.sin(seconds * 9) + 1.1 * flare, alpha: strength * (0.6 + 0.3 * flare) });
+  out.push({ at: tip, colour, size: 0.42 * strength + 0.05 * Math.sin(seconds * 9) + 1.1 * flare, alpha: strength * (0.6 + 0.3 * flare) });
   return out;
 }
 
@@ -319,8 +319,7 @@ export class WaveViews {
       const charge = f.action.kind === 'Attack' && f.action.wave ? f.action.wave.ticks / waveArmTicks(tuning, f.weapon, f.action.wave) : 1;
       const flare = on ? Math.min(1, Math.max(0, 1 - (tick - on.tick) / LIT_TICKS)) : 0;
       for (const { hilt, tip } of pose.offBlade ? [pose.blade, pose.offBlade] : [pose.blade]) {
-        const along = { x: hilt.x + (tip.x - hilt.x) * 0.2, y: hilt.y + (tip.y - hilt.y) * 0.2, z: hilt.z + (tip.z - hilt.z) * 0.2 };
-        motes.push(...chargedBlade(pose.flail ? [...pose.flail.links, pose.flail.ball] : [along, tip], tick * TICK_SECONDS, flare, Math.min(1, charge)));
+        motes.push(...chargedBlade(litPath(pose, hilt, tip), tick * TICK_SECONDS, flare, Math.min(1, charge)));
       }
     });
     return motes;
@@ -341,6 +340,10 @@ export class WaveViews {
     return c;
   }
 }
+
+/** What of a Weapon drawn from `hilt` to `tip` lights up: a Flail's chain and ball, else all but its grip. */
+export const litPath = (pose: DrawnPose, hilt: Vec3, tip: Vec3): readonly Vec3[] =>
+  pose.flail ? [...pose.flail.links, pose.flail.ball] : [{ x: hilt.x + (tip.x - hilt.x) * 0.2, y: hilt.y + (tip.y - hilt.y) * 0.2, z: hilt.z + (tip.z - hilt.z) * 0.2 }, tip];
 
 /** Whether Fighter `f` is charging a wave. */
 export const carriesWave = (f: FighterState): boolean => f.action.kind === 'Attack' && f.action.wave !== undefined && f.action.phase === 'Wind-up' && !f.death && !f.benched;

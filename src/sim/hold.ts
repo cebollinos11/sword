@@ -3,7 +3,7 @@
  * `Hold`, each naming the other (`with`). `src/sim/actions/hold.ts` runs the Holder's clock; here is what is between the two:
  *
  * - **The catch** (`resolveGrabs`): as a Holder reaches out, the nearest enemy before it, within `reach`, standing on its level with no Wall between. No Block
- *   stops it. A blow that breaks the reach the same Tick does. So do armour, a Buckler Rim and an invulnerable effect, each in its own way.
+ *   stops it. One that comes `high` (the hook) catches whoever is up in the air as well, and passes over whoever is crouched. A blow that breaks the reach the same Tick does. So do armour, a Buckler Rim and an invulnerable effect, each in its own way.
  * - **Where the held body is** (`placeHeld`): where the Holder's solved pose has it, every Tick: its waist in the two hands, or on the Weapon's Head. That is a
  *   pure function of the Holder, kept out of Walls and from under ceilings (`placeFor`). It has no walk, collision, ground or Gait of its own.
  * - **The throw** (`placeHeld`): it leaves in a Knockdown in the air, pushed by its thrower (`knockedBy`), so it bowls over whoever it meets as any such body
@@ -39,6 +39,10 @@ const BARE_REACH = 0.35;
 const HOOK_AT = 0.92;
 /** The two stand on one level if their feet are no further apart than this share of a body's height. */
 const LEVEL = 0.4;
+/** ...but a `high` hold catches one in the air with its feet up to this share of a body's height above the Holder's: any tapped Jump, Backflip or Cartwheel, not the top of a long Jump. */
+const LEVEL_IN_AIR = 1;
+/** Crouched deeper than this on the ground, a Fighter is under a `high` hold. */
+export const UNDER_CROUCH = 0.5;
 /** Ticks the held one takes from where it was caught into the grip. */
 const PULL_TICKS = 12;
 /** Ticks a thrown body takes to lie flat in the air, and a dropped one to stand up. */
@@ -63,15 +67,16 @@ export function holdReach(f: Pick<FighterState, 'weapon' | 'sheathed' | 'size'>,
   return Math.min(special.reach, ARM_REACH + (f.sheathed ? BARE_REACH : weaponByName(sizedTuning(tuning, f.size), f.weapon).length));
 }
 
-/** Whether a hold could catch `f` now: standing on the ground and up, and in no Bind or other hold. (Armour, a Buckler Rim and the like are asked once it is caught.) */
-export const catchable = (f: FighterState): boolean =>
-  inDuel(f) && f.hp > 0 && !f.air && f.action.kind !== 'Knockdown' && f.action.kind !== 'Bind' && !(f.action.kind === 'Hold' && f.action.with !== undefined);
+/** Whether `special` could catch `f` now: up, on the ground (one that comes `high`: in the air, or on the ground and not crouched under it), and in no Bind or other hold. (Armour, a Buckler Rim and the like are asked once it is caught.) */
+export const catchable = (f: FighterState, special: Pick<HoldSpecial, 'high'>): boolean =>
+  inDuel(f) && f.hp > 0 && (special.high ? f.air !== undefined || f.crouch <= UNDER_CROUCH : !f.air) && f.action.kind !== 'Knockdown' && f.action.kind !== 'Bind' && !(f.action.kind === 'Hold' && f.action.with !== undefined);
 
 /** How far off (m) Fighter `f` is for the hold of `h`, or null where it cannot catch it. */
 function catchDistance(h: FighterState, f: FighterState, special: HoldSpecial, arena: ArenaGeometry, tuning: TuningData): number | null {
-  if (f.team === h.team || !catchable(f)) return null;
+  if (f.team === h.team || !catchable(f, special)) return null;
   const { height, radius } = tuning.fighter;
-  if (Math.abs(f.y - h.y) > height * LEVEL) return null;
+  const above = f.y - h.y;
+  if (above > height * (f.air ? LEVEL_IN_AIR : LEVEL) || above < -height * LEVEL) return null;
   const dx = f.position.x - h.position.x;
   const dz = f.position.z - h.position.z;
   // A stouter body is met sooner.
@@ -147,7 +152,7 @@ export function resolveGrabs(fighters: readonly FighterState[], tick: number, ar
     emit({ type: 'HoldPhase', fighter: r.by, name: r.special.name, phase: 'Lift' });
     const names = holdMotions(r.special);
     const begin = (o: FighterState, action: HolderAction | HeldAction, name: string): FighterState => {
-      const { slide: _slide, blockImpact: _impact, hitStop: _stop, knockedBy: _chain, bowled: _bowled, ...rest } = o;
+      const { slide: _slide, blockImpact: _impact, hitStop: _stop, knockedBy: _chain, bowled: _bowled, air: _air, ...rest } = o;
       return withPose({ ...rest, action, motion: followMotion(fighterTuning(tuning, o), o.weapon, o.motion, { name, tick: 0 }) }, tuning);
     };
     out[r.by] = begin(h, { kind: 'Hold', role: 'Holder', name: r.special.name, phase: 'Lift', with: r.caught }, names.lift);

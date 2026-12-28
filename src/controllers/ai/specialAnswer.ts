@@ -22,6 +22,10 @@ const JUMP_LATE = 9;
 /** ...at this chance per Tick, so its timing is a person's: a little different each time, and now and then too late. */
 const JUMP_RATE = 0.2;
 
+/** It ducks a `high` hold from this many Ticks before it reaches out, at this chance per Tick: now and then too late, as a person is. */
+const DUCK_EARLY = 12;
+const DUCK_RATE = 0.2;
+
 /** It steps this much (m) clear of a shock's edge, or of where a hold would reach. */
 const CLEAR = 0.15;
 
@@ -53,8 +57,8 @@ interface Threat {
 
 /**
  * A cast or a hold that it reads coming at it, met Idle or in a Block, or in a Wind-up it breaks off: it hits first if its own blow lands in time (`strikesFirst`), and
- * else a shock it walks out of or Jumps, a fan it Blocks (raised as the knives leave the hand, or none counts), a hold it steps back from or Jumps, for no
- * Block stops one. Null: nothing to answer. The nearest is answered.
+ * else a shock it walks out of or Jumps, a fan it Blocks (raised as the knives leave the hand, or none counts), a hold it steps back from, or Jumps (one that comes
+ * `high` it ducks), for no Block stops one. Null: nothing to answer. The nearest is answered.
  */
 export function answerSpecial(ctx: AiContext, state: SimState, self: FighterState, enemies: readonly Enemy[], aimAt: (o: Sighting, flat: number) => Intent, team: TeamView | null): Intent | null {
   if (ctx.memory.specialReads.length === 0 || self.air) return null;
@@ -170,5 +174,6 @@ function fromHold(ctx: AiContext, t: Threat, special: HoldSpecial): Intent | nul
   const strike = left > 0 ? strikesFirst(ctx, t, left) : null;
   if (strike) return strike;
   if (reach - flat <= backedIn(ctx, left)) return backOff(ctx, t);
+  if (special.high) return self.crouch > 0 || (left <= DUCK_EARLY && chance(ctx, DUCK_RATE)) ? { ...base, move: ZERO, crouch: true } : backOff(ctx, t);
   return self.action.kind === 'Idle' ? { ...base, jump: true } : base;
 }

@@ -115,6 +115,13 @@ export interface HoldSpecial extends SpecialBase {
   readonly motion: string;
   /** What the victim is held by: the wielder's two hands, or its Weapon's Head (with none in hand, the hands after all). */
   readonly by: 'hands' | 'weapon';
+  /** It comes in high: it catches one up in the air too, and passes over one crouched on the ground. Absent: it catches only who stands on the ground, crouched or not. */
+  readonly high?: true;
+  /**
+   * Its tell: for this long, as its Wind-up begins, its wielder stands wound up as for a swing from its right, its Weapon lighting up with a sound of its own,
+   * before it reaches. Its `Reach` Motion holds that pose as long, within its Wind-up. Absent: none.
+   */
+  readonly chargeSeconds?: number;
   /** How far (m) it catches, from the wielder's middle to the victim's. One held by the Weapon catches no further than that Weapon reaches. */
   readonly reach: number;
   /** How far (degrees) off its facing, to either side, it catches. */
@@ -209,11 +216,14 @@ const KINDS: { readonly [K in SpecialKind]: (s: Record<string, unknown>, where: 
     if (s.by !== 'hands' && s.by !== 'weapon') throw new TuningDataError(`${where}.by must be "hands" or "weapon", got ${JSON.stringify(s.by)}`);
     const arc = positiveNumber(s, 'arc', where);
     if (arc > 180) throw new TuningDataError(`${where}.arc must be at most 180, got ${arc}`);
+    if (s.high !== undefined && typeof s.high !== 'boolean') throw new TuningDataError(`${where}.high must be true or false, got ${JSON.stringify(s.high)}`);
     return {
       kind: 'hold',
       ...startCost(s, where),
       motion: nonEmptyString(s, 'motion', where),
       by: s.by,
+      ...(s.high === true && { high: true as const }),
+      ...(s.chargeSeconds !== undefined && { chargeSeconds: positiveNumber(s, 'chargeSeconds', where) }),
       reach: positiveNumber(s, 'reach', where),
       arc,
       lunge: nonNegativeNumber(s, 'lunge', where),

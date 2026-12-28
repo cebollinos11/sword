@@ -307,7 +307,7 @@ export class WebAudioPlayer implements SoundPlayer {
       case 'Effect':
         return cue.on ? this.effectStart(cue.of) : this.effectEnd();
       case 'Cast':
-        return cue.of === 'shock' ? this.groan() : this.fanOut();
+        return cue.of === 'shock' ? this.groan() : cue.of === 'hook' ? this.hookTell() : this.fanOut();
       case 'Quake':
         return cue.small ? this.slam() : this.quake();
       case 'Grab':
@@ -948,6 +948,17 @@ export class WebAudioPlayer implements SoundPlayer {
     const out = this.bus(0.12, 1.2);
     this.hiss(out, { filter: 'bandpass', freq: 190 * vary(0.06), to: 900, q: 1.1, dur: 0.42, peak: 0.85, attack: 0.28 });
     this.tone(out, { freq: 62, to: 110, glide: 0.3, dur: 0.38, peak: 0.45, attack: 0.2 });
+  }
+
+  /** A hook about to reach: a scrape of steel drawn back, rising for the 0.2 s of its tell to two hard, high notes a fourth apart, like no swing's sound. */
+  private hookTell(): void {
+    const out = this.bus(0.25, 1.3);
+    this.hiss(out, { filter: 'bandpass', freq: 900, to: 4800, q: 4, dur: 0.24, peak: 0.6, attack: 0.16, flutter: 38 });
+    this.tone(out, { type: 'sawtooth', freq: 220, to: 660, glide: 0.2, dur: 0.24, peak: 0.16, attack: 0.1 });
+    for (const [at, base] of [[0.17, 1320], [0.24, 1760]] as const) {
+      this.tone(out, { type: 'triangle', freq: base, at, dur: 0.3, peak: 0.35, attack: 0.003 });
+      this.ring(out, { base, partials: STEEL.slice(0, 3), at, peak: 0.2, decay: 0.45 });
+    }
   }
 
   /** Knives fanned out in the hand: a run of little clicks of steel, quick and rising. */
