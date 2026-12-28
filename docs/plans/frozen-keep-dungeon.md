@@ -507,7 +507,7 @@ Each character is 2 × 2 m, north at the top.
 **High ward** (`highward`) · Boss · 24 × 24 m · doors E, S, W. A stepped mound to an altar 4 m up. King of the hill against the last Boss.
 
 ```
-....4==4....
+444444444444
 >>>>4444<<<<
 >>>>4444<<<<
 ....4444....
