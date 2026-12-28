@@ -319,8 +319,8 @@ export class BattleHud {
     this.bannerUntil = performance.now() + seconds * 1000;
   }
 
-  /** Redraw from `match`, Fighter `me` being the Player's slot. */
-  update(match: MatchState, me: number, ping: Ping | null = null): void {
+  /** Redraw from `match`, Fighter `me` being the Player's slot. The Troop cards stay off its body while its fall is shown (`falling`; the number keys choose all the same). */
+  update(match: MatchState, me: number, ping: Ping | null = null, falling = false): void {
     const duel = match.duel;
     const crowd = duel.crowd;
     if (!crowd) return;
@@ -355,7 +355,7 @@ export class BattleHud {
       status === 'Out' ? 'Out: your army has no soldiers left' : status === 'Fallen' ? (countdown ? `Fallen: back in the fight in ${Math.ceil(countdown.seconds)} s` : 'Fallen: taking over a soldier…') : record && record.soldier >= 0 ? `A soldier of your army · ${record.kills} kills` : `You · ${record?.kills ?? 0} kills`;
     this.hpFill.style.width = `${Math.max(0, (hp / max) * 100).toFixed(1)}%`;
     this.hpText.textContent = `${Math.ceil(hp)} / ${max}`;
-    const cards = troopCards(duel, me, this.battle);
+    const cards = falling ? null : troopCards(duel, me, this.battle);
     this.troops.draw(cards && cards.map((c) => (c.troop < 0 ? c : { ...c, image: this.troopImage(c.troop) })));
     if (this.mapShown) this.minimap.draw(duel, me, this.sites.objectives);
     this.frames++;

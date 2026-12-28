@@ -31,6 +31,7 @@ import type { Body } from '../render/bodyModel';
 import type { Renderer } from '../render/renderer';
 import { firstPersonBlocked, type FirstPersonView } from '../render/firstPerson';
 import { BindCamera } from '../render/bindCamera';
+import { FallShot } from '../render/fallShot';
 import { FovShift } from '../render/fovShift';
 import { cameraForHeight, followHeight, placeOrbitCamera, placeThirdPersonCamera } from '../render/thirdPersonCamera';
 import { soldierAt } from '../render/impostor';
@@ -105,6 +106,7 @@ export class BattleScreen {
   /** The camera's flight to a taken-over Soldier: where it set off from and how long it has flown; null when not flying. */
   private flight: { from: THREE.Vector3; fromQuat: THREE.Quaternion; elapsed: number } | null = null;
   private readonly bindCamera = new BindCamera();
+  private readonly fallShot = new FallShot();
   private readonly fovShift = new FovShift();
   /** The takeovers the camera has flown to. */
   private flownTo = 0;
@@ -298,6 +300,8 @@ export class BattleScreen {
       this.flight = { from: camera.position.clone(), fromQuat: camera.quaternion.clone(), elapsed: 0 };
     }
     this.renderer.shiftFov(status === 'Fighting' ? this.fovShift.update(seconds, f, this.tuning, this.tuning.camera) : this.fovShift.reset());
+    // Fallen, the camera stays with the body until the flyby; out, for `camera.fallSeconds` before it watches from above.
+    const falling = this.fallShot.update(seconds, curr.status.status === 'Over' ? null : f, camera, status === 'Out' ? this.tuning.camera.fallSeconds : Infinity);
     if (status === 'Fighting') {
       placeThirdPersonCamera(camera, cameraForHeight(this.tuning.camera, f.size?.height ?? 1), at, this.local.yaw, this.local.pitch, this.renderer.collider);
       this.bindCamera.update(seconds, before, duel, me, alpha);
@@ -314,7 +318,8 @@ export class BattleScreen {
       const to = camera.position.clone();
       const toQuat = camera.quaternion.clone();
       flybyCamera(this.flyby.from, this.flyby.fromQuat, to, toQuat, new THREE.Vector3(target.x, target.y + FOCUS_HEIGHT, target.z), countdown.progress, camera);
-    } else if (status === 'Fallen' || curr.status.status === 'Over') placeOrbitCamera(camera, this.tuning.camera, at, this.local.yaw, this.renderer.collider);
+    } else if (falling) this.fallShot.place(camera, this.tuning.camera, f, at, this.local.yaw, this.renderer.collider);
+    else if (status === 'Fallen' || curr.status.status === 'Over') placeOrbitCamera(camera, this.tuning.camera, at, this.local.yaw, this.renderer.collider);
     else {
       // Out: watch the battle from above, the aim easing toward its middle, turned with the mouse.
       const aim = battleFocus(crowd, { x: 0, z: 0 }) ?? this.focus;
@@ -323,6 +328,7 @@ export class BattleScreen {
       this.focus.z += (aim.z - this.focus.z) * k;
       const y = battlefieldHeight(hf, this.focus.x, this.focus.z);
       placeOrbitCamera(camera, { ...this.tuning.camera, ...SPECTATOR }, { x: this.focus.x, y, z: this.focus.z }, this.local.yaw, this.renderer.collider);
+      this.fallShot.settle(camera);
     }
     if (status !== 'Fighting') this.bindCamera.reset();
     // First person while the Player fights on its own feet; back out for a takeover's flight, a Whirlwind, a Knockdown, a fall.
@@ -346,7 +352,7 @@ export class BattleScreen {
     for (const soldier of taken) fades[soldier] = 0;
     this.crowdView.update(crowd, duel.tick, alpha, hf, camera, fades);
     this.renderer.render(before, duel, alpha);
-    this.hud.update(curr, me, ping);
+    this.hud.update(curr, me, ping, this.fallShot.within(this.tuning.camera.fallSeconds));
     this.tags.update(duel, before, me, alpha, (p) => this.renderer.toScreen(p));
   }
 

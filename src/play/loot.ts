@@ -57,7 +57,7 @@ const SPECIAL_WORDS: Readonly<Record<string, string>> = {
   Hellfire: 'for a while no Block stops you and you swing at full Spin-up',
   Earthshaker: 'slam the ground: every enemy standing within 4 m is knocked down, Blocking or not',
   'Hook and Fling': 'hook an enemy, Blocking or not, and heave them over your head to crash down behind you',
-  Suplex: 'grab an enemy, Blocking or not, carry them for up to 3 seconds and throw them',
+  Suplex: 'grab an enemy, Blocking, jumping or not (but not one who ducks), carry them for up to 3 seconds and throw them',
   'Fan of Knives': 'fling three fans of five knives, one after another; what they hit is Slowed',
 };
 

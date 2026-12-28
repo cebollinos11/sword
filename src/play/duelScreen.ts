@@ -1,7 +1,8 @@
 /**
  * A Match of Duels, or a Delver Run, on the game route (docs/plans/refactor.md, Stage 5): starting it from the Lobby (`beginDuel`:
  * against the AI here, or a Rollback session with the other Players), and what the loop draws and announces while it is on. The
- * camera follows the local Fighter (or, once it has fallen with its team still fighting, orbits the fight), the HUD shows every
+ * camera follows the local Fighter (or, once it has fallen with its team still fighting, stays with its body a while, the Fall Shot,
+ * then orbits the fight), the HUD shows every
  * Fighter's HP and the team score, and the last Fighter's fall cuts to the Final Blow Shot. A Run adds its Floor's Crowd and
  * party (`FloorScreen`) and its results screen.
  */
@@ -11,6 +12,7 @@ import type { TuningData } from '../tuning';
 import { Vector3 } from 'three';
 import { firstPersonBlocked } from '../render/firstPerson';
 import { BindCamera } from '../render/bindCamera';
+import { FallShot } from '../render/fallShot';
 import { FovShift } from '../render/fovShift';
 import { cameraForHeight, placeOrbitCamera, placeShotCamera, placeThirdPersonCamera } from '../render/thirdPersonCamera';
 import { pickupViews, type PickupView } from '../render/pickupView';
@@ -166,6 +168,7 @@ export class DuelScreen implements MatchScreen {
   private runResult: RunResult | null = null;
   private readonly announcer = new MatchAnnouncer();
   private readonly bindCamera = new BindCamera();
+  private readonly fallShot = new FallShot();
   private readonly fovShift = new FovShift();
   /** The Arenas built ahead for the Match (`warmNextArena`). */
   private readonly warmed = new Set<string>();
@@ -278,6 +281,7 @@ export class DuelScreen implements MatchScreen {
       const { camera } = tuning;
       this.traitorChoice?.hide();
       this.bindCamera.reset();
+      this.fallShot.update(0, null, renderer.camera, 0);
       renderer.shiftFov(this.fovShift.reset());
       firstPerson.reset();
       firstPerson.apply(renderer.camera, null, shot.centre, 0, 0);
@@ -289,22 +293,27 @@ export class DuelScreen implements MatchScreen {
       // A traitor watching (no Soldier taken over yet).
       const waiting = traitor && !inDuel(curr.duel.fighters[me]!);
       const spectating = (fallen || waiting) && curr.duel.duel.status === 'Fighting';
+      // Its own Fighter just fell: the camera stays with the body a while before it goes on to anyone else.
+      const falling = this.fallShot.update(frozen ? 0 : elapsed, curr.duel.duel.status === 'Fighting' ? (mine ?? null) : null, renderer.camera, tuning.camera.fallSeconds);
       // In a Run, a watcher follows one living party Fighter, the next once it falls, orbiting it (turned with the mouse).
       const followed = floor ? floor.follow(spectating, curr, me) : -1;
       // A watching traitor: the cards to choose the enemy type it comes back as, then the Soldier it will take, marked, the camera on it.
       if (traitor && !this.traitorChoice) this.traitorChoice = new TraitorChoice(shell.container, renderer.scene, (troop) => local.askTroop(troop), (prefab) => floor?.portrait(prefab), { open: () => hud.openMap(), close: () => hud.closeMap(), map: hud.map });
       // A watching traitor picks the very Soldier it takes over next on the Floor Map.
       if (traitor) hud.map.onSoldier = (soldier) => local.askSoldier(soldier);
-      const onTarget = this.traitorChoice?.update(matchTuning, before, curr, me, alpha, frozen ? 0 : elapsed, renderer.camera, yaw, renderer.collider) ?? false;
+      const onTarget = this.traitorChoice?.update(matchTuning, before, curr, me, alpha, frozen ? 0 : elapsed, renderer.camera, yaw, renderer.collider, falling) ?? false;
       // Before the camera is placed: its collider keeps the near plane, as wide as the view, out of the walls.
       renderer.shiftFov(onTarget || followed >= 0 || spectating ? this.fovShift.reset() : this.fovShift.update(frozen ? 0 : elapsed, mine, matchTuning, tuning.camera));
       if (onTarget) {
-        // (The traitor's view placed the camera.)
-      } else if (followed >= 0) placeOrbitCamera(renderer.camera, tuning.camera, lerpPosition(before, curr.duel, followed, alpha), yaw, renderer.collider);
+        // (The traitor's view placed the camera, and flies it itself.)
+        this.fallShot.reset();
+      } else if (falling) this.fallShot.place(renderer.camera, tuning.camera, mine!, lerpPosition(before, curr.duel, me, alpha), yaw, renderer.collider);
+      else if (followed >= 0) placeOrbitCamera(renderer.camera, tuning.camera, lerpPosition(before, curr.duel, followed, alpha), yaw, renderer.collider);
       // Fallen while the team fights on: orbit the fight instead of staring at the floor.
       else if (spectating && fallen) placeOrbitCamera(renderer.camera, tuning.camera, fightCentre(before, curr.duel, alpha), yaw, renderer.collider);
       else if (spectating) placeOrbitCamera(renderer.camera, tuning.camera, fightCentre(before, curr.duel, alpha, 0), yaw, renderer.collider);
       else placeThirdPersonCamera(renderer.camera, cameraForHeight(tuning.camera, curr.duel.fighters[me]?.size?.height ?? 1), lerpPosition(before, curr.duel, me, alpha), yaw, local.pitch, renderer.collider);
+      if (!falling) this.fallShot.settle(renderer.camera);
       // Its own Fighter in a Bind: swung round to the side of the two (first person stays in the head).
       if (onTarget || followed >= 0 || spectating) this.bindCamera.reset();
       else {

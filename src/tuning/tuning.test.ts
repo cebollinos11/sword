@@ -58,7 +58,7 @@ function goodRaw() {
     },
     gait: { strideThreshold: 0.2, strideLength: 0.6, squareUp: 0.8, maxLead: 0.3, stepDuration: 0.1, stepHeight: 0.08, hipBob: 0.02, hipSway: 0.02, hipTwist: 8, toeRoll: 25, runSpeed: 3.2, runStepDuration: 0.2, runContact: 0.65, runStepHeight: 0.3, runBob: 0.04 },
     sway: { strength: 1, lean: 1, bank: 1, trail: 1, breath: 1, strain: 1, jolt: 1, carry: 0.6 },
-    camera: { back: 3, shoulder: 0.7, eyeHeight: 2, ahead: 2.5, lookHeight: 1.2, orbitDistance: 7, orbitHeight: 5, finalBlowLead: 0.35, finalBlowTail: 0.55, finalBlowSpeed: 0.3, finalBlowDistance: 3.4, finalBlowHeight: 1.6, finalBlowSpin: 0.35, bindDistance: 2.7, bindHeight: 1.15, bindAngle: 70, fovAim: 8, fovBind: 6, fovPower: 7, shake: 1 },
+    camera: { back: 3, shoulder: 0.7, eyeHeight: 2, ahead: 2.5, lookHeight: 1.2, orbitDistance: 7, orbitHeight: 5, fallSeconds: 3, finalBlowLead: 0.35, finalBlowTail: 0.55, finalBlowSpeed: 0.3, finalBlowDistance: 3.4, finalBlowHeight: 1.6, finalBlowSpin: 0.35, bindDistance: 2.7, bindHeight: 1.15, bindAngle: 70, fovAim: 8, fovBind: 6, fovPower: 7, shake: 1 },
     skeleton: {
       pelvisHeight: 0.95,
       hipWidth: 0.2,
@@ -217,7 +217,7 @@ describe('Tuning Data', () => {
         Hellfire: { name: 'Hellfire', kind: 'effect', cost: 50, aiRestSeconds: 20, seconds: 8, unblockable: true, fullSpinUp: true },
         Earthshaker: { name: 'Earthshaker', kind: 'cast', cost: 50, startCost: 10, aiRestSeconds: 12, motion: 'Earthshaker', walk: 0.4, shock: { radius: 4, damage: 10, height: 0.5, slide: 1.5, slideTicks: 24 } },
         'Fan of Knives': { name: 'Fan of Knives', kind: 'cast', cost: 50, aiRestSeconds: 12, motion: 'FanThrow', walk: 0.6, shots: { projectile: 'Fan Knife', count: 5, spread: 60, rounds: 3, roundTicks: 15 } },
-        'Hook and Fling': { name: 'Hook and Fling', kind: 'hold', cost: 50, startCost: 10, aiRestSeconds: 12, motion: 'Hook', by: 'weapon', high: true, chargeSeconds: 0.2, reach: 2.2, arc: 35, lunge: 0, walk: 0.4, carrySeconds: 0, throwForward: -4, throwUp: 2, landDamage: 25 },
+        'Hook and Fling': { name: 'Hook and Fling', kind: 'hold', cost: 50, startCost: 10, aiRestSeconds: 12, motion: 'Hook', by: 'weapon', chargeSeconds: 0.2, reach: 2.2, arc: 35, lunge: 0, walk: 0.4, carrySeconds: 0, throwForward: -4, throwUp: 2, landDamage: 25 },
         Suplex: { name: 'Suplex', kind: 'hold', cost: 50, startCost: 10, aiRestSeconds: 12, motion: 'Suplex', by: 'hands', reach: 1.1, arc: 45, lunge: 0.5, walk: 0.35, carrySeconds: 3, throwForward: 5, throwUp: 3, landDamage: 20 },
       },
     });

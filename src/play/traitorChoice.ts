@@ -101,7 +101,7 @@ export class TraitorChoice {
   private readonly mark = new TakeoverMark();
   /** The cards last drawn, for a number key. */
   private shown: TroopCard[] | null = null;
-  /** Whether it could choose on the frame before: the map opens as a choosing begins and closes as it ends. */
+  /** Whether it was choosing on the frame before (once its fall has been shown): the map opens as that begins and closes as it ends. */
   private choosing = false;
   /** The flight to the locked-in Soldier: where the camera set off from and how long it has flown; null when not flying. */
   private flight: { soldier: number; from: THREE.Vector3; fromQuat: THREE.Quaternion; elapsed: number; done: boolean } | null = null;
@@ -138,23 +138,24 @@ export class TraitorChoice {
 
   /**
    * Draw the frame for traitor `me` (anyone else: nothing): the cards while it may choose; once its next Soldier is locked in, the mark on it and
-   * the camera flown to it and orbiting it (`yaw`). Returns whether it placed the camera.
+   * the camera flown to it and orbiting it (`yaw`). While its fall is shown (`falling`, the Fall Shot) the cards
+   * and the map, which would cover it, wait (the number keys and M work all the same). Returns whether it placed the camera.
    */
-  update(tuning: TuningData, before: SimState, curr: MatchState, me: number, alpha: number, seconds: number, camera: THREE.PerspectiveCamera, yaw: number, collider?: CameraCollider): boolean {
+  update(tuning: TuningData, before: SimState, curr: MatchState, me: number, alpha: number, seconds: number, camera: THREE.PerspectiveCamera, yaw: number, collider?: CameraCollider, falling = false): boolean {
     this.time += seconds;
     this.shown = traitorCards(curr, me, tuning);
     // A choosing begins: the map opens to pick on (closed by M it stays closed until the next). It ends (locked in): the map closes, so the
     // flight to the Soldier and the countdown show.
-    const choosing = this.shown !== null;
+    const choosing = this.shown !== null && !falling;
     if (choosing !== this.choosing) {
       this.choosing = choosing;
       if (choosing) this.mapUi.open();
       else this.mapUi.close();
     }
-    const status = choosing ? traitorPickStatus(curr, me, tuning) : null;
+    const status = this.shown ? traitorPickStatus(curr, me, tuning) : null;
     this.mapUi.map.setPicking(status === null || !this.shown ? null : { status, types: this.shown.map((c) => mapChip(c, tuning, curr)) });
     // (The map open: its own type chips stand in for the cards, which would cover it.)
-    const cards = this.mapUi.map.open ? null : this.shown;
+    const cards = falling || this.mapUi.map.open ? null : this.shown;
     this.cards.draw(cards && cards.map((c) => (c.troop < 0 ? c : { ...c, image: this.portrait(c.troop) })));
     const pick = traitorSoldierPick(curr, me, tuning);
     this.cards.drawPick(cards && pick && soldierPickLine(curr, tuning, pick), !pick || pick.chosen < 0 ? 'none' : pick.seen ? 'seen' : 'chosen');

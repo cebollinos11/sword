@@ -142,6 +142,17 @@ describe('an AI uses its Special when the moment is right', () => {
     }
   });
 
+  it('a Hook and a Suplex on one lying knocked down, and both pick it up', () => {
+    const down = { action: { kind: 'Knockdown', phase: 'Down', ticks: 0, guard: null }, motion: { name: 'Knockdown', tick: 40 } } as const;
+    for (const special of ['Hook and Fling', 'Suplex']) {
+      const t = armed(special);
+      const run = runControllers(t, scene(t, [{ x: 0, z: 1.3, f: down }]), [createAiController(t, calm()), idle], 100);
+      const grab = run.events.find((e) => e.type === 'Grab' && e.fighter === 0);
+      expect(grab, special).toBeDefined();
+      expect(run.states.find((s) => s.tick === grab!.tick - 1)!.fighters[1]!.action.kind, special).toBe('Knockdown');
+    }
+  });
+
   it('bare-handed, it has the Suplex', () => {
     const run = runControllers(tuning, scene(tuning, [{ x: 0, z: 1, f: { hp: 1e6, maxHp: 1e6 } }], { self: { noWeapon: true, sheathed: true } }), [createAiController(tuning, calm()), blocks], 900);
     expect(run.events.some((e) => e.type === 'Grab' && e.fighter === 0)).toBe(true);
