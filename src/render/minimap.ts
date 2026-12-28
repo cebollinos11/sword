@@ -186,7 +186,7 @@ export class Minimap {
         return h.rects.map((rect) => ({ ...box(rect), kind: h.kind }));
       }),
     );
-    // The revealed Halls' lava, orange over their floor (Stage 7d), or a castle's spiked pits, dark.
+    // The revealed Halls' lava, orange over their floor (Stage 7d), or a castle's spiked pits, dark, or a frozen keep's black water, cold blue.
     ctx.fillStyle = pitMapColour(plan.theme);
     for (const h of plan.halls.filter((_, i) => isRevealed(revealed, i))) {
       // A free pool (a drawn room's, free Brushes Stage 5; a rolled Hall's free pit, river or trough, Stage 7) by its outline, not its bounds.

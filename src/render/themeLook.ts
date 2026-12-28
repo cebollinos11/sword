@@ -66,7 +66,7 @@ const LOOKS: Readonly<Partial<Record<ThemeName, ThemeLook>>> = {
   },
   frostkeep: {
     materials: { wood: 'wardstone', stone: 'wardstone', keep: 'wardstone', dungeon: 'wardstone', mossy: 'wardstone', sand: 'wardstone', brick: 'wardstone', plaster: 'wardstone', tile: 'wardstone', cobble: 'wardstone', iron: 'wardstone', basalt: 'wardstone', obsidian: 'wardstone', onyx: 'wardstone', marble: 'wardstone', palace: 'wardstone' },
-    timber: 'wood',
+    timber: 'wardstone',
     asHall: true,
     pit: 'water',
     fittings: 'frost',
@@ -89,7 +89,7 @@ const OIL: MaterialLook = { name: 'Map_OilSurface', colour: 0x3a2414, emissive: 
 /** Black water's surface, shaded by this name too. */
 const WATER: MaterialLook = { name: 'Map_BlackWater', colour: 0x0c1a2c, emissive: { colour: 0x2a5a80, strength: 1 } };
 /** How far (m) under its rim black water is drawn: so near that the ice on it is seen across a Hall. */
-export const WATER_DOWN = 0.5;
+export const WATER_DOWN = 0.28;
 /** The cold light of the ice round it. */
 const WATER_LIGHT_COLOUR = 0x3f9cff;
 const WATER_LAMP_COLOUR = 0x1c5488;
