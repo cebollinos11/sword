@@ -3,7 +3,7 @@
  * the moment is right), how long it rests in between (`keepRest`), and how it fights on under an effect of its own (`flurry`, `pressesOn`). A Whirlwind's hold and
  * Spin are `whirlwind.ts`'s, a caught enemy `hold.ts`'s.
  */
-import { castOf, castTimings, effectOn, type FighterState, hasRageFor, holdReach, holdTimings, type Intent, jumpArc, jumpIsSafe, roundIn, secondsToTicks, shockReaches, type SimState, specialOf, TICK_SECONDS, type Vec2, type Vec3, weaponless } from '../../sim';
+import { castOf, castTimings, effectOn, type FighterState, grabbable, hasRageFor, holdReach, holdTimings, type Intent, jumpArc, jumpIsSafe, roundIn, secondsToTicks, shockReaches, type SimState, specialOf, TICK_SECONDS, type Vec2, type Vec3, weaponless } from '../../sim';
 import { atan2Angle } from '../../math';
 import { type CastSpecial, type EffectSpecial, type HoldSpecial, projectileTuning, type SpecialTuning, spinUpChargeTicks, type WaveSpecial, weaponByName } from '../../tuning';
 import type { Ally, Enemy, Sighting, TeamView } from './types';
@@ -137,18 +137,19 @@ function castWorth(ctx: AiContext, f: Fight, special: CastSpecial): number {
   return worth;
 }
 
-/** The moment for a hold on its focus: standing, in reach as the hands or the hook close, and nobody's blow on its way to break it. One that throws behind it looks first at what is there. */
+/** The moment for a hold on its focus: one it can catch (`grabbable`), in reach as the hands or the hook close, and nobody's blow on its way to break it. One that throws behind it looks first at what is there. */
 function grabWorth(ctx: AiContext, f: Fight, special: HoldSpecial): number {
   const { state, self, enemies, mates, target: o, dist, level, toward } = f;
-  const a = o.action;
-  if (!level || self.air || o.airborne || a.kind === 'Knockdown' || a.kind === 'Bind' || (a.kind === 'Hold' && a.with !== undefined) || answerTo(ctx, o)?.spare || threatened(ctx, self, enemies)) return 0;
+  if (!level || self.air || !grabbable(o) || answerTo(ctx, o)?.spare || threatened(ctx, self, enemies)) return 0;
   const { windUpEnd } = holdTimings(ctx.tuning, self.weapon, special);
+  // One knocked down cannot step out of it.
+  const open = o.action.kind === 'Knockdown' || busy(ctx, o, windUpEnd);
   const step = special.walk * ctx.tuning.fighter.walkSpeed * TICK_SECONDS * windUpEnd;
   const by = dist + Math.max(0, along(o, toward)) * (ctx.reactionTicks + windUpEnd) - step;
   if (by > holdReach(self, special, ctx.tuning) + special.lunge - 0.1) return 0;
-  if (special.throwForward >= 0) return holdWorth(busy(ctx, o, windUpEnd), false);
+  if (special.throwForward >= 0) return holdWorth(open, false);
   const landing = landingOf(ctx, state, self, special, toward, 0, enemies.filter((e) => e.o !== o), mates);
-  return throwScore(landing) < 0 && landing.mates > 0 ? 0 : holdWorth(busy(ctx, o, windUpEnd), landing.deadly);
+  return throwScore(landing) < 0 && landing.mates > 0 ? 0 : holdWorth(open, landing.deadly);
 }
 
 /** The moment for a wave at its focus, sent `left` Ticks from now. */

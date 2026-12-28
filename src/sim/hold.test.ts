@@ -98,8 +98,9 @@ function sound(s: SimState, t: TuningData, was?: SimState): void {
 const allSound = (run: ScriptRun, t = tuning): void => run.states.forEach((s, k) => sound(s, t, run.states[k - 1]));
 
 describe('what a hold catches', () => {
-  it('can be seen coming: a Wind-up of about half a second for the hook and a third for the hands', () => {
-    expect(T.hook.windUpEnd).toBeGreaterThanOrEqual(26);
+  it('can be seen coming: a Wind-up of two thirds of a second for the hook, its tell first, and a third for the hands', () => {
+    expect(T.hook.windUpEnd).toBeGreaterThanOrEqual(38);
+    expect(T.hook.windUpEnd - secondsToTicks(HOOK.chargeSeconds!)).toBeGreaterThanOrEqual(26);
     expect(T.suplex.windUpEnd).toBeGreaterThanOrEqual(18);
     // And a miss is open for longer than any Attack takes to land.
     expect(T.hook.missEnd - T.hook.releaseEnd).toBeGreaterThanOrEqual(34);
@@ -136,13 +137,9 @@ describe('what a hold catches', () => {
     none({ others: [at(0, near), at(8, 8)], teams: [0, 0, 1] });
   });
 
-  it.each(both)('%s: not whoever steps back, jumps or strikes first', (_name, play, tick, near) => {
+  it.each(both)('%s: not whoever steps back or strikes first', (_name, play, _tick, near) => {
     // Walking away from the Wind-up's first quarter on.
     expect(caught(play({ others: [at(0, near + 0.3)], tracks: [press, [...wait(8), ...hold(100, { move: { x: 0, z: 1 } })]] }))).toEqual([]);
-    // Off the ground for as long as it catches.
-    const jump = play({ tracks: [press, [...wait(tick - 8), ...hold(1, { jump: true })]] });
-    expect(caught(jump)).toEqual([]);
-    expect(jump.states[tick]!.fighters[1]!.air).toBeDefined();
     // A Hit breaks the reach off, and so does a Kick at one walking into it (one that stands is only Shoved by it, as ever, and reaches on).
     const kicked = play({ others: [at(0, 1.1)], tracks: [[...press, ...hold(60, { move: { x: 0, z: 1 } })], hold(1, { kick: true })] });
     expect(caught(kicked)).toEqual([]);
@@ -153,7 +150,64 @@ describe('what a hold catches', () => {
     expect(phases(hit)).toEqual(['Wind-up']);
   });
 
-  it('nobody lying down, or in a Bind or another hold; anybody else on its feet', () => {
+  // Whom a hold may catch is one rule for all of them (`grabbable`): each case below is every hold's.
+  /** Fighter 1 in the air, or crouched, as the reach comes. */
+  const jumps = (tick: number, extra: Partial<Intent> = {}): Track => [...wait(tick - 8), ...hold(1, { jump: true, ...extra })];
+  const ducks = (from: number, ticks = 200): Track => [...wait(from), ...hold(ticks, { crouch: true })];
+  const damage = { 'Hook and Fling': HOOK.landDamage, Suplex: SUPLEX.landDamage };
+
+  it.each(both)('%s: one in a Jump, a Backflip or a Cartwheel too, crouching there or not, brought down for the same damage', (name, play, tick) => {
+    // (Begun a few Ticks before: a Backflip begun sooner carries it out of an arm's reach.)
+    for (const extra of [{}, { crouch: true }, { backflip: true }, { cartwheel: true, move: { x: 1, z: 0 } }]) {
+      const run = play({ others: [at(0, 0.9)], tracks: [press, [...jumps(tick + 4, extra), ...hold(60, { crouch: extra.crouch ?? false })]] });
+      expect(run.states[tick - 1]!.fighters[1]!.air).toBeDefined();
+      expect(caught(run), JSON.stringify(extra)).toEqual([[0, 1]]);
+      expect(of(run, 'Slam')).toHaveLength(1);
+      expect(run.final.fighters[1]!.hp).toBe(MAX - damage[name]);
+      allSound(run);
+    }
+  });
+
+  it.each(both)('%s: nobody more than a body above it, in the air, nor standing on a ledge', (_name, play, tick, near) => {
+    const above = (y: number) => play({ others: [at(0, near)], change: (f, i) => (i === 1 ? { ...f, y, air: { vx: 0, vz: 0, vy: 0, peakY: y, ticks: 0, jumped: true } } : f), ticks: tick + 10 });
+    expect(caught(above(9))).toEqual([]);
+    expect(caught(above(1.5))).toEqual([[0, 1]]);
+    expect(caught(play({ others: [{ ...at(0, near), y: 1 }], arena: 'ledge' }))).toEqual([]);
+  });
+
+  it('the hook: not one high up in a long Jump', () => {
+    const long = hook({ others: [at(0, 1.3)], tracks: [press, hold(60, { jump: true, jumpHeld: true })] });
+    expect(long.states[CATCH.hook]!.fighters[1]!.y).toBeGreaterThan(tuning.fighter.height);
+    expect(caught(long)).toEqual([]);
+  });
+
+  it.each(both)('%s: over whoever is crouched for as long as it reaches out, and onto whoever ducks too late or stands up too soon', (_name, play, tick) => {
+    for (const from of [0, tick - 8]) {
+      const run = play({ tracks: [press, ducks(from)] });
+      expect(caught(run)).toEqual([]);
+      expect(phases(run)).toEqual(['Wind-up', 'Release', 'Recovery']);
+    }
+    expect(caught(play({ tracks: [press, ducks(tick - 2)] }))).toEqual([[0, 1]]);
+    expect(caught(play({ tracks: [press, ducks(0, tick - 6)] }))).toEqual([[0, 1]]);
+  });
+
+  it('the hook: past one crouched, onto one who stands behind', () => {
+    expect(caught(hook({ others: [at(0, 1.2), at(0.3, 1.8)], tracks: [press, ducks(0)] }))).toEqual([[0, 2]]);
+  });
+
+  it('the hook: one leaping over a pit, brought in over the ground and never let fall into it', () => {
+    for (const deadly of ['lava', 'water', 'abyss'] as const) {
+      const pit = place('pit', { walk: [square('floor', -30, -30, 30, 0.6), { ...square('pit', -30, 0.6, 30, 30, -2), [deadly]: true }] });
+      const t: TuningData = { ...tuning, arenas: { ...tuning.arenas, pit } };
+      // Fighter 1 leaps back from the edge, out over the pit.
+      const run = hook({ t, arena: 'pit', others: [at(0, 0.5)], tracks: [press, [...wait(CATCH.hook - 16), ...hold(16, { jump: true, move: { x: 0, z: 1 } })]] });
+      expect(run.states[CATCH.hook - 1]!.fighters[1]!.position.z, deadly).toBeGreaterThan(0.6);
+      expect(caught(run), deadly).toEqual([[0, 1]]);
+      expect(run.final.fighters[1]!.hp, deadly).toBe(MAX - HOOK.landDamage);
+    }
+  });
+
+  it('nobody in a Bind or another hold; anybody else, on its feet or off them', () => {
     const f = createInitialState(tuning, 1).fighters[0]!;
     expect(catchable(f)).toBe(true);
     expect(catchable({ ...f, action: { kind: 'Attack', direction: 'Left', phase: 'Release', landed: false } })).toBe(true);
@@ -162,9 +216,57 @@ describe('what a hold catches', () => {
     expect(catchable({ ...f, action: { kind: 'Hold', role: 'Holder', name: 'Suplex', phase: 'Carry', with: 1, carried: 3 } })).toBe(false);
     expect(catchable({ ...f, action: { kind: 'Hold', role: 'Held', name: 'Suplex', with: 1 } })).toBe(false);
     expect(catchable({ ...f, hp: 0 })).toBe(false);
-    const down = hook({ change: (o, i) => (i === 1 ? { ...o, ...knockdown() } : o) });
-    expect(down.states[0]!.fighters[1]!.action.kind).toBe('Knockdown');
-    expect(caught(down)).toEqual([]);
+    expect(catchable({ ...f, crouch: 1 })).toBe(false);
+    expect(catchable({ ...f, crouch: 1, air: { vx: 0, vz: 0, vy: 0, peakY: 0, ticks: 0, jumped: true } })).toBe(true);
+    for (const phase of ['Falling', 'Down', 'Roll', 'Rising'] as const) expect(catchable({ ...f, crouch: 1, action: { kind: 'Knockdown', phase, ticks: 0, guard: null } })).toBe(true);
+  });
+
+  it.each(both)('%s: one knocked down, in every phase of it, picked up and thrown as any other', (name, play, tick) => {
+    const seen = new Set<string>();
+    // Knocked down on Tick `from`, so that the reach finds it further and further into it; it rolls, or lies its time out.
+    for (const roll of [false, true])
+      for (let from = -110; from < tick; from += 10) {
+        const lead = Math.max(0, -from);
+        const at0 = lead + tick;
+        const run = play({
+          others: [at(0, 0.9)],
+          ticks: lead + 420,
+          tracks: [[...wait(lead), ...press], hold(lead + tick, { roll, move: { x: roll ? 1 : 0, z: 0 } })],
+          change: (f, i) => (i === 1 && from <= 0 ? { ...f, ...knockdown() } : f),
+        });
+        const was = run.states[at0 - 1]!.fighters[1]!.action;
+        if (was.kind !== 'Knockdown') continue;
+        // (A roll carries it off to the side: out of the arc, or not.)
+        if (roll && caught(run).length === 0) continue;
+        seen.add(was.phase);
+        expect(caught(run), `${roll} ${from}`).toEqual([[0, 1]]);
+        expect(of(run, 'Slam')).toHaveLength(1);
+        expect(run.final.fighters[1]!.hp).toBe(MAX - damage[name]);
+        allSound(run);
+      }
+    expect([...seen]).toEqual(expect.arrayContaining(['Down', 'Rising']));
+  });
+
+  it('the hook: one a friend has just Kicked over, still falling, heaved into the lava behind', () => {
+    const pit = place('pit', { walk: [square('floor', -30, -1.2, 30, 30), { ...square('lava', -30, -30, 30, -1.2, -0.3), lava: true }] });
+    const t: TuningData = { ...tuning, arenas: { ...tuning.arenas, pit } };
+    // Fighter 2, a friend, Kicks Fighter 1 toward the Holder from behind it, so late that the reach meets it on its way down.
+    const run = hook({ t, arena: 'pit', others: [at(0, 1.6), at(0, 2.5, Math.PI)], teams: [0, 1, 0], tracks: [press, hold(100, { move: { x: 0, z: 0.01 } }), [...wait(CATCH.hook - 24), ...hold(1, { kick: true })]] });
+    const kicked = of(run, 'KickLanded')[0]!;
+    expect(kicked).toMatchObject({ attacker: 2, defender: 1 });
+    expect(of(run, 'Grab')[0]!.tick).toBeGreaterThan(kicked.tick);
+    expect(run.states[of(run, 'Grab')[0]!.tick - 1]!.fighters[1]!.action).toMatchObject({ kind: 'Knockdown', phase: 'Falling' });
+    expect(caught(run)).toEqual([[0, 1]]);
+    expect(run.final.fighters[1]!.hp).toBe(0);
+    expect(of(run, 'Slam')).toMatchObject([{ attacker: 0, defender: 1 }]);
+  });
+
+  it('one thrown by another, still in the air: the first throw never lands, the second does, once', () => {
+    const flying = suplex({ change: (f, i) => (i === 1 ? { ...f, ...knockdown(), y: 1.2, air: { vx: 0, vz: 0, vy: 4, peakY: 1.2, ticks: 0, jumped: false }, knockedBy: 2, bowled: true, thrown: { by: 2, damage: 50, from: 0 } } : f), others: [at(0, 1), at(9, 9)], teams: [0, 1, 0] });
+    expect(caught(flying)).toEqual([[0, 1]]);
+    expect(of(flying, 'Slam')).toMatchObject([{ attacker: 0, defender: 1 }]);
+    expect(flying.final.fighters[1]!.hp).toBe(MAX - SUPLEX.landDamage);
+    allSound(flying);
   });
 
   it.each(both)('%s: neither of two that reach for each other, whichever comes first', (_name, play, tick, near) => {
@@ -238,7 +340,7 @@ describe('the held body', () => {
   it('cannot be struck, by anyone, and shields nobody: a blade goes through to the Holder, who drops it', () => {
     // A friend of the held one behind it, swinging into them both as the hook has it up.
     const lifted = CATCH.hook + FREEZE + 6;
-    const run = hook({ others: [at(0, 1.8), at(1.05, 0, -Math.PI / 2)], tracks: [press, wait(1), [...wait(4), ...attack('Overhead')]], ticks: 200 });
+    const run = hook({ others: [at(0, 1.8), at(1.05, 0, -Math.PI / 2)], tracks: [press, wait(1), [...wait(16), ...attack('Overhead')]], ticks: 200 });
     const blow = of(run, 'Hit')[0]!;
     expect(blow).toMatchObject({ attacker: 2, defender: 0 });
     expect(blow.tick).toBeGreaterThan(CATCH.hook);

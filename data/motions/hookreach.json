@@ -1,10 +1,10 @@
 {
   "name": "HookReach",
-  "duration": 1.2,
+  "duration": 1.4,
   "loop": false,
   "markers": {
-    "windUpEnd": 0.47,
-    "releaseEnd": 0.6
+    "windUpEnd": 0.67,
+    "releaseEnd": 0.8
   },
   "poseKeys": [
     {
@@ -18,7 +18,71 @@
       "rightFoot": "idle"
     },
     {
-      "time": 0.3,
+      "time": 0.1,
+      "ease": "easeOut",
+      "rightHand": {
+        "position": {
+          "x": 0.45,
+          "y": 1.45,
+          "z": -0.1
+        },
+        "rotation": {
+          "x": -35,
+          "y": 110,
+          "z": -90
+        }
+      },
+      "leftHand": {
+        "position": {
+          "x": -0.22,
+          "y": 1.28,
+          "z": 0.42
+        }
+      },
+      "torso": {
+        "twist": 35,
+        "lean": -5
+      },
+      "hip": {
+        "x": 0,
+        "y": 0.9,
+        "z": -0.04
+      }
+    },
+    {
+      "time": 0.2,
+      "ease": "linear",
+      "rightHand": {
+        "position": {
+          "x": 0.45,
+          "y": 1.45,
+          "z": -0.1
+        },
+        "rotation": {
+          "x": -35,
+          "y": 110,
+          "z": -90
+        }
+      },
+      "leftHand": {
+        "position": {
+          "x": -0.22,
+          "y": 1.28,
+          "z": 0.42
+        }
+      },
+      "torso": {
+        "twist": 38,
+        "lean": -6
+      },
+      "hip": {
+        "x": 0,
+        "y": 0.89,
+        "z": -0.05
+      }
+    },
+    {
+      "time": 0.5,
       "ease": "easeOut",
       "rightHand": {
         "position": {
@@ -50,7 +114,7 @@
       }
     },
     {
-      "time": 0.4,
+      "time": 0.6,
       "ease": "easeInOut",
       "rightHand": {
         "position": {
@@ -82,7 +146,7 @@
       }
     },
     {
-      "time": 0.5,
+      "time": 0.7,
       "ease": "easeIn",
       "rightHand": {
         "position": {
@@ -114,7 +178,7 @@
       }
     },
     {
-      "time": 0.62,
+      "time": 0.82,
       "ease": "easeOut",
       "rightHand": {
         "position": {
@@ -146,7 +210,7 @@
       }
     },
     {
-      "time": 0.85,
+      "time": 1.05,
       "ease": "easeOut",
       "rightHand": {
         "position": {
@@ -178,7 +242,7 @@
       }
     },
     {
-      "time": 1.2,
+      "time": 1.4,
       "ease": "easeInOut",
       "rightHand": "idle",
       "leftHand": "idle",

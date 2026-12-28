@@ -104,7 +104,7 @@ export interface CastSpecial extends SpecialBase {
 }
 
 /**
- * A hold (`src/sim/hold.ts`): its wielder reaches out, and the enemy it catches is lifted, carried or not, and thrown. It costs its Rage as it catches someone,
+ * A hold (`src/sim/hold.ts`): its wielder reaches out, and the enemy it catches (by one rule for every hold: `grabbable`) is lifted, carried or not, and thrown. It costs its Rage as it catches someone,
  * so a miss costs only its Recovery, and what it took as it started (`startCost`).
  */
 export interface HoldSpecial extends SpecialBase {
@@ -115,6 +115,11 @@ export interface HoldSpecial extends SpecialBase {
   readonly motion: string;
   /** What the victim is held by: the wielder's two hands, or its Weapon's Head (with none in hand, the hands after all). */
   readonly by: 'hands' | 'weapon';
+  /**
+   * Its tell: for this long, as its Wind-up begins, its wielder stands wound up as for a swing from its right, its Weapon lighting up with a sound of its own,
+   * before it reaches. Its `Reach` Motion holds that pose as long, within its Wind-up. Absent: none.
+   */
+  readonly chargeSeconds?: number;
   /** How far (m) it catches, from the wielder's middle to the victim's. One held by the Weapon catches no further than that Weapon reaches. */
   readonly reach: number;
   /** How far (degrees) off its facing, to either side, it catches. */
@@ -214,6 +219,7 @@ const KINDS: { readonly [K in SpecialKind]: (s: Record<string, unknown>, where: 
       ...startCost(s, where),
       motion: nonEmptyString(s, 'motion', where),
       by: s.by,
+      ...(s.chargeSeconds !== undefined && { chargeSeconds: positiveNumber(s, 'chargeSeconds', where) }),
       reach: positiveNumber(s, 'reach', where),
       arc,
       lunge: nonNegativeNumber(s, 'lunge', where),

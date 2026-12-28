@@ -2,8 +2,8 @@
  * Holds (docs/plans/specials.md, kind `hold`; ADR 0039): one Fighter, the Holder, catches another, lifts it, carries it and throws it. Both are in the Action
  * `Hold`, each naming the other (`with`). `src/sim/actions/hold.ts` runs the Holder's clock; here is what is between the two:
  *
- * - **The catch** (`resolveGrabs`): as a Holder reaches out, the nearest enemy before it, within `reach`, standing on its level with no Wall between. No Block
- *   stops it. A blow that breaks the reach the same Tick does. So do armour, a Buckler Rim and an invulnerable effect, each in its own way.
+ * - **The catch** (`resolveGrabs`): as a Holder reaches out, the nearest enemy before it, within `reach`, on its level with no Wall between. Every hold catches by
+ *   one rule (`grabbable`): whoever stands, is in the air or is knocked down, in any phase of it; a Duck gets under it, and no Block stops it. A blow that breaks the reach the same Tick does. So do armour, a Buckler Rim and an invulnerable effect, each in its own way.
  * - **Where the held body is** (`placeHeld`): where the Holder's solved pose has it, every Tick: its waist in the two hands, or on the Weapon's Head. That is a
  *   pure function of the Holder, kept out of Walls and from under ceilings (`placeFor`). It has no walk, collision, ground or Gait of its own.
  * - **The throw** (`placeHeld`): it leaves in a Knockdown in the air, pushed by its thrower (`knockedBy`), so it bowls over whoever it meets as any such body
@@ -18,7 +18,7 @@ import { landing } from './air';
 import { resists, rewardKill } from './combat';
 import { inDuel } from './duel';
 import { hurt, type Emit, type SimEvent } from './events';
-import { footHome } from './gait';
+import { CROUCHED, footHome } from './gait';
 import { blockedAt, ceilingAbove, deadlyGround, groundBelow, outOfArena, pushOutOfWalls, sweepOutOfWalls, wallCrossing } from './ground';
 import { bareMods } from './inventory';
 import { fighterTuning, modsOf } from './mods';
@@ -39,8 +39,12 @@ const BARE_REACH = 0.35;
 const HOOK_AT = 0.92;
 /** The two stand on one level if their feet are no further apart than this share of a body's height. */
 const LEVEL = 0.4;
+/** ...but one in the air is caught with its feet up to this share of a body's height above the Holder's: any tapped Jump, Backflip or Cartwheel, not the top of a long Jump. */
+const AIR_LEVEL = 1;
 /** Ticks the held one takes from where it was caught into the grip. */
 const PULL_TICKS = 12;
+/** Ticks one picked up off its back takes to come round into the held pose: longer than the pull, so that it swings up about the grip. */
+const PICK_UP_TICKS = 24;
 /** Ticks a thrown body takes to lie flat in the air, and a dropped one to stand up. */
 const TUMBLE_TICKS = 26;
 const RIGHT_TICKS = 14;
@@ -63,15 +67,23 @@ export function holdReach(f: Pick<FighterState, 'weapon' | 'sheathed' | 'size'>,
   return Math.min(special.reach, ARM_REACH + (f.sheathed ? BARE_REACH : weaponByName(sizedTuning(tuning, f.size), f.weapon).length));
 }
 
-/** Whether a hold could catch `f` now: standing on the ground and up, and in no Bind or other hold. (Armour, a Buckler Rim and the like are asked once it is caught.) */
-export const catchable = (f: FighterState): boolean =>
-  inDuel(f) && f.hp > 0 && !f.air && f.action.kind !== 'Knockdown' && f.action.kind !== 'Bind' && !(f.action.kind === 'Hold' && f.action.with !== undefined);
+/**
+ * The one rule for whom any hold may catch, whatever does the catching: standing, in the air, or anywhere in a Knockdown (falling, thrown or pushed, lying, rolling,
+ * getting up), so a friend's Kick sets one up. Not one crouched under it (past half, on the ground, on its own feet), nor in a Bind or another hold. Asked of a Fighter by
+ * the Simulation (`catchable`), and by an AI of what it sees.
+ */
+export const grabbable = ({ action, crouch, airborne }: { readonly action: FighterState['action']; readonly crouch: number; readonly airborne: boolean }): boolean =>
+  (action.kind === 'Knockdown' || airborne || crouch < CROUCHED) && action.kind !== 'Bind' && !(action.kind === 'Hold' && action.with !== undefined);
+
+/** Whether a hold could catch `f` now. (Its place is `catchDistance`'s; armour, a Buckler Rim and the like are asked once it is caught.) */
+export const catchable = (f: FighterState): boolean => inDuel(f) && f.hp > 0 && grabbable({ action: f.action, crouch: f.crouch, airborne: f.air !== undefined });
 
 /** How far off (m) Fighter `f` is for the hold of `h`, or null where it cannot catch it. */
 function catchDistance(h: FighterState, f: FighterState, special: HoldSpecial, arena: ArenaGeometry, tuning: TuningData): number | null {
   if (f.team === h.team || !catchable(f)) return null;
   const { height, radius } = tuning.fighter;
-  if (Math.abs(f.y - h.y) > height * LEVEL) return null;
+  const up = f.y - h.y;
+  if (up < -height * LEVEL || up > height * (f.air ? AIR_LEVEL : LEVEL)) return null;
   const dx = f.position.x - h.position.x;
   const dz = f.position.z - h.position.z;
   // A stouter body is met sooner.
@@ -128,7 +140,8 @@ export function resolveGrabs(fighters: readonly FighterState[], tick: number, ar
     if (free.some((o) => o !== r && o.caught === r.caught && o.distance <= r.distance)) continue;
     const h = out[r.by] as FighterState & { readonly action: HolderAction };
     let f = out[r.caught]!;
-    const point = { x: f.position.x, y: f.y + sizedTuning(tuning, f.size).fighter.height * 0.6, z: f.position.z };
+    const down = f.action.kind === 'Knockdown';
+    const point = down ? gripOf(f, tuning) : { x: f.position.x, y: f.y + sizedTuning(tuning, f.size).fighter.height * 0.6, z: f.position.z };
     let kept = absorbs(f, tuning);
     if (!kept && poiseLeft(f, tick, tuning) > 0) {
       const { fighter, soaked } = spendPoise(f, r.caught, true, point, tick, tuning, emit);
@@ -147,8 +160,12 @@ export function resolveGrabs(fighters: readonly FighterState[], tick: number, ar
     emit({ type: 'HoldPhase', fighter: r.by, name: r.special.name, phase: 'Lift' });
     const names = holdMotions(r.special);
     const begin = (o: FighterState, action: HolderAction | HeldAction, name: string): FighterState => {
-      const { slide: _slide, blockImpact: _impact, hitStop: _stop, knockedBy: _chain, bowled: _bowled, ...rest } = o;
-      return withPose({ ...rest, action, motion: followMotion(fighterTuning(tuning, o), o.weapon, o.motion, { name, tick: 0 }) }, tuning);
+      // Whatever flight, push or throw it was in ends here, its Landing with it: this hold has it now. (A hook's rope lets go of it by itself: `resolveHooks`.)
+      const { air: _air, slide: _slide, blockImpact: _impact, hitStop: _stop, knockedBy: _chain, bowled: _bowled, thrown: _thrown, ...rest } = o;
+      const own = fighterTuning(tuning, o);
+      // One picked up off its back comes round as it is drawn in, by the short way.
+      const motion = o.action.kind === 'Knockdown' ? letGoInto(o, name, 0, playbackTargets(own, o.weapon, { name, tick: 0 }).body?.tilt ?? 0, PICK_UP_TICKS, own) : followMotion(own, o.weapon, o.motion, { name, tick: 0 });
+      return withPose({ ...rest, action, motion }, tuning);
     };
     out[r.by] = begin(h, { kind: 'Hold', role: 'Holder', name: r.special.name, phase: 'Lift', with: r.caught }, names.lift);
     out[r.caught] = begin(f, { kind: 'Hold', role: 'Held', name: r.special.name, with: r.by }, names.heldLift);
@@ -215,7 +232,7 @@ const hanging = (f: FighterState, tuning: TuningData): FighterState => {
 /** `turn` (degrees) as near `to` as whole turns bring it. */
 const nearest = (turn: number, to: number): number => turn - 360 * Math.round((turn - to) / 360);
 
-/** The Motion of a body let go: `name` from `tick`, blended over `ticks` out of the pose it was held in, by the short way round to lying `tilt` degrees back. */
+/** The Motion of a body let go (or picked up off its back): `name` from `tick`, blended over `ticks` out of the pose it was held in, by the short way round to lying `tilt` degrees back. */
 function letGoInto(f: FighterState, name: string, tick: number, tilt: number, ticks: number, tuning: TuningData): MotionPlayback {
   const held = playbackTargets(tuning, f.weapon, f.motion);
   const { body } = held;

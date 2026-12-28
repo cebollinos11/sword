@@ -111,7 +111,7 @@ const CARRY_SHIELD = {
   // Flinging a Fan of Knives from the hand behind the shield: drawn in across the chest, then the whole shield arm swings open to the left, three times.
   FanThrow: [[0, GUARD], [0.08, v(-0.14, 1.13, 0.28)], [0.34, v(-0.20, 1.11, 0.28)], [0.45, v(-0.31, 1.22, 0.36)], [0.52, v(-0.36, 1.23, 0.3)], [0.62, v(-0.22, 1.13, 0.28)], [0.7, v(-0.31, 1.22, 0.36)], [0.77, v(-0.36, 1.23, 0.3)], [0.87, v(-0.22, 1.13, 0.28)], [0.95, v(-0.31, 1.22, 0.36)], [1.06, v(-0.38, 1.24, 0.26)], [1.45, GUARD]],
   // Hooking and flinging: out to the left of the sword arm, which works before the chest and then over the head.
-  HookReach: [[0, GUARD], [0.2, v(-0.3, 1.16, 0.32)], [0.9, v(-0.3, 1.16, 0.32)], [1.2, GUARD]],
+  HookReach: [[0, GUARD], [0.1, v(-0.3, 1.16, 0.32)], [1.1, v(-0.3, 1.16, 0.32)], [1.4, GUARD]],
   HookLift: [[0, v(-0.3, 1.16, 0.32)]],
   HookThrow: [[0, v(-0.3, 1.16, 0.32)], [0.6, v(-0.3, 1.16, 0.32)], [0.85, GUARD]],
   // Leaning back on the kick: the shield comes up and out to the left, off the raised thigh.

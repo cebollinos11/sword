@@ -30,21 +30,26 @@ const motion = (name, duration, poseKeys, markers, loop = false) => motions.push
 
 // Hook and Fling. The shaft's axis: pitch 0 straight ahead, -90 straight up, -180 straight back over the head.
 const shaft = (x, y, z, pitch, roll = -90) => ({ rightHand: right(x, y, z, pitch, 0, roll), leftHand: { position: at(-0.15, y - 0.15, z) } });
+/** Wound up for a swing from the right (the Right Attack's, that a Crescent Wave is charged in). */
+const WOUND = { rightHand: right(0.45, 1.45, -0.1, -35, 110, -90), leftHand: { position: at(-0.22, 1.28, 0.42) } };
 motion(
   'HookReach',
-  1.2,
+  1.4,
   [
     key(0, 'linear', guard('rightHand', 'leftHand', 'torso', 'hip', 'leftFoot', 'rightFoot')),
+    // The tell (`chargeSeconds`, 0.2 s): snapped back to its right as a Crescent Wave is charged, and held there.
+    key(0.1, 'easeOut', WOUND, torso(-5, 35), hip(0.9, -0.04)),
+    key(0.2, 'linear', WOUND, torso(-6, 38), hip(0.89, -0.05)),
     // Drawn back high, the Head up: it is about to reach over and drag back, not to thrust.
-    key(0.3, 'easeOut', shaft(0.05, 1.5, 0.02, -22), torso(-6, -34), hip(0.88, -0.06)),
-    key(0.4, 'easeInOut', shaft(0.05, 1.54, -0.02, -26), torso(-9, -36), hip(0.88, -0.08)),
-    key(0.5, 'easeIn', shaft(0.03, 1.22, 0.86, 2), torso(22, -14), hip(0.84, 0.2)),
-    key(0.62, 'easeOut', shaft(0.03, 1.2, 0.84, 5), torso(24, -14), hip(0.82, 0.2)),
+    key(0.5, 'easeOut', shaft(0.05, 1.5, 0.02, -22), torso(-6, -34), hip(0.88, -0.06)),
+    key(0.6, 'easeInOut', shaft(0.05, 1.54, -0.02, -26), torso(-9, -36), hip(0.88, -0.08)),
+    key(0.7, 'easeIn', shaft(0.03, 1.22, 0.86, 2), torso(22, -14), hip(0.84, 0.2)),
+    key(0.82, 'easeOut', shaft(0.03, 1.2, 0.84, 5), torso(24, -14), hip(0.82, 0.2)),
     // A miss drags the Head down and leaves its wielder bent over it.
-    key(0.85, 'easeOut', shaft(0.04, 1.02, 0.6, 22), torso(26, -18), hip(0.8, 0.12)),
-    key(1.2, 'easeInOut', guard('rightHand', 'leftHand', 'torso', 'hip')),
+    key(1.05, 'easeOut', shaft(0.04, 1.02, 0.6, 22), torso(26, -18), hip(0.8, 0.12)),
+    key(1.4, 'easeInOut', guard('rightHand', 'leftHand', 'torso', 'hip')),
   ],
-  { windUpEnd: 0.47, releaseEnd: 0.6 },
+  { windUpEnd: 0.67, releaseEnd: 0.8 },
 );
 motion('HookLift', 0.5, [
   key(0, 'linear', shaft(0.03, 1.24, 0.84, 2), torso(22, -14), hip(0.84, 0.18), feet(0.24, -0.2)),

@@ -18,5 +18,8 @@ export const KNIFE_COLOUR = 0xcfeaff;
 /** Hot rose: a wave (a Crescent Wave), in flight and in the Weapon it is switched on in. */
 export const WAVE_COLOUR = 0xff4fc8;
 
+/** Venom: a hold's tell (a Hook and Fling's), in the Weapon about to hook. */
+export const HOOK_COLOUR = 0xc6ff2e;
+
 /** The one colour that stands for an effect with these flags. */
 export const effectColour = ({ invulnerable, unblockable, lifeSteal }: EffectFlags): number => (invulnerable ? WARD_COLOUR : unblockable ? FIRE_COLOUR : lifeSteal !== undefined ? DRAIN_COLOUR : QUICK_COLOUR);
