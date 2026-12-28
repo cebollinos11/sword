@@ -16,8 +16,10 @@
  *   the party Fighter a fallen Player watches (`followed`) and the Run's results screen (`runResult`).
  * - **battle**: a Battle (`BattleMatch`): its driver, its `BattleScreen` (null while that code loads) and its result.
  *
+ * All three draw with the same HUD (`hud.ts`), camera (`FollowCamera`) and overlays (`drawOverlays`).
+ *
  * Over the three Match screens the in-game menu may be open (`menu.paused`: a Skirmish waits, an online Match runs on), as
- * may the Floor map and the inventory (a Run's). They are not screens: the Match goes on drawing under them.
+ * may the big map (a Run's or a Battle's) and the inventory. They are not screens: the Match goes on drawing under them.
  */
 import type { TuningData } from '../tuning';
 import type { MatchState } from '../sim';
@@ -32,6 +34,7 @@ import type { MatchDriver } from './driver';
 import type { Hud } from './hud';
 import type { Menu } from './menu';
 import type { InventoryScreen } from './inventoryScreen';
+import { delverContextOf } from './inventoryView';
 import type { PlayerTags } from './playerTags';
 import type { DamageNumbers } from './damageNumbers';
 import type { SpottedMarks } from './spottedMarks';
@@ -123,4 +126,18 @@ export function tickEffects(shell: Shell, match: MatchState, me: number, tuning:
   shell.shake.onTick(curr.tick, curr.duel.events, me, curr.duel.fighters[me]?.position);
   shell.damageNumbers.onTick(curr.tick, curr.duel, me, curr.events);
   shell.spottedMarks.onTick(curr.tick, curr.duel, tuning);
+}
+
+/**
+ * What every Match's screen draws over its frame, once the camera is placed: the damage numbers and spotted marks (not in `shot`, the Final Blow Shot), the local
+ * Player's inventory if it is open (a Run's with its context, `delverContextOf`), and the touch controls' sheathe button as the Weapon is.
+ */
+export function drawOverlays({ renderer, damageNumbers, spottedMarks, inventoryScreen, touchInput }: Shell, curr: MatchState, me: number, tuning: TuningData, seconds: number, shot = false): void {
+  const project = (p: { readonly x: number; readonly y: number; readonly z: number }) => renderer.toScreen(p);
+  damageNumbers.root.hidden = spottedMarks.root.hidden = shot;
+  damageNumbers.update(seconds, project);
+  spottedMarks.update(seconds, curr.duel, tuning, project);
+  const mine = curr.duel.fighters[me];
+  if (touchInput) touchInput.sheathed = mine?.sheathed ?? false;
+  inventoryScreen.update(mine, tuning, delverContextOf(curr, tuning, me));
 }

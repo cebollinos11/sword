@@ -4,7 +4,7 @@
  * start, or a restart from the in-game menu, is a new Match generation of that Lobby; online it runs over the same Room link, so nobody
  * reconnects. The Match's screens (`DuelScreen`, `BattleMatch`) are made here and handed to the game loop (`FlowHost`).
  */
-import { ARENA_SEED_RANGE, isArenaName } from '../sim';
+import { ARENA_SEED_RANGE, isArenaName, type MatchFormat } from '../sim';
 import { parseBattleKnobs, storedSize, THROWING_DAGGERS, type BattleKnobs, type Size } from '../tuning';
 import { devMode } from '../devMode';
 import { DELVER_DIFFICULTIES, GuestLobby, HostLobby, type DelverDifficulty, type Lobby, type LobbyState, type NewLobbyOptions } from '../lobby';
@@ -23,7 +23,6 @@ export const WEAPON_STORAGE_KEY = 'sword.weapon';
 /** Your Throwable picked last (absent or unknown: the Throwing Daggers). */
 const THROWABLE_STORAGE_KEY = 'sword.throwable';
 const ARENA_STORAGE_KEY = 'sword.arena';
-const FORMAT_STORAGE_KEY = 'sword.format';
 const BATTLE_KNOBS_STORAGE_KEY = 'sword.battleKnobs';
 const DELVER_DIFFICULTY_STORAGE_KEY = 'sword.delverDifficulty';
 
@@ -102,6 +101,9 @@ export class LobbyFlow implements LobbyView {
   private room: HostedRoom | null = null;
   private roomInvite: RoomInvite | null = null;
   private attempt: Attempt | null = null;
+
+  /** The Format the next Lobby opens on: Delver, the main one, on opening the game, then whichever was picked last. */
+  private format: MatchFormat = 'Gauntlet';
 
   private readonly weapons: string[];
   private readonly arenas: string[];
@@ -217,14 +219,13 @@ export class LobbyFlow implements LobbyView {
     const { weapons, arenas, difficulties } = this;
     // Read now, not when the page loaded: a Room takes what was just picked in the Skirmish Lobby.
     const savedArena = stored(ARENA_STORAGE_KEY);
-    const savedFormat = stored(FORMAT_STORAGE_KEY);
     const savedBattleKnobs = storedBattleKnobs();
     const savedDelverDifficulty = storedDelverDifficulty();
     const weapon = this.savedWeapon();
     const random = savedArena !== null && savedArena.startsWith('gen:') && isArenaName(tuning, savedArena);
-    // The Format picked last: a Gauntlet on its Random Map, or a fresh one, or a Battle, in a Skirmish and in a Room.
-    const gauntlet = savedFormat === 'Gauntlet' && Object.keys(tuning.kits).length > 0;
-    const battleFormat = savedFormat === 'Battle';
+    // A Delver Run (on the Random Map last played, or a fresh one) until another Format is picked, in a Skirmish and in a Room.
+    const gauntlet = this.format === 'Gauntlet' && Object.keys(tuning.kits).length > 0;
+    const battleFormat = this.format === 'Battle';
     const arena = random || (savedArena !== null && !gauntlet && arenas.includes(savedArena)) ? savedArena! : gauntlet ? randomMap(tuning, Math.floor(Math.random() * ARENA_SEED_RANGE)) : tuning.arena.match;
     const difficulty = difficulties.includes('Skilled') ? 'Skilled' : difficulties[0]!;
     const settings = { arena, bestOf: 3, ...(gauntlet ? { format: 'Gauntlet' as const } : battleFormat ? { format: 'Battle' as const } : {}), ...(savedBattleKnobs ? { battle: savedBattleKnobs } : {}), ...(savedDelverDifficulty ? { delverDifficulty: savedDelverDifficulty } : {}) };
@@ -309,7 +310,7 @@ export class LobbyFlow implements LobbyView {
     if (me) store(THROWABLE_STORAGE_KEY, me.throwable ?? THROWING_DAGGERS);
     if (l.isHost) {
       store(ARENA_STORAGE_KEY, s.settings.arena);
-      store(FORMAT_STORAGE_KEY, s.settings.format ?? 'Duels');
+      this.format = s.settings.format ?? 'Duels';
       store(BATTLE_KNOBS_STORAGE_KEY, JSON.stringify(s.settings.battle ?? {}));
       store(DELVER_DIFFICULTY_STORAGE_KEY, s.settings.delverDifficulty ?? 'Normal');
     }

@@ -67,6 +67,7 @@ import { daggerCapacity, isNoMods, storedMods, withThrowable, type StoredMods } 
 import { disarmed } from './pose';
 import { withWeaponSpecial } from './special';
 import type { FighterState, SimState, SoldierRole } from './state';
+import { plainInventory, withoutInventory } from './inventory';
 import { unmetered } from './rage';
 import { standingFighter } from './step';
 import { alertWarband, soldierPosted, warbandStands, warbandUnaware } from './warband';
@@ -501,8 +502,9 @@ function takeOverAllies(step: BubbleStep): void {
       e.fighters[p] = sameSize(ally.size, f.size) ? ally : resized(ally, f.size);
       e.fighters[k] = free();
     } else e.fighters[p] = fighterOf(e.crowd, s, own);
-    // The Player comes back fresh: `takeover.hp`, whatever the Soldier had left, with the Rage it fell with.
-    e.fighters[p] = { ...e.fighters[p]!, hp: takeoverHp, maxHp: takeoverHp, ...(f.rage ? { rage: f.rage } : {}) };
+    // The Player comes back fresh: `takeover.hp`, whatever the Soldier had left, with the Rage it fell with, and holds what the Soldier held.
+    const taken = e.fighters[p]!;
+    e.fighters[p] = { ...taken, hp: takeoverHp, maxHp: takeoverHp, ...(f.rage ? { rage: f.rage } : {}), ...(f.inventory ? { inventory: plainInventory(taken) } : {}) };
     // The Soldier is the Player's body now: its impostor (once it falls) is drawn in the Player's Size too.
     e.crowd.sizeHeight = e.crowd.sizeHeight.slice();
     e.crowd.sizeThick = e.crowd.sizeThick.slice();
@@ -515,7 +517,7 @@ function takeOverAllies(step: BubbleStep): void {
     if (record.soldier >= 0) e.crowd.slot[record.soldier] = -1;
     else {
       corpse = openSlot();
-      if (corpse >= 0) e.fighters[corpse] = unmetered(f);
+      if (corpse >= 0) e.fighters[corpse] = withoutInventory(unmetered(f));
     }
     const { next: _next, ...rest } = record;
     e.crowd.players[p] = { ...rest, soldier: s, taken: record.taken + 1, corpse } satisfies BattlePlayer;

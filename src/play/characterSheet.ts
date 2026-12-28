@@ -49,8 +49,10 @@ const percent = (f: number): string => `${f >= 1 ? '+' : '-'}${Math.round(Math.a
  * Every source of `inv`'s Mods, in `inventoryMods`'s order: the equipped Relics in slot order, the wielded Weapon's own effects, its enchantments, its
  * Grade damage, the Throwable's Grade damage, then each Upgrade bought (one source per Upgrade, so the sheet names it). A source that changes nothing is left out.
  * The Weapon's own effects and its Grade damage carry one label, the Weapon's name and Grade ("Longsword +7"), so the sheet shows them as one item.
+ * None for a plain inventory (ADR 0042).
  */
 export function modSources(tuning: Pick<TuningData, 'relics' | 'dungeon' | 'weapons' | 'upgrades'>, inv: Inventory): ModSource[] {
+  if (inv.plain) return [];
   const { grade } = tuning.dungeon.loot;
   const relic = (item: Item): RelicEffects => scaleEffects(tuning.relics.find((r) => r.name === item.name)?.effects ?? {}, effectMultiplier(grade, item.grade));
   const damage = (item: Item): number => damageMultiplier(grade, item.grade);

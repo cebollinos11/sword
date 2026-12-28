@@ -5,7 +5,7 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { GroundPoint } from '../map/source';
 import { delverDoorStubs } from '../render/delverMapMarks';
-import { Minimap, DELVER_MINIMAP_RADIUS, DELVER_MINIMAP_PIXEL } from '../render/minimap';
+import { Minimap, DELVER_MINIMAP_RADIUS, MINIMAP_PIXEL } from '../render/minimap';
 import { hallColour, INK, paintPlan, PASSAGE } from '../render/parchment';
 import { loadTuningData } from '../tuning';
 import { isRevealed } from '../sim/delver/reveal';
@@ -209,9 +209,9 @@ describe('the maps of a Floor of polygon Halls, in every reveal state', () => {
   });
 
   it('draws the same Halls on the minimap, closed and with their corners bare', () => {
-    const map = new Minimap(loadTuningData().battle, 180);
+    const map = new Minimap();
     const canvas = map.canvas as unknown as Pixels;
-    const n = 180 / DELVER_MINIMAP_PIXEL;
+    const n = 150 / MINIMAP_PIXEL;
     // No names over the plan: no Stairs, no fire, no Treasure Hall.
     const bare: FloorPlan = { ...plan, stairs: -1, halls: plan.halls.map((h) => ({ ...h, kind: h.kind === 'Treasure' ? 'Fight' : h.kind })), markers: { ...plan.markers, fires: [] } };
     const scale = n / (2 * DELVER_MINIMAP_RADIUS);

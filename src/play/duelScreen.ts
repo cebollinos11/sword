@@ -10,31 +10,27 @@ import { floorOf, forceFeatures, type ForcedFeatures } from '../sim/delver';
 import { inDuel, inventorySees, parseGeneratedName, runSeed, secondsToTicks, traitorOf, TICK_SECONDS, type MatchState, type SimState } from '../sim';
 import type { TuningData } from '../tuning';
 import { Vector3 } from 'three';
-import { firstPersonBlocked } from '../render/firstPerson';
-import { BindCamera } from '../render/bindCamera';
-import { FallShot } from '../render/fallShot';
-import { FovShift } from '../render/fovShift';
-import { cameraForHeight, placeOrbitCamera, placeShotCamera, placeThirdPersonCamera } from '../render/thirdPersonCamera';
+import { placeShotCamera } from '../render/thirdPersonCamera';
 import { pickupViews, type PickupView } from '../render/pickupView';
 import { footstepReadout } from '../render/footstepRings';
 import type { HeardStep } from '../audio';
 import { createDelverPilot, createTraitorPilot } from '../controllers';
 import { bossesBeaten } from '../sim/delverRun';
 import { lobbyLineup, runTuning, type Lobby, type LobbyState } from '../lobby';
-import { BATTLE_INPUT_DELAY, BATTLE_MAX_INPUT_DELAY, DUEL_MAX_INPUT_DELAY, createRollbackSession, mainThreadLag } from '../net';
+import { BATTLE_INPUT_DELAY, BATTLE_MAX_INPUT_DELAY, DUEL_MAX_INPUT_DELAY } from '../net';
 import { devAutopilot, devDelverStart, devImmortal, devRunRelics, devRunXp } from '../devMode';
 import { warmArena, arenaToWarm, floorsAhead } from './arenaWorlds';
 import { playerVsAi, type MatchDriver } from './driver';
-import { playerVsPlayer } from './online';
-import { delverContextOf } from './inventoryView';
+import { matchSession, playerVsPlayer } from './online';
 import { playerName, runBuilds } from './runBuilds';
-import { floorFade, playerResults, runResultLine, traitorWatchLine, type RunResult } from './hud';
+import { floorFade, playerResults, runResultLine, runResultsView, traitorWatchLine, type RunResult } from './hud';
 import { MatchAnnouncer } from './announcer';
 import { LoadingBar, WARM_UP_DETAIL } from './loadingBar';
 import { fighterBodies, fightCentre, lerpPosition } from './framing';
+import { FollowCamera, type CameraFrame } from './followCamera';
 import { FloorScreen } from './floorScreen';
 import { TraitorChoice } from './traitorChoice';
-import { tickEffects, type Frame, type LobbyView, type MatchScreen, type Shell } from './screen';
+import { drawOverlays, tickEffects, type Frame, type LobbyView, type MatchScreen, type Shell } from './screen';
 
 /** How long the final result stays on screen before the Lobby returns (seconds, cosmetic). */
 const RESULT_SECONDS = 2.5;
@@ -47,9 +43,6 @@ const DUEL_BAR_DELAY_MS = 150;
 /** A Floor holding a prisoner: its banner's line under the Floor line (flashing 3 times, 1.5 s), and how long the banner stays. */
 const PRISONER_LINE = 'A prisoner is held on this floor';
 const PRISONER_BANNER_SECONDS = 4;
-
-/** How long a message waits on this page's main thread, for the online sessions' pongs (the CPU part of the ping). */
-const lag = () => mainThreadLag.estimate;
 
 /** Scratch for the camera's direction each frame. */
 const cameraDir = new Vector3();
@@ -135,18 +128,10 @@ export function beginDuel(shell: Shell, flow: LobbyView, l: Lobby, s: LobbyState
   const inputDelay = run ? BATTLE_INPUT_DELAY : 0;
   // Either adapts to the link above that (ADR 0030): a bad one gets a few Ticks more, so the peers stop rolling back on every Intent.
   const maxInputDelay = run ? BATTLE_MAX_INPUT_DELAY : DUEL_MAX_INPUT_DELAY;
-  let session;
-  if (l.isHost) {
-    // A guest who left between the start and now gets an AI in their place from the first Tick.
-    const guests = members.slice(1).map((id) => l.matchTransport(s.generation, id));
-    // Duels restart on their own; a Run has no Rematch (the host starts the next one from the in-game menu).
-    const rematch = run ? {} : { rematchTicks: secondsToTicks(REMATCH_SECONDS) };
-    session = createRollbackSession({ role: 'host', guests, tuning: matchTuning, weapon, match: { ...match, ...rematch }, lineup, inputDelay, maxInputDelay, lag });
-  } else {
-    const transport = l.matchTransport(s.generation, 0);
-    if (!transport) return null;
-    session = createRollbackSession({ role: 'guest', transport, tuning: matchTuning, weapon, inputDelay, maxInputDelay, lag });
-  }
+  // Duels restart on their own; a Run has no Rematch (the host starts the next one from the in-game menu).
+  const rematch = run ? {} : { rematchTicks: secondsToTicks(REMATCH_SECONDS) };
+  const session = matchSession(l, s, members, { tuning: matchTuning, weapon, match: { ...match, ...rematch }, lineup, inputDelay, maxInputDelay });
+  if (!session) return null;
   // Dev mode only: this peer's Fighter on the Delver pilot too (`?dev=1&autopilot=1`), for the two-browser check of a Run.
   const autopilot = run && devAutopilot();
   // (A traitor's, its slot on Team 1, is the traitor pilot: docs/plans/delver.md, Stage 8a.)
@@ -167,9 +152,7 @@ export class DuelScreen implements MatchScreen {
   /** A Run that ended, its results screen not shown yet (it waits for the Final Blow Shot). */
   private runResult: RunResult | null = null;
   private readonly announcer = new MatchAnnouncer();
-  private readonly bindCamera = new BindCamera();
-  private readonly fallShot = new FallShot();
-  private readonly fovShift = new FovShift();
+  private readonly camera: FollowCamera;
   /** The Arenas built ahead for the Match (`warmNextArena`). */
   private readonly warmed = new Set<string>();
   /** The Floors whose drawn models were built ahead during the descent onto them (`prepareDescent`). */
@@ -194,6 +177,7 @@ export class DuelScreen implements MatchScreen {
     private readonly warm: DuelWarm | null,
   ) {
     this.kind = run ? 'floor' : 'duel';
+    this.camera = new FollowCamera(shell);
     this.floor = run ? new FloorScreen(shell, tuning, names, driver) : null;
     if (run) addEventListener('keydown', this.onKey);
   }
@@ -238,9 +222,9 @@ export class DuelScreen implements MatchScreen {
     const lobby = this.flow.lobby;
     if (lobby?.online) {
       // Online the results stay up on every peer, the Match running on behind them, until the host starts the next Run or ends it.
-      hud.showResults(this.runResult, lobby.isHost ? 'Esc: Restart for a new Run on the next seed, or Back to Lobby.' : 'Waiting for the host: a new Run, or back to the Lobby.');
+      hud.showResults(runResultsView(this.runResult), lobby.isHost ? 'Esc: Restart for a new Run on the next seed, or Back to Lobby.' : 'Waiting for the host: a new Run, or back to the Lobby.');
     } else {
-      hud.showResults(this.runResult);
+      hud.showResults(runResultsView(this.runResult));
       this.resultAt = now + RUN_RESULT_SECONDS * 1000;
     }
     this.runResult = null;
@@ -248,14 +232,15 @@ export class DuelScreen implements MatchScreen {
 
   draw({ prev, curr, accumulator, elapsed, frozen }: Frame): void {
     const { shell, driver, floor } = this;
-    const { renderer, local, menu, hud, tuning, firstPerson, shake, finalBlow, touchInput, damageNumbers, spottedMarks, audio, inventoryScreen } = shell;
+    const { renderer, local, menu, hud, tuning, finalBlow, audio } = shell;
+    const seconds = frozen ? 0 : elapsed;
     const matchTuning = this.tuning;
     const alpha = accumulator / TICK_SECONDS;
     // A fresh Duel resets the Fighters: don't interpolate across the swap.
     const before: SimState = prev.duelNumber === curr.duelNumber ? prev.duel : curr.duel;
     const me = driver.localFighter;
     const yaw = local.yaw;
-    const shot = this.inShot ? finalBlow.frame(frozen ? 0 : elapsed) : null;
+    const shot = this.inShot ? finalBlow.frame(seconds) : null;
     if (this.inShot && !shot) this.endShot(curr);
     // A Delver traitor (docs/plans/delver.md, Stage 8a) wears the Soldier it took over, as everyone else sees it, not its own Body.
     const traitor = traitorOf(curr.config, me) >= 0;
@@ -280,12 +265,7 @@ export class DuelScreen implements MatchScreen {
       }
       const { camera } = tuning;
       this.traitorChoice?.hide();
-      this.bindCamera.reset();
-      this.fallShot.update(0, null, renderer.camera, 0);
-      renderer.shiftFov(this.fovShift.reset());
-      firstPerson.reset();
-      firstPerson.apply(renderer.camera, null, shot.centre, 0, 0);
-      renderer.setFirstPerson(-1);
+      this.camera.release(shot.centre);
       placeShotCamera(renderer.camera, shot.centre, shot.yaw, camera.finalBlowDistance, camera.finalBlowHeight, renderer.collider);
       if (!floor || floor.drawCrowd(curr, shot.to, shot.alpha, 0)) renderer.render(shot.from, shot.to, shot.alpha, camera.finalBlowSpeed);
     } else {
@@ -294,53 +274,37 @@ export class DuelScreen implements MatchScreen {
       const waiting = traitor && !inDuel(curr.duel.fighters[me]!);
       const spectating = (fallen || waiting) && curr.duel.duel.status === 'Fighting';
       // Its own Fighter just fell: the camera stays with the body a while before it goes on to anyone else.
-      const falling = this.fallShot.update(frozen ? 0 : elapsed, curr.duel.duel.status === 'Fighting' ? (mine ?? null) : null, renderer.camera, tuning.camera.fallSeconds);
+      const falling = this.camera.fall.update(seconds, curr.duel.duel.status === 'Fighting' ? (mine ?? null) : null, renderer.camera, tuning.camera.fallSeconds);
       // In a Run, a watcher follows one living party Fighter, the next once it falls, orbiting it (turned with the mouse).
       const followed = floor ? floor.follow(spectating, curr, me) : -1;
       // A watching traitor: the cards to choose the enemy type it comes back as, then the Soldier it will take, marked, the camera on it.
       if (traitor && !this.traitorChoice) this.traitorChoice = new TraitorChoice(shell.container, renderer.scene, (troop) => local.askTroop(troop), (prefab) => floor?.portrait(prefab), { open: () => hud.openMap(), close: () => hud.closeMap(), map: hud.map });
       // A watching traitor picks the very Soldier it takes over next on the Floor Map.
       if (traitor) hud.map.onSoldier = (soldier) => local.askSoldier(soldier);
-      const onTarget = this.traitorChoice?.update(matchTuning, before, curr, me, alpha, frozen ? 0 : elapsed, renderer.camera, yaw, renderer.collider, falling) ?? false;
-      // Before the camera is placed: its collider keeps the near plane, as wide as the view, out of the walls.
-      renderer.shiftFov(onTarget || followed >= 0 || spectating ? this.fovShift.reset() : this.fovShift.update(frozen ? 0 : elapsed, mine, matchTuning, tuning.camera));
+      const onTarget = this.traitorChoice?.update(matchTuning, before, curr, me, alpha, seconds, renderer.camera, yaw, renderer.collider, falling) ?? false;
+      const frame: CameraFrame = { before, duel: curr.duel, me, alpha, seconds };
+      this.camera.lens(seconds, onTarget || followed >= 0 || spectating ? undefined : mine, matchTuning);
       if (onTarget) {
         // (The traitor's view placed the camera, and flies it itself.)
-        this.fallShot.reset();
-      } else if (falling) this.fallShot.place(renderer.camera, tuning.camera, mine!, lerpPosition(before, curr.duel, me, alpha), yaw, renderer.collider);
-      else if (followed >= 0) placeOrbitCamera(renderer.camera, tuning.camera, lerpPosition(before, curr.duel, followed, alpha), yaw, renderer.collider);
+        this.camera.fall.reset();
+      } else if (falling) this.camera.body(frame);
+      else if (followed >= 0) this.camera.orbit(lerpPosition(before, curr.duel, followed, alpha));
       // Fallen while the team fights on: orbit the fight instead of staring at the floor.
-      else if (spectating && fallen) placeOrbitCamera(renderer.camera, tuning.camera, fightCentre(before, curr.duel, alpha), yaw, renderer.collider);
-      else if (spectating) placeOrbitCamera(renderer.camera, tuning.camera, fightCentre(before, curr.duel, alpha, 0), yaw, renderer.collider);
-      else placeThirdPersonCamera(renderer.camera, cameraForHeight(tuning.camera, curr.duel.fighters[me]?.size?.height ?? 1), lerpPosition(before, curr.duel, me, alpha), yaw, local.pitch, renderer.collider);
-      if (!falling) this.fallShot.settle(renderer.camera);
-      // Its own Fighter in a Bind: swung round to the side of the two (first person stays in the head).
-      if (onTarget || followed >= 0 || spectating) this.bindCamera.reset();
-      else {
-        this.bindCamera.update(frozen ? 0 : elapsed, before, curr.duel, me, alpha);
-        this.bindCamera.apply(renderer.camera, tuning.camera, renderer.collider);
-      }
-      const feet = lerpPosition(before, curr.duel, me, alpha);
-      // First person steps back out while the Fighter Whirlwinds, is knocked down, falls or is not its own (a traitor's Soldier, a watcher).
-      const own = !spectating && followed < 0;
-      firstPerson.update(frozen ? 0 : elapsed, !own || firstPersonBlocked(curr.duel.fighters[me]));
-      firstPerson.apply(renderer.camera, own ? renderer.headOf(before, curr.duel, me, alpha) : null, feet, yaw, local.pitch, curr.duel.fighters[me]?.size?.height ?? 1);
-      renderer.setFirstPerson(own && firstPerson.hidesBody ? me : -1);
-      shake.update(frozen ? 0 : elapsed);
-      shake.apply(renderer.camera, tuning.camera.shake);
-      if (!floor || floor.drawCrowd(curr, curr.duel, alpha, frozen ? 0 : elapsed)) renderer.render(before, curr.duel, alpha);
+      else if (spectating && fallen) this.camera.orbit(fightCentre(before, curr.duel, alpha));
+      else if (spectating) this.camera.orbit(fightCentre(before, curr.duel, alpha, 0));
+      else this.camera.behind(frame);
+      if (!falling) this.camera.fall.settle(renderer.camera);
+      // First person is the Fighter's own: not a traitor's Soldier being chosen, nor one a watcher follows.
+      this.camera.finish(frame, !spectating && followed < 0);
+      if (!floor || floor.drawCrowd(curr, curr.duel, alpha, seconds)) renderer.render(before, curr.duel, alpha);
     }
-    if (touchInput) touchInput.sheathed = curr.duel.fighters[me]?.sheathed ?? false;
     if (floor) floor.tags(driver, curr, before, me, alpha, shot !== null);
     else shell.partyTags.root.hidden = true;
     // A watching traitor is told when it takes over its next Soldier (docs/plans/delver.md, Stage 8a).
     const watching = traitor && !shot ? traitorWatchLine(curr, me) : null;
     if (watching) hud.announce(watching, 0.3);
     hud.update(curr, { localFighter: me, lineup: driver.lineup, ping: driver.ping ?? null, tagged: driver.ping !== undefined && curr.delver !== undefined, names: this.names, tuning: matchTuning, project: (p) => renderer.toScreen(p), pickups });
-    damageNumbers.root.hidden = shot !== null;
-    damageNumbers.update(frozen ? 0 : elapsed, (p) => renderer.toScreen(p));
-    spottedMarks.root.hidden = shot !== null;
-    spottedMarks.update(frozen ? 0 : elapsed, curr.duel, matchTuning, (p) => renderer.toScreen(p));
+    drawOverlays(shell, curr, me, matchTuning, seconds, shot !== null);
     // The Warbands' view cones round the local Fighter (or the camera, for a traitor waiting for its next Soldier): a dev view, and what Thief's Goggles show.
     const goggles = mine?.inventory !== undefined && inventorySees(matchTuning, mine.inventory, 'viewCones');
     if ((menu.viewCones || goggles) && !shot) renderer.viewCones.update(curr.duel, matchTuning, mine?.position.x ?? renderer.camera.position.x, mine?.position.z ?? renderer.camera.position.z, mine?.size?.height, mine?.crouch);
@@ -351,9 +315,6 @@ export class DuelScreen implements MatchScreen {
       renderer.footstepRings.update(performance.now() / 1000);
       hud.setDevLine(footstepReadout(renderer.footstepRings.rate(), tuning.audio.steps.crowd.perSecond));
     } else this.stopSteps();
-    // A Run's context for the inventory screen: its phase, whether the Floor is mapped, whether an ally has fallen, the party's XP and
-    // why the local Fighter may not buy each Upgrade (undefined in a Duel).
-    inventoryScreen.update(curr.duel.fighters[me], matchTuning, delverContextOf(curr, matchTuning, me));
   }
 
   leave(curr: MatchState): void {

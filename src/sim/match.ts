@@ -29,7 +29,7 @@ import type { FighterState, SimState } from './state';
 import { arenaOf } from './arena';
 import { isArenaName, nextArenaName } from './arenaGen/named';
 import { runPlayers, stairsTicksNeeded } from './party';
-import type { Combined, Dropped, Item } from './inventory';
+import { moveItems, plainInventory, type Combined, type Dropped, type Item } from './inventory';
 import { placeDrop, type DroppedItem, type PickupAt } from './pickups';
 import { daggerCapacity, isNoMods, MODS_KEYS, setMods, storedMods, withThrowable, type StoredMods } from './mods';
 import { RELIC_CHANCES, SPARSE_MODS } from '../tuning';
@@ -494,10 +494,12 @@ function startPlacements(tuning: TuningData, config: MatchConfig, arena: string)
 function initialDuel(tuning: TuningData, config: MatchConfig, arena: string, seed: number, before: readonly FighterState[] | null = null): SimState {
   const placed = createInitialState(tuning, seed, startPlacements(tuning, config, arena), config.weapons, config.teams, arena, config.sizes);
   const { troops, fighterMods, throwables } = config;
-  const metered = (d: SimState): SimState => (config.metered ? { ...d, fighters: withRage(d.fighters, config.metered, before) } : d);
+  // Every Player (`config.metered`) has its Rage and its inventory: the gear it came with, afresh each Duel. One given Mods or a Troop of its own keeps to those.
+  const played = (d: SimState): SimState =>
+    config.metered ? { ...d, fighters: withRage(d.fighters, config.metered, before).map((f, i) => (config.metered!.includes(i) && !troops?.[i] && !fighterMods?.[i] ? { ...f, inventory: plainInventory(f) } : f)) } : d;
   const duel = throwables ? { ...placed, fighters: placed.fighters.map((f, i) => (throwables[i] ? withThrowable(f, throwables[i], tuning) : f)) } : placed;
-  if (!troops && !fighterMods) return metered(duel);
-  return metered({
+  if (!troops && !fighterMods) return played(duel);
+  return played({
     ...duel,
     fighters: duel.fighters.map((f, i) => {
       const t = troops?.[i];
@@ -776,7 +778,9 @@ export function stepMatch(match: MatchState, intents: readonly Intent[], tuning:
   }
 
   // A Run that is over steps here too: its Duel is over, so it stands still (a Delver Run's under its Floor's Tuning Data).
-  const duel = step(match.duel, intents, arenaTuning(tuning, match.duel.arena));
+  const t = arenaTuning(tuning, match.duel.arena);
+  let duel = step(match.duel, intents, t);
+  if (!match.delver && duel.duel.status === 'Fighting') duel = { ...duel, fighters: moveItems(duel.fighters, intents, t) };
   let { score, status, nextDuelTick } = match;
   if (!match.delver && match.duel.duel.status === 'Fighting' && duel.duel.status === 'Over') {
     const { winner } = duel.duel;

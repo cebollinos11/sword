@@ -1,6 +1,6 @@
 import { clampSize, MAX_SIZE, MIN_SIZE, SIZE_STEP, storedSize, STANDARD_SIZE, type Size, type TuningData } from '../tuning';
 import { BODY_LABELS, BODY_MODELS, type BodyModelName } from '../render/bodyModel';
-import { cleanName, MAX_NAME, member, startProblem, type Lobby } from '../lobby';
+import { cleanName, FORMAT_LABELS, MAX_NAME, member, startProblem, type Lobby } from '../lobby';
 import { devMode } from '../devMode';
 import { button, h, iconSpan, select, thumbImage } from './dom';
 import { specialIcon } from './icons';
@@ -917,7 +917,7 @@ export class Menu {
     const leave = !online ? 'Quit to menu' : host ? 'Close Room' : 'Leave Room';
     nav.append(this.navItem(leave, online ? 'Everyone else is told you left' : 'Leave this Skirmish', () => this.handlers.onQuit(), 'danger'));
     const settings = lobby?.state?.settings;
-    const where = settings ? `${arenaLabel(this.arenaInPlay ?? settings.arena)} · ${settings.format === 'Gauntlet' ? 'Gauntlet' : `Best of ${settings.bestOf}`}. ` : '';
+    const where = settings ? `${arenaLabel(this.arenaInPlay ?? settings.arena)} · ${settings.format === 'Gauntlet' ? FORMAT_LABELS.Gauntlet : `Best of ${settings.bestOf}`}. ` : '';
     const note = h('p', 'menu-help', where + (online ? 'Online Matches keep running while this menu is open.' : 'The Match waits for you.'));
     return h('div', 'menu-card narrow pause', null, h('h2', 'card-title', online ? 'Match menu' : 'Paused'), this.messageLine(), note, nav, this.inviteBlock());
   }

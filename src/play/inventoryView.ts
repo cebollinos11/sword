@@ -61,6 +61,8 @@ export interface InventoryView {
   readonly throwable: SlotView;
   readonly belt: readonly SlotView[];
   readonly bag: readonly SlotView[];
+  /** A plain inventory (`Inventory.plain`, ADR 0042): nothing may be dropped, destroyed, combined or bought, so the screen leaves those out. */
+  readonly plain: boolean;
   /** XP destroying an item of each Grade gives back (`upgrades.xp.destroy`, index Grade - 1). */
   readonly destroyXp: readonly number[];
   /** Why nothing equipped can change right now, or null when it can (moves inside the bag always can). */
@@ -93,6 +95,12 @@ export function delverContextOf(match: MatchState, tuning: TuningData, me = -1):
 }
 
 /**
+ * Whether `f` may change what it holds at all: in a Run (`delver`), or holding a plain inventory (`Inventory.plain`, ADR 0042), which changes by the same
+ * rules in a Duel and a Battle.
+ */
+const mayChangeItems = (f: FighterState | undefined, delver: DelverContext | undefined): boolean => delver !== undefined || f?.inventory?.plain === true;
+
+/**
  * Why the Fighter may not use a Consumable of `effect` now, or null when it may. Mirrors the Simulation (`useConsumables`: while Exploring, a Fighter
  * that still fights and lives, in any Action; refused when the use would do nothing).
  */
@@ -109,12 +117,13 @@ export function consumableLock(f: FighterState, effect: ConsumableEffect, delver
 /**
  * Why the Fighter may not change what it has equipped now, or null when it may. Mirrors the Simulation's rule (`stepDelver` acts on `wield` and
  * `place` while Exploring, not while Descending, and `canChangeSlots`: the Fighter has an inventory, still fights, lives, is Idle and on
- * the ground); the order of the reasons is the order a player would clear them in. `delver` is the Run's phase; absent outside a Run.
+ * the ground); the order of the reasons is the order a player would clear them in. `delver` is the Run's phase; absent outside a Run, where
+ * only a plain inventory may change.
  * `slots` are the ones it would change, if any are named: with its Weapon lost, not a Weapon slot (`canChangeSlots`).
  */
 export function inventoryLock(f: FighterState, delver?: DelverContext, slots: Parameters<typeof canChangeSlots>[1] = []): string | null {
-  if (!delver) return 'Only in a Run';
-  if (delver.phase === 'Descending') return 'Descending';
+  if (!mayChangeItems(f, delver)) return 'Only in a Run';
+  if (delver?.phase === 'Descending') return 'Descending';
   if (!inDuel(f) || f.hp <= 0) return 'You have fallen';
   if (f.action.kind !== 'Idle') return 'Finish your move';
   if (f.air) return 'Land first';
@@ -210,11 +219,12 @@ export const TRAIT_LINE = 1;
 
 /**
  * The lines a pickup's floating label shows under its name, so a Player can weigh an item before stepping on it: what it is (its kind, a Weapon's base damage), a Weapon's special move, then what it does, when it does anything.
+ * `perks` false: a Weapon in a plain inventory, whose own effects do not count (ADR 0042), so they are not listed.
  */
-export function pickupInfoLines(tuning: ItemTuning, kind: ItemKind, name: string, grade: Grade, enchants: readonly Item[] = [], special?: string): string[] {
+export function pickupInfoLines(tuning: ItemTuning, kind: ItemKind, name: string, grade: Grade, enchants: readonly Item[] = [], special?: string, perks = true): string[] {
   const info = itemInfo(tuning, kind, name, grade, enchants, special);
   const what = [info.kind, info.damage === null ? '' : `${info.damage} damage`].filter(Boolean).join(' · ');
-  return [what, ...(info.trait ? [info.trait] : []), ...(info.words ? [info.words] : []), ...info.enchants];
+  return [what, ...(info.trait ? [info.trait] : []), ...(info.words && (perks || kind !== 'weapon') ? [info.words] : []), ...info.enchants];
 }
 
 const action = (label: string, reason: string | null): ActionView => ({ label, available: reason === null, reason });
@@ -226,16 +236,16 @@ export const BELT_KEY_LABELS: readonly string[] = ['3', '4', '5'];
 /** The kind of Item each equipped area takes (the bag: any). */
 const ACCEPTS: Readonly<Record<SlotArea, ItemKind | null>> = { weapon: 'weapon', relic: 'relic', throwable: 'throwable', belt: 'consumable', bag: null };
 
-/** The view of `item` as `kind`, its tooltip lines with `notes` after. */
-function itemView(tuning: ItemTuning, kind: ItemKind, item: Item, marked: boolean, notes: readonly string[]): ItemView {
+/** The view of `item` as `kind`, its tooltip lines with `notes` after; `plain`: held in a plain inventory (`pickupInfoLines`'s `perks`). */
+function itemView(tuning: ItemTuning, kind: ItemKind, item: Item, marked: boolean, notes: readonly string[], plain = false): ItemView {
   const { name, grade } = item;
   const enchants = enchantsOf(item);
   const special = itemSpecial(tuning, kind, name, item.special);
-  return { name, grade, kind, label: itemLabel(name, grade, enchants.length), shownName: name, enchants: enchants.length, sockets: kind === 'weapon' ? enchantCap(grade) : 0, icon: itemIcon(tuning, name), lines: [...pickupInfoLines(tuning, kind, name, grade, enchants, item.special), ...notes], ...(special !== undefined && { special }), marked };
+  return { name, grade, kind, label: itemLabel(name, grade, enchants.length), shownName: name, enchants: enchants.length, sockets: kind === 'weapon' ? enchantCap(grade) : 0, icon: itemIcon(tuning, name), lines: [...pickupInfoLines(tuning, kind, name, grade, enchants, item.special, !plain), ...notes], ...(special !== undefined && { special }), marked };
 }
 
 /**
- * The inventory screen for `fighter` (the local Player's) in a Run (`delver` its phase), or null when it holds no inventory (outside a Run). Slots
+ * The inventory screen for `fighter` (the local Player's), in a Run (`delver` its phase) or with a plain inventory, or null when it holds none. Slots
  * are sized by `slotSizes` (`dungeon.inventory` and the slot Upgrades), each listed in slot order.
  */
 export function inventoryView(
@@ -262,12 +272,12 @@ export function inventoryView(
         notes.push(why ? `Cannot use now: ${why}` : key);
       }
       if (kind === 'bag' && k !== 'consumable') notes.push('Carried: drag it to an equipped slot to use it');
-      return { ...base, item: itemView(tuning, k, item, kind === 'weapon' && slot === inv.weapon, notes) };
+      return { ...base, item: itemView(tuning, k, item, kind === 'weapon' && slot === inv.weapon, notes, inv.plain) };
     });
 
   const weapons = slots('weapon', inv.weapons, sizes.weapons, (k) => `${k === 0 ? 'Main' : k === 1 ? 'Secondary' : 'Weapon'}${WIELD_KEY_LABELS[k] ? ` · ${WIELD_KEY_LABELS[k]}` : ''}`);
   const relics = slots('relic', inv.relics, sizes.relics, () => 'Relic');
-  const daggers = itemView(tuning, 'throwable', { name: THROWING_DAGGERS, grade: 1 }, false, ['Always with you: drag a Throwing Spear, Fuma Shuriken or Grappling Hook here to swap']);
+  const daggers = itemView(tuning, 'throwable', { name: THROWING_DAGGERS, grade: 1 }, false, [inv.plain ? 'Always with you' : 'Always with you: drag a Throwing Spear, Fuma Shuriken or Grappling Hook here to swap']);
   const throwable: SlotView = { ...slots('throwable', [inv.throwable ?? null], 1, () => 'Ranged')[0]!, placeholder: daggers };
   const belt = slots('belt', inv.belt, sizes.belt, (k) => `Belt${BELT_KEY_LABELS[k] ? ` · ${BELT_KEY_LABELS[k]}` : ''}`);
   const bag = slots('bag', inv.bag, sizes.bag, () => '');
@@ -278,6 +288,7 @@ export function inventoryView(
     throwable,
     belt,
     bag,
+    plain: inv.plain === true,
     destroyXp: tuning.upgrades.xp.destroy,
     lock,
   };
@@ -294,7 +305,7 @@ export function canPlace(
   place: InventoryPlace,
 ): boolean {
   const inv = fighter?.inventory;
-  if (!fighter || !inv || !delver || delver.phase !== 'Exploring') return false;
+  if (!fighter || !inv || !mayChangeItems(fighter, delver) || (delver && delver.phase !== 'Exploring')) return false;
   if (!bagOnly(place) && inventoryLock(fighter, delver, [place.from, place.to]) !== null) return false;
   return placeItem(inv, place, slotSizes(tuning, inv), (name) => itemKind(tuning, name)) !== null;
 }
@@ -315,8 +326,8 @@ export function placeRefusal(
 ): string | null {
   const inv = fighter?.inventory;
   if (!fighter || !inv) return 'No inventory';
-  if (!delver) return 'Only in a Run';
-  if (delver.phase !== 'Exploring') return "Can't change items now";
+  if (!mayChangeItems(fighter, delver) || (inv.plain && typeof place.to === 'string')) return 'Only in a Run';
+  if (delver && delver.phase !== 'Exploring') return "Can't change items now";
   if (!bagOnly(place)) {
     const lock = inventoryLock(fighter, delver, [place.from, place.to]);
     if (lock !== null) return `${lock}: can't change equipment now`;
@@ -576,12 +587,12 @@ function upgradeRankWords(tuning: Pick<TuningData, 'dungeon' | 'upgrades'>, u: U
 }
 
 /**
- * The Upgrades tab for `fighter` (the local Player's), or null when it holds no inventory. Readable anywhere; each Buy is greyed by `delver.buy` (the
+ * The Upgrades tab for `fighter` (the local Player's), or null when it holds no inventory, or a plain one (ADR 0042). Readable anywhere; each Buy is greyed by `delver.buy` (the
  * Simulation's `buyRefusal`) with its reason in words. The balance is the Run's XP less what this Player spent (`xpSpent`). Pure and render only.
  */
 export function upgradesView(fighter: FighterState | undefined, tuning: Pick<TuningData, 'dungeon' | 'upgrades'>, delver?: DelverContext): UpgradesView | null {
   const inv = fighter?.inventory;
-  if (!fighter || !inv) return null;
+  if (!fighter || !inv || inv.plain) return null;
   const balance = Math.max(0, Math.floor((delver?.xp ?? 0) - xpSpent(tuning, inv)));
   let lock: string | null = null;
   const rows = tuning.upgrades.upgrades.map((u, k): UpgradeView => {

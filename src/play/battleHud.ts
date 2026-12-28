@@ -1,9 +1,8 @@
 /**
- * A Battle's HUD (docs/plans/big-battle.md, Stage 5; docs/plans/battle-objectives.md, Stage 2b): each army's Tickets (and, under
- * them, its Soldiers against the Rout threshold), what the Player's army is doing ("your army is attacking B"), the Player's HP (and
- * whether they fight as their own Fighter or as a Soldier they took over), the minimap in a corner, banners (a Rout, a fall, a
- * takeover, being out) and the results screen (the winner, Tickets left, Objectives held, the Player's kills, the Soldiers they took over).
- * Render only: it reads the Match state each frame.
+ * What the HUD (`hud.ts`) shows of a Battle (docs/plans/big-battle.md, Stage 5; docs/plans/battle-objectives.md, Stage 2b), over what it shows of
+ * every Match: each army's Tickets (and, under them, its Soldiers against the Rout threshold) and what the Player's army is doing
+ * ("your army is attacking B") in the top centre (`BattlePanel`), the Player's status under their HP bar (`battleStatusLine`), the
+ * choice of Troop while they lie fallen (`troopCards`) and the results. Render only: it reads the Match state each frame.
  */
 import {
   battlefieldOf,
@@ -21,14 +20,9 @@ import {
   type SimState,
   takeoverTroops,
 } from '../sim';
-import { startingTickets, type BattleTuning, type TuningData } from '../tuning';
-import { Minimap } from '../render/minimap';
-import type { Ping } from '../net';
-import { disarmedLine, showLine } from './disarmedLine';
-import { ChargeRing } from './chargeRing';
-import { RageBar } from './rageBar';
-import { statsText } from './statsText';
-import { TroopChoice, type TroopCard } from './troopChoice';
+import { startingTickets, type BattleTuning } from '../tuning';
+import { runTime } from './statsText';
+import type { TroopCard } from './troopChoice';
 import { objectiveLetter } from '../render/objectiveMarks';
 
 /** One army's strength: its Tickets (and their share of the start), Soldiers living (and their share of the army), and whether it has routed. */
@@ -117,9 +111,6 @@ export function troopKey(code: string, troops: number): number | undefined {
   return n <= Math.min(9, troops) ? n - 1 : undefined;
 }
 
-/** One card of the Troop choice (`TroopChoice`): `left` is how many allies of it could be taken over. */
-export type { TroopCard };
-
 /** The Troop choice fallen Player `me` sees (the Troops, then "Nearest"), or null while it cannot choose (`canChooseTroop`). */
 export function troopCards(state: SimState, me: number, battle: BattleTuning): TroopCard[] | null {
   if (!canChooseTroop(state, me, battle) || playerStatus(state, me) !== 'Fallen') return null;
@@ -129,9 +120,6 @@ export function troopCards(state: SimState, me: number, battle: BattleTuning): T
   cards.push({ key: '0', troop: -1, name: 'Nearest', left: left.reduce((a, b) => a + b, 0), chosen: chosen < 0 });
   return cards;
 }
-
-/** How long (ms) the HP bar takes to fill after a takeover. */
-const REFILL_MS = 700;
 
 /** The Player's record in a Battle (none outside one). */
 export function playerRecord(state: SimState, me: number): BattlePlayer | null {
@@ -186,225 +174,108 @@ export function battleResultLine(r: BattleResult): string {
   return `${r.victory ? 'Victory' : 'Defeat'}: the ${ARMY_NAMES[r.winner]} army won · ${r.tickets[0]} v ${r.tickets[1]} Tickets · ${r.kills} ${r.kills === 1 ? 'kill' : 'kills'} · ${r.taken} ${r.taken === 1 ? 'soldier' : 'soldiers'} taken over`;
 }
 
+/** The rows of the results screen for a Battle (`Hud.showResults`). */
+export function battleResultRows(r: BattleResult): (readonly [string, string])[] {
+  const both = ([yellow, blue]: readonly [number, number]) => `${yellow} yellow · ${blue} blue`;
+  return [
+    ['Winner', `the ${ARMY_NAMES[r.winner]} army`],
+    ['Your kills', String(r.kills)],
+    ['Soldiers taken over', String(r.taken)],
+    ['Tickets left', both(r.tickets)],
+    ['Objectives held', both(r.held)],
+    ['Left standing', both(r.left)],
+    ['Battle time', runTime(r.seconds)],
+  ];
+}
+
+/** The line under the Player's HP bar: who they fight as and their kills, or that they have fallen or are out. */
+export function battleStatusLine(state: SimState, me: number, battle: BattleTuning): string {
+  const status = playerStatus(state, me);
+  if (status === 'Out') return 'Out: your army has no soldiers left';
+  if (status === 'Fallen') {
+    const countdown = takeoverCountdown(state, me, battle);
+    return countdown ? `Fallen: back in the fight in ${Math.ceil(countdown.seconds)} s` : 'Fallen: taking over a soldier…';
+  }
+  const record = playerRecord(state, me);
+  const kills = `${record?.kills ?? 0} ${record?.kills === 1 ? 'kill' : 'kills'}`;
+  return record && record.soldier >= 0 ? `Fighting as a soldier · ${kills}` : kills;
+}
+
+let sites: { readonly battle: BattleTuning; readonly arena: string; readonly objectives: readonly MapObjective[] } | null = null;
+
+/** The Objectives of Battlefield `arena`, found once while it is played (a Battlefield never changes). */
+export function battleSites(battle: BattleTuning, arena: string): readonly MapObjective[] {
+  if (sites?.battle !== battle || sites.arena !== arena) sites = { battle, arena, objectives: battlefieldOf(battle, arena)?.objectives ?? [] };
+  return sites.objectives;
+}
+
 export const BATTLE_HUD_CSS = `
-.battle-armies { position: absolute; top: 0.8rem; left: 50%; transform: translateX(-50%); width: min(30rem, 70vw); display: flex; flex-direction: column; gap: 0.3rem; }
+.battle-armies { width: min(26rem, 44vw); display: flex; flex-direction: column; gap: 0.3rem; }
+.battle-armies[hidden] { display: none; }
 .battle-army { position: relative; height: 1.3rem; background: #0d0a14; border: calc(var(--px) * 2) solid #000; box-shadow: 0 0 0 var(--px) #f3e6c8; overflow: hidden; }
 .battle-army-fill { position: absolute; inset: 0 auto 0 0; background: var(--army); background-image: repeating-linear-gradient(90deg, transparent 0 calc(var(--px) * 5), #0006 calc(var(--px) * 5) calc(var(--px) * 6)); transition: width 200ms steps(4, end); }
 .battle-army.routed .battle-army-fill { opacity: 0.45; }
 .battle-army-men { position: absolute; inset: auto 0 0 0; height: calc(var(--px) * 2); background: #0008; }
 .battle-army-men-fill { position: absolute; inset: 0 auto 0 0; background: #fffc; transition: width 200ms steps(4, end); }
 .battle-army-rout { position: absolute; top: -2px; bottom: -2px; width: var(--px); background: #fff; }
-.battle-plan { text-align: center; font-size: 1.15rem; text-shadow: var(--px) var(--px) 0 #000; }
-.battle-army-label { position: absolute; inset: 0; padding: 0 0.4rem; font-size: 1.1rem; line-height: 1.2rem; text-shadow: var(--px) var(--px) 0 #000; display: flex; justify-content: space-between; font-variant-numeric: tabular-nums; }
-.battle-me { position: absolute; left: 1rem; bottom: 1rem; width: min(16rem, 40vw); display: flex; flex-direction: column; gap: 0.25rem; text-shadow: var(--px) var(--px) 0 #000; }
-.battle-me-who { font-size: 1.2rem; }
-.battle-me .hud-bar { position: relative; height: 1.3rem; }
-.battle-me .hud-fill { position: absolute; inset: 0 auto 0 0; background-color: #e8c547; }
-.battle-map { position: absolute; right: 1rem; bottom: 1rem; overflow: hidden; border: calc(var(--px) * 2) solid #000; box-shadow: 0 0 0 var(--px) #f3e6c8; }
-.battle-map-key { position: absolute; right: 1rem; bottom: calc(1rem + 182px); font-size: 1.05rem; text-shadow: var(--px) var(--px) 0 #000; }
-@media (max-width: 640px) { .battle-map canvas { width: 120px !important; height: 120px !important; } .battle-map-key { bottom: calc(1rem + 122px); } }
+.battle-army-label { position: absolute; inset: 0; padding: 0 0.4rem; font-size: 1.1rem; line-height: 1.2rem; white-space: nowrap; text-shadow: var(--px) var(--px) 0 #000; display: flex; justify-content: space-between; font-variant-numeric: tabular-nums; }
+.battle-plan { font-size: 1.1rem; }
+.hud-status { flex: 0 0 100%; box-sizing: border-box; padding-left: 5rem; margin-top: calc(var(--px) * 2); font-size: 1.05rem; line-height: 1.1; text-shadow: var(--px) var(--px) 0 #000; }
+@media (max-width: 640px) { .battle-armies { width: 100%; } .battle-army-label { padding: 0 0.2rem; font-size: 1rem; } .battle-army-count i { display: none; } .hud-status { padding-left: 0; } }
 `;
 
-/** The Battle's HUD over the game's canvas. */
-export class BattleHud {
+/** Each army's Tickets and Soldiers, and what the Player's army is doing: the HUD's top centre in a Battle. */
+export class BattlePanel {
   readonly root = document.createElement('div');
-  private readonly armies: { bar: HTMLElement; fill: HTMLElement; men: HTMLElement; label: HTMLElement; count: HTMLElement }[] = [];
+  private readonly armies: { bar: HTMLElement; fill: HTMLElement; men: HTMLElement; label: HTMLElement; tickets: HTMLElement; soldiers: HTMLElement }[] = [];
   private readonly plan = document.createElement('div');
-  /** The map's Objectives, found once (the Battlefield never changes): for the plan's line. */
-  private sites: { readonly arena: string; readonly objectives: readonly MapObjective[] } | null = null;
-  private readonly who = document.createElement('div');
-  private readonly hpFill = document.createElement('div');
-  private readonly hpText = document.createElement('div');
-  private readonly banner = document.createElement('div');
-  private readonly results = document.createElement('div');
-  /** The Player's Weapon is lost (`disarmedLine`); hidden otherwise. */
-  private readonly disarmed = document.createElement('div');
-  private readonly map = document.createElement('div');
-  private readonly minimap: Minimap;
-  private bannerUntil = 0;
-  /** When (performance.now) the HP bar began filling after a takeover; NaN when it is not. */
-  private refillAt = Number.NaN;
-  private mapShown = true;
-  private readonly stats = document.createElement('div');
-  /** The Troop choice while the Player lies fallen (`troopCards`). */
-  private readonly troops = new TroopChoice('Come back as…');
-  /** A Troop card was clicked or tapped (an index into `battle.troops`, or -1 for the nearest ally). */
-  onTroop: (troop: number) => void = () => {};
-  /** A picture of a Troop's Soldier for its card (its impostor's), or undefined while there is none yet. */
-  troopImage: (troop: number) => string | undefined = () => undefined;
-  private frames = 0;
-  private statsAt = 0;
-  /** The local Player's Rage and Special, at the bottom centre. */
-  private readonly rage = new RageBar();
-  private readonly charge = new ChargeRing();
 
-  constructor(
-    container: HTMLElement,
-    private readonly battle: BattleTuning,
-    /** The Tuning Data the Rage bar reads. */
-    private readonly tuning: TuningData,
-  ) {
-    this.root.className = 'hud battle-hud';
-    const strip = document.createElement('div');
-    strip.className = 'battle-armies';
-    for (const team of [0, 1]) {
-      const bar = document.createElement('div');
-      bar.className = 'battle-army';
-      bar.style.setProperty('--army', `#${battle.soldier.colours[team]!.toString(16).padStart(6, '0')}`);
-      const fill = document.createElement('div');
-      fill.className = 'battle-army-fill';
+  constructor() {
+    this.root.className = 'battle-armies';
+    this.root.hidden = true;
+    const box = (name: string, tag = 'div') => Object.assign(document.createElement(tag), { className: name });
+    for (let team = 0; team < 2; team++) {
+      const bar = box('battle-army');
+      const fill = box('battle-army-fill');
       // Under the Tickets, a thin strip of the army's Soldiers; its mark is the Rout threshold, which bites only once the Tickets are gone.
-      const men = document.createElement('div');
-      men.className = 'battle-army-men';
-      const menFill = document.createElement('div');
-      menFill.className = 'battle-army-men-fill';
-      men.append(menFill);
-      const rout = document.createElement('div');
-      rout.className = 'battle-army-rout';
-      rout.style.left = `${battle.rout.threshold * 100}%`;
+      const strip = box('battle-army-men');
+      const men = box('battle-army-men-fill');
+      const rout = box('battle-army-rout');
       rout.title = 'Rout: an army with no Tickets left breaks when its Soldiers fall below this';
-      men.append(rout);
-      const label = document.createElement('div');
-      label.className = 'battle-army-label';
-      const name = document.createElement('span');
-      const count = document.createElement('span');
-      label.append(name, count);
-      bar.append(fill, men, label);
-      strip.append(bar);
-      this.armies.push({ bar, fill, men: menFill, label: name, count });
+      strip.append(men, rout);
+      const text = box('battle-army-label');
+      const label = box('', 'span');
+      const count = box('battle-army-count', 'span');
+      const tickets = box('', 'span');
+      const soldiers = box('', 'i');
+      soldiers.style.fontStyle = 'normal';
+      count.append(tickets, soldiers);
+      text.append(label, count);
+      bar.append(fill, strip, text);
+      this.root.append(bar);
+      this.armies.push({ bar, fill, men, label, tickets, soldiers });
     }
     this.plan.className = 'battle-plan';
-    strip.append(this.plan);
-    const me = document.createElement('div');
-    me.className = 'battle-me';
-    this.who.className = 'battle-me-who';
-    const bar = document.createElement('div');
-    bar.className = 'hud-bar';
-    this.hpFill.className = 'hud-fill';
-    this.hpText.className = 'hud-hp';
-    bar.append(this.hpFill, this.hpText);
-    me.append(this.who, bar);
-    this.banner.className = 'hud-banner';
-    this.results.className = 'hud-results';
-    this.results.hidden = true;
-    this.disarmed.className = 'hud-disarmed';
-    this.disarmed.hidden = true;
-    this.minimap = new Minimap(battle);
-    this.map.className = 'battle-map';
-    this.map.append(this.minimap.canvas);
-    const key = document.createElement('div');
-    key.className = 'battle-map-key';
-    key.textContent = 'N: map';
-    this.stats.className = 'hud-stats';
-    this.troops.onPick = (troop) => this.onTroop(troop);
-    this.root.append(strip, me, this.charge.root, this.rage.root, this.map, key, this.stats, this.disarmed, this.troops.root, this.banner, this.results);
-    container.append(this.root);
+    this.root.append(this.plan);
   }
 
-  /** Show or hide the minimap (N). */
-  toggleMap(): void {
-    this.mapShown = !this.mapShown;
-    this.map.hidden = !this.mapShown;
-  }
-
-  /** The Player took over a Soldier: fill the HP bar from empty, glowing, so the fresh HP shows. */
-  refill(): void {
-    this.refillAt = performance.now();
-    this.hpFill.parentElement?.classList.add('refill');
-  }
-
-  announce(text: string, seconds = 2.5): void {
-    this.banner.textContent = text;
-    this.banner.classList.add('visible');
-    this.bannerUntil = performance.now() + seconds * 1000;
-  }
-
-  /** Redraw from `match`, Fighter `me` being the Player's slot. The Troop cards stay off its body while its fall is shown (`falling`; the number keys choose all the same). */
-  update(match: MatchState, me: number, ping: Ping | null = null, falling = false): void {
-    const duel = match.duel;
-    const crowd = duel.crowd;
+  /** Redraw from a Battle's `match`, seen from `myTeam`'s side; hidden for null. */
+  update(match: MatchState | null, battle: BattleTuning, myTeam: number): void {
+    const crowd = match?.duel.crowd;
+    this.root.hidden = !crowd;
     if (!crowd) return;
-    const myTeam = match.config.teams[me] ?? 0;
-    armyStrengths(crowd, this.battle).forEach((a, team) => {
+    armyStrengths(crowd, battle).forEach((a, team) => {
       const row = this.armies[team]!;
+      row.bar.style.setProperty('--army', `#${battle.soldier.colours[team]!.toString(16).padStart(6, '0')}`);
+      row.bar.querySelector<HTMLElement>('.battle-army-rout')!.style.left = `${battle.rout.threshold * 100}%`;
       row.fill.style.width = `${(a.ticketShare * 100).toFixed(1)}%`;
       row.men.style.width = `${(a.share * 100).toFixed(1)}%`;
       row.bar.classList.toggle('routed', a.routed);
-      row.label.textContent = `${team === myTeam ? 'Your army' : 'The enemy'} (${ARMY_NAMES[team]})${a.routed ? ' · routed' : a.tickets <= 0 ? ' · no reinforcements' : ''}`;
-      row.count.textContent = `${a.tickets} ${a.tickets === 1 ? 'Ticket' : 'Tickets'} · ${a.alive} soldiers`;
+      row.label.textContent = `${team === myTeam ? 'Your army' : 'Enemy'}${a.routed ? ' · routed' : a.tickets <= 0 ? ' · last men' : ''}`;
+      row.tickets.textContent = String(a.tickets);
+      // (Left out on a narrow screen.)
+      row.soldiers.textContent = ` ${a.tickets === 1 ? 'Ticket' : 'Tickets'} · ${a.alive} soldiers`;
     });
-    if (this.sites?.arena !== match.arena) this.sites = { arena: match.arena, objectives: battlefieldOf(this.battle, match.arena)?.objectives ?? [] };
-    this.plan.textContent = crowd.rout ? '' : `Your army is ${armyPlan(crowd, this.sites.objectives, myTeam)}`;
-    showLine(this.disarmed, disarmedLine(match, me));
-    const f = duel.fighters[me];
-    this.rage.update(f, this.tuning, duel.tick);
-    this.charge.update(f, this.tuning);
-    const record = playerRecord(duel, me);
-    const status = playerStatus(duel, me);
-    let hp = f && inDuel(f) ? f.hp : 0;
-    const max = f?.maxHp ?? 1;
-    if (!Number.isNaN(this.refillAt)) {
-      const t = (performance.now() - this.refillAt) / REFILL_MS;
-      if (t >= 1) {
-        this.refillAt = Number.NaN;
-        this.hpFill.parentElement?.classList.remove('refill');
-      } else hp *= 1 - (1 - Math.max(0, t)) ** 3;
-    }
-    const countdown = takeoverCountdown(duel, me, this.battle);
-    this.who.textContent =
-      status === 'Out' ? 'Out: your army has no soldiers left' : status === 'Fallen' ? (countdown ? `Fallen: back in the fight in ${Math.ceil(countdown.seconds)} s` : 'Fallen: taking over a soldier…') : record && record.soldier >= 0 ? `A soldier of your army · ${record.kills} kills` : `You · ${record?.kills ?? 0} kills`;
-    this.hpFill.style.width = `${Math.max(0, (hp / max) * 100).toFixed(1)}%`;
-    this.hpText.textContent = `${Math.ceil(hp)} / ${max}`;
-    const cards = falling ? null : troopCards(duel, me, this.battle);
-    this.troops.draw(cards && cards.map((c) => (c.troop < 0 ? c : { ...c, image: this.troopImage(c.troop) })));
-    if (this.mapShown) this.minimap.draw(duel, me, this.sites.objectives);
-    this.frames++;
-    const now = performance.now();
-    if (now - this.statsAt >= 500) {
-      const fps = Math.round((this.frames * 1000) / (now - this.statsAt));
-      this.frames = 0;
-      this.statsAt = now;
-      this.stats.textContent = statsText(fps, ping);
-    }
-    if (this.bannerUntil && performance.now() > this.bannerUntil) {
-      this.banner.classList.remove('visible');
-      this.bannerUntil = 0;
-    }
-  }
-
-  /** The results screen; `note` says what follows. */
-  showResults(r: BattleResult, note: string): void {
-    const row = (label: string, value: string) => {
-      const el = document.createElement('div');
-      el.className = 'hud-results-row';
-      const b = document.createElement('b');
-      b.textContent = value;
-      el.append(label, b);
-      return el;
-    };
-    const title = document.createElement('div');
-    title.className = `hud-results-title ${r.victory ? 'victory' : 'defeat'}`;
-    title.textContent = r.victory ? 'Victory' : 'Defeat';
-    const next = document.createElement('p');
-    next.className = 'hud-results-note';
-    next.textContent = note;
-    const m = Math.floor(r.seconds / 60);
-    const s = Math.floor(r.seconds % 60);
-    this.results.replaceChildren(
-      title,
-      row('Winner', `the ${ARMY_NAMES[r.winner]} army`),
-      row('Your kills', String(r.kills)),
-      row('Soldiers taken over', String(r.taken)),
-      row('Tickets left', `${r.tickets[0]} yellow · ${r.tickets[1]} blue`),
-      row('Objectives held', `${r.held[0]} yellow · ${r.held[1]} blue`),
-      row('Left standing', `${r.left[0]} yellow · ${r.left[1]} blue`),
-      row('Battle', `${m}:${String(s).padStart(2, '0')}`),
-      next,
-    );
-    this.results.hidden = false;
-  }
-
-  dispose(): void {
-    this.root.remove();
+    this.plan.textContent = crowd.rout ? '' : `Your army is ${armyPlan(crowd, battleSites(battle, match.arena), myTeam)}`;
   }
 }

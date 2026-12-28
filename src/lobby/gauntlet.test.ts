@@ -53,18 +53,28 @@ describe('Gauntlet Lobby: the Map is a Random Map', () => {
     expect(nextMatchArena(s)).toBe(before);
   });
 
-  it('ignores a hand-made Map while in Gauntlet, takes another Random seed, and back in Duels takes any Map again', () => {
+  it('ignores a hand-made Map while in Gauntlet, takes another Random seed, and back in Duels gives the Run\'s Map up and takes any again', () => {
     let s = gauntlet(newLobby(options(false)));
     expect(updateSettings(s, { arena: 'library' })).toBe(s);
     s = updateSettings(s, { arena: 'gen:greybox:9' });
     expect(s.settings.arena).toBe('gen:greybox:9');
-    s = setFormat(s, 'Duels', FRESH);
-    expect(s.settings).toEqual({ arena: 'gen:greybox:9', bestOf: 3, format: 'Duels' });
+    s = setFormat(s, 'Duels', 'arena');
+    expect(s.settings).toEqual({ arena: 'arena', bestOf: 3, format: 'Duels' });
     expect(updateSettings(s, { arena: 'library' }).settings.arena).toBe('library');
   });
 });
 
 describe('Gauntlet Lobby: Players on Team 0, traitors on Team 1', () => {
+  it('opens Seats opposite when a Room opened as a Gauntlet switches to Duels, as a new Room of Duels has', () => {
+    const o = options(true);
+    const run = newLobby({ ...o, settings: { ...o.settings, format: 'Gauntlet', arena: FRESH } });
+    expect(run.teams.map((t) => t.filter((s) => s.kind === 'Open').length)).toEqual([3, 0]);
+    expect(setFormat(run, 'Duels', 'arena').teams).toEqual(newLobby(o).teams);
+    // Offline there is already an AI opposite.
+    const alone = options(false);
+    expect(setFormat(newLobby({ ...alone, settings: { ...alone.settings, format: 'Gauntlet', arena: FRESH } }), 'Duels', 'arena').teams).toEqual(newLobby(alone).teams);
+  });
+
   it('moves a Player sitting on Team 1 to Team 0', () => {
     let s = newLobby(options(false));
     s = moveMember(s, 0, { team: 1, index: 2 });

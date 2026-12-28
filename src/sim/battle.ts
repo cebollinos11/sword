@@ -12,6 +12,7 @@ import { battleMapOf } from './destinations';
 import { inDuel } from './duel';
 import type { Intent } from './intent';
 import type { MatchEvent, MatchState } from './match';
+import { moveItems } from './inventory';
 import { killerOf, type SimEvent } from './events';
 import type { SimState } from './state';
 import { step } from './step';
@@ -102,6 +103,7 @@ export function stepBattle(match: MatchState, intents: readonly Intent[], tuning
   const players = match.config.teams.length;
   const bubbled = stepBubbles(match.duel, players, match.duel.tick + 1, tuning, intents);
   let duel = step(bubbled, intents, tuning);
+  duel = { ...duel, fighters: moveItems(duel.fighters, intents, tuning) };
   const before = chargeDeaths(duel.crowd!, match.duel.crowd!, bubbled.crowd!, duel.events, duel.fighters.map((f) => f.team), players);
   const map = battleMapOf(tuning.battle, match.arena);
   const fighters = crowdFighters(duel, bubbled, players, (k) => before.players[k]?.away === true, map.field.layered, tuning.fighter.crouchDepth);

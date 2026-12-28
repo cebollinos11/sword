@@ -660,3 +660,39 @@ describe('refusal messages', () => {
     expect(placeRefusal(f, tuning, EXPLORING, { from: bag(0), to: bag(1) })).toBeNull();
   });
 });
+
+describe('a plain inventory, held outside a Run (ADR 0042)', () => {
+  const [duelist] = createMatch(tuning, { bestOf: 1, weapons: ['Longsword', W1], throwables: ['Throwing Spear', null], metered: [0] }).duel.fighters;
+  const PUT_AWAY = { from: { kind: 'weapon', slot: 0 }, to: { kind: 'bag', slot: 0 } } as const;
+
+  it("draws the same slots as a Run's, holding what the Player came with, and changes with no Run", () => {
+    const v = inventoryView(duelist, tuning)!;
+    const run = inventoryView(fighter(), tuning, EXPLORING)!;
+    expect([v.weapons, v.relics, v.belt, v.bag].map((s) => s.length)).toEqual([run.weapons, run.relics, run.belt, run.bag].map((s) => s.length));
+    expect([v.plain, run.plain]).toEqual([true, false]);
+    expect([names(v.weapons), v.throwable.item!.name, v.lock]).toEqual([['Longsword', null], 'Throwing Spear', null]);
+    expect(canPlace(duelist, tuning, undefined, PUT_AWAY)).toBe(true);
+    expect(placeRefusal(duelist, tuning, undefined, PUT_AWAY)).toBeNull();
+  });
+
+  it('refuses to drop or destroy, and has no Upgrades', () => {
+    for (const to of ['drop', 'destroy'] as const) {
+      expect(canPlace(duelist, tuning, undefined, { from: PUT_AWAY.from, to })).toBe(false);
+      expect(placeRefusal(duelist, tuning, undefined, { from: PUT_AWAY.from, to })).toBe('Only in a Run');
+    }
+    expect(upgradesView(duelist, tuning)).toBeNull();
+  });
+
+  it("does not promise a Weapon's own Run effects, which do not count: not on its tooltip, nor on the character sheet", () => {
+    const perks = itemInfo(tuning, 'weapon', 'Longsword', 1).words;
+    expect(perks).not.toBe('');
+    expect(inventoryView(duelist, tuning)!.weapons[0]!.item!.lines).not.toContain(perks);
+    const damage = characterSheet(duelist, tuning).find((s) => s.key === 'damage')!;
+    expect(damage.value).toBe(String(tuning.weapons.Longsword!.damage));
+    expect(damage.lines.join()).not.toMatch(/%/);
+  });
+
+  it('still waits for the Fighter to finish its move', () => {
+    expect(inventoryLock({ ...duelist!, air: { vy: 0 } } as unknown as FighterState)).toBe('Land first');
+  });
+});
