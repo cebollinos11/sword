@@ -1,11 +1,12 @@
 /**
- * The local Player's Rage bar (docs/plans/rage.md), at the bottom centre of the screen in every Format: the Special it has, with the
- * key for it, over a bar with a notch at the Special's cost. It heats up as it fills: the fill brightens, and a fire (`rageFire.ts`) climbs along
+ * The local Player's Rage bar (docs/plans/rage.md), at the bottom centre of the screen in every Format: the Special it has, with its
+ * icon and the key for it, over a bar with a notch at the Special's cost. It heats up as it fills: the fill brightens, and a fire (`rageFire.ts`) climbs along
  * it, to gold once the Special is ready and white-hot when full. A gain flashes, a charge earned bursts, a spend burns off, and a press it cannot
  * pay for shakes it, blinks the missing part and says so. While an effect runs, the time it has left drains over it in the effect's colour, with the seconds. Render only: it reads the Match state each frame.
  */
 import { effectColour, WAVE_COLOUR } from '../render/effectColours';
 import { effectOn, inDuel, isSwitch, owedRage, specialOf, specialOn, TICK_SECONDS, waveArmTicks, type FighterState } from '../sim';
+import { specialIcon } from './icons';
 import { RageFire, fireHeat } from './rageFire';
 import type { TuningData } from '../tuning';
 
@@ -69,6 +70,9 @@ const percent = (part: number): string => `${(100 * part).toFixed(1)}%`;
 export class RageBar {
   readonly root = el('hud-rage', 'div');
   private readonly key = document.createElement('kbd');
+  private readonly icon = el('special-icon hud-rage-icon');
+  /** The Special `icon` shows, to draw it only when it changes. */
+  private iconOf = '';
   private readonly name = el('hud-rage-name');
   private readonly times = el('hud-rage-times');
   private readonly track = el('hud-rage-track', 'div');
@@ -91,7 +95,7 @@ export class RageBar {
     this.root.hidden = true;
     const special = el('hud-rage-special', 'div');
     this.key.textContent = 'Q';
-    special.append(this.key, this.name, this.times);
+    special.append(this.key, this.icon, this.name, this.times);
     this.track.append(this.fill, this.change, this.missing, this.left, this.notch, this.burst);
     this.root.append(this.fire.canvas, special, this.track);
   }
@@ -113,6 +117,11 @@ export class RageBar {
     if (running) {
       this.left.style.width = percent(running.left);
       this.root.style.setProperty('--effect', css(running.colour));
+    }
+    const shown = running ? running.name : gauge.special;
+    if (shown !== this.iconOf) {
+      this.iconOf = shown;
+      this.icon.innerHTML = specialIcon(shown);
     }
     this.name.textContent = running ? `${running.name} ${running.seconds.toFixed(1)}` : denied ? 'Not enough Rage' : `${gauge.special}${gauge.armed !== undefined ? (gauge.armed ? ': let go' : gauge.on ? ': hold' : '') : gauge.on === undefined ? '' : gauge.on ? ': on' : ': off'}`;
     this.times.textContent = gauge.charges > 1 ? `×${gauge.charges}` : '';

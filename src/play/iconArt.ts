@@ -1,6 +1,6 @@
 /**
- * The pixel art of the Run's icons (`icons.ts`): every Relic, Consumable, Weapon, Throwable and Upgrade drawn on a 64x64 grid
- * in one fixed 30-colour palette, in the old-school RPG item-icon style. Every icon is built from the same few parts, so the
+ * The pixel art of the Run's icons (`icons.ts`): every Relic, Consumable, Weapon, Throwable, Upgrade and Special drawn on a 64x64
+ * grid in one fixed 32-colour palette, in the old-school RPG item-icon style. Every icon is built from the same few parts, so the
  * set reads as one family:
  *
  * - A part is a silhouette (polygons, circles, capsules) in one Material, a ramp of palette colours from dark to light.
@@ -35,6 +35,8 @@ export const PALETTE = [
   '#1a2050', '#2a4a96', '#3f80d0', '#86c0f0',
   // 27-29 bone and parchment
   '#7a6650', '#b49a72', '#dccaa0',
+  // 30-31 rose: a Crescent Wave's light
+  '#c22f96', '#ff8adc',
 ] as const;
 
 const INK = 0;
@@ -46,6 +48,7 @@ const R = [15, 16, 17, 18] as const;
 const GR = [19, 20, 21, 22] as const;
 const B = [23, 24, 25, 26] as const;
 const BN = [27, 28, 29] as const;
+const RS = [30, 31] as const;
 
 /** A ramp of palette indices, dark to light, and the step a flat face takes. */
 interface Material {
@@ -63,6 +66,11 @@ const GREEN: Material = { ramp: [...GR], mid: 2 };
 const BLUE: Material = { ramp: [...B, S[4]], mid: 2 };
 const BONE: Material = { ramp: [...BN, CREAM], mid: 2 };
 const STONE: Material = { ramp: [S[0], S[1], S[2], S[3]], mid: 2 };
+const ROSE: Material = { ramp: [R[0], ...RS, S[4]], mid: 2 };
+/** The light of a Flurry's cuts. */
+const MINT: Material = { ramp: [GR[1], GR[2], GR[3], S[4]], mid: 1 };
+/** Fire: the hot end of red into gold. */
+const FIRE: Material = { ramp: [R[1], R[2], R[3], G[2], G[3], CREAM], mid: 2 };
 const GLASS: Material = { ramp: [B[1], B[2], B[3], S[4]], mid: 2 };
 
 /** A silhouette: 1 where a pixel is in. */
@@ -903,4 +911,162 @@ export const UPGRADE_ART: Readonly<Record<string, () => Uint8Array>> = {
 /** The generic Upgrade: a gold arrow up. */
 export const GENERIC_UPGRADE_ART = draw((c) => {
   c.part(poly([[32, 4], [58, 32], [44, 32], [44, 60], [20, 60], [20, 32], [6, 32]]), GOLD, { depth: 3 });
+});
+
+// ---------------------------------------------------------------------------------------------------------------------------
+// Specials (data/specials.json), by name: the move itself, lit in the colour it has in the world (`effectColours.ts`), so none is taken for the
+// Weapon it is on.
+
+/** A crescent: what `r` round (cx, cy) keeps once a circle of `cut` radius, `off` away along `deg`, is bitten out of it. */
+const crescent = (cx: number, cy: number, r: number, deg: number, off: number, cut: number): Mask =>
+  minus(circle(cx, cy, r), circle(...frame(cx, cy, deg)(-off, 0), cut));
+
+/** A flame standing on (cx, by), `w` half wide and `h` high: a round foot, a tall tongue and one licking up at each side. */
+const flame = (cx: number, by: number, w: number, h: number): Mask =>
+  union(
+    ellipse(cx, by - w * 0.8, w, w * 0.8),
+    poly([[cx - w, by - w], [cx - w * 1.02, by - h * 0.72], [cx - w * 0.5, by - h * 0.56], [cx - w * 0.05, by - h], [cx + w * 0.42, by - h * 0.56], [cx + w * 0.95, by - h * 0.84], [cx + w, by - w]]),
+  );
+
+export const SPECIAL_ART: Readonly<Record<string, () => Uint8Array>> = {
+  // A whirling funnel of wind, a staff flung round in it.
+  Whirlwind: draw((c) => {
+    const f = frame(4, 42, -20);
+    // The funnel's coils, the lowest first, each lapping over the one under it.
+    for (const [x, y, rx, ry] of [[36, 58, 5, 3], [31, 51, 9, 4], [34, 42, 13, 5], [30, 32, 18, 6], [33, 20, 23, 7], [31, 10, 27, 7]] as const) {
+      c.part(ellipse(x, y, rx, ry), GLASS, { shade: 'round', depth: ry });
+      c.fill(ellipse(x, y - ry * 0.3, rx * 0.68, ry * 0.36), B[0]);
+      if (y !== 32) continue;
+      c.part(seg(f(0, 0), f(59, 0), 2.6), WOOD, { shade: 'round', depth: 2.5 });
+      c.part(seg(f(0, 0), f(6, 0), 3), IRON, { shade: 'round' });
+      c.part(seg(f(53, 0), f(59, 0), 3), IRON, { shade: 'round' });
+    }
+  }),
+  // A sword held point up, its steel alight in blue.
+  'Primed Blade': draw((c) => {
+    const f = frame(32, 60, -90);
+    c.part(fpoly(f, [[16, -11], [42, -10], [61, 0], [42, 10], [16, 11]]), BLUE, { shade: 'flat', tone: -1 });
+    c.part(seg(f(1, 0), f(12, 0), 2.6), LEATHER, { shade: 'round' });
+    for (let u = 4; u < 12; u += 3) c.line(f(u, -2.6), f(u + 1, 2.6), W[0]);
+    blade(c, f, [[15, -5.5], [46, -4.8], [57, 0], [46, 4.8], [15, 5.5]], 18, 48, GLASS);
+    c.part(fpoly(f, [[12, -15], [16.5, -13], [16.5, 13], [12, 15]]), GOLD, { depth: 1.5 });
+    c.part(circle(...f(1, 0), 3.6), GOLD, { shade: 'round', depth: 3 });
+    // Light sparking off it, and rays of it at each side.
+    for (const s of [-1, 1]) {
+      c.part(seg([32 + s * 17, 34], [32 + s * 24, 37], 1.3), BLUE, { shade: 'flat', tone: 1 });
+      c.part(seg([32 + s * 16, 24], [32 + s * 26, 22], 1.3), BLUE, { shade: 'flat', tone: 1 });
+      c.part(seg([32 + s * 13, 14], [32 + s * 20, 7], 1.3), BLUE, { shade: 'flat', tone: 1 });
+    }
+  }),
+  // A wide crescent of rose light flying to the upper right, its wake behind it.
+  'Crescent Wave': draw((c) => {
+    const f = frame(25, 39, DIAG);
+    for (const [v, a, b] of [[-13, -8, 9], [0, -22, 12], [13, -8, 9]] as const) c.part(fpoly(f, [[a, v], [b, v - 2.4], [b, v + 2.4]]), ROSE, { shade: 'flat', tone: -1 });
+    c.part(crescent(27, 37, 30, DIAG, 15, 30), ROSE, { shade: 'round', depth: 4, tone: -1 });
+    c.part(crescent(28, 36, 27.5, DIAG, 11, 28.5), ROSE, { shade: 'flat', outline: false });
+    c.part(crescent(29, 35, 25, DIAG, 5.5, 26), ROSE, { shade: 'flat', tone: 1, outline: false });
+  }),
+  // One sword in three places at once: the cuts before and after it in mint.
+  Flurry: draw((c) => {
+    for (const deg of [-85, -5, -65, -25]) blade(c, frame(10, 54, deg), [[17, -3.6], [44, -3], [52, 0], [44, 3], [17, 3.6]], 0, 0, MINT, false);
+    sword(c, { at: [10, 54], deg: DIAG, guard: 15, tip: 65, half: 4, halfTip: 3.2, guardHalf: 9, pommel: 3.8, wrap: true });
+  }),
+  // A dagger driven into a heart, drinking from it.
+  'Life Link': draw((c) => {
+    c.part(heart(28, 36, 23), RED, { shade: 'round', depth: 11 });
+    c.part(circle(15, 26, 2.6), RED, { shade: 'flat', tone: 2, outline: false });
+    const f = frame(60, 4, 135);
+    c.part(seg(f(2, 0), f(13, 0), 2.6), LEATHER, { shade: 'round' });
+    for (let u = 5; u < 13; u += 3) c.line(f(u, -2.6), f(u + 1, 2.6), W[0]);
+    blade(c, f, [[17, -5], [38, -4.4], [38, 4.4], [17, 5]], 19, 37, STEEL);
+    c.part(fpoly(f, [[13, -10], [17, -9], [17, 9], [13, 10]]), GOLD, { depth: 1.5 });
+    c.part(circle(...f(1, 0), 3.4), GOLD, { shade: 'round', depth: 3 });
+    // The wound's dark lip over the blade, and what runs out of it.
+    c.fill(fpoly(f, [[37, -7], [40, -6], [40, 6], [37, 7]]), R[0]);
+    c.part(union(circle(51, 54, 4.6), poly([[51, 43], [55, 52], [47, 52]])), RED, { shade: 'round', depth: 4 });
+  }),
+  // A golden shield giving off light.
+  Aegis: draw((c) => {
+    for (let i = 0; i < 12; i++) {
+      const f = frame(32, 32, i * 30 + 15);
+      c.part(fpoly(f, [[18, -4], [i % 2 ? 31 : 28, 0], [18, 4]]), GOLD, { shade: 'flat', tone: 1 });
+    }
+    const shield = (k: number) => poly(([[-19, -20], [0, -24], [19, -20], [19, 0], [13, 14], [0, 25], [-13, 14], [-19, 0]] as Pt[]).map(([x, y]) => [32 + x * k, 32 + y * k] as Pt));
+    c.part(shield(1), GOLD, { shade: 'round', depth: 4 });
+    c.part(shield(0.72), GOLD, { shade: 'round', depth: 9, tone: 0 });
+    // Its device: a white sun.
+    c.part(union(spikes(32, 31, 5, 5, 4, 0, 3), circle(32, 31, 5)), BONE, { shade: 'flat', tone: 1 });
+  }),
+  // A flail's spiked ball, burning.
+  Hellfire: draw((c) => {
+    c.part(flame(32, 62, 26, 60), FIRE, { shade: 'round', depth: 6 });
+    c.part(flame(32, 60, 19, 45), FIRE, { shade: 'flat', tone: 1, outline: false });
+    c.part(flame(32, 59, 15, 36), FIRE, { shade: 'flat', tone: 2, outline: false });
+    c.part(spikes(32, 44, 10, 5, 8, Math.PI / 8, 2.6), STEEL, { depth: 1.5 });
+    c.part(circle(32, 44, 10.5), IRON, { shade: 'round', depth: 7 });
+    c.part(circle(28, 40, 2), FIRE, { shade: 'flat', tone: 2, outline: false });
+  }),
+  // A hammer head slammed down, the ground split and thrown up round it.
+  Earthshaker: draw((c) => {
+    c.part(seg([32, 2], [32, 20], 3), WOOD, { shade: 'round', depth: 3 });
+    // The slabs of ground, tipped up from the middle, over the light in the cracks between them.
+    c.part(poly([[8, 44], [56, 44], [50, 60], [14, 60]]), FIRE, { shade: 'flat', tone: 1 });
+    c.part(poly([[1, 38], [17, 46], [13, 61], [1, 61]]), WOOD, { depth: 2.5 });
+    c.part(poly([[63, 38], [47, 46], [51, 61], [63, 61]]), WOOD, { depth: 2.5 });
+    c.part(poly([[21, 47], [31, 50], [28, 61], [17, 61]]), WOOD, { depth: 2, tone: -1 });
+    c.part(poly([[43, 47], [34, 50], [32, 61], [47, 61]]), WOOD, { depth: 2, tone: -1 });
+    c.part(rect(18, 18, 28, 20), IRON, { depth: 3 });
+    c.part(poly([[14, 35], [50, 35], [52, 46], [12, 46]]), STEEL, { depth: 2 });
+    c.part(poly([[14, 13], [50, 13], [48, 20], [16, 20]]), STEEL, { depth: 2 });
+    for (const x of [25, 32, 39]) c.part(circle(x, 27.5, 1.8), STEEL, { shade: 'flat', tone: 2 });
+    // Stones thrown clear.
+    c.part(poly([[3, 24], [9, 21], [12, 27], [6, 31]]), WOOD, { depth: 1.5, tone: 1 });
+    c.part(poly([[61, 24], [55, 21], [52, 27], [58, 31]]), WOOD, { depth: 1.5, tone: 1 });
+    c.part(poly([[5, 9], [10, 11], [7, 15]]), WOOD, { depth: 1, tone: 1 });
+    c.part(poly([[59, 9], [54, 11], [57, 15]]), WOOD, { depth: 1, tone: 1 });
+  }),
+  // Five knives flung out in a fan.
+  'Fan of Knives': draw((c) => {
+    // Each by how far out its point is: the wide ones less, to stay on the icon.
+    for (const [deg, tip] of [[-150, 35], [-30, 35], [-120, 48], [-60, 48], [-90, 59]] as const) {
+      const f = frame(32, 61, deg);
+      const u = tip - 28;
+      // The cold light it leaves behind it.
+      if (u > 12) c.part(fpoly(f, [[8, 0], [u - 3, -1.8], [u - 3, 1.8]]), BLUE, { shade: 'flat', tone: 1 });
+      c.part(seg(f(u, 0), f(u + 8, 0), 1.9), LEATHER, { shade: 'round' });
+      blade(c, f, [[u + 10, -3.8], [u + 20, -3.4], [tip, 0], [u + 20, 3.4], [u + 10, 3.8]], u + 12, u + 21, STEEL, false);
+      c.part(fpoly(f, [[u + 7.5, -5.2], [u + 10.5, -5.2], [u + 10.5, 5.2], [u + 7.5, 5.2]]), IRON, { depth: 1 });
+    }
+  }),
+  // An iron hook on its pole, and the way what it catches goes: up, over and down behind.
+  'Hook and Fling': draw((c) => {
+    const arc: Mask = minus(meet(circle(31, 35, 29), rect(0, 0, 64, 38)), circle(31, 38, 22.5));
+    c.part(arc, GREEN, { shade: 'round', depth: 3, tone: 1 });
+    c.part(poly([[-1, 35], [17, 35], [7, 50]]), GREEN, { depth: 2, tone: 1 });
+    const f = frame(18, 61, -62);
+    c.part(seg(f(0, 0), f(27, 0), 2.4), WOOD, { shade: 'round', depth: 2.5 });
+    c.part(union(bend(f(26, 0), f(47, -2), f(41, 13), 3.2, 3), bend(f(41, 13), f(37, 20), f(28, 15), 3, 0.8)), STEEL, { shade: 'round', depth: 3 });
+    c.part(seg(f(22, 0), f(28, 0), 3.3), IRON, { shade: 'round' });
+  }),
+  // A Fighter arching back with another held over its head.
+  Suplex: draw((c) => {
+    // The one who lifts: planted legs, trunk, then arms up.
+    c.part(union(bend([28, 42], [18, 46], [19, 60], 4, 3.2), bend([34, 42], [45, 46], [44, 60], 4, 3.2)), LEATHER, { shade: 'round', depth: 4 });
+    c.part(union(seg([15, 60], [20, 60], 2.6), seg([44, 60], [49, 60], 2.6)), IRON, { shade: 'round' });
+    c.part(poly([[21, 26], [42, 26], [38, 45], [25, 45]]), RED, { shade: 'round', depth: 6 });
+    c.part(rect(24, 41, 15, 4), GOLD, { depth: 1 });
+    // The one held, laid across: legs hanging one side, head the other.
+    c.part(union(bend([42, 10], [54, 7], [57, 21], 3.4, 2.6), bend([42, 13], [50, 12], [49, 25], 3.2, 2.4)), IRON, { shade: 'round', depth: 3 });
+    c.part(seg([20, 11], [42, 11], 6), BLUE, { shade: 'round', depth: 6 });
+    c.part(bend([19, 13], [12, 17], [12, 26], 2.4, 2), BLUE, { shade: 'round', depth: 2 });
+    c.part(circle(9, 10, 5.2), BONE, { shade: 'round', depth: 5 });
+    c.part(union(bend([23, 29], [14, 26], [21, 15], 3, 2.7), bend([40, 29], [49, 26], [41, 15], 3, 2.7)), BONE, { shade: 'round', depth: 3 });
+    c.part(circle(31.5, 24, 5.6), BONE, { shade: 'round', depth: 5 });
+  }),
+};
+
+/** The generic Special: a burst of gold. */
+export const GENERIC_SPECIAL_ART = draw((c) => {
+  c.part(union(spikes(32, 32, 12, 18, 8, Math.PI / 8, 5), circle(32, 32, 13)), GOLD, { depth: 3 });
+  c.part(circle(32, 32, 7), RED, { shade: 'round', depth: 6 });
 });

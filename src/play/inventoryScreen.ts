@@ -22,7 +22,9 @@ import type { Activity } from '../net';
 import type { FighterState, InventoryCombine, InventoryPlace, InventoryRef, InventoryTarget, ItemCombinedEvent } from '../sim';
 import { destroyXp, type Grade, type TuningData } from '../tuning';
 import { gradeBadgeEl, setGrade } from './gradeLook';
-import { canPlace, canStageCombine, combineLock, combineNote, placeRefusal, stageRefusal, combineOutcome, type CombineOutcome, specialOptions, inventoryView, inventoryViewKey, upgradesView, upgradesViewKey, type ActionView, type SpecialOption, type DelverContext, type InventoryView, type ItemView, type SlotView, type UpgradesView, type UpgradeView } from './inventoryView';
+import { iconSpan } from './dom';
+import { specialIcon } from './icons';
+import { TRAIT_LINE, canPlace, canStageCombine, combineLock, combineNote, placeRefusal, stageRefusal, combineOutcome, type CombineOutcome, specialOptions, inventoryView, inventoryViewKey, upgradesView, upgradesViewKey, type ActionView, type SpecialOption, type DelverContext, type InventoryView, type ItemView, type SlotView, type UpgradesView, type UpgradeView } from './inventoryView';
 import { characterSheet, characterSheetKey, type StatView } from './characterSheet';
 import { cursor } from './cursors';
 import { namedItemSound, type ItemSound, type UiSound } from '../audio/ui';
@@ -114,7 +116,8 @@ ${FORGE_CSS}
 .inv-choice-picks { display: flex; flex-wrap: wrap; gap: 0.6rem; margin: 0.7rem 0; }
 .inv-choice-pick { flex: 1 1 14rem; display: flex; flex-direction: column; gap: 0.3rem; padding: 0.7rem; text-align: left; font: 1.15rem/1.2 var(--font-body); color: #fff; background: var(--panel-2); border: calc(var(--px) * 2) solid #000; box-shadow: inset var(--px) var(--px) 0 var(--line-2); ${cursor('click')} }
 .inv-choice-pick:hover, .inv-choice-pick:focus-visible { border-color: #ffd56a; outline: none; }
-.inv-choice-name { font-size: 1.4rem; color: var(--gold-2); }
+.inv-choice-name { display: flex; align-items: center; gap: 0.5rem; font-size: 1.4rem; color: var(--gold-2); }
+.inv-choice-name .special-icon { width: 3rem; height: 3rem; }
 .inv-choice-from { font-size: 1rem; color: var(--muted); }
 .inv-choice-cancel { min-height: 2.4rem; padding: 0.2rem 0.9rem; font: 1.15rem var(--font-body); color: #fff; background: #0d0a14; border: var(--px) solid #000; box-shadow: inset var(--px) var(--px) 0 var(--line-2); ${cursor('click')} }
 .inv-screen.dragging .no-drop { opacity: 0.3; }
@@ -789,7 +792,9 @@ export class InventoryScreen {
         const pick = el('button', 'inv-choice-pick');
         pick.type = 'button';
         pick.dataset.special = o.slot;
-        pick.append(el('span', 'inv-choice-name', o.name), el('span', 'inv-choice-words', o.words), el('span', 'inv-choice-from', `From your ${o.from}`));
+        const name = el('span', 'inv-choice-name');
+        name.append(...(o.icon ? [iconSpan('special-icon', o.icon)] : []), o.name);
+        pick.append(name, el('span', 'inv-choice-words', o.words), el('span', 'inv-choice-from', `From your ${o.from}`));
         pick.addEventListener('click', () => {
           this.sound('click');
           this.endChoice();
@@ -879,7 +884,7 @@ export class InventoryScreen {
   private showTip(key: string): boolean {
     const item = this.items.get(key);
     if (item) {
-      this.fillTip('inv-tip-name', item.label, item.lines, item.grade);
+      this.fillTip('inv-tip-name', item.label, item.lines, item.grade, item.special);
       return true;
     }
     const stat = this.stats.get(key);
@@ -893,9 +898,14 @@ export class InventoryScreen {
     return namedItemSound(this.last?.tuning ?? { consumables: [] }, item.kind, item.name);
   }
 
-  /** The tooltip's text: its title (an item's name in its Grade's colour, or a number and its value), then its lines. */
-  private fillTip(titleClass: string, title: string, lines: readonly string[], grade: Grade = 1): void {
-    this.tip.replaceChildren(setGrade(el('div', titleClass, title), grade), ...lines.map((line) => el('div', 'inv-tip-line', line)));
+  /** The tooltip's text: its title (an item's name in its Grade's colour, or a number and its value), then its lines, the icon of a Weapon's Special (`special`) by its own. */
+  private fillTip(titleClass: string, title: string, lines: readonly string[], grade: Grade = 1, special?: string): void {
+    this.tip.replaceChildren(setGrade(el('div', titleClass, title), grade), ...lines.map((line, i) => {
+      if (special === undefined || i !== TRAIT_LINE) return el('div', 'inv-tip-line', line);
+      const row = el('div', 'inv-tip-line special-line');
+      row.append(iconSpan('special-icon', specialIcon(special)), el('span', '', line));
+      return row;
+    }));
     this.tip.hidden = false;
   }
 
