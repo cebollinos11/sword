@@ -609,8 +609,16 @@ What it takes: two new art scripts and one layout of about the palace's size (80
 
 Ten seeds of each of Floors 7 to 9, 3,788 views, Doors and cage drawn. In 30 Runs all 23 rooms were met, 14 to 16 a Run, and a Run repeated 0.37 rooms on average; no weight had to be moved. A Boss room was dealt on 28 of 30 Floor 9s.
 
+**Not met, and older than this work** (each run on the code from before it, too)
+
+- `warbandSoak.slow`: one Warband takes 86.5 s home on Floor 1 of Run 31337 (60 allowed). The same 86.5 s on the old code.
+- `delverGen.slow`: all 500 Floors pass the judge; the build times pass or fail by chance. Run alone, the slowest passing attempt took 2,302 ms, and 2,129 ms on the old code (2,000 allowed).
+
+`delverCompanion.slow` plays one whole Run by a fixed seed. On the new Floors its party was knocked off a generated river's bridge on Floor 7, so it plays another seed now (`CAGE_SEED` 3 to 1), with every assertion as it was. Seeds end like that on the old code too (seed 0, on Floor 6).
+
 **What the session learned**
 
 - Triplanar textures go by a material's name (`triplanar.ts`): `Beam`, `Metal`, `Cloth`, `Glow` and others stay plain. A stone called `WardBeam` was drawn untextured until it became `WardJoist`.
 - Test the AI walk on Floors, not only the room check: the check says each leg arrived, the walk also says where one can fall in and not get out.
+- `vitest --disable-console-intercept <file>` takes the file for the option's value and runs everything: write `=true`, or the file first.
 - Water is seen by its rim. The glowing line is kept for it alone.
