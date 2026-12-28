@@ -167,7 +167,7 @@ const KEYS: readonly (readonly [string, string])[] = [
   ['A or D + Space', 'Cartwheel: a quick leap to that side, to get off the path of a throw. You can attack in it, or take off winding up or holding a swing and let go in the air; you cannot block or steer, and hit in the air, you are knocked down (with W held too: a running Jump)'],
   ['A or D (knocked down)', 'Recovery Roll: once you lie on the ground, roll away to that side and get up sooner (you can still be hit)'],
   ['C or Left Ctrl (hold)', 'Crouch'],
-  ['F', 'Kick'],
+  ['F', 'Kick: a boot to the chest. Close to an enemy lying knocked down, a Stomp instead'],
   ['Q (Arming Sword)', 'Special, the Primed Blade: press to switch it on (your blade glows) or off. While it is on, the next blade you Block is caught and wrenched out of your enemy\'s hand, unless someone hits you first. Only that costs Rage, half the bar, which you need in hand to switch it on'],
   ['Q (Longsword)', 'Special, the Crescent Wave: hold to wind up a right swing, your blade burning rose, and let go once it flares, after a second or whenever you like. The swing sends a wide wave of light flying far, to where your crosshair is, cutting everyone it meets. Let go sooner and nothing happens. Swing standing and it flies high: they duck under it. Swing crouched and it flies low: they jump over it. Only a shield Blocks it. It costs its Rage, half the bar, as it leaves'],
   ['Q (Twin Swords)', 'Special, Flurry: for 5 seconds your swings are much faster, one straight into the next while you hold attack'],

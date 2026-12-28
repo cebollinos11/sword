@@ -52,7 +52,7 @@ export function bloodlessHits(duel: Partial<Pick<SimState, 'arena' | 'crowd'>>, 
 }
 
 /** A Kick's burst by its outcome: a Knockdown at full strength, a Shove a light tap, one resisted (a Buckler Rim) between. */
-const KICK_STRENGTH = { Knockdown: 1, Resisted: 0.75, Shove: 0.5 } as const;
+const KICK_STRENGTH = { Knockdown: 1, Resisted: 0.75, Shove: 0.5, Stomp: 0.8 } as const;
 /** A Punch bursts as a light Kick does. */
 const PUNCH_STRENGTH = 0.4;
 /** A Kick's ring: it opens from this radius (m) to `KICK_RING_TO` × its strength over `KICK_RING_LIFE` seconds, fading. */
@@ -158,7 +158,8 @@ export function impactBursts(duel: Pick<SimState, 'events' | 'fighters'>, tuning
       const push = kickPush(duel, e.attacker, e.defender);
       const [kicker, victim] = [duel.fighters[e.attacker], duel.fighters[e.defender]];
       // The leg often meets the body shin first, low and short of it: the burst belongs on the body, as high as the foot ends up.
-      const point = kicker && victim ? { x: victim.position.x - push.x * KICK_BODY, y: Math.max(e.point.y, kicker.kickLeg.toe.y) + KICK_RISE, z: victim.position.z - push.z * KICK_BODY } : e.point;
+      // A Stomp's is where the foot came down.
+      const point = kicker && victim && e.outcome !== 'Stomp' ? { x: victim.position.x - push.x * KICK_BODY, y: Math.max(e.point.y, kicker.kickLeg.toe.y) + KICK_RISE, z: victim.position.z - push.z * KICK_BODY } : e.point;
       bursts.push({ kind: 'Kick', point, strength: KICK_STRENGTH[e.outcome], push });
       continue;
     }
@@ -232,7 +233,7 @@ export function dustPuffs(tick: number, duel: Pick<SimState, 'events' | 'fighter
       if (!point) continue;
       // One that knocks it down throws up a full puff, dragged along with it.
       const push = kickPush(duel, e.attacker, e.defender);
-      puffs.push(e.outcome === 'Knockdown' ? { kind: 'Shove', point, strength: 1, kick: { x: push.x * KICK_DUST, z: push.z * KICK_DUST } } : { kind: 'Shove', point, strength: 0.6 });
+      puffs.push(e.outcome === 'Stomp' ? { kind: 'Down', point: { x: e.point.x, y: point.y, z: e.point.z }, strength: 0.8 } : e.outcome === 'Knockdown' ? { kind: 'Shove', point, strength: 1, kick: { x: push.x * KICK_DUST, z: push.z * KICK_DUST } } : { kind: 'Shove', point, strength: 0.6 });
     } else if (e.type === 'ShockHit') {
       // Struck off the ground itself: a full puff from under it, thrown away from the slam.
       const point = feet(e.defender);

@@ -1664,7 +1664,7 @@ describe('AI Stage 2: team coordination (docs/plans/ai-behaviour.md)', { timeout
     const t: TuningData = { ...repo, dagger: { ...repo.dagger, count: 3 }, disarm: { ...repo.disarm, distance: 3, shoulderAngle: 0 } };
     const teammateHits = (teamwork: number) => {
       let n = 0;
-      for (let seed = 1; seed <= 8; seed++) {
+      for (let seed = 1; seed <= 24; seed++) {
         const start = createMatch(t, { bestOf: 1, seed, arena: 'library', teams: [0, 0, 1] });
         // No Cartwheel Attacks: they reshuffle these seeded fights too (that they spare a teammate is in aiCartwheel.test.ts). Nor a Primed Blade (over 60 seeds a
         // team Hits its own in 5 fights with it, in 7 without).
@@ -1674,9 +1674,11 @@ describe('AI Stage 2: team coordination (docs/plans/ai-behaviour.md)', { timeout
       }
       return n;
     };
-    // Not never: about one such fight in twelve has one (measured over 80 seeds).
-    expect(teammateHits(1)).toBeLessThanOrEqual(1);
-    expect(teammateHits(0)).toBeGreaterThan(5);
+    // Not never: over 80 seeds 5 such fights had one before the chest Kick and 8 after, so it is judged over enough fights not to hang on one.
+    const together = teammateHits(1);
+    const apart = teammateHits(0);
+    expect(together).toBeLessThanOrEqual(5);
+    expect(apart).toBeGreaterThan(3 * together);
   });
 
   /** Two AIs (Fighters 0 and 1) against two idle dummies, both nearest the first (Fighter 2); `hp` is its HP fraction. */

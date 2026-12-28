@@ -135,8 +135,13 @@ export interface KickAction {
   readonly phase: AttackPhase;
   /** True once this Kick's leg sweep has connected; a Kick lands at most once. */
   readonly landed: boolean;
-  /** Ticks of extra Recovery (`kick.whiffRecovery`) still to hold the pose for, once Recovery was reached without landing; absent until then. */
+  /**
+   * What is left (Ticks, not whole) of the extra Recovery (`kick.whiffRecovery`) of a Kick that landed nothing, once it is in Recovery; absent until
+   * then. It is spread over the Recovery, which plays slower: the playhead's Ticks left and these are always the whole Ticks still to go.
+   */
   readonly whiff?: number;
+  /** Present (true) on a Stomp: a Kick started at an enemy lying in a Knockdown, the foot brought down on it (the `Stomp` Motion). */
+  readonly stomp?: true;
 }
 
 /** One of a Fighter's hands. */

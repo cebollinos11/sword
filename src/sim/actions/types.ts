@@ -13,6 +13,8 @@ export interface ActionContext {
   /** The ground the Fighter is over, its shut Doors as Walls. */
   readonly arena: ArenaGeometry;
   readonly emit: Emit;
+  /** Every Fighter as last Tick left it (the Fighter itself among them). */
+  readonly others: readonly FighterState[];
 }
 
 /** The result of one Tick of an Action: the (possibly new) Action and its Motion playhead. */

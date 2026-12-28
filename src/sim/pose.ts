@@ -108,6 +108,15 @@ export const disarmed = (f: FighterState, tuning: TuningData): FighterState => w
  */
 const solvedPoses = new WeakMap<FighterState, { readonly tuning: TuningData; readonly pose: SkeletonPose }>();
 
+/** `targets` of a Stomp that landed: while the foot is out ahead, on the body, its ankle stays at least `rest` high, so it stands on it rather than goes through. */
+function stompedOn(targets: PoseTargets, rest: number): PoseTargets {
+  const foot = targets.kickFoot;
+  if (!foot) return targets;
+  // Let go of as the foot comes back in under the Fighter.
+  const floor = rest * Math.min(1, Math.max(0, (foot.z - 0.1) / 0.25));
+  return foot.y >= floor ? targets : { ...targets, kickFoot: { ...foot, y: floor } };
+}
+
 /**
  * The Motion targets a Fighter plays: its playback, and for a Whirlwind Spin blended toward the low Spin Motion's pose (its last Tick) by
  * the Fighter's `crouch`, so the blade sweeps high standing and low crouched, and rises and falls as Crouch is let go or held. The low
@@ -117,6 +126,7 @@ const solvedPoses = new WeakMap<FighterState, { readonly tuning: TuningData; rea
 function playedTargets(f: FighterState, tuning: TuningData): PoseTargets {
   const targets = playbackTargets(tuning, f.weapon, f.motion);
   const a = f.action;
+  if (a.kind === 'Kick' && a.stomp && a.landed) return stompedOn(targets, tuning.kick.stompRest);
   if (a.kind !== 'Whirlwind' || f.crouch === 0) return targets;
   const blend = motionBlendTicks(tuning);
   const ramp = a.phase === 'Spin' ? Math.min(1, (a.ticks + 1) / blend) : a.phase === 'Recovery' ? Math.max(0, 1 - (a.ticks + 1) / blend) : 0;

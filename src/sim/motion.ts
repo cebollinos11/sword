@@ -7,7 +7,7 @@
  * a channel no key sets stays at the rest pose. A channel a key links to the
  * guard ("idle") takes the guard's value there.
  */
-import { guardKey, weaponByName, weaponMotion, type BodyTarget, type Ease, type FootPlant, type HandTarget, type HipTarget, type Motion, type OffHandTarget, type PoseKey, type SkeletonTuning, type TorsoTarget, type TuningData, type WeaponTempo } from '../tuning';
+import { guardKey, weaponByName, weaponMotion, type BodyTarget, type Ease, type FootPlant, type HandTarget, type HipTarget, type KickFootTarget, type Motion, type OffHandTarget, type PoseKey, type SkeletonTuning, type TorsoTarget, type TuningData, type WeaponTempo } from '../tuning';
 import { secondsToTicks, TICK_RATE } from './constants';
 import type { MotionPlayback } from './state';
 import { authoredSeconds, motionTempo, unshiftedTick } from './tempo';
@@ -26,7 +26,7 @@ export interface PoseTargets {
   readonly leftFoot: FootPlant;
   readonly rightFoot: FootPlant;
   /** The right ankle (Fighter-local, y up) while the Motion owns that foot (a Kick); absent when the Gait has it. */
-  readonly kickFoot?: Vec3;
+  readonly kickFoot?: KickFootTarget;
   /** The whole body tilted back and lowered (lying down); absent means upright. */
   readonly body?: BodyTarget;
 }
@@ -64,6 +64,9 @@ export function ease(kind: Ease, u: number): number {
 
 const num = (a: number, b: number, t: number) => a + (b - a) * t;
 
+/** The flex (degrees, `KickFootTarget.flex`) of a foot standing flat on the floor in the guard. */
+const PLANTED_FLEX = 98;
+
 const LERP: { readonly [C in keyof PoseTargets]-?: (a: Value<C>, b: Value<C>, t: number) => Value<C> } = {
   rightHand: (a: HandTarget, b: HandTarget, t: number): HandTarget => ({
     position: lerp(a.position, b.position, t),
@@ -81,7 +84,11 @@ const LERP: { readonly [C in keyof PoseTargets]-?: (a: Value<C>, b: Value<C>, t:
   hipTurn: num,
   leftFoot: (a: FootPlant, b: FootPlant, t: number): FootPlant => ({ x: num(a.x, b.x, t), z: num(a.z, b.z, t) }),
   rightFoot: (a: FootPlant, b: FootPlant, t: number): FootPlant => ({ x: num(a.x, b.x, t), z: num(a.z, b.z, t) }),
-  kickFoot: (a: Vec3, b: Vec3, t: number): Vec3 => lerp(a, b, t),
+  kickFoot: (a: KickFootTarget, b: KickFootTarget, t: number): KickFootTarget => {
+    const at = lerp(a, b, t);
+    // Beside a flexed foot, one with no flex of its own is a planted one: flat on the floor.
+    return a.flex === undefined && b.flex === undefined ? at : { ...at, flex: num(a.flex ?? PLANTED_FLEX, b.flex ?? PLANTED_FLEX, t) };
+  },
   body: (a: BodyTarget, b: BodyTarget, t: number): BodyTarget => ({
     tilt: num(a.tilt, b.tilt, t),
     drop: num(a.drop, b.drop, t),
@@ -168,7 +175,7 @@ export function sampleMotion(motion: Motion, time: number, skeleton: SkeletonTun
 }
 
 /** The optional channels as an object holding only those that are set, so a Motion without them yields the same targets as before. */
-function optionalChannels(kickFoot: Vec3 | undefined, body: BodyTarget | undefined, hipTurn: number | undefined): Pick<PoseTargets, 'kickFoot' | 'body' | 'hipTurn'> {
+function optionalChannels(kickFoot: KickFootTarget | undefined, body: BodyTarget | undefined, hipTurn: number | undefined): Pick<PoseTargets, 'kickFoot' | 'body' | 'hipTurn'> {
   return { ...(kickFoot && { kickFoot }), ...(body && { body }), ...(hipTurn !== undefined && { hipTurn }) };
 }
 
@@ -209,7 +216,7 @@ export function scaleTargets(targets: PoseTargets, height: number, thick: number
     leftFoot: foot(targets.leftFoot),
     rightFoot: foot(targets.rightFoot),
     ...(hipTurn !== undefined && { hipTurn }),
-    ...(kickFoot && { kickFoot: at(kickFoot) }),
+    ...(kickFoot && { kickFoot: { ...kickFoot, ...at(kickFoot) } }),
     ...(body && { body: { ...body, drop: body.drop * height, ...(body.pivot !== undefined && { pivot: body.pivot * height }) } }),
   };
 }

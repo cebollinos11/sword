@@ -209,7 +209,7 @@ export function landsInTime(ctx: AiContext, self: FighterState, target: Sighting
 export function openingLeft(ctx: AiContext, o: Sighting): number {
   const a = o.action;
   if (a.kind === 'Attack') return seenTimings(ctx, o, a.direction).end - (a.chain?.tick ?? o.motionTick);
-  if (a.kind === 'Kick') return kickTimings(ctx.tuning, o.weapon).end - o.motionTick + (a.landed ? 0 : (a.whiff ?? ctx.tuning.kick.whiffRecovery));
+  if (a.kind === 'Kick') return kickTimings(ctx.tuning, o.weapon, a.stomp).end - o.motionTick + (a.landed ? 0 : (a.whiff ?? ctx.tuning.kick.whiffRecovery));
   if (a.kind === 'Stagger') return staggerTicks(ctx.tuning, o.weapon, a) - o.motionTick;
   if (a.kind === 'Throw' && a.rope) {
     // About what its hook, or whom that caught, may still have to go.

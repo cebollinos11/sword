@@ -3,16 +3,22 @@
  * (`kickFoot` owns the right foot). Phase boundaries come from the Motion's
  * `windUpEnd` and `releaseEnd` markers, as for an Attack, but a Kick never
  * holds its Wind-up and cannot be cancelled. A Kick that reaches Recovery
- * without having landed holds its final pose for `kick.whiffRecovery` more Ticks.
+ * without having landed takes `kick.whiffRecovery` more Ticks to recover, its Motion playing slower.
+ *
+ * Started at an enemy lying in a Knockdown (`stompSpot`), it is a Stomp: the same Action with the Stomp Motion, which lifts the knee high,
+ * steps in and brings the foot down on the body.
  */
 import { weaponMotion, type TuningData } from '../../tuning';
 import { secondsToTicks } from '../constants';
 import type { Action, AttackPhase, KickAction } from '../state';
+import { stompSpot } from './stomp';
 import { IDLE_ACTION, IDLE_MOTION } from './idleAction';
 import type { ActionContext, ActionHandler, ActionStarter, ActionUpdate } from './types';
 
 /** The Motion that animates (and times) a Kick. */
 export const KICK_MOTION = 'Kick';
+/** The Motion that animates (and times) a Stomp. */
+export const STOMP_MOTION = 'Stomp';
 
 /** Crouched deeper than this, a Fighter cannot start a Kick. */
 export const KICK_MAX_CROUCH = 0.5;
@@ -27,16 +33,17 @@ export interface KickTimings {
   readonly end: number;
 }
 
-/** Phase boundaries of the Kick of a Fighter wielding `weapon` (its Motion override, if any, sets them). */
-export function kickTimings(tuning: TuningData, weapon: string): KickTimings {
-  const motion = weaponMotion(tuning, weapon, KICK_MOTION);
-  if (!motion) throw new Error(`No Motion "${KICK_MOTION}" for the Kick`);
+/** Phase boundaries of the Kick (or `stomp`) of a Fighter wielding `weapon` (its Motion override, if any, sets them). */
+export function kickTimings(tuning: TuningData, weapon: string, stomp = false): KickTimings {
+  const name = stomp ? STOMP_MOTION : KICK_MOTION;
+  const motion = weaponMotion(tuning, weapon, name);
+  if (!motion) throw new Error(`No Motion "${name}" for the Kick`);
   const { windUpEnd, releaseEnd } = motion.markers;
-  if (windUpEnd === undefined || releaseEnd === undefined) throw new Error(`Kick Motion "${KICK_MOTION}" needs windUpEnd and releaseEnd markers`);
+  if (windUpEnd === undefined || releaseEnd === undefined) throw new Error(`Kick Motion "${name}" needs windUpEnd and releaseEnd markers`);
   return { windUpEnd: secondsToTicks(windUpEnd), releaseEnd: secondsToTicks(releaseEnd), end: secondsToTicks(motion.duration) };
 }
 
-const play = (action: KickAction, tick: number): ActionUpdate => ({ action, motion: { name: KICK_MOTION, tick } });
+const play = (action: KickAction, tick: number): ActionUpdate => ({ action, motion: { name: action.stomp ? STOMP_MOTION : KICK_MOTION, tick } });
 
 /**
  * Pressing kick starts a Kick: not while crouched. (`startAction` already refuses anything in the air
@@ -45,7 +52,8 @@ const play = (action: KickAction, tick: number): ActionUpdate => ({ action, moti
 export const startKick: ActionStarter = (f, intent, ctx) => {
   if (intent.kick !== true || f.crouch > KICK_MAX_CROUCH) return null;
   ctx.emit({ type: 'KickPhase', fighter: ctx.fighter, phase: 'Wind-up' });
-  return play({ kind: 'Kick', phase: 'Wind-up', landed: false }, 0);
+  const stomp = stompSpot(f, intent.face ?? f.facing, ctx.others, ctx.tuning, true) !== null;
+  return play({ kind: 'Kick', phase: 'Wind-up', landed: false, ...(stomp && { stomp: true as const }) }, 0);
 };
 
 function enter(a: KickAction, phase: AttackPhase, tick: number, ctx: ActionContext): ActionUpdate {
@@ -55,7 +63,7 @@ function enter(a: KickAction, phase: AttackPhase, tick: number, ctx: ActionConte
 
 export const updateKick: ActionHandler<KickAction> = (f, _intent, ctx) => {
   const a = f.action;
-  const t = kickTimings(ctx.tuning, f.weapon);
+  const t = kickTimings(ctx.tuning, f.weapon, a.stomp);
   const tick = f.motion.tick;
   switch (a.phase) {
     case 'Wind-up':
@@ -63,10 +71,14 @@ export const updateKick: ActionHandler<KickAction> = (f, _intent, ctx) => {
     case 'Release':
       return enter(a, tick + 1 >= t.releaseEnd ? 'Recovery' : 'Release', tick + 1, ctx);
     case 'Recovery': {
-      // A Kick that landed nothing is open for longer: the pose is held while `whiff` counts down. Checked here, not on the
-      // Tick Recovery began, so a Kick that lands on its last Release Tick is not punished.
-      if (!a.landed && (a.whiff === undefined || a.whiff > 0)) {
-        return play({ ...a, whiff: (a.whiff ?? ctx.tuning.kick.whiffRecovery) - 1 }, tick);
+      // A Kick that landed nothing is open for longer: its Recovery plays slower, `whiff` running down along with it, rather than freeze.
+      // Checked here, not on the Tick Recovery began, so a Kick that lands on its last Release Tick is not punished.
+      const extra = ctx.tuning.kick.whiffRecovery;
+      if (!a.landed && extra > 0) {
+        const recovery = t.end - t.releaseEnd;
+        const left = Math.round(t.end - tick + (a.whiff ?? extra)) - 1;
+        if (left <= 0) return { action: IDLE_ACTION, motion: IDLE_MOTION };
+        return play({ ...a, whiff: (left * extra) / (recovery + extra) }, t.end - (left * recovery) / (recovery + extra));
       }
       if (tick + 1 >= t.end) return { action: IDLE_ACTION, motion: IDLE_MOTION };
       return play(a, tick + 1);

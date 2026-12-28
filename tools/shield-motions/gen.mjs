@@ -16,7 +16,7 @@
  *   arm cuts past it, not through it (`ATTACK_SHIELD`).
  * - BlockOverhead, BlockLeft, BlockRight, BlockThrust: one pose for all four (a shield Blocks every Direction, so its Block shows none): the
  *   shield raised over the chest and chin, the sword drawn back beside it, upright and clear of the shield's rim (`BLOCK_*`).
- * - Every other Motion played with the shield on the arm (Kick, Recoil, the Staggers, Jumps and falls, Knockdowns and rolls, the
+ * - Every other Motion played with the shield on the arm (Kick, Stomp, Recoil, the Staggers, Jumps and falls, Knockdowns and rolls, the
  *   Whirlwind): the shield held at the guard in the torso's frame, out further over the knees as the body crouches over (`HELD`), with a
  *   few Motions given keys of their own (`CARRY_SHIELD`). DrawHip and SheatheHip carry it only on the side of their `swap` the shield is
  *   on the arm (it hangs on the back otherwise).
@@ -115,7 +115,9 @@ const CARRY_SHIELD = {
   HookLift: [[0, v(-0.3, 1.16, 0.32)]],
   HookThrow: [[0, v(-0.3, 1.16, 0.32)], [0.6, v(-0.3, 1.16, 0.32)], [0.85, GUARD]],
   // Leaning back on the kick: the shield comes up and out to the left, off the raised thigh.
-  Kick: [[0, GUARD], [0.25, v(-0.18, 1.18, 0.27)], [0.33, v(-0.21, 1.2, 0.27)], [0.55, v(-0.21, 1.21, 0.26)], [0.7, v(-0.18, 1.19, 0.28)], [1, GUARD]],
+  Kick: [[0, GUARD], [0.1, v(-0.2, 1.2, 0.27)], [0.2, v(-0.29, 1.27, 0.27)], [0.33, v(-0.3, 1.28, 0.27)], [0.55, v(-0.28, 1.27, 0.26)], [0.7, v(-0.26, 1.24, 0.28)], [0.82, v(-0.16, 1.15, 0.29)], [1, GUARD]],
+  // The knee comes higher still on a Stomp, and the body hunches over the foot as it comes down.
+  Stomp: [[0, GUARD], [0.1, v(-0.2, 1.2, 0.27)], [0.2, v(-0.29, 1.27, 0.27)], [0.36, v(-0.3, 1.28, 0.27)], [0.46, v(-0.28, 1.24, 0.32)], [0.6, v(-0.28, 1.24, 0.32)], [0.8, v(-0.2, 1.2, 0.29)], [1.05, GUARD]],
 };
 
 const ATTACKS = { Overhead: 'overhead', Left: 'left', Right: 'right', Thrust: 'thrust' };
@@ -126,7 +128,7 @@ const CARRIED = {
   Earthshaker: 'earthshaker',
   HookReach: 'hookreach', HookLift: 'hooklift', HookThrow: 'hookthrow', HookHeldLift: 'hookheldlift', HookHeldThrow: 'hookheldthrow',
   SuplexHeldLift: 'suplexheldlift', SuplexHeldCarry: 'suplexheldcarry', SuplexHeldThrow: 'suplexheldthrow',
-  Kick: 'kick', Recoil: 'recoil', Stagger: 'stagger', StaggerLeft: 'staggerleft', StaggerRight: 'staggerright', StaggerOverhead: 'staggeroverhead',
+  Kick: 'kick', Stomp: 'stomp', Recoil: 'recoil', Stagger: 'stagger', StaggerLeft: 'staggerleft', StaggerRight: 'staggerright', StaggerOverhead: 'staggeroverhead',
   StaggerThrust: 'staggerthrust', Fall: 'fall', Land: 'land', LandSoft: 'landsoft', Backflip: 'backflip', BackflipLand: 'backflipland',
   CartwheelLeft: 'cartwheelleft', CartwheelRight: 'cartwheelright', CartwheelLand: 'cartwheelland',
   Knockdown: 'knockdown', KnockdownWall: 'knockdownwall', GetUp: 'getup', GetUpWall: 'getupwall', RecoveryRollLeft: 'recoveryrollleft',

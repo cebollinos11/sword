@@ -122,7 +122,7 @@ export interface PoseKey {
   readonly leftFoot?: FootPlant;
   readonly rightFoot?: FootPlant;
   /** The right ankle (Fighter-local, y up). While set the Motion owns that foot: the Gait leaves it alone. */
-  readonly kickFoot?: Vec3;
+  readonly kickFoot?: KickFootTarget;
   /** Tilts and lowers the whole body; absent means upright. */
   readonly body?: BodyTarget;
   /**
@@ -130,6 +130,11 @@ export interface PoseKey {
    * the playing Weapon's Idle, and the key holds no value of its own for it. Absent when none are linked.
    */
   readonly idle?: readonly PoseKeyChannel[];
+}
+
+/** The right ankle of a Motion that owns that foot, and how far (degrees) the foot is flexed up from the line of the shin: 0 (or absent) points the toes, 90 is square to it, the sole first. */
+export interface KickFootTarget extends Vec3 {
+  readonly flex?: number;
 }
 
 export interface Motion {
@@ -199,7 +204,10 @@ function poseKey(raw: unknown, where: string, duration: number): PoseKey {
   if (o.hipTurn !== undefined) key.hipTurn = finiteNumber(o, 'hipTurn', where);
   if (o.leftFoot !== undefined) key.leftFoot = foot(o.leftFoot, `${where}.leftFoot`);
   if (o.rightFoot !== undefined) key.rightFoot = foot(o.rightFoot, `${where}.rightFoot`);
-  if (o.kickFoot !== undefined) key.kickFoot = vec3(o.kickFoot, `${where}.kickFoot`);
+  if (o.kickFoot !== undefined) {
+    const k = record(o.kickFoot, `${where}.kickFoot`);
+    key.kickFoot = { ...vec3(k, `${where}.kickFoot`), ...(k.flex !== undefined && { flex: finiteNumber(k, 'flex', `${where}.kickFoot`) }) };
+  }
   if (o.body !== undefined) {
     const b = record(o.body, `${where}.body`);
     key.body = {
