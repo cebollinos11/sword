@@ -3,7 +3,7 @@ import { loadTuningData } from '../../tuning';
 import { MAX_SIZE } from '../../tuning/size';
 import type { Rect, Side } from '../../map/source';
 import { runPick } from '../dungeon';
-import { flatFloors, flatHalls, flatRooms, noLava, noRooms, noRoutes, noSetPieces, plainHalls } from './flat.testdata';
+import { flatFloors, flatHalls, flatRooms, noLava, noRooms, noRoutes, noSetPieces, plainHalls, noThemes } from './flat.testdata';
 import { FIXTURE_ROOM, FIXTURE_ROOM_RAW, withFixtureRoom } from './rooms.testdata';
 import { framedRoom, frameHalf, parseRoom, ROOM_FRAMES } from '../../tuning/delverRooms';
 import { SHORTCUT_RISE } from '../nav';
@@ -1521,7 +1521,8 @@ describe('splits and pits (Stage 7c)', () => {
 
   describe('on flatHalls', () => {
     const flat = flatHalls(bundled7c);
-    const ff = flat.delver.floor;
+    // One theme for every tier: a tier's own is told in its plan.
+    const ff = noThemes(flat).delver.floor;
     it('turns features.percent off and keeps the rest', () => {
       expect(ff.features).toEqual({ ...bundled7c.delver.floor.features, percent: 0, daisPercent: 0 });
       expect([flatRooms(bundled7c).delver.floor.features.percent, plainHalls(bundled7c).delver.floor.features.percent, flatRooms(bundled7c).delver.floor.features.daisPercent, plainHalls(bundled7c).delver.floor.features.daisPercent]).toEqual([0, 0, 0, 0]);

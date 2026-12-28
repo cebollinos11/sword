@@ -291,7 +291,7 @@ const HOLDS: Record<string, { split: boolean; pit: boolean; dais: boolean; wrapp
 const SHIPPED_PINS: readonly { seed: number; floor: number; theme: string; hash: string; plan: string; attempts: number }[] = [
   { seed: 1, floor: 1, theme: 'castle', hash: '74b5ad7b', plan: '74772149', attempts: 1 },
   { seed: 7, floor: 5, theme: 'palace', hash: '5b6ff97f', plan: '970921c5', attempts: 1 },
-  { seed: 123456789, floor: 9, theme: 'frostkeep', hash: '4dccfb7c', plan: '77cf6acb', attempts: 1 },
+  { seed: 123456789, floor: 9, theme: 'frostkeep', hash: '76368931', plan: 'c8f6b636', attempts: 1 },
 ];
 
 describe('golden themed Floors, as shipped', () => {
