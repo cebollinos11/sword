@@ -180,3 +180,8 @@ What differs from the Design:
 - **Hiding**: a Hall or modelled room is left out of a drawing by its box (`cullRooms`), not by the sphere three.js tests. The pictures are the same, for every theme.
 - **A Prisoner's cage** is one mesh and its door another, not one mesh a bar (over 200 draw calls with the palace's crossed slats). The palace's kit no longer dresses the undrawn Block inside it. The castle's still does, because tier 1 was not to change.
 
+**Checks** (2026-12-28): the kit test on ten seeds of Floors 4, 5 and 6 (`KIT_FLOORS=all`); the AI walk on 54 palace Floors, 784 legs, all arrived; the room check on all 21 rooms, no errors; 30 Runs, plans only: 9.1 different drawn rooms a Run on Floors 4 to 6, 63% modelled, all 21 met (labyrinth and causeway least). 120 castle Floors have the same plans, maps and kit pieces as before, and 17 pictures differ by no more than their flames do.
+
+Older than this work: seed 15's Floor 5 warns of two spots behind a round dais the navmesh misses; the 62 s way home in `warbandSoak.slow`; and `delverGen.slow`, whose 2 s cap on the slowest attempt is passed or missed by chance here (run alone: 2.3 s and a failure on the code before this, a pass on this; mean 700 ms).
+
+**Cost**, in a Run's light, over 591 views (every Hall and Passage of ten seeds of Floors 4 to 6): 67,000 triangles in the middle, 143,000 at most, and 112 draw calls at most. The Doors are not in those; the heaviest of four views taken with them drew 150,000. On this container's software renderer, 800 × 450, four views took 197, 223, 277 and 359 ms a frame; the same places as a castle 172, 315, 218 and 269. A palace Floor takes about 100 ms longer to start.
