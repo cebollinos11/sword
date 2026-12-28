@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { loadTuningData, parseArena, throwableTuning, type TuningData } from '../tuning';
 import { createInitialState, IDLE_INTENT, setMods, step, throwTimings, withThrowable, type Intent, type Placement, type SimState } from './index';
 import type { SimEvent } from './events';
+import { secondsToTicks } from './constants';
 import { NO_MODS } from './mods';
 
 /** The Grappling Hook (docs/plans/hook.md): its flight, the catch, the drag and all that ends it. */
@@ -91,6 +92,25 @@ describe('Grappling Hook', () => {
     expect(late.at.fighters[0]!.action.kind).toBe('Idle');
     const early = run(lineup([{ z: 10 }]), free, () => ({ 1: { block: true, direction: 'Overhead' } }));
     expect(of(early.events, 'Hooked')).toHaveLength(1);
+  });
+
+  it('held back for `chargeSeconds` flies unblockable: no Block stops it, nor a shield; let go a Tick sooner it is Blocked', () => {
+    const full = secondsToTicks(tether.chargeSeconds);
+    expect(full).toBeLessThan(tuning.dagger.maxHoldTicks);
+    const held = (ticks: number, weapon = 'Arming Sword') => {
+      const out = windUpEnd + ticks;
+      const { states, events } = run(lineup([{ z: 10 }], [0, 1], 'flat', ['Arming Sword', weapon]), (s) => free(s) && s.fighters[0]!.action.kind === 'Idle', (n) => ({ 0: { throwHeld: n <= out }, 1: { block: n > out + 4, direction: 'Overhead' } }));
+      return { events, flown: states.flatMap((s) => s.daggers) };
+    };
+    for (const weapon of ['Arming Sword', 'Sword and Shield']) {
+      const charged = held(full, weapon);
+      expect(charged.flown.length).toBeGreaterThan(0);
+      expect(charged.flown.every((d) => d.unblockable)).toBe(true);
+      expect([of(charged.events, 'DaggerBlocked').length, of(charged.events, 'Hooked').length], weapon).toEqual([0, 1]);
+      const short = held(full - 1, weapon);
+      expect(short.flown.some((d) => 'unblockable' in d)).toBe(false);
+      expect([of(short.events, 'DaggerBlocked').length, of(short.events, 'Hooked').length], weapon).toEqual([1, 0]);
+    }
   });
 
   it('leaves its thrower no Action but a slow walk and a turn', () => {

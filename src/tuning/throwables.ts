@@ -54,6 +54,8 @@ export interface TetherTuning {
   readonly haulSpeed: number;
   /** How far (m) beyond touching bodies the victim is brought to a stop. */
   readonly gap: number;
+  /** Its Wind-up held this long (s) at its held pose, it is charged: thrown, no Block stops it, not even a shield's. At most `dagger.maxHoldTicks`, or it never is. */
+  readonly chargeSeconds: number;
 }
 
 /**
@@ -187,7 +189,7 @@ function parseTether(raw: unknown, where: string, { pierces, bounces, friendlyFi
   const t = record(raw, where);
   const walkFactor = nonNegativeNumber(t, 'walkFactor', where);
   if (walkFactor > 1) throw new TuningDataError(`${where}.walkFactor must be at most 1, got ${walkFactor}`);
-  return { reach: positiveNumber(t, 'reach', where), walkFactor, haulSpeed: positiveNumber(t, 'haulSpeed', where), gap: nonNegativeNumber(t, 'gap', where) };
+  return { reach: positiveNumber(t, 'reach', where), walkFactor, haulSpeed: positiveNumber(t, 'haulSpeed', where), gap: nonNegativeNumber(t, 'gap', where), chargeSeconds: positiveNumber(t, 'chargeSeconds', where) };
 }
 
 /** One Throwable of data/throwables.json. `motions` are the default Motions' names: its Throw Motion must be one of them. */

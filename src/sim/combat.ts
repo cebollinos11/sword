@@ -467,7 +467,7 @@ export function resolveDaggers(
         if (k !== c.sweep && o.owner === d.owner && o.thrownAt === d.thrownAt && o.kind === d.kind) note(k, c.defender);
       });
     }
-    if (guard.kind === 'Block' && roughlyFaces(defender, thrower, tuning) && (kind.arc !== undefined || tick - guard.age >= (d.castAt ?? d.thrownAt)) && (!kind.shieldOnly || hasShield(tuning, defender.weapon))) {
+    if (guard.kind === 'Block' && !d.unblockable && roughlyFaces(defender, thrower, tuning) && (kind.arc !== undefined || tick - guard.age >= (d.castAt ?? d.thrownAt)) && (!kind.shieldOnly || hasShield(tuning, defender.weapon))) {
       spent.add(c.sweep);
       stopAt.set(c.sweep, c.point);
       emit({ type: 'DaggerBlocked', ...tagged, thrower: d.owner, defender: c.defender, point: c.point });

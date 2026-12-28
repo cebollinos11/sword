@@ -2,10 +2,10 @@
 import * as THREE from 'three';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { soundCues, type SoundCue } from '../audio/cues';
-import { castTimings, createInitialState, fighterPose, hold, runScript, TICK_SECONDS, wait, type SimEvent, type SimState, type Track } from '../sim';
+import { castTimings, createInitialState, fighterPose, hold, runScript, throwTimings, withThrowable, TICK_SECONDS, wait, type SimEvent, type SimState, type Track } from '../sim';
 import { loadTuningData, weaponByName, withWeapon, type ArenaGeometry, type CastSpecial } from '../tuning';
 import { CameraShake, shakeFor } from './cameraShake';
-import { castWindUp, CastViews, gathering, MARK_TICKS, shockDust, shockField, stones, streak, WAVE_TICKS, waveAt } from './castView';
+import { castWindUp, CastViews, gathering, hookTell, MARK_TICKS, shockDust, shockField, stones, streak, WAVE_TICKS, waveAt } from './castView';
 import { DaggerViews, fannedKnife, heldShots } from './daggerView';
 import { drawnPose } from './fighterView';
 import { flailChainOf, rigidBall, SLAM_REST } from './flailChain';
@@ -216,5 +216,40 @@ describe('a shock felt and heard', () => {
     const sharp = cues(fan.slice(0, LEAVES + 2));
     expect(sharp.filter((c) => c.sound === 'Cast')).toMatchObject([{ fighter: 0, of: 'shots' }]);
     expect(sharp.filter((c) => c.sound === 'Throw')).toMatchObject([{ fighter: 0, shots: 5 }]);
+  });
+});
+
+describe('a Grappling Hook held back', () => {
+  const HOOK = 'Grappling Hook';
+  const full = Math.round(tuning.throwables[HOOK]!.tether!.chargeSeconds / TICK_SECONDS);
+  const { windUpEnd } = throwTimings(tuning, { weapon: 'Longsword', throwable: HOOK });
+  /** Fighter 0 throwing one at another 9 m off, its Wind-up held `held` Ticks at its held pose. */
+  const thrown = (held: number): readonly SimState[] => {
+    const s = createInitialState(tuning, 1, [{ position: { x: 0, z: 0 }, facing: 0 }, { position: { x: 0, z: 9 }, facing: Math.PI }], ['Longsword', 'Longsword'], [0, 1]);
+    const armed = { ...s, fighters: s.fighters.map((f, i) => (i === 0 ? withThrowable(f, HOOK, tuning) : f)) };
+    return runScript(tuning, armed, [[...hold(1, { throw: true, throwHeld: true }), ...hold(windUpEnd + held, { throwHeld: true }), ...wait(1)]], windUpEnd + held + 12).states;
+  };
+  const tells = (states: readonly SimState[]) => states.map((s) => hookTell(s.fighters[0], s.tick, s.tick, tuning));
+
+  it('gathers fire while it is held, flares as it is charged, and burns on; one let go at once shows none', () => {
+    const seen = tells(thrown(full + 25)).filter((t) => t !== null);
+    const charges = seen.map((t) => t.charge);
+    expect(charges).toEqual([...charges].sort((a, b) => a - b));
+    expect(charges[0]).toBeLessThan(0.1);
+    // Nothing flares before it is charged; then it does, and dies down.
+    const at = seen.findIndex((t) => t.charge >= 1);
+    expect(seen.slice(0, at).every((t) => t.flare === 0)).toBe(true);
+    expect(seen[at]!.flare).toBe(1);
+    expect(seen[seen.length - 1]).toEqual({ charge: 1, flare: 0 });
+    expect(tells(thrown(0)).every((t) => t === null || t.charge < 0.1)).toBe(true);
+  });
+
+  it('trails fire in flight only when charged', () => {
+    const motes = (states: readonly SimState[]) => {
+      const k = states.findIndex((s) => (s.daggers[0]?.ticks ?? 0) >= 5);
+      return new CastViews(new THREE.Group()).update(states[k - 1]!, states[k]!, 0.5, [], tuning, undefined).length;
+    };
+    expect(motes(thrown(full + 2))).toBeGreaterThan(0);
+    expect(motes(thrown(full - 5))).toBe(0);
   });
 });

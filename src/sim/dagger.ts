@@ -14,6 +14,7 @@ import { fighterPose } from './pose';
 import { castOf, castTimings } from './actions/cast';
 import { canBeStruck } from './duel';
 import type { DaggerState, FighterState } from './state';
+import { hookCharge } from './hook';
 import { flyWave } from './wave';
 import { add, dot, length, normalize, scale, sub, type Vec3 } from './vec';
 
@@ -64,6 +65,7 @@ export function launchDagger(
     thrownAt: tick,
     ...leaving(f, index, throwableTuning(tuning, f.throwable), tuning, fighters, arena, soldiers),
     ticks: 0,
+    ...(hookCharge(f, tuning) >= 1 && { unblockable: true as const }),
   };
 }
 
