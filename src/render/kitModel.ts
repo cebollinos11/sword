@@ -11,11 +11,13 @@ import type { ThemeName } from '../sim/delver/theme';
 import type { GlowUniforms } from './delverGlow';
 import { MeshBuckets } from './meshBuckets';
 import { drawnMeshes } from './roomArt';
-import { layKit, ownsBrush, type KitFloor, type KitPiece, type KitRegion } from './themeKit';
+import { kitTones, layKit, ownsBrush, type KitFloor, type KitPiece, type KitRegion } from './themeKit';
 import { applyTriplanar, surfaceOf, type Surface } from './triplanar';
 
 /** One material's triangles of a part, corners in order, with the bucket they are drawn in and their colour. */
 interface Shape {
+  /** Its material's name, less `Room_`. */
+  readonly name: string;
   readonly bucket: Surface | 'flat' | 'glow';
   readonly colour: readonly [number, number, number];
   readonly at: Float32Array;
@@ -41,7 +43,7 @@ export function readKit(scene: THREE.Object3D): Kit {
       const at = new Float32Array(n * 3);
       const v = new THREE.Vector3();
       for (let k = 0; k < n; k++) v.fromBufferAttribute(pos, index ? index.getX(k) : k).applyMatrix4(o.matrixWorld).toArray(at, k * 3);
-      shapes.push({ bucket: glows ? 'glow' : (surfaceOf(m.name) ?? 'flat'), colour: [c.r, c.g, c.b], at });
+      shapes.push({ name: m.name.replace(/^Room_/, ''), bucket: glows ? 'glow' : (surfaceOf(m.name) ?? 'flat'), colour: [c.r, c.g, c.b], at });
     });
     out.set(node.name, shapes);
   }
@@ -59,14 +61,18 @@ function kitOf(theme: ThemeName): Promise<Kit> {
 }
 
 /** The pieces' triangles by bucket, in one geometry each: flat normals, colours by vertex. */
-export function kitGeometries(pieces: readonly KitPiece[], kit: Kit): Map<Shape['bucket'], THREE.BufferGeometry> {
+export function kitGeometries(pieces: readonly KitPiece[], kit: Kit, tones: ReturnType<typeof kitTones> = {}): Map<Shape['bucket'], THREE.BufferGeometry> {
   const counts = new Map<Shape['bucket'], number>();
   for (const { part } of pieces) for (const s of kit.get(part) ?? []) counts.set(s.bucket, (counts.get(s.bucket) ?? 0) + s.at.length);
   const out = new Map<Shape['bucket'], { position: Float32Array; normal: Int8Array; colour: Float32Array | Uint16Array; n: number }>();
   for (const [bucket, n] of counts) out.set(bucket, { position: new Float32Array(n), normal: new Int8Array((n / 3) * 4), colour: bucket === 'glow' ? new Float32Array(n) : new Uint16Array((n / 3) * 4), n: 0 });
-  for (const { part, m } of pieces) {
+  // Each palette's colours, read out once.
+  const palettes = new Map(Object.entries(tones).map(([tone, colours]) => [tone, new Map(Object.entries(colours).map(([name, hex]) => [name, new THREE.Color(hex).toArray()]))]));
+  for (const { part, m, tone } of pieces) {
+    const palette = tone === undefined ? undefined : palettes.get(tone);
     const [a, b, c, d, e, f, g, h, i, ox, oy, oz] = m as [number, number, number, number, number, number, number, number, number, number, number, number];
-    for (const { bucket, colour, at } of kit.get(part) ?? []) {
+    for (const { name, bucket, colour: own, at } of kit.get(part) ?? []) {
+      const colour = palette?.get(name) ?? own;
       const o = out.get(bucket)!;
       const { position: p, normal, colour: col } = o;
       let k = o.n;
@@ -142,7 +148,7 @@ export function themeKitModel(theme: ThemeName, regions: readonly KitRegion[], g
         }
       }
       for (const r of regions)
-        for (const [bucket, geometry] of kitGeometries(r.pieces, kit)) {
+        for (const [bucket, geometry] of kitGeometries(r.pieces, kit, kitTones(theme))) {
           const mesh = new THREE.Mesh(geometry, materialOf(bucket));
           mesh.name = `${r.id}_${bucket}`;
           mesh.matrixAutoUpdate = false;
@@ -154,10 +160,10 @@ export function themeKitModel(theme: ThemeName, regions: readonly KitRegion[], g
 }
 
 /** Lay its theme's kit over `floor` into `model`, the `pillars` it draws plain stone until it is read. Resolves once it is in. */
-export function layTheme(model: THREE.Object3D, floor: KitFloor, pillars: readonly BlockBrush[], glow: GlowUniforms | undefined): Promise<void> {
+export function layTheme(model: THREE.Object3D, floor: KitFloor, pillars: readonly BlockBrush[], glow: GlowUniforms | undefined, regions: readonly KitRegion[] = layKit(floor)): Promise<void> {
   const plain = new MeshBuckets();
   for (const { id, rect, top } of pillars) plain.box(MATERIAL_LOOKS.stone, rect.x0, (floor.halls.find((h) => ownsBrush(h, id))?.y ?? top - 6) - 6, rect.z0, rect.x1, top, rect.z1);
-  const { group, loaded } = themeKitModel(floor.theme, layKit(floor), glow, drawnMeshes(plain.meshes(), glow));
+  const { group, loaded } = themeKitModel(floor.theme, regions, glow, drawnMeshes(plain.meshes(), glow));
   model.add(group);
   return loaded;
 }

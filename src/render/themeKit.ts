@@ -5,8 +5,11 @@
  */
 import type { ThemeName } from '../sim/delver/theme';
 import castle from '../../data/delver/castleKit.json';
+import palace from '../../data/delver/palaceKit.json';
 import * as castleKit from './castleKit';
+import type { Flame } from './delverTorches';
 import { Reader, type KitFloor, type KitHall, type KitPassage, type KitPiece, type KitRegion } from './kitFloor';
+import * as palaceKit from './palaceKit';
 
 export { HEADROOM, kitFloorOf, kitHallOf, kitPillars, ownsBrush, type KitFloor, type KitHall, type KitPassage, type KitPiece, type KitRegion } from './kitFloor';
 
@@ -15,16 +18,37 @@ export type KitBounds = Readonly<Record<string, readonly number[]>>;
 
 interface ThemeKit {
   readonly bounds: KitBounds;
+  /** Its palettes (`KitPiece.tone`): the colours its materials take instead of their own, by name less `Room_`. */
+  readonly tones?: Readonly<Record<string, Readonly<Record<string, number>>>>;
+  /** Its parts that give light: where in their own frame, its colour, and its colour in each palette (null: none). */
+  readonly lamps?: Readonly<Record<string, { readonly at: readonly [number, number, number]; readonly colour: number; readonly tones?: Readonly<Record<string, number | null>> }>>;
   layHall(read: Reader, h: KitHall): KitPiece[];
   layPassage(read: Reader, p: KitPassage): KitPiece[];
 }
 
 /** The themes with a kit: its parts' bounds (written beside its model, `public/models/kits/<theme>.glb`) and its layout. */
 const KITS: Readonly<Partial<Record<ThemeName, ThemeKit>>> = {
-  castle: { bounds: castle as unknown as KitBounds, ...castleKit },
+  castle: { bounds: castle as unknown as KitBounds, layHall: castleKit.layHall, layPassage: castleKit.layPassage },
+  palace: { bounds: palace as unknown as KitBounds, tones: palaceKit.TONES, lamps: palaceKit.KIT_LAMPS, layHall: palaceKit.layHall, layPassage: palaceKit.layPassage },
 };
 export const hasKit = (theme: ThemeName | undefined): theme is ThemeName => theme !== undefined && KITS[theme] !== undefined;
 export const kitBounds = (theme: ThemeName): KitBounds => KITS[theme]!.bounds;
+
+export const kitTones = (theme: ThemeName): NonNullable<ThemeKit['tones']> => KITS[theme]!.tones ?? {};
+
+/** The lights of what is laid, as flames (`delverTorches.ts`): the nearest few to the camera are lit, as sconces are. */
+export function kitFlames(theme: ThemeName, regions: readonly KitRegion[]): Flame[] {
+  const lamps = KITS[theme]!.lamps ?? {};
+  return regions.flatMap((r) =>
+    r.pieces.flatMap(({ part, m, tone }) => {
+      const lamp = lamps[part];
+      const colour = tone !== undefined && lamp?.tones && tone in lamp.tones ? lamp.tones[tone]! : lamp?.colour;
+      if (!lamp || colour === undefined || colour === null) return [];
+      const [x, y, z] = lamp.at;
+      return [{ x: m[0]! * x + m[3]! * y + m[6]! * z + m[9]!, y: m[1]! * x + m[4]! * y + m[7]! * z + m[10]!, z: m[2]! * x + m[5]! * y + m[8]! * z + m[11]!, colour }];
+    }),
+  );
+}
 
 /** The kit laid over a Floor, a region a Hall and a Passage. */
 export function layKit(floor: KitFloor): KitRegion[] {

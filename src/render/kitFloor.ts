@@ -15,6 +15,8 @@ export interface KitPiece {
   readonly part: string;
   /** Column-major 3 x 4: x axis, y axis, z axis, origin. */
   readonly m: readonly number[];
+  /** The palette it is drawn in (`ThemeKit.tones`); absent: its model's own colours. */
+  readonly tone?: string;
 }
 
 /** A Hall or a Passage and all that is laid in it: drawn, and hidden, as one. */
@@ -37,6 +39,8 @@ export interface KitHall {
   readonly skin: boolean;
   /** A Duel room: every Brush there is is its own. */
   readonly alone?: true;
+  /** The way down in its floor, half its side (m). */
+  readonly stairs?: { readonly x: number; readonly z: number; readonly half: number };
 }
 
 /** Whether Brush `id` is Hall or Passage `h`'s own. */
@@ -73,8 +77,8 @@ export function kitFloorOf(plan: FloorPlan, brushes: readonly Brush[], draft: Dr
   const { zone } = m.stairs;
   return {
     theme: plan.theme ?? 'castle',
-    seed: plan.seed * 31 + plan.floor,
-    halls: plan.halls.flatMap((h, k) => (dressed.has(k) ? [] : [{ id: h.id, kind: h.kind, rect: h.rect, y: h.y, top: h.top, pillars: h.layout === 'cover' ? [] : h.pillars, skin: h.pillarShape !== undefined }])),
+    seed: kitSeed(plan),
+    halls: plan.halls.flatMap((h, k) => (dressed.has(k) ? [] : [{ id: h.id, kind: h.kind, rect: h.rect, y: h.y, top: h.top, pillars: h.layout === 'cover' ? [] : h.pillars, skin: h.pillarShape !== undefined, ...(m.stairs.hall === k ? { stairs: { x: (zone.x0 + zone.x1) / 2, z: (zone.z0 + zone.z1) / 2, half: (zone.x1 - zone.x0) / 2 } } : {}) }])),
     passages: plan.passages.map((p) => {
       const top = Math.max(...p.pieces.map((q) => Math.max(q.y0, q.y1))) + 4;
       return {
@@ -117,6 +121,9 @@ export function rng(seed: number): () => number {
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
 }
+/** The seed Floor `plan`'s kit is laid by. */
+export const kitSeed = (plan: { readonly seed: number; readonly floor: number }): number => plan.seed * 31 + plan.floor;
+
 export const hash = (s: string, seed: number): number => {
   let h = seed ^ 0x9e3779b9;
   for (let k = 0; k < s.length; k++) h = Math.imul(h ^ s.charCodeAt(k), 0x01000193);
@@ -154,9 +161,12 @@ export const corners = (r: Rect): Vec2[] => [{ x: r.x0, z: r.z0 }, { x: r.x1, z:
 export class Layer {
   readonly pieces: KitPiece[] = [];
 
+  /** `tone`: the palette of what is laid. */
+  constructor(readonly tone?: string) {}
+
   /** Lay `part` with its origin at (x, y, z), its x axis along `u` (stretched `sx`, rising `rise` a unit), its z axis along `n` (stretched `sz`), stretched `sy` up. */
   at(part: string, x: number, y: number, z: number, u: Vec2, n: Vec2, sx = 1, sy = 1, sz = 1, rise = 0): void {
-    this.pieces.push({ part, m: [u.x * sx, rise, u.z * sx, 0, sy, 0, n.x * sz, 0, n.z * sz, x, y, z] });
+    this.pieces.push({ part, m: [u.x * sx, rise, u.z * sx, 0, sy, 0, n.x * sz, 0, n.z * sz, x, y, z], ...(this.tone ? { tone: this.tone } : {}) });
   }
 
   /** On line `l`, `t` along it, `d` out of it. */
@@ -365,6 +375,44 @@ export function highestUnder(read: Reader, a: Vec2, b: Vec2, low: number, top: n
     for (const f of read.floors(x, z, low)) if (f.y < top - 1) best = Math.max(best, f.y);
   }
   return best;
+}
+
+/** What stands in the lines' corners, by the parts every kit has: `corner_foot` (0.5 m), `corner_shaft` and `corner_head` where the room turns in, `quoin`s where it turns out. */
+export function cornersOf(out: Layer, read: Reader, lines: readonly Line[], low: number, spring: (y: number) => number, scale: number): void {
+  for (const l of lines) {
+    const end = pointOn(l, l.len);
+    for (const m of lines) {
+      if (m === l || Math.hypot(m.a.x - end.x, m.a.z - end.z) > 0.06) continue;
+      const cross = l.u.x * m.u.z - l.u.z * m.u.x;
+      const mid = Math.hypot(l.n.x + m.n.x, l.n.z + m.n.z) || 1;
+      const n = { x: (l.n.x + m.n.x) / mid, z: (l.n.z + m.n.z) / mid };
+      const u = { x: n.z, z: -n.x };
+      const p = { x: end.x + n.x * 0.35, z: end.z + n.z * 0.35 };
+      if (read.blocked(p.x, p.z)) continue;
+      const floors = read.floors(p.x, p.z, low).filter((f) => !f.deadly && f.y < l.top - 1);
+      floors.forEach((f, k) => {
+        const roof = k + 1 < floors.length ? floors[k + 1]!.y - 0.45 : l.top;
+        // An outer corner (a notch's, a Block's): quoins up it.
+        if (cross < -0.3) {
+          if (!solidAt(l, l.len - 0.05, f.y + 1) && !solidAt(m, 0.05, f.y + 1)) return;
+          const count = Math.max(1, Math.round(roof - f.y));
+          for (let c = 0; c < count; c++) out.at('quoin', end.x, f.y + ((roof - f.y) * c) / count, end.z, l.u, l.n, 1, (roof - f.y) / count);
+          return;
+        }
+        // A shallow turn (a round Hall's) has none.
+        if (cross < 0.5 || !solidAt(l, l.len - 0.05, f.y + 1) || !solidAt(m, 0.05, f.y + 1)) return;
+        const head = k + 1 < floors.length ? roof : Math.min(roof, spring(f.y));
+        out.at('corner_foot', end.x, f.y, end.z, u, n, scale, 1, scale);
+        out.at('corner_shaft', end.x, f.y + 0.5, end.z, u, n, scale, head - f.y - 1.3, scale);
+        out.at('corner_head', end.x, head, end.z, u, n, scale, 1, scale);
+        if (roof - head > 0.3) out.at('corner_shaft', end.x, head, end.z, u, n, scale, roof - head, scale);
+      });
+      if (cross > 0.5) {
+        l.taken.push([l.len - 0.6, l.len + 1]);
+        m.taken.push([-1, 0.6]);
+      }
+    }
+  }
 }
 
 /** A stretch of a floor's edge with lower floor beyond it: `line` runs along it with its `n` out over the drop, from t0 (height y0) to t1 (y1). */

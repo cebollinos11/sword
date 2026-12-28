@@ -9,7 +9,7 @@ import type { Rect } from '../map/source';
 import type { DelverHallKind } from '../sim/delver/plan';
 import type { Vec2 } from '../sim';
 import castle from '../../data/delver/castleKit.json';
-import { cast, EPS, clearOf, hallWalls, hash, highestUnder, HEADROOM, inRect, insidePolygon, Layer, level, passageWalls, pointOn, Reader, rng, solidAt, spans, walkEdges, openingsOf, type HallWalls, type KitHall, type KitPassage, type KitPiece, type Line, type Opening, type Run } from './kitFloor';
+import { cast, cornersOf, EPS, clearOf, hallWalls, hash, highestUnder, HEADROOM, inRect, insidePolygon, Layer, level, passageWalls, pointOn, Reader, rng, spans, walkEdges, openingsOf, type HallWalls, type KitHall, type KitPassage, type KitPiece, type Line, type Opening, type Run } from './kitFloor';
 
 const BOUNDS = castle as unknown as Readonly<Record<string, readonly number[]>>;
 
@@ -157,44 +157,6 @@ function pillar(out: Layer, r: Rect, y: number, spring: number, top: number, loo
   for (let b = y + 2.75; b < spring - 1.2; b += 2.6) out.at(`${look}_band`, x, b, z, u, n);
   out.at(`${look}_head`, x, spring, z, u, n);
   if (top - spring > 0.05) out.at(look === 'octagon' ? 'octagon_shaft' : 'pier_shaft', x, spring, z, u, n, 0.8, top - spring, 0.8);
-}
-
-/** The shafts in line `l`'s corners with the others: `shaft` where the room turns in, quoins where it turns out. */
-function cornersOf(out: Layer, read: Reader, lines: readonly Line[], low: number, spring: (y: number) => number, scale: number): void {
-  for (const l of lines) {
-    const end = pointOn(l, l.len);
-    for (const m of lines) {
-      if (m === l || Math.hypot(m.a.x - end.x, m.a.z - end.z) > 0.06) continue;
-      const cross = l.u.x * m.u.z - l.u.z * m.u.x;
-      const mid = Math.hypot(l.n.x + m.n.x, l.n.z + m.n.z) || 1;
-      const n = { x: (l.n.x + m.n.x) / mid, z: (l.n.z + m.n.z) / mid };
-      const u = { x: n.z, z: -n.x };
-      const p = { x: end.x + n.x * 0.35, z: end.z + n.z * 0.35 };
-      if (read.blocked(p.x, p.z)) continue;
-      const floors = read.floors(p.x, p.z, low).filter((f) => !f.deadly && f.y < l.top - 1);
-      floors.forEach((f, k) => {
-        const roof = k + 1 < floors.length ? floors[k + 1]!.y - 0.45 : l.top;
-        // An outer corner (a notch's, a Block's): quoins up it.
-        if (cross < -0.3) {
-          if (!solidAt(l, l.len - 0.05, f.y + 1) && !solidAt(m, 0.05, f.y + 1)) return;
-          const count = Math.max(1, Math.round(roof - f.y));
-          for (let c = 0; c < count; c++) out.at('quoin', end.x, f.y + ((roof - f.y) * c) / count, end.z, l.u, l.n, 1, (roof - f.y) / count);
-          return;
-        }
-        // A shallow turn (a round Hall's) has none.
-        if (cross < 0.5 || !solidAt(l, l.len - 0.05, f.y + 1) || !solidAt(m, 0.05, f.y + 1)) return;
-        const head = k + 1 < floors.length ? roof : Math.min(roof, spring(f.y));
-        out.at('corner_foot', end.x, f.y, end.z, u, n, scale, 1, scale);
-        out.at('corner_shaft', end.x, f.y + 0.5, end.z, u, n, scale, head - f.y - 1.3, scale);
-        out.at('corner_head', end.x, head, end.z, u, n, scale, 1, scale);
-        if (roof - head > 0.3) out.at('corner_shaft', end.x, head, end.z, u, n, scale, roof - head, scale);
-      });
-      if (cross > 0.5) {
-        l.taken.push([l.len - 0.6, l.len + 1]);
-        m.taken.push([-1, 0.6]);
-      }
-    }
-  }
 }
 
 /** A Hall's floors' edges: nosing on a ledge, cheeks down a stair's open sides, a kerb over a fall that kills, and what waits in it. */

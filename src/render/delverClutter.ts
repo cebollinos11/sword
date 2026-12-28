@@ -481,7 +481,25 @@ export function clutterShadeMaterial(): THREE.MeshBasicMaterial {
  * The clutter's model: a group (`CLUTTER`) of at most four meshes, the stones (`Map_Rubble`, textured as rubble), the bones, the chains (iron)
  * and the cobwebs with the floor cracks (`CLUTTER_SHADE`).
  */
-export function clutterModel(c: Clutter): THREE.Group {
+/**
+ * A palace's litter, made of `c` on Floor `plan` (docs/plans/palace-dungeon.md): cobwebs and cracked tiles only where nobody has lived for long (its empty Halls and its prison), chains
+ * only in the prison, no bones; its heaps are broken jars and fallen cushions (`clutterModel`'s `palace`).
+ */
+export function palaceClutter(c: Clutter, plan: FloorPlan): Clutter {
+  const kind = (p: { readonly x: number; readonly z: number }): DelverHallKind | null => plan.halls.find((h) => p.x > h.rect.x0 - 0.5 && p.x < h.rect.x1 + 0.5 && p.z > h.rect.z0 - 0.5 && p.z < h.rect.z1 + 0.5)?.kind ?? null;
+  const left = (p: { readonly x: number; readonly z: number }): boolean => ['Empty', 'Prisoner'].includes(kind(p) ?? '');
+  return {
+    heaps: c.heaps.filter((h) => left(h) || kind(h) === 'Fight').map((h) => ({ ...h, r: h.r * 0.8, bones: 0, skull: false })),
+    chains: c.chains.filter((h) => kind(h) === 'Prisoner'),
+    webs: c.webs.filter((w) => left(w.hub)),
+    cracks: c.cracks.filter(left),
+  };
+}
+
+const SHERD: MaterialLook = { name: 'Map_ClothSherd', colour: 0xa06038 };
+const CUSHIONS: readonly MaterialLook[] = [0x8c2c28, 0x24686a, 0xb87c2c, 0x57305c].map((colour, k) => ({ name: `Map_ClothCushion${k}`, colour }));
+
+export function clutterModel(c: Clutter, palace = false): THREE.Group {
   const group = new THREE.Group();
   group.name = CLUTTER;
   const buckets = new MeshBuckets();
@@ -524,6 +542,14 @@ export function clutterModel(c: Clutter): THREE.Group {
       }
       const x = h.x + Math.cos(a) * d;
       const z = h.z + Math.sin(a) * d;
+      if (palace) {
+        // A cushion or two against the wall, or a jar in pieces.
+        const soft = v(5) < 0.45;
+        if (soft && !big) continue;
+        const w = soft ? 0.3 : s * 0.62;
+        buckets.geometry(soft ? CUSHIONS[Math.floor(v(200 + k) * 4) % 4]! : SHERD, soft ? shapes.stone : shapes.chip, place(x, h.y + (soft ? 0.12 : w * 0.3), z, v(70 + k) * Math.PI, w, soft ? 0.13 : w * 0.45, w * (0.75 + 0.4 * v(90 + k)), soft ? 0 : v(60 + k) - 0.5));
+        continue;
+      }
       buckets.geometry(PROP_LOOKS.rubble, big ? shapes.stone : shapes.chip, place(x, h.y + s * 0.35, z, v(70 + k) * Math.PI, s, s * 0.62, s * (0.75 + 0.4 * v(90 + k))));
     }
     // Bones on the heap's near side, lying flat; a skull among them.

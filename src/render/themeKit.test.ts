@@ -4,16 +4,18 @@ import { floorArenaName, floorOf } from '../sim/delver';
 import { floorDoors } from '../sim/delver/doors';
 import { sidePoint } from '../sim/delver/geometry';
 import { surfaceHeight, surfacesAt } from '../sim';
-import { loadTuningData } from '../tuning';
+import type { ThemeName } from '../sim/delver/theme';
+import { loadTuningData, STEP_RISE } from '../tuning';
 import { braziersOf } from './delverBraziers';
 import { sconcesOf } from './delverTorches';
 import { dressedHalls } from './roomArt';
-import { HEADROOM, kitBounds, kitFloorOf, kitPillars, layKit, type KitPiece } from './themeKit';
+import { HEADROOM, hasKit, kitBounds, kitFloorOf, kitPillars, layKit, type KitPiece } from './themeKit';
 
-/** The theme's kit laid on real generated Floors (docs/plans/castle-dungeon.md): what the plan's "Done when" asks of it, read off the pieces. */
+/** The theme's kit laid on real generated Floors (docs/plans/castle-dungeon.md, docs/plans/palace-dungeon.md): what the plans' "Done when" ask of it, read off the pieces. */
 const tuning = loadTuningData();
-// `KIT_FLOORS=all` checks Floors 1, 5 and 9 of ten seeds (about a minute); a run of the suite, four Floors.
-const FLOORS: readonly (readonly [number, number])[] = process.env.KIT_FLOORS === 'all' ? [1, 5, 9].flatMap((n) => Array.from({ length: 10 }, (_, k) => [k + 1, n] as const)) : [[1, 1], [2, 5], [3, 9], [5, 7]];
+// `KIT_FLOORS=all` checks the castle's Floors 1 and 9 and the palace's three on ten seeds each, `KIT_FLOORS=4,5` those Floors; a run of the suite, six Floors.
+const wanted = process.env.KIT_FLOORS;
+const FLOORS: readonly (readonly [number, number])[] = wanted ? (wanted === 'all' ? [1, 4, 5, 6, 9] : wanted.split(',').map(Number)).flatMap((n) => Array.from({ length: 10 }, (_, k) => [k + 1, n] as const)) : [[1, 1], [2, 5], [3, 9], [5, 7], [1, 4], [4, 6]];
 const built = new Map<string, ReturnType<typeof build>>();
 function build(seed: number, n: number) {
   const { plan, source, battle } = floorOf(tuning, floorArenaName(seed, n))!;
@@ -30,8 +32,8 @@ const at = (seed: number, n: number) => {
   return built.get(key)!;
 };
 /** A piece's bounds' corners in the world. */
-const cornersOf = (p: KitPiece): { x: number; y: number; z: number }[] => {
-  const b = kitBounds('castle')[p.part]!;
+const cornersOf = (theme: ThemeName, p: KitPiece): { x: number; y: number; z: number }[] => {
+  const b = kitBounds(theme)[p.part]!;
   return [0, 1, 2, 3, 4, 5, 6, 7].map((k) => {
     const [x, y, z] = [b[k & 1 ? 3 : 0]!, b[k & 2 ? 4 : 1]!, b[k & 4 ? 5 : 2]!];
     const m = p.m;
@@ -39,11 +41,13 @@ const cornersOf = (p: KitPiece): { x: number; y: number; z: number }[] => {
   });
 };
 
-describe('the castle kit laid over a Floor', () => {
+describe('a theme\'s kit laid over a Floor', () => {
   it.each(FLOORS)('names only parts it has, and lays the same twice (seed %i, Floor %i)', (seed, n) => {
-    const { floor, regions } = at(seed, n);
+    const { plan, floor, regions } = at(seed, n);
+    expect(hasKit(plan.theme)).toBe(true);
+    expect(floor.theme).toBe(plan.theme);
     for (const r of regions) for (const p of r.pieces) {
-      expect(kitBounds('castle')[p.part], p.part).toBeDefined();
+      expect(kitBounds(floor.theme)[p.part], p.part).toBeDefined();
       if (!p.m.every(Number.isFinite)) throw new Error(`${r.id}: ${p.part} is nowhere`);
     }
     expect(layKit(floor)).toEqual(regions);
@@ -66,7 +70,28 @@ describe('the castle kit laid over a Floor', () => {
     const feet = regions.flatMap((r) => r.pieces.filter((k) => /_foot$/.test(k.part)));
     for (const b of [...kitPillars(floor.halls, source.brushes).map((k) => k.rect), ...floor.halls.flatMap((h) => (h.skin ? h.pillars : []))])
       expect(feet.some((k) => Math.hypot(k.m[9]! - (b.x0 + b.x1) / 2, k.m[11]! - (b.z0 + b.z1) / 2) < 0.1)).toBe(true);
-    for (const r of regions) for (const part of ['plinth', 'cornice']) expect(r.pieces.some((k) => k.part === part), `${r.id} ${part}`).toBe(true);
+    for (const r of regions) for (const part of [/^plinth$/, /^cornice/]) expect(r.pieces.some((k) => part.test(k.part)), `${r.id} ${part}`).toBe(true);
+  });
+
+  it.each(FLOORS)('leaves every doorway clear from its sill to head height (seed %i, Floor %i)', (seed, n) => {
+    const { plan, floor, regions } = at(seed, n);
+    const pieces = regions.flatMap((r) => r.pieces.map((p) => ({ id: r.id, p, cs: cornersOf(floor.theme, p) })));
+    const out: string[] = [];
+    for (const p of plan.passages)
+      for (const [hall, side, y, end] of [[p.a, p.sideA, p.ya, 0], [p.b, p.sideB, p.yb, p.pieces.length - 1]] as const) {
+        const [h, q] = [plan.halls[hall]!, p.pieces[end]!];
+        if (q.line) continue;
+        const across = side === 'n' || side === 's';
+        const c = sidePoint(h.rect, side, across ? (q.rect.x0 + q.rect.x1) / 2 : (q.rect.z0 + q.rect.z1) / 2);
+        const half = (across ? q.rect.x1 - q.rect.x0 : q.rect.z1 - q.rect.z0) / 2 - 0.45;
+        const [rx, rz] = across ? [half, 0.3] : [0.3, half];
+        for (const { id, p: k, cs } of pieces) {
+          const span = (f: (c: { x: number; y: number; z: number }) => number) => [Math.min(...cs.map(f)), Math.max(...cs.map(f))] as const;
+          const [x, v, z] = [span((o) => o.x), span((o) => o.y), span((o) => o.z)];
+          if (x[1] > c.x - rx && x[0] < c.x + rx && z[1] > c.z - rz && z[0] < c.z + rz && v[1] > y + 0.12 && v[0] < y + 2.3) out.push(`${id} ${k.part} in ${p.id}'s doorway into ${h.id}`);
+        }
+      }
+    expect(out).toEqual([]);
   });
 
   it.each(FLOORS)('puts nothing in a Fighter\'s way (seed %i, Floor %i)', (seed, n) => {
@@ -88,14 +113,18 @@ describe('the castle kit laid over a Floor', () => {
     const out: string[] = [];
     for (const r of regions)
       for (const p of r.pieces) {
+        // A stair's carpet lies on its steps as they are drawn: a tread stands at most a riser over the slope that is walked (`mapModel.ts`).
+        const carpet = /^(tread|riser)$/.test(p.part) ? STEP_RISE : 0;
         // What stands in a pit nobody lives in, and a Deck's edge beam, no lower than its slab.
         if (/^(spikes|fallen|kerb|deckbeam)/.test(p.part)) continue;
-        const cs = cornersOf(p);
+        const cs = cornersOf(floor.theme, p);
         const lowest = Math.min(...cs.map((c) => c.y));
         const highest = Math.max(...cs.map((c) => c.y));
         for (const c of cs) {
-          const floors = surfacesAt(arena, c.x, c.z).filter((j) => !map.walk[j]!.roof && !map.walk[j]!.abyss && !map.walk[j]!.lava).map((j) => surfaceHeight(arena, j, c.x, c.z)).filter((y) => y < highest - 0.07 && lowest < y + HEADROOM - 0.02);
+          const floors = surfacesAt(arena, c.x, c.z).filter((j) => !map.walk[j]!.roof && !map.walk[j]!.abyss && !map.walk[j]!.lava).map((j) => surfaceHeight(arena, j, c.x, c.z)).filter((y) => y < highest - 0.07 && lowest < y + HEADROOM - 0.02 && highest > y + carpet + 0.07);
           if (floors.length === 0) continue;
+          // It lies flat on a floor of its own, over that one.
+          if (surfacesAt(arena, c.x, c.z).some((j) => !map.walk[j]!.roof && Math.abs(surfaceHeight(arena, j, c.x, c.z) - lowest) < 0.07) && highest - lowest < 0.07) continue;
           const y = Math.max(...floors);
           if (!near(c.x, Math.max(lowest, y + 0.1), c.z)) {
             out.push(`${r.id} ${p.part} at ${c.x.toFixed(1)}, ${lowest.toFixed(2)} to ${highest.toFixed(2)}, ${c.z.toFixed(1)} over ${y.toFixed(2)}`);

@@ -452,9 +452,10 @@ function wedgeBottom(draft: DraftMap, r: RampBrush, p: THREE.Vector3, q: THREE.V
 /**
  * The model of `source` as compiled (`draft`, from `compileDraft(source, …)`): a group of one mesh per material, the torches' lights, and its sky.
  * The Blocks named in `hidden` (Brush ids) are not drawn, nor the Walls they stand: something else draws them (a Delver Floor's cage, as bars). Nor are
- * those in `dressed` (a room's Blender model or a theme's kit draws them, `roomArt.ts`, `kitModel.ts`), but they still stop the camera. `deadly`: what lava's floor is drawn as (a castle's pits, `themeLook.ts`).
+ * those in `dressed` (a room's Blender model or a theme's kit draws them, `roomArt.ts`, `kitModel.ts`), but they still stop the camera. `deadly`: what lava's floor is drawn as (a castle's pits, `themeLook.ts`);
+ * `surface`: the height it is drawn at (burning oil's), which stops no camera.
  */
-export function mapModel(source: MapSource, draft: DraftMap, hidden: ReadonlySet<string> = new Set(), dressed: ReadonlySet<string> = new Set(), deadly: MaterialLook = HAZARD_LOOKS.lava): THREE.Group {
+export function mapModel(source: MapSource, draft: DraftMap, hidden: ReadonlySet<string> = new Set(), dressed: ReadonlySet<string> = new Set(), deadly: MaterialLook = HAZARD_LOOKS.lava, surface: (x: number, z: number, y: number) => number = (_x, _z, y) => y): THREE.Group {
   const buckets = new MeshBuckets();
   // What the camera stops at (`cameraSolidsOf`), laid beside the meshes.
   const solid = new MeshBuckets();
@@ -475,7 +476,13 @@ export function mapModel(source: MapSource, draft: DraftMap, hidden: ReadonlySet
     const look = w.lava ? deadly : w.water ? HAZARD_LOOKS.water : w.abyss ? HAZARD_LOOKS.abyss : lookOf(draft.surfaceBrush[i]!);
     const slab = !!owner && isSlab(owner, w.points[0]!.y);
     // A Ramp's slope is drawn as stairs below, not as a plane.
-    if (!(slab && w.roof) && owner?.kind !== 'ramp') both.polygon(look, w.points);
+    if (w.lava) {
+      const n = w.points.length;
+      const y = w.points[0]!.y;
+      const drawn = surface(w.points.reduce((a, p) => a + p.x, 0) / n, w.points.reduce((a, p) => a + p.z, 0) / n, y);
+      buckets.polygon(look, drawn === y ? w.points : w.points.map((p) => ({ x: p.x, y: drawn, z: p.z })));
+      solid.polygon(look, w.points);
+    } else if (!(slab && w.roof) && owner?.kind !== 'ramp') both.polygon(look, w.points);
     if (!slab) return;
     if (w.roof) {
       // A roof: its slab stands over it, its underside (the ceiling seen from inside) on the Walk Surface itself.
