@@ -144,10 +144,32 @@ let midZ = 0;
 let endX = 0;
 let endY = 0;
 let endZ = 0;
-/** The last vector `spine`, `handTurned` or `spot` worked out. */
+/** The last vector `spine`, `handTurned`, `spot` or `kickToe` worked out. */
 let outX = 0;
 let outY = 0;
 let outZ = 0;
+
+/** The toes of a foot a Motion owns (a Kick's), into `outX/Y/Z`: along the shin from knee to ankle, or flexed up from it by `flex` degrees, toward the front of the shin. */
+function kickToe(kneeX: number, kneeY: number, kneeZ: number, ankleX: number, ankleY: number, ankleZ: number, flex: number | undefined): void {
+  let dx = ankleX - kneeX;
+  let dy = ankleY - kneeY;
+  let dz = ankleZ - kneeZ;
+  const shin = Math.sqrt(dx * dx + dy * dy + dz * dz);
+  const inv = shin > 1e-9 ? 1 / shin : 0;
+  dx *= inv;
+  dy *= inv;
+  dz = inv > 0 ? dz * inv : 1;
+  if (flex !== undefined) {
+    const c = Math.cos(flex * DEG);
+    const sn = Math.sin(flex * DEG);
+    const y = dy * c + dz * sn;
+    dz = dz * c - dy * sn;
+    dy = y;
+  }
+  outX = ankleX + dx * TOE_LENGTH;
+  outY = ankleY + dy * TOE_LENGTH;
+  outZ = ankleZ + dz * TOE_LENGTH;
+}
 
 /** `twoBoneIk` on plain numbers: the middle joint is left in `mid*`, the end joint in `end*`. */
 function ik(rx: number, ry: number, rz: number, tx: number, ty: number, tz: number, l1: number, l2: number, px: number, py: number, pz: number): void {
@@ -572,7 +594,7 @@ export function solveSkeleton(targets: PoseTargets, s: SkeletonTuning, weapon: W
   const leftHipZ = pelvisZ - halfHipZ;
   // A Motion that owns the right foot (a Kick) sets the ankle itself; otherwise it stands on the ground under the foot. The knees bend forward (and up, for a leg stretched out in front: `kneeLift`).
   const kick = targets.kickFoot;
-  if (kick) ik(rightHipX, rightHipY, rightHipZ, kick.x, kick.y, kick.z, s.thigh, s.shin, 0, kneeLift(rightHipY, kick.y, Math.sqrt((kick.x - rightHipX) * (kick.x - rightHipX) + (kick.y - rightHipY) * (kick.y - rightHipY) + (kick.z - rightHipZ) * (kick.z - rightHipZ))), 1);
+  if (kick) legIk(rightHipX, rightHipY, rightHipZ, kick.x, kick.y, kick.z, s);
   else legIk(rightHipX, rightHipY, rightHipZ, targets.rightFoot.x, groundRight + s.ankleHeight + lift.right, targets.rightFoot.z, s);
   const rightKneeX = midX;
   const rightKneeY = midY;
@@ -607,30 +629,10 @@ export function solveSkeleton(targets: PoseTargets, s: SkeletonTuning, weapon: W
   let rightToeY = groundRight + lift.right;
   let rightToeZ = rightAnkleZ + TOE_LENGTH;
   if (kick) {
-    // A foot the Motion owns points along the shin instead, or is flexed up from it by `flex`, the toes toward the front of the shin.
-    const ax = rightAnkleX - rightKneeX;
-    const ay = rightAnkleY - rightKneeY;
-    const az = rightAnkleZ - rightKneeZ;
-    const shin = Math.sqrt(ax * ax + ay * ay + az * az);
-    let dx = 0;
-    let dy = 0;
-    let dz = 1;
-    if (shin > 1e-9) {
-      const inv = 1 / shin;
-      dx = ax * inv;
-      dy = ay * inv;
-      dz = az * inv;
-    }
-    if (kick.flex !== undefined) {
-      const c = Math.cos(kick.flex * DEG);
-      const sn = Math.sin(kick.flex * DEG);
-      const y = dy * c + dz * sn;
-      dz = dz * c - dy * sn;
-      dy = y;
-    }
-    rightToeX = rightAnkleX + dx * TOE_LENGTH;
-    rightToeY = rightAnkleY + dy * TOE_LENGTH;
-    rightToeZ = rightAnkleZ + dz * TOE_LENGTH;
+    kickToe(rightKneeX, rightKneeY, rightKneeZ, rightAnkleX, rightAnkleY, rightAnkleZ, kick.flex);
+    rightToeX = outX;
+    rightToeY = outY;
+    rightToeZ = outZ;
   } else if (pitchRight !== 0) {
     const c = Math.cos(-pitchRight * DEG);
     const sn = Math.sin(-pitchRight * DEG);
