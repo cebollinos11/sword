@@ -22,5 +22,8 @@ export const PIXEL_CSS = `
   --gold: #f2b632; --gold-2: #ffd56a; --red: #d6453d; --green: #58b368; --blue: #4f8fd6; }
 .hud img, .menu img, .inv-panel img, .floor-map img, .hud canvas, .menu canvas { image-rendering: pixelated; }
 .hud svg, .menu svg, .inv-panel svg, .floor-map svg { shape-rendering: crispEdges; }
+.special-line { display: flex; align-items: center; gap: 0.5rem; }
+.special-icon { flex: none; display: block; width: 2.4rem; height: 2.4rem; shape-rendering: crispEdges; }
+.special-icon svg { display: block; width: 100%; height: 100%; }
 .hud button, .menu button, .touch button, .inv-panel button { font-family: var(--font-body); }
 `;

@@ -38,9 +38,9 @@ import {
   type Seat,
   type SeatRef,
 } from '../lobby';
-import { throwableIcon, weaponIcon } from './icons';
+import { specialIcon, throwableIcon, weaponIcon } from './icons';
 import { weaponTrait } from './loot';
-import { arenaThumbName, button, h, hex, select, thumb, thumbImage } from './dom';
+import { arenaThumbName, button, h, hex, iconSpan, select, thumb, thumbImage } from './dom';
 
 /** How the menu presents each Arena; one missing here shows its file name on a plain card. `hidden` keeps it off the Map picker (it stays the Editor's). */
 export const ARENA_INFO: Readonly<Record<string, { label: string; blurb: string; art: string; hidden?: boolean }>> = {
@@ -1035,7 +1035,7 @@ function figureBlock(ctx: LobbyViewContext, state: LobbyState, mine: Member | un
   return figure;
 }
 
-/** Your Weapon as a grid of pictures, its name and grip under it, and your Throwable. */
+/** Your Weapon as a grid of pictures, its name, grip and special move under it, and your Throwable. */
 function armsBlock(ctx: LobbyViewContext, state: LobbyState, mine: Member): HTMLElement {
   const grid = h('div', 'lb-weapons');
   grid.setAttribute('aria-label', 'Your Weapon');
@@ -1052,8 +1052,10 @@ function armsBlock(ctx: LobbyViewContext, state: LobbyState, mine: Member): HTML
   }
   const picked = ctx.tuning.weapons[mine.weapon];
   const line = h('div', 'lb-weapon-line', null, h('span', 'lb-weapon-name', mine.weapon), picked ? h('span', '', picked.grip === 'twoHanded' ? 'Two-handed' : 'One-handed') : null);
+  // Its special move (docs/plans/specials.md), in full.
+  const special = picked && weaponTrait(picked) ? h('div', 'lb-special special-line', null, picked.special !== undefined && iconSpan('special-icon', specialIcon(picked.special)), h('span', '', weaponTrait(picked))) : null;
   const note = ctx.inGame ? h('p', 'lb-note', 'Changes apply when the Match restarts.') : null;
-  return h('div', 'lb-arms lb-panel menu-scroll', null, grid, line, picksThrowables(state) ? throwablePicker(ctx, mine) : null, note);
+  return h('div', 'lb-arms lb-panel menu-scroll', null, grid, line, special, picksThrowables(state) ? throwablePicker(ctx, mine) : null, note);
 }
 
 /** Your Throwable (docs/plans/throwables.md, Stage 3): one button per kind, its icon and name, and what it does under them. Duels only. */

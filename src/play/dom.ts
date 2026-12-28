@@ -13,6 +13,13 @@ export function h<K extends keyof HTMLElementTagNameMap>(
   return e;
 }
 
+/** An icon of `icons.ts` (an inline SVG string) in a span of its own. */
+export function iconSpan(className: string, svg: string): HTMLSpanElement {
+  const e = h('span', className);
+  e.innerHTML = svg;
+  return e;
+}
+
 /** A button that runs `onClick`. */
 export function button(className: string, text: string, onClick: () => void): HTMLButtonElement {
   const b = h('button', className, text);

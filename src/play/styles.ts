@@ -80,6 +80,9 @@ const CSS = `
 .hud-rage-times:empty { display: none; }
 .hud-rage-track { position: relative; height: 0.9rem; background: #0d0a14; box-shadow: 0 0 0 var(--px) #000, 0 0 0 calc(var(--px) * 2) #f3e6c8; }
 .hud-rage-fill { position: absolute; inset: 0 auto 0 0; width: 0%; background: linear-gradient(#ffffff59 0 25%, transparent 25% 75%, #00000059 75%) #c8362c; filter: brightness(calc(0.6 + 1.1 * var(--rage))); }
+/* The Special's icon: faded until there is Rage for it. */
+.hud-rage-icon { width: 2.4rem; height: 2.4rem; margin: -0.3rem 0; filter: grayscale(0.7) brightness(0.65); }
+.hud-rage:is(.ready, .on, .running) .hud-rage-icon { filter: none; }
 /* The time an effect has left (docs/plans/specials.md), over the Rage there is. */
 .hud-rage-left { position: absolute; inset: 0 auto 38% 0; background: linear-gradient(#ffffff8c 0 30%, transparent 30%) var(--effect); box-shadow: 0 var(--px) 0 #000; }
 .hud-rage-left[hidden] { display: none; }
@@ -184,6 +187,7 @@ const CSS = `
 .hud-pickup { opacity: 1; border-color: #9fd0ffcc; }
 .hud-pickup.relic { border-color: #ffb0f0cc; }
 .hud-pickup { text-align: center; }
+.hud-pickup .special-line { margin: 0.15rem 0; text-align: left; }
 .hud-pickup-info { margin-top: 0.1rem; font-size: 0.85rem; line-height: 1.2; color: #e8e0cc; white-space: normal; width: max-content; max-width: 16rem; }
 .touch { position: fixed; inset: 0; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
   color: #fff; --pad: clamp(84px, 24vmin, 132px); --edge: max(18px, env(safe-area-inset-right));
