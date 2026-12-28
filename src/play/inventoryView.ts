@@ -3,7 +3,7 @@
  * and belt slots, and the bag), what each item is and does in words (shown on hover), and whether the Simulation would act
  * on a drag now (`canPlace`). Pure and render only (ADR 0001): the screen (`inventoryScreen.ts`) draws it, and a drag becomes the Local Controller's `place`.
  */
-import { bagOnly, EXIT_KEY, isKey, fits, buyRefusal, canChangeSlots, canUseConsumable, combineWindow, combineItems, combineRefusal, enchantParts, enchantsOf, mainSlot, specialChoice, inDuel, isEnchant, itemAt, itemKind, placeItem, slotSizes, upgradeEffects, upgradeRank, wieldedItem, xpSpent, type BuyRefusal, type DelverPhase, type CombineRefusal, type FighterState, type InventoryCombine, type InventoryPlace, type InventoryRef, type Item, type ItemKind, type MatchState, type SlotArea } from '../sim';
+import { bagOnly, EXIT_KEY, isKey, fits, buyRefusal, canChangeSlots, canUseConsumable, consumableCapacity, combineWindow, combineItems, combineRefusal, enchantParts, enchantsOf, mainSlot, specialChoice, inDuel, isEnchant, itemAt, itemKind, placeItem, slotSizes, upgradeEffects, upgradeRank, wieldedItem, xpSpent, type BuyRefusal, type DelverPhase, type CombineRefusal, type FighterState, type InventoryCombine, type InventoryPlace, type InventoryRef, type Item, type ItemKind, type MatchState, type SlotArea } from '../sim';
 import { floorOf } from '../sim/delver';
 import { fullReveal } from '../sim/delver/reveal';
 import { scaleEffects } from '../sim/mods';
@@ -108,7 +108,7 @@ export function consumableLock(f: FighterState, effect: ConsumableEffect, delver
   if (!delver) return 'Only in a Run';
   if (delver.phase === 'Descending') return 'Descending';
   if (!canUseConsumable(f)) return 'You have fallen';
-  if (effect === 'healFull' && f.hp >= f.maxHp) return 'Already at full HP';
+  if (effect === 'heal' && f.hp >= f.maxHp) return 'Already at full HP';
   if (effect === 'revealFloor' && delver.mapped) return 'Floor already mapped';
   if (effect === 'reviveFallen' && !delver.fallen) return 'Nobody has fallen';
   return null;
@@ -208,7 +208,7 @@ export function itemInfo(tuning: ItemTuning, kind: ItemKind, name: string, grade
     return { kind: 'Weapon', label, damage: weapon.damage, trait: weaponTrait({ ...weapon, special: own }), ...(own !== undefined && { special: own }), words: [effects, damage].filter(Boolean).join(', '), enchants: lines };
   }
   const consumable = tuning.consumables.find((c) => c.name === name);
-  if (consumable) return { kind: 'Consumable', label, damage: null, words: consumableWords(consumable.effect), enchants: [] };
+  if (consumable) return { kind: 'Consumable', label, damage: null, words: consumableWords(consumable.effect, consumableCapacity(tuning, { name, grade })), enchants: [] };
   const relic = tuning.relics.find((r) => r.name === name);
   const words = relic ? [relicWords(scaleEffects(relic.effects, effectMultiplier(grades, grade))), sightWords(relic.sees)].filter(Boolean).join(', ') : '';
   return { kind: 'Relic', label, damage: null, words, enchants: [] };
@@ -270,6 +270,8 @@ export function inventoryView(
         const why = consumableLock(fighter, consumable.effect, delver);
         const key = kind === 'belt' && BELT_KEY_LABELS[slot] ? `Press ${BELT_KEY_LABELS[slot]} or right-click to use` : 'Right-click to use';
         notes.push(why ? `Cannot use now: ${why}` : key);
+        // A part-drunk potion says how much it has left (docs/plans/potion-tiers.md).
+        if (item.hp !== undefined) notes.push(`${item.hp} of ${consumableCapacity(tuning, item)} HP left`);
       }
       if (kind === 'bag' && k !== 'consumable') notes.push('Carried: drag it to an equipped slot to use it');
       return { ...base, item: itemView(tuning, k, item, kind === 'weapon' && slot === inv.weapon, notes, inv.plain) };

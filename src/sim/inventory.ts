@@ -29,6 +29,11 @@ export interface Item {
    * its kind's, never that one's name.
    */
   readonly special?: string;
+  /**
+   * A `heal` Consumable's HP left (docs/plans/potion-tiers.md): a drink takes only what the user is missing, and what is left stays in the slot.
+   * Absent while it is full (its Grade's `hpPerGrade` × Grade), so every Item not yet drunk from is as it always was.
+   */
+  readonly hp?: number;
 }
 
 /** `item`'s enchantments (none for any Item but an enchanted Weapon). */
@@ -40,8 +45,11 @@ export function withEnchants(item: Item, enchants: readonly Item[]): Item {
   return enchants.length > 0 ? { ...plain, enchants: enchants.map((e) => ({ name: e.name, grade: e.grade })) } : plain;
 }
 
-/** The Grade 1 Item named `name`: every drop is Grade 1 until its Grade is rolled. */
+/** The Grade 1 Item named `name`: a Key, or a Weapon, Relic or Throwable a test names by its name. Every drop's Grade is rolled. */
 export const gradeOneItem = (name: string): Item => ({ name, grade: 1 });
+
+/** The Consumable a Player's Fighter starts a Run holding, in its first belt slot (docs/plans/potion-tiers.md). */
+export const STARTING_CONSUMABLE = 'Health Potion';
 
 /** A slot's content: an Item, or null when it is empty. */
 export type Slot = Item | null;
@@ -171,6 +179,15 @@ export const isKey = (name: string): boolean => KEY_NAMES.includes(name);
 
 /** The Consumable of Tuning Data named `name`, or undefined when it names none (a Relic, say). */
 export const consumableOf = (tuning: Pick<TuningData, 'consumables'>, name: string): TuningData['consumables'][number] | undefined => tuning.consumables.find((c) => c.name === name);
+
+/** The HP a `heal` Consumable of `item`'s Grade holds when full (`hpPerGrade` × Grade); 0 for any other Consumable or Item. */
+export const consumableCapacity = (tuning: Pick<TuningData, 'consumables'>, item: Item): number => {
+  const c = consumableOf(tuning, item.name);
+  return c?.effect === 'heal' ? c.hpPerGrade! * item.grade : 0;
+};
+
+/** The HP `item` has left to drink: its `hp`, or its full capacity while it has none. */
+export const consumableHp = (tuning: Pick<TuningData, 'consumables'>, item: Item): number => item.hp ?? consumableCapacity(tuning, item);
 
 /** Whether `name` is a Consumable's. */
 export const isConsumable = (tuning: Pick<TuningData, 'consumables'>, name: string): boolean => consumableOf(tuning, name) !== undefined;
@@ -382,6 +399,9 @@ export function spendConsumable(inv: Inventory, ref: InventoryRef, tuning: Pick<
   if (!item || !isConsumable(tuning, item.name)) return null;
   return { item, inventory: withItem(inv, ref, null) };
 }
+
+/** `inv` with `item` (a Consumable, a part-drunk one kept with its HP left) in the belt or bag slot `ref`. Pure. */
+export const keepConsumable = (inv: Inventory, ref: InventoryRef, item: Item): Inventory => withItem(inv, ref, item);
 
 /** Whether the Fighter may use a Consumable this Tick (the Run's phase is the caller's to say): it has an inventory, still fights and lives. No Action, the air included, stops it. */
 export const canUseConsumable = (f: FighterState): boolean => f.inventory !== undefined && inDuel(f) && f.hp > 0;
@@ -608,12 +628,12 @@ export interface Dropped {
 }
 
 /**
- * The inventory after taking `item` up (a pickup), or null when it has no room or it is a Consumable or Key that is not Grade 1 (neither has a Grade above it). With
+ * The inventory after taking `item` up (a pickup), or null when it has no room or it is a Key that is not Grade 1 (a Key has no Grade above 1). With
  * `equip`, the item goes to the first empty slot that equips it (a Weapon slot, a Relic slot, the Throwable slot, the belt); else, or with none empty,
  * to the first empty bag slot. A Key goes to the bag only. Pure: the caller holds the inventory (`holdInventory`) so the Mods follow.
  */
 export function addItem(inv: Inventory, item: Dropped, sizes: SlotSizes, equip = true): Inventory | null {
-  if ((item.kind === 'consumable' || item.kind === 'key') && item.item.grade !== 1) return null;
+  if (item.kind === 'key' && item.item.grade !== 1) return null;
   const free = (area: SlotArea): number => {
     const slots = areaSlots(inv, area);
     for (let k = 0; k < areaSize(sizes, area); k++) if (!slots[k]) return k;

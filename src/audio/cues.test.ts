@@ -201,7 +201,7 @@ describe('Heal and revive sounds', () => {
   const item = { name: 'Health Potion', grade: 1 } as const;
   it('a fire heal, a Health Potion and a Revived sound from where the Fighter stands', () => {
     expect(matchCues([{ type: 'Rested', fighter: 1, healed: 10 }], fighters)).toEqual([{ sound: 'Heal', fighter: 1, at: { x: 3, y: 1, z: 4 } }]);
-    expect(matchCues([{ type: 'ItemUsed', fighter: 0, item, effect: 'healFull' }], fighters)).toEqual([{ sound: 'Heal', fighter: 0, at: { x: 0, y: 0, z: 0 } }]);
+    expect(matchCues([{ type: 'ItemUsed', fighter: 0, item, effect: 'heal' }], fighters)).toEqual([{ sound: 'Heal', fighter: 0, at: { x: 0, y: 0, z: 0 } }]);
     expect(matchCues([{ type: 'Revived', fighter: 1, fire: 0 }], fighters)).toEqual([{ sound: 'Revive', fighter: 1, at: { x: 3, y: 1, z: 4 } }]);
   });
   it('other Consumables are silent here, and an unknown Fighter sounds at the ears', () => {

@@ -3608,7 +3608,7 @@ Done 2026-11-16. The Hall-graph Run is gone: a Gauntlet is a Run on generated Fl
 
 #### Design
 **1. Tuning Data** (`data/consumables.json`, `src/tuning/consumables.ts`, hashed): each a name, an icon id and one effect from a fixed vocabulary the Simulation implements:
-- `healFull`: the user's HP to its max HP (its Relics' `maxHp` counted). The **Health Potion**.
+- `heal` (first `healFull`, the user's HP to its max HP): drinks up to `hpPerGrade` × Grade of HP, no more than the user is missing; what is left stays in its slot (docs/plans/potion-tiers.md). The **Health Potion**, 100 HP a Grade.
 - `revealFloor`: every Hall and Passage of the Floor into the Reveal (`fullReveal`), for the whole party, since the Reveal is shared. Only for this Floor: the next one starts fogged as ever. The **Map**.
 - `reviveFallen`: every fallen Team 0 Fighter (AI allies too, as a fire does) back on its feet round the user at `dungeon.revive` of its max HP, as a fire revives. The **Resurrection Stone**.
 A Consumable's name is unique among the Relics and Consumables together (a Relic slot holds names of either). `dungeon.loot.weights` gains `Consumable` (optional, 0 when absent; the data says 2, against Relic 4 and Weapon 1), so a Warband's drops and a Treasure Hall's pedestals may be one.

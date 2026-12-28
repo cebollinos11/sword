@@ -382,7 +382,7 @@ describe('the inventory view of a Consumable (Stage 10)', () => {
   it('sits on the belt with its key, its effect in words and its own icon; in the bag it says to right-click it', () => {
     const v = inventoryView({ ...held(), hp: 10 }, tuning, { ...EXPLORING, fallen: true })!;
     const [potion, map] = items(v.belt);
-    expect(potion!.lines).toEqual(['Consumable', 'Use once: heal to full HP', 'Press 3 or right-click to use']);
+    expect(potion!.lines).toEqual(['Consumable', 'Drink: heals up to 100 HP', 'Press 3 or right-click to use']);
     expect(map!.lines.at(-1)).toBe('Press 4 or right-click to use');
     for (const item of [potion!, map!]) expect(item.icon).toContain('<svg');
     expect(items(v.bag)[0]!.lines.at(-1)).toBe('Right-click to use');
@@ -448,7 +448,8 @@ describe('a pickup\'s info (issue #159: see an item before picking it up)', () =
   });
 
   it('names a Consumable as one, with what it does once used', () => {
-    expect(pickupInfoLines(tuning, 'consumable', 'Health Potion', 1)).toEqual(['Consumable', 'Use once: heal to full HP']);
+    expect(pickupInfoLines(tuning, 'consumable', 'Health Potion', 1)).toEqual(['Consumable', 'Drink: heals up to 100 HP']);
+    expect(pickupInfoLines(tuning, 'consumable', 'Health Potion', 3)).toEqual(['Consumable', 'Drink: heals up to 300 HP']);
   });
 
   it('gives a Weapon\'s base damage, and its Grade\'s extra damage', () => {

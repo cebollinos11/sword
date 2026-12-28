@@ -20,7 +20,7 @@ export function restoreBursts(events: readonly MatchEvent[], fighters: readonly 
   const out: RestoreBurst[] = [];
   for (const e of events) {
     let kind: RestoreKind;
-    if (e.type === 'Rested' || (e.type === 'ItemUsed' && e.effect === 'healFull')) kind = 'heal';
+    if (e.type === 'Rested' || (e.type === 'ItemUsed' && e.effect === 'heal')) kind = 'heal';
     else if (e.type === 'Revived') kind = 'revive';
     else continue;
     const f = fighters[e.fighter];

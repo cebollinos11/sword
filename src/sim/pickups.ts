@@ -9,7 +9,7 @@ import { atLeast, dropBase, dropBonusRow, weaponSpecialNames, type Grade, type G
 import { runPick } from './runPick';
 import { inDuel } from './duel';
 import { presentPlayers, standsWithin } from './party';
-import { addItem, canChangeInventory, gradeOneItem, holdInventory, slotSizes, withEnchants, type Dropped, type Item } from './inventory';
+import { addItem, canChangeInventory, holdInventory, slotSizes, withEnchants, type Dropped, type Item } from './inventory';
 import type { MatchConfig } from './match';
 import type { FighterState } from './state';
 
@@ -81,7 +81,7 @@ const standsOn = (at: PickupAt, f: Pick<FighterState, 'position' | 'y'>): boolea
  * The item for pick slot `slot` of Floor `floor` (the caller's one number for a source, an index and a k: `delverLoot.ts`'s `lootSlot`): a Relic,
  * a Consumable, a Weapon or a Throwable by `dungeon.loot.weights` (that order along the pick, so a Tuning Data without a Consumable or Throwable weight picks as before
  * they were), then a name, both by `runPick` on (Run seed, Floor, slot); every Weapon of the roster (file order) is in the pool, and every Throwable but
- * the Throwing Daggers (data/throwables.json order; docs/plans/throwables.md, Stage 5). A Weapon's, Relic's or Throwable's Grade is then `rollGrade` for `source`; a Consumable is always Grade 1 and makes no draw. Names in `avoid` (the items already picked for this Player's set)
+ * the Throwing Daggers (data/throwables.json order; docs/plans/throwables.md, Stage 5). A Weapon's, Relic's, Consumable's or Throwable's Grade is then `rollGrade` for `source` (a Consumable's Grade sets how much it holds, docs/plans/potion-tiers.md). Names in `avoid` (the items already picked for this Player's set)
  * are skipped while others remain. A kind with no names (no Relics, say) is never picked while another has some.
  */
 export function pickItemAt(tuning: TuningData, seed: number, floor: number, slot: number, avoid: readonly Dropped[], source: LootSource): Dropped {
@@ -110,7 +110,6 @@ export function pickItemAt(tuning: TuningData, seed: number, floor: number, slot
   const fresh = names.filter((n) => !avoid.some((a) => a.kind === kind && a.item.name === n));
   const from = fresh.length > 0 ? fresh : names;
   const name = from[runPick(seed, floor, slot, SALT[kind], from.length)]!;
-  if (kind === 'consumable') return { kind, item: gradeOneItem(name) };
   const item: Item = { name, grade: rollGrade(tuning.dungeon.loot.grade, seed, floor, slot, source) };
   return { kind, item: kind === 'weapon' ? withLootSpecial(tuning, seed, floor, slot, withLootEnchant(tuning, seed, floor, slot, source, item)) : item };
 }

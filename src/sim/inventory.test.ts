@@ -97,10 +97,14 @@ describe('withStartingRelics', () => {
 });
 
 describe('addItem', () => {
-  it('refuses a Rare Consumable and puts a Common one on the belt', () => {
+  it('puts a Consumable of any Grade on the belt, as it is', () => {
     const inv = startingInventory('Arming Sword');
-    expect(addItem(inv, { kind: 'consumable', item: rare(POTION) }, sizes)).toBeNull();
+    expect(addItem(inv, { kind: 'consumable', item: rare(POTION) }, sizes)!.belt).toEqual([rare(POTION)]);
     expect(addItem(inv, { kind: 'consumable', item: gradeOneItem(POTION) }, sizes)!.belt).toEqual([gradeOneItem(POTION)]);
+  });
+
+  it('still refuses a Key that is not Grade 1', () => {
+    expect(addItem(startingInventory('Arming Sword'), { kind: 'key', item: { name: 'Exit Key', grade: 2 } }, sizes)).toBeNull();
   });
 
   it('equips into the first empty slot, then fills the bag, then refuses', () => {

@@ -163,7 +163,7 @@ export function uiClips(cue: UiCue): UiPlay[] {
       return [play('ui-coins', 0.6, { rate: 1.25 })];
     case 'use':
       switch (cue.effect) {
-        case 'healFull':
+        case 'heal':
           return [play('ui-drink')];
         case 'revealFloor':
           return [play('ui-page', 1, { variant: 0 })];
