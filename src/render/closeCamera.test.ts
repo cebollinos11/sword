@@ -33,7 +33,7 @@ describe('inHoldWith', () => {
   it('is whoever the player holds, is held by or has just flung, until it lies on the ground', () => {
     const tuning = loadTuningData();
     const start = createInitialState(tuning, 1, [{ position: { x: 0, z: 0 }, facing: 0 }, { position: { x: 0, z: 1 }, facing: Math.PI }, { position: { x: 3, z: 0 }, facing: 0 }], ['Halberd', 'Longsword', 'Longsword'], [0, 1, 1], 'circle');
-    const { states, events } = runScript(tuning, start, [hold(1, { special: true }), wait(1), wait(1)], 200);
+    const { states, events } = runScript(tuning, start, [hold(13, { special: true }), wait(1), wait(1)], 200);
     const [grab, slam] = ['Grab', 'Slam'].map((type) => events.find((e) => e.type === type)!.tick) as [number, number];
     states.forEach((s, tick) => {
       const linked = tick >= grab && tick < slam;
@@ -49,7 +49,7 @@ describe('followHeight', () => {
     const tuning = loadTuningData();
     for (const sheathed of [false, true]) {
       const start = createInitialState(tuning, 1, [{ position: { x: 0, z: 0 }, facing: 0 }, { position: { x: 0, z: 1 }, facing: Math.PI }], ['Halberd', 'Longsword'], [0, 1], 'circle');
-      const { states } = runScript(tuning, { ...start, fighters: start.fighters.map((f, i) => (i === 0 ? { ...f, sheathed } : f)) }, [hold(1, { special: true })], 420);
+      const { states } = runScript(tuning, { ...start, fighters: start.fighters.map((f, i) => (i === 0 ? { ...f, sheathed } : f)) }, [hold(sheathed ? 1 : 13, { special: true })], 420);
       expect(Math.max(...states.map((s) => s.fighters[1]!.y))).toBeGreaterThan(1);
       for (const s of states) for (const i of [0, 1]) expect(followHeight(s.fighters, i)).toBeCloseTo(0, 3);
     }

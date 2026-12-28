@@ -157,9 +157,12 @@ describe('a Special with a start cost (`startCost`)', () => {
   const points = (m: MatchState) => mine(m).rage!.points;
   /** Fighter 0 with `weapon` at `rage` Rage, 9 m from the other unless said. */
   const armed = (weapon: string, rage: number, distance = 9): MatchState => withRage(createMatch(tuning, { bestOf: 3, arena: 'circle', distance, weapons: [weapon, 'Longsword'], metered: [0] }), rage);
-  /** Every Tick's Match from a press on the first, for `ticks`; `change` alters the Match before a Tick. */
+  /** The Tick each starts on, held from the first: a Hook and Fling once it is charged. */
+  const HELD = 13;
+  const startOf = (weapon: string): number => (weapon === 'Halberd' ? HELD - 1 : 0);
+  /** Every Tick's Match from a press on the first (held as long as a hook is charged), for `ticks`; `change` alters the Match before a Tick. */
   const press = (m: MatchState, ticks: number, change: (m: MatchState, t: number) => MatchState = (x) => x, t = tuning): MatchState[] =>
-    Array.from({ length: ticks }, (_, k) => (m = stepMatch(change(m, k), [k === 0 ? G : IDLE_INTENT, IDLE_INTENT], t)));
+    Array.from({ length: ticks }, (_, k) => (m = stepMatch(change(m, k), [k < HELD ? G : IDLE_INTENT, IDLE_INTENT], t)));
   const tickOf = (ms: MatchState[], is: (e: SimEvent) => boolean) => ms.findIndex((m) => m.duel.events.some(is));
 
   it('is the user\'s: 10 to start an Earthshaker, a Hook and Fling or a Suplex, 40 more as it comes off; the Fan of Knives costs all of its 50 at once', () => {
@@ -180,6 +183,7 @@ describe('a Special with a start cost (`startCost`)', () => {
   it('a hold pays the rest as it catches, and a miss leaves it', () => {
     const caught = press(armed('Halberd', SLAM.cost, 1.8), 60);
     const grab = tickOf(caught, (e) => e.type === 'Grab');
+    expect(caught.slice(0, startOf('Halberd')).every((m) => points(m) === SLAM.cost)).toBe(true);
     expect(points(caught[grab - 1]!)).toBe(REST);
     expect(points(caught[grab]!)).toBe(0);
     const missed = press(armed('Halberd', SLAM.cost), 100);
@@ -190,17 +194,17 @@ describe('a Special with a start cost (`startCost`)', () => {
   it.each([['Sledge Hammer', 9], ['Halberd', 1.8]] as const)('keeps what is owed until it comes off: %s, started at exactly the cost', (weapon, distance) => {
     const ms = press(armed(weapon, SLAM.cost, distance), 80);
     const off = tickOf(ms, (e) => e.type === 'Shockwave' || e.type === 'Grab');
-    expect(ms.slice(0, off).every((m) => points(m) === REST)).toBe(true);
+    expect(ms.slice(startOf(weapon), off).every((m) => points(m) === REST)).toBe(true);
     expect(points(ms[off]!)).toBe(0);
   });
 
   it.each(['Sledge Hammer', 'Halberd'])('broken off, or its wielder dead, it has cost the start alone: %s', (weapon) => {
     // A Stagger as a blow leaves it, and a Death by a fall's end: neither earns it any Rage.
-    const reel = (m: MatchState, k: number) => (k === 5 ? withFighter(m, 0, { action: { kind: 'Stagger', cause: 'Hit', from: 'Left' }, motion: { name: 'StaggerLeft', tick: 0 } } as Partial<FighterState>) : m);
+    const reel = (m: MatchState, k: number) => (k === startOf(weapon) + 5 ? withFighter(m, 0, { action: { kind: 'Stagger', cause: 'Hit', from: 'Left' }, motion: { name: 'StaggerLeft', tick: 0 } } as Partial<FighterState>) : m);
     const stopped = press(armed(weapon, SLAM.cost), 60, reel);
     expect(tickOf(stopped, (e) => e.type === 'Shockwave' || e.type === 'Grab')).toBe(-1);
     expect(points(stopped[59]!)).toBe(REST);
-    const dead = press(armed(weapon, SLAM.cost), 60, (m, k) => (k === 5 ? withFighter(m, 0, { hp: 0 }) : m));
+    const dead = press(armed(weapon, SLAM.cost), 60, (m, k) => (k === startOf(weapon) + 5 ? withFighter(m, 0, { hp: 0 }) : m));
     expect(mine(dead[59]!).death).toBeDefined();
     expect(points(dead[59]!)).toBe(REST);
   });
@@ -234,8 +238,8 @@ describe('a Special with a start cost (`startCost`)', () => {
   it('comes out the same from a snapshot taken between the start and the rest', () => {
     for (const weapon of ['Sledge Hammer', 'Halberd']) {
       const ms = press(armed(weapon, SLAM.cost, 1.8), 70);
-      let m = restore(snapshot(ms[8]!));
-      for (let k = 9; k < 70; k++) m = stepMatch(m, [IDLE_INTENT, IDLE_INTENT], tuning);
+      let m = restore(snapshot(ms[20]!));
+      for (let k = 21; k < 70; k++) m = stepMatch(m, [IDLE_INTENT, IDLE_INTENT], tuning);
       expect(hashValue(m), weapon).toBe(hashValue(ms[69]!));
       expect(points(m), weapon).toBe(0);
     }

@@ -1,8 +1,8 @@
 /**
  * The ring round the crosshair that fills while the local Player holds a move that must be held until it is ready (a Whirlwind's coil, a Crescent
- * Wave's charge) and flashes as it is: letting go before that does nothing. Render only: it reads the state each frame, so a Rollback just redraws it.
+ * Wave's charge, a Hook and Fling's) and flashes as it is: letting go before that does nothing. Render only: it reads the state each frame, so a Rollback just redraws it.
  */
-import { inDuel, waveArmTicks, whirlwindTimings, type FighterState } from '../sim';
+import { holdOf, holdTimings, inDuel, waveArmTicks, whirlwindTimings, type FighterState } from '../sim';
 import type { TuningData } from '../tuning';
 
 /** How far along (0 to 1, 1 once armed) the move Fighter `f` holds until it is ready is; null while it holds none. */
@@ -11,6 +11,11 @@ export function heldCharge(f: FighterState | undefined, tuning: TuningData): num
   const a = f.action;
   if (a.kind === 'Whirlwind' && a.phase === 'Wind-up') return a.armed ? 1 : Math.min(1, a.ticks / whirlwindTimings(tuning).armTicks);
   if (a.kind === 'Attack' && a.phase === 'Wind-up' && a.wave) return Math.min(1, a.wave.ticks / waveArmTicks(tuning, f.weapon, a.wave));
+  if (a.kind === 'Hold' && a.role === 'Holder' && (a.phase === 'Charge' || a.phase === 'Wind-up')) {
+    const { chargeEnd } = holdTimings(tuning, f.weapon, holdOf(a, tuning));
+    // Full, it goes on by itself: the ring flashes on until it reaches out.
+    return chargeEnd > 0 ? Math.min(1, f.motion.tick / chargeEnd) : null;
+  }
   return null;
 }
 

@@ -1,6 +1,6 @@
 /**
  * Whirlwind feedback: the whirl trail (a fan swept back behind the spinning blade) and the armed flash (a glint and a floor ring when the
- * Wind-up's hold becomes armed; the glint alone as the tell of a hold, a Hook and Fling's, is over). Render-only, and pure functions of Simulation state, the drawn Tick and the drawn pose with no history kept
+ * Wind-up's hold becomes armed; the glint alone as a hold, a Hook and Fling, is charged). Render-only, and pure functions of Simulation state, the drawn Tick and the drawn pose with no history kept
  * between frames, so a scrub, a Rollback or a replay draws the same (ADR 0026). They never change an outcome.
  */
 import * as THREE from 'three';
@@ -94,8 +94,8 @@ export function armedFlash(_prev: SimState, curr: SimState, i: number, alpha: nu
 }
 
 /**
- * Fighter `i`'s glint at drawn Tick `prev.tick + alpha` as it winds up a hold with a tell (`HoldSpecial.chargeSeconds`), or null: as an armed Whirlwind's,
- * from the Tick the tell is over until it reaches out.
+ * Fighter `i`'s glint at drawn Tick `prev.tick + alpha` as it winds up a hold that was charged (`HoldSpecial.chargeSeconds`), or null: as an armed Whirlwind's,
+ * from the Tick it is charged until it reaches out.
  */
 export function tellGlint(curr: SimState, i: number, alpha: number, tuning: TuningData): { flash: number; glow: number } | null {
   const f = curr.fighters[i];

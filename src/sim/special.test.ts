@@ -139,7 +139,7 @@ const PLAYS: Readonly<Record<SpecialKind, (t: TuningData, weapon: string, cost: 
     m = run(t, m, t.fighter.hitStop!.block + liftEnd + carry + letGo, G, IDLE_INTENT, seen);
     expect(me(m).action).toMatchObject({ kind: 'Hold', phase: 'Recovery' });
     m = run(t, m, 300, G, IDLE_INTENT, seen);
-    expect(seen.filter((e) => e.type === 'HoldPhase').map((e) => e.phase)).toEqual(['Wind-up', 'Release', 'Lift', ...(carry > 0 ? ['Carry'] : []), 'Throw', 'Recovery']);
+    expect(seen.filter((e) => e.type === 'HoldPhase').map((e) => e.phase)).toEqual([...(special.chargeSeconds !== undefined ? ['Charge'] : []), 'Wind-up', 'Release', 'Lift', ...(carry > 0 ? ['Carry'] : []), 'Throw', 'Recovery']);
     expect(seen.filter((e) => e.type === 'HoldEnd')).toEqual([{ type: 'HoldEnd', fighter: 0, released: 1, dropped: false }]);
     expect(seen.filter((e) => e.type === 'Slam')).toMatchObject([{ attacker: 0, defender: 1, damage: expect.closeTo(special.landDamage, 5) as number }]);
     expect(m.duel.fighters[1]!.hp).toBeCloseTo(t.fighter.maxHp - special.landDamage, 5);

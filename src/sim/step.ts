@@ -136,7 +136,7 @@ export function standingFighter(
 const RECOIL_WALK_FACTOR = 0.5;
 
 /** The share of the walk a Fighter in a hold keeps (`HoldSpecial.walk`, 1 here): reaching out or carrying it walks on, all else in a hold it stands for, or hangs. */
-const holdWalk = (a: HoldAction): 0 | 1 => (a.role === 'Holder' && (a.phase === 'Wind-up' || a.phase === 'Release' || a.phase === 'Carry') ? 1 : 0);
+const holdWalk = (a: HoldAction): 0 | 1 => (a.role === 'Holder' && (a.phase === 'Charge' || a.phase === 'Wind-up' || a.phase === 'Release' || a.phase === 'Carry') ? 1 : 0);
 
 /** A Staggered Fighter cannot act, except that a blocked attacker can still shuffle through its recoil. A kicking, spinning (a Whirlwind's Spin), backflipping, cartwheeling or knocked-down Fighter is committed: it cannot walk (it can still turn, unless backflipping or cartwheeling; a kicking one until its leg has swung: `turn`). */
 const locked = (f: FighterState): boolean => (f.action.kind === 'Stagger' && f.action.cause !== 'Blocked') || f.action.kind === 'Kick' || (f.action.kind === 'Whirlwind' && f.action.phase === 'Spin') || f.action.kind === 'Knockdown' || f.action.kind === 'Backflip' || f.action.kind === 'Cartwheel' || f.action.kind === 'Bind' || (f.action.kind === 'Hold' && holdWalk(f.action) === 0);

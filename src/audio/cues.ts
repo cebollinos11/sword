@@ -120,11 +120,11 @@ export interface DrainCue extends Placed {
   readonly fighter: number;
 }
 
-/** A cast began to wind up: the ground groaning under its wielder (`of` its shock), or knives fanned out in the hand (its shots). Or a hold with a tell did (`hook`): steel drawn back, rising to a ping. */
+/** A cast began to wind up: the ground groaning under its wielder (`of` its shock), or knives fanned out in the hand (its shots). Or a hold began to be charged (`hook`: a scrape of steel drawn back) or is (`hooked`: two hard, high pings). */
 export interface CastCue extends Placed {
   readonly sound: 'Cast';
   readonly fighter: number;
-  readonly of: 'shock' | 'shots' | 'hook';
+  readonly of: 'shock' | 'shots' | 'hook' | 'hooked';
 }
 
 /** A cast shook the ground: a deep boom, and stone breaking. */
@@ -754,9 +754,9 @@ export function soundCues(events: readonly SimEvent[], now?: SimState, tuning?: 
         cues.push({ sound: 'Quake', fighter: e.defender, small: true, at: e.point });
         break;
       case 'HoldPhase':
-        if (e.phase === 'Wind-up') {
+        if (e.phase === 'Charge' || e.phase === 'Wind-up') {
           const special = tuning?.specials.specials[e.name];
-          if (special?.kind === 'hold' && special.chargeSeconds !== undefined) cues.push({ sound: 'Cast', fighter: e.fighter, of: 'hook', at: body(e.fighter) });
+          if (special?.kind === 'hold' && special.chargeSeconds !== undefined) cues.push({ sound: 'Cast', fighter: e.fighter, of: e.phase === 'Charge' ? 'hook' : 'hooked', at: body(e.fighter) });
         }
         // The arms (or the Weapon) snatching through the air, whether they catch or not.
         if (e.phase === 'Release') cues.push({ sound: 'Kick', fighter: e.fighter, at: body(e.fighter) });

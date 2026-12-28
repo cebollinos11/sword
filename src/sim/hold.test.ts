@@ -39,7 +39,8 @@ const CATCH = { hook: T.hook.windUpEnd + 1, suplex: T.suplex.windUpEnd + 1 };
 const FREEZE = tuning.fighter.hitStop!.block;
 const G: Partial<Intent> = { special: true };
 const block = (direction: Intent['direction'], ticks: number): Track => hold(ticks, { block: true, direction });
-const press: Track = hold(1, G);
+/** The button, held as long as the hook's Charge takes. */
+const press: Track = hold(13, G);
 const MAX = tuning.fighter.maxHp;
 
 const at = (x: number, z: number, facing = Math.PI): Placement => ({ position: { x, z }, facing });
@@ -69,7 +70,9 @@ const both = [
 ] as const;
 const of = <K extends SimEvent['type']>(run: ScriptRun, type: K) => run.events.filter((e): e is Extract<SimEvent, { type: K }> & { tick: number } => e.type === type);
 const caught = (run: ScriptRun) => of(run, 'Grab').map((e) => [e.fighter, e.caught]);
-const phases = (run: ScriptRun, i = 0) => of(run, 'HoldPhase').filter((e) => e.fighter === i).map((e) => e.phase);
+const everyPhase = (run: ScriptRun, i = 0) => of(run, 'HoldPhase').filter((e) => e.fighter === i).map((e) => e.phase);
+/** The phases from the Wind-up on: both holds' alike, whether charged first or not. */
+const phases = (run: ScriptRun, i = 0) => everyPhase(run, i).filter((p) => p !== 'Charge');
 const isHeld = (f: FighterState) => f.action.kind === 'Hold' && f.action.role === 'Held';
 
 /** Every hold of `s` has both its ends, and every Fighter is somewhere it can be. */
@@ -224,6 +227,23 @@ describe('what a hold catches', () => {
     expect(of(first, 'Grab')[0]!.tick).toBe(tick);
   });
 
+  it('the hook is charged: held to the end it goes on by itself, held on or not; let go a Tick sooner, or pressed, it is off for no Rage, and can be begun again', () => {
+    const metered = (f: FighterState, i: number): FighterState => (i === 0 ? { ...f, rage: { points: 60 } } : f);
+    for (const held of [13, 60]) {
+      const run = hook({ tracks: [hold(held, G)], change: metered });
+      expect(everyPhase(run)).toEqual(['Charge', 'Wind-up', 'Release', 'Lift', 'Throw', 'Recovery']);
+      expect(of(run, 'Grab')[0]!.tick).toBe(CATCH.hook);
+    }
+    for (const held of [1, 12]) {
+      const run = hook({ tracks: [[...hold(held, G), ...wait(1)]], change: metered, ticks: 30 });
+      expect(everyPhase(run)).toEqual(['Charge']);
+      expect(run.states[held + 1]!.fighters[0]!.action.kind).toBe('Idle');
+      expect(run.final.fighters[0]!.rage!.points).toBe(60);
+    }
+    expect(caught(hook({ tracks: [[...hold(5, G), ...wait(3), ...press]] }))).toEqual([[0, 1]]);
+    expect(everyPhase(suplex({ tracks: [hold(1, G)] }))[0]).toBe('Wind-up');
+  });
+
   it('two that reach for one: the nearer has it, neither if as near, and the order of the Fighters says nothing', () => {
     const two = (za: number, zb: number) =>
       runScript(tuning, createInitialState(tuning, 1, [at(0, -za, 0), at(0, zb, Math.PI), at(0, 0, 1)], ['Halberd', 'Halberd', 'Longsword'], [0, 0, 1], 'open'), [press, press], CATCH.hook + 3);
@@ -330,7 +350,7 @@ describe('the Holder', () => {
     const until = (track: Track) => of(suplex({ tracks: [track] }), 'HoldEnd')[0]!.tick;
     const whole = until(press);
     expect(until(hold(400, G))).toBe(whole);
-    for (const again of [G, { attack: true }] as const) expect(until([...press, ...wait(carrying), ...hold(1, again)])).toBe(carrying + 2 + T.suplex.letGo);
+    for (const again of [G, { attack: true }] as const) expect(until([...hold(1, G), ...wait(carrying), ...hold(1, again)])).toBe(carrying + 2 + T.suplex.letGo);
     // Asked for before it has it up, it goes up first.
     expect(until([...press, ...wait(CATCH.suplex), ...hold(200, { attack: true })])).toBeLessThan(whole);
   });
@@ -487,7 +507,7 @@ describe('its Rage', () => {
   };
   const play = (m: MatchState, ticks: number, seen: SimEvent[] = []) => {
     for (let k = 0; k < ticks; k++) {
-      m = stepMatch(m, [k === 0 ? { ...IDLE_INTENT, special: true } : IDLE_INTENT, IDLE_INTENT], tuning);
+      m = stepMatch(m, [k < 13 ? { ...IDLE_INTENT, special: true } : IDLE_INTENT, IDLE_INTENT], tuning);
       seen.push(...m.duel.events);
     }
     return m;
@@ -495,6 +515,8 @@ describe('its Rage', () => {
   it('is spent in part as it starts and the rest as it catches: a miss costs the start alone, and too little starts nothing', () => {
     const points = (m: MatchState) => m.duel.fighters[0]!.rage!.points;
     const m = play(start(80, 1.8), CATCH.hook - 1);
+    // (Nothing while it is charged.)
+    expect(points(play(start(80, 1.8), 12))).toBe(80);
     expect(points(m)).toBeCloseTo(70, 1);
     expect(points(play(start(80, 1.8), CATCH.hook))).toBeCloseTo(30, 1);
     const miss = play(start(80, 4), 100);
@@ -600,7 +622,7 @@ describe('on any ground, whatever anybody does', () => {
           if (play === 'suplex') s = { ...s, fighters: s.fighters.map((o, i) => (i === 0 ? { ...o, sheathed: true } : o)) };
           for (let k = 0; k < 520; k++) {
             const was = s;
-            s = step(s, [k === 0 ? { ...IDLE_INTENT, special: true } : IDLE_INTENT, IDLE_INTENT], t, doors.map((d) => d.wall));
+            s = step(s, [k < 13 ? { ...IDLE_INTENT, special: true } : IDLE_INTENT, IDLE_INTENT], t, doors.map((d) => d.wall));
             sound(s, t, was);
             if (s.events.some((e) => e.type === 'Grab')) tried++;
             // Never through it, a body's width kept.

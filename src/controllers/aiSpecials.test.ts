@@ -45,11 +45,11 @@ function scene(t: TuningData, others: readonly Spot[], opts: { self?: Partial<Fi
 const always = (intent: Partial<Intent>): Controller => ({ intent: () => ({ ...IDLE_INTENT, ...intent }) });
 const idle = always({});
 const blocks = always({ block: true, direction: 'Overhead' });
-/** Presses its Special on Tick `at` (and every `every` after), facing Fighter `foe`. */
+/** Presses its Special (and holds it as long as a hook takes to charge) on Tick `at` (and every `every` after), facing Fighter `foe`. */
 const uses = (at: number, foe = 1, every = 1e9, more: (s: SimState, i: number) => Partial<Intent> = () => ({})): Controller => ({
   intent: (s, i) => {
     const [me, o] = [s.fighters[i]!, s.fighters[foe]!];
-    return { ...IDLE_INTENT, face: Math.atan2(o.position.x - me.position.x, o.position.z - me.position.z), ...more(s, i), ...((s.tick - at) % every === 0 && s.tick >= at && { special: true }) };
+    return { ...IDLE_INTENT, face: Math.atan2(o.position.x - me.position.x, o.position.z - me.position.z), ...more(s, i), ...((s.tick - at) % every < 13 && s.tick >= at && { special: true }) };
   },
 });
 const began = (events: readonly SimEvent[], fighter = 0): SimEvent | undefined => events.find((e) => 'fighter' in e && e.fighter === fighter && ((e.type === 'Effect' && e.on) || ((e.type === 'CastPhase' || e.type === 'HoldPhase') && e.phase === 'Wind-up')));
