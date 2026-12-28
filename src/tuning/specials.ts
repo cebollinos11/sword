@@ -115,6 +115,8 @@ export interface HoldSpecial extends SpecialBase {
   readonly motion: string;
   /** What the victim is held by: the wielder's two hands, or its Weapon's Head (with none in hand, the hands after all). */
   readonly by: 'hands' | 'weapon';
+  /** What gets its victim out of its way: `jump` misses whoever is in the air, `duck` whoever is crouched on the ground, and catches one in the air. */
+  readonly avoid: 'jump' | 'duck';
   /** How far (m) it catches, from the wielder's middle to the victim's. One held by the Weapon catches no further than that Weapon reaches. */
   readonly reach: number;
   /** How far (degrees) off its facing, to either side, it catches. */
@@ -207,6 +209,7 @@ const KINDS: { readonly [K in SpecialKind]: (s: Record<string, unknown>, where: 
   cast: (s, where) => ({ kind: 'cast', ...startCost(s, where), motion: nonEmptyString(s, 'motion', where), walk: share(s, 'walk', where), ...castMoment(s, where) }),
   hold: (s, where) => {
     if (s.by !== 'hands' && s.by !== 'weapon') throw new TuningDataError(`${where}.by must be "hands" or "weapon", got ${JSON.stringify(s.by)}`);
+    if (s.avoid !== 'jump' && s.avoid !== 'duck') throw new TuningDataError(`${where}.avoid must be "jump" or "duck", got ${JSON.stringify(s.avoid)}`);
     const arc = positiveNumber(s, 'arc', where);
     if (arc > 180) throw new TuningDataError(`${where}.arc must be at most 180, got ${arc}`);
     return {
@@ -214,6 +217,7 @@ const KINDS: { readonly [K in SpecialKind]: (s: Record<string, unknown>, where: 
       ...startCost(s, where),
       motion: nonEmptyString(s, 'motion', where),
       by: s.by,
+      avoid: s.avoid,
       reach: positiveNumber(s, 'reach', where),
       arc,
       lunge: nonNegativeNumber(s, 'lunge', where),

@@ -136,13 +136,9 @@ describe('what a hold catches', () => {
     none({ others: [at(0, near), at(8, 8)], teams: [0, 0, 1] });
   });
 
-  it.each(both)('%s: not whoever steps back, jumps or strikes first', (_name, play, tick, near) => {
+  it.each(both)('%s: not whoever steps back, or strikes first', (_name, play, _tick, near) => {
     // Walking away from the Wind-up's first quarter on.
     expect(caught(play({ others: [at(0, near + 0.3)], tracks: [press, [...wait(8), ...hold(100, { move: { x: 0, z: 1 } })]] }))).toEqual([]);
-    // Off the ground for as long as it catches.
-    const jump = play({ tracks: [press, [...wait(tick - 8), ...hold(1, { jump: true })]] });
-    expect(caught(jump)).toEqual([]);
-    expect(jump.states[tick]!.fighters[1]!.air).toBeDefined();
     // A Hit breaks the reach off, and so does a Kick at one walking into it (one that stands is only Shoved by it, as ever, and reaches on).
     const kicked = play({ others: [at(0, 1.1)], tracks: [[...press, ...hold(60, { move: { x: 0, z: 1 } })], hold(1, { kick: true })] });
     expect(caught(kicked)).toEqual([]);
@@ -153,15 +149,47 @@ describe('what a hold catches', () => {
     expect(phases(hit)).toEqual(['Wind-up']);
   });
 
+  it('Hook and Fling: not whoever Jumps, but whoever crouches', () => {
+    const jump = hook({ tracks: [press, [...wait(CATCH.hook - 8), ...hold(1, { jump: true })]] });
+    expect(caught(jump)).toEqual([]);
+    expect(jump.states[CATCH.hook]!.fighters[1]!.air).toBeDefined();
+    expect(caught(hook({ tracks: [press, hold(200, { crouch: true })] }))).toEqual([[0, 1]]);
+  });
+
+  it('Suplex: not whoever Ducks under it, for as long as it catches', () => {
+    const duck = (from: number, ticks: number) => suplex({ tracks: [press, [...wait(from), ...hold(ticks, { crouch: true })]] });
+    const under = duck(0, 200);
+    expect(caught(under)).toEqual([]);
+    expect(phases(under)).toEqual(['Wind-up', 'Release', 'Recovery']);
+    expect(caught(duck(CATCH.suplex - 7, 40))).toEqual([]);
+    // Too late to be low, or up again too soon.
+    expect(caught(duck(CATCH.suplex - 2, 40))).toEqual([[0, 1]]);
+    expect(caught(duck(0, CATCH.suplex - 4))).toEqual([[0, 1]]);
+  });
+
+  it('Suplex: whoever is in the air, wherever in a Jump, crouching there or not', () => {
+    for (const crouch of [false, true])
+      for (let from = 0; from < CATCH.suplex - 1; from++) {
+        const run = suplex({ tracks: [press, [...wait(from), ...hold(1, { jump: true, jumpHeld: true, crouch }), ...hold(60, { jumpHeld: true, crouch })]] });
+        expect(run.states[CATCH.suplex - 1]!.fighters[1]!.air, `from ${from}`).toBeDefined();
+        expect(caught(run), `from ${from}, crouch ${crouch}`).toEqual([[0, 1]]);
+        expect(of(run, 'Slam'), `from ${from}`).toHaveLength(1);
+        expect(run.final.fighters[1]!.hp, `from ${from}`).toBe(MAX - SUPLEX.landDamage);
+        allSound(run);
+      }
+    // One standing on a ledge above is still out of reach.
+    expect(caught(suplex({ others: [{ ...at(0, 1), y: 1 }], arena: 'ledge' }))).toEqual([]);
+  });
+
   it('nobody lying down, or in a Bind or another hold; anybody else on its feet', () => {
     const f = createInitialState(tuning, 1).fighters[0]!;
-    expect(catchable(f)).toBe(true);
-    expect(catchable({ ...f, action: { kind: 'Attack', direction: 'Left', phase: 'Release', landed: false } })).toBe(true);
-    expect(catchable({ ...f, action: { kind: 'Hold', role: 'Holder', name: 'Suplex', phase: 'Wind-up' } })).toBe(true);
-    expect(catchable({ ...f, action: { kind: 'Bind', role: 'Caught', with: 1, direction: 'Left' } })).toBe(false);
-    expect(catchable({ ...f, action: { kind: 'Hold', role: 'Holder', name: 'Suplex', phase: 'Carry', with: 1, carried: 3 } })).toBe(false);
-    expect(catchable({ ...f, action: { kind: 'Hold', role: 'Held', name: 'Suplex', with: 1 } })).toBe(false);
-    expect(catchable({ ...f, hp: 0 })).toBe(false);
+    expect(catchable(f, HOOK)).toBe(true);
+    expect(catchable({ ...f, action: { kind: 'Attack', direction: 'Left', phase: 'Release', landed: false } }, HOOK)).toBe(true);
+    expect(catchable({ ...f, action: { kind: 'Hold', role: 'Holder', name: 'Suplex', phase: 'Wind-up' } }, HOOK)).toBe(true);
+    expect(catchable({ ...f, action: { kind: 'Bind', role: 'Caught', with: 1, direction: 'Left' } }, HOOK)).toBe(false);
+    expect(catchable({ ...f, action: { kind: 'Hold', role: 'Holder', name: 'Suplex', phase: 'Carry', with: 1, carried: 3 } }, HOOK)).toBe(false);
+    expect(catchable({ ...f, action: { kind: 'Hold', role: 'Held', name: 'Suplex', with: 1 } }, HOOK)).toBe(false);
+    expect(catchable({ ...f, hp: 0 }, HOOK)).toBe(false);
     const down = hook({ change: (o, i) => (i === 1 ? { ...o, ...knockdown() } : o) });
     expect(down.states[0]!.fighters[1]!.action.kind).toBe('Knockdown');
     expect(caught(down)).toEqual([]);

@@ -217,8 +217,8 @@ describe('Tuning Data', () => {
         Hellfire: { name: 'Hellfire', kind: 'effect', cost: 50, aiRestSeconds: 20, seconds: 8, unblockable: true, fullSpinUp: true },
         Earthshaker: { name: 'Earthshaker', kind: 'cast', cost: 50, startCost: 10, aiRestSeconds: 12, motion: 'Earthshaker', walk: 0.4, shock: { radius: 4, damage: 10, height: 0.5, slide: 1.5, slideTicks: 24 } },
         'Fan of Knives': { name: 'Fan of Knives', kind: 'cast', cost: 50, aiRestSeconds: 12, motion: 'FanThrow', walk: 0.6, shots: { projectile: 'Fan Knife', count: 5, spread: 60, rounds: 3, roundTicks: 15 } },
-        'Hook and Fling': { name: 'Hook and Fling', kind: 'hold', cost: 50, startCost: 10, aiRestSeconds: 12, motion: 'Hook', by: 'weapon', reach: 2.2, arc: 35, lunge: 0, walk: 0.4, carrySeconds: 0, throwForward: -4, throwUp: 2, landDamage: 25 },
-        Suplex: { name: 'Suplex', kind: 'hold', cost: 50, startCost: 10, aiRestSeconds: 12, motion: 'Suplex', by: 'hands', reach: 1.1, arc: 45, lunge: 0.5, walk: 0.35, carrySeconds: 3, throwForward: 5, throwUp: 3, landDamage: 20 },
+        'Hook and Fling': { name: 'Hook and Fling', kind: 'hold', cost: 50, startCost: 10, aiRestSeconds: 12, motion: 'Hook', by: 'weapon', avoid: 'jump', reach: 2.2, arc: 35, lunge: 0, walk: 0.4, carrySeconds: 0, throwForward: -4, throwUp: 2, landDamage: 25 },
+        Suplex: { name: 'Suplex', kind: 'hold', cost: 50, startCost: 10, aiRestSeconds: 12, motion: 'Suplex', by: 'hands', avoid: 'duck', reach: 1.1, arc: 45, lunge: 0.5, walk: 0.35, carrySeconds: 3, throwForward: 5, throwUp: 3, landDamage: 20 },
       },
     });
     expect(Object.fromEntries(Object.values(t.weapons).map((w) => [w.name, w.special]))).toEqual({
@@ -253,7 +253,7 @@ describe('Tuning Data', () => {
     const suplex = t.specials.specials.Suplex!;
     const raw = (hold: object, motions = Object.values(t.motions)) => ({ ...t, weapons: Object.values(t.weapons), motions, motionOverrides: {}, specials: { specials: { ...t.specials.specials, Test: { ...suplex, ...hold } } } });
     expect(parseTuningData(raw({})).specials.specials.Test).toEqual({ ...suplex, name: 'Test' });
-    for (const [key, value] of [['by', 'feet'], ['reach', 0], ['startCost', 51], ['arc', -1], ['lunge', -1], ['walk', 'slow'], ['carrySeconds', -1], ['throwForward', '5'], ['throwUp', -1], ['landDamage', -1], ['motion', 'Nope']] as const)
+    for (const [key, value] of [['by', 'feet'], ['avoid', 'block'], ['reach', 0], ['startCost', 51], ['arc', -1], ['lunge', -1], ['walk', 'slow'], ['carrySeconds', -1], ['throwForward', '5'], ['throwUp', -1], ['landDamage', -1], ['motion', 'Nope']] as const)
       expect(() => parseTuningData(raw({ [key]: value })), key).toThrow(/Test/);
     // One that carries needs the Motion of being carried.
     const without = Object.values(t.motions).filter((m) => m.name !== 'SuplexHeldCarry');

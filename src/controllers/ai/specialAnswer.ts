@@ -53,7 +53,7 @@ interface Threat {
 
 /**
  * A cast or a hold that it reads coming at it, met Idle or in a Block, or in a Wind-up it breaks off: it hits first if its own blow lands in time (`strikesFirst`), and
- * else a shock it walks out of or Jumps, a fan it Blocks (raised as the knives leave the hand, or none counts), a hold it steps back from or Jumps, for no
+ * else a shock it walks out of or Jumps, a fan it Blocks (raised as the knives leave the hand, or none counts), a hold it steps back from, Jumps or Ducks, for no
  * Block stops one. Null: nothing to answer. The nearest is answered.
  */
 export function answerSpecial(ctx: AiContext, state: SimState, self: FighterState, enemies: readonly Enemy[], aimAt: (o: Sighting, flat: number) => Intent, team: TeamView | null): Intent | null {
@@ -78,7 +78,7 @@ export function answerSpecial(ctx: AiContext, state: SimState, self: FighterStat
     ctx.memory.feintPlan = null;
     if (!met.attack) ctx.memory.attackPlan = null;
     // A Wind-up of its own it Feints into a Block first: from there it is free the Tick after.
-    return winding && !met.attack ? { ...t.base, block: true, direction: own.direction } : met;
+    return winding && !met.attack ? { ...t.base, block: true, direction: own.direction, ...(met.crouch && { crouch: true }) } : met;
   }
   return null;
 }
@@ -170,5 +170,6 @@ function fromHold(ctx: AiContext, t: Threat, special: HoldSpecial): Intent | nul
   const strike = left > 0 ? strikesFirst(ctx, t, left) : null;
   if (strike) return strike;
   if (reach - flat <= backedIn(ctx, left)) return backOff(ctx, t);
+  if (special.avoid === 'duck') return { ...base, crouch: true };
   return self.action.kind === 'Idle' ? { ...base, jump: true } : base;
 }
