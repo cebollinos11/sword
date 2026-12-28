@@ -138,8 +138,8 @@ shoulders; its carrier walks slowly and turns. Q or attack throws at once, else 
 victim, which lands on its feet unhurt.
 
 **Hook and Fling.** The same rules at the Halberd's reach with no carrying: caught, up, over the head, released behind. But it comes in `high`: a Jump, Backflip or Cartwheel does not
-escape it, and one crouched past half on the ground is under it. Its Wind-up (0.67 s) begins with a tell, `chargeSeconds` (0.2 s): the Weapon snapped back as for a Crescent Wave and held there,
-lighting up venom green to a flare (`holdTell`, `src/render/castView.ts`), with a rising scrape and two pings (cue `Cast`, `hook`).
+escape it, and one crouched past half on the ground is under it. Its Wind-up (0.67 s) begins with a tell, `chargeSeconds` (0.2 s): the Weapon snapped back over the head as for an Overhead and held there,
+then glinting as an armed Whirlwind's does (`tellGlint`, `src/render/whirlwindView.ts`), with a rising scrape and two pings (cue `Cast`, `hook`).
 
 **Both holds.** The victim leaves the hold in a Knockdown in the air, marked as pushed by its thrower. So today's rules already make it bowl over whoever it
 meets (Chain Knockdown), stop at Walls (ADR 0035), fall off ledges and die in lava.

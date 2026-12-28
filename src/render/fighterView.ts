@@ -1,6 +1,5 @@
 import * as THREE from 'three';
 import { effectShown, effectSteel } from './effectView';
-import { holdTell } from './castView';
 import { carriesWave, sendingWave } from './waveView';
 import { arenaOf, BONES, fighterPose, JOINT_NAMES, shieldFrame, specialOn, TICK_SECONDS, weaponless, type BladeTransform, type ShieldFrame, type JointName, type SimState, type SkeletonPose, type Vec3 } from '../sim';
 import { sizedTuning, weaponByName, type Grade, type Size, type SkeletonTuning, type TuningData, type WeaponTuning } from '../tuning';
@@ -47,8 +46,6 @@ export function fighterColours(teams: readonly number[]): number[] {
 export const PRIMED_EMISSIVE = 0x2f9fe0;
 /** ...and while a wave is on (docs/plans/specials.md, Stage 6): rose, burning toward white. */
 export const WAVE_EMISSIVE = 0xf03cb4;
-/** ...and through a hold's tell, until it reaches out (a Hook and Fling): venom green. */
-export const HOOK_EMISSIVE = 0x9be01c;
 
 /** The wood's emissive (none): the base its Grade tint (the staff's) moves from. */
 const WOOD_EMISSIVE = 0x000000;
@@ -808,7 +805,6 @@ export function drawnPose(from: SimState, to: SimState, i: number, alpha: number
   if (!weaponless(f)) {
     // A Weapon burns with the wave it charges, and keeps its light as the wave leaves it.
     if (sendingWave(f) || (carriesWave(f) && !f.sheathed)) return { ...pose, steelLight: WAVE_EMISSIVE };
-    if (holdTell(f, to.tick, to.tick, tuning)) return { ...pose, steelLight: HOOK_EMISSIVE };
     if (!f.special || f.sheathed || f.death) return pose;
     const effect = effectShown(f, from.tick + (to.tick - from.tick) * alpha, tuning);
     const light = specialOn(f, 'primed', tuning) ? PRIMED_EMISSIVE : effect && effect.strength === 1 ? effectSteel(effect.effect) : null;

@@ -118,8 +118,8 @@ export interface HoldSpecial extends SpecialBase {
   /** It comes in high: it catches one up in the air too, and passes over one crouched on the ground. Absent: it catches only who stands on the ground, crouched or not. */
   readonly high?: true;
   /**
-   * Its tell: for this long, as its Wind-up begins, its wielder stands wound up as for a swing from its right, its Weapon lighting up with a sound of its own,
-   * before it reaches. Its `Reach` Motion holds that pose as long, within its Wind-up. Absent: none.
+   * Its tell: for this long, as its Wind-up begins, its wielder stands wound up as for an Overhead, with a sound of its own, and as it is over
+   * its Weapon glints. Its `Reach` Motion holds that pose as long, within its Wind-up. Absent: none.
    */
   readonly chargeSeconds?: number;
   /** How far (m) it catches, from the wielder's middle to the victim's. One held by the Weapon catches no further than that Weapon reaches. */

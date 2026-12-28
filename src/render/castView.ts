@@ -5,17 +5,15 @@
  *   wielder as the moment nears, and grit rising. At its moment a wave of light and dust runs out along the ground to that ring and no further, over
  *   cracks that stay a while, and stones jump. Both follow the ground as the shock itself does (`shockRay`): behind a Wall or over a ledge there is none.
  * - `shots` (a Fan of Knives) glint in the hand, fanned out, until they leave it, before each round (`daggerView.ts` draws the knives), each with a streak of cold light behind it.
- * - a hold with a tell (a Hook and Fling's `chargeSeconds`) lights its Weapon up in venom green as it is wound up, flares, and burns until it reaches out.
  * - a thrown body coming down (a hold's `Slam`) cracks the ground under it as a small shock does.
  *
  * Render only and pure functions of the state, the drawn Tick and the Tick each shock fell on (as `effectView.ts`), so a scrub, a Rollback or a replay draws the same.
  */
 import * as THREE from 'three';
-import { castOf, castTimings, groundBelow, holdOf, holdTimings, shockRay, slamWaits, TICK_SECONDS, type FighterState, type SimState, type Vec3 } from '../sim';
+import { castOf, castTimings, groundBelow, shockRay, slamWaits, TICK_SECONDS, type FighterState, type SimState, type Vec3 } from '../sim';
 import type { ArenaGeometry, CastShock, TuningData } from '../tuning';
-import { HOOK_COLOUR, KNIFE_COLOUR, QUAKE_COLOUR } from './effectColours';
+import { KNIFE_COLOUR, QUAKE_COLOUR } from './effectColours';
 import { LIGHT_OVER, scatter, type Mote } from './motes';
-import { chargedBlade, litPath } from './waveView';
 import type { DrawnPose } from './fighterView';
 
 /** Ticks a shock's wave takes to its rim. The Simulation fells everyone at once, so it is quick. */
@@ -38,9 +36,6 @@ const GRAVITY = 9.8;
 
 const rgb = (colour: number): [number, number, number] => [((colour >> 16) & 255) / 255, ((colour >> 8) & 255) / 255, (colour & 255) / 255];
 const KNIFE = rgb(KNIFE_COLOUR);
-const VENOM = rgb(HOOK_COLOUR);
-/** Ticks the flare that ends a hold's tell takes to die down. */
-const TELL_FLARE = 16;
 
 /** The way (x, z) of ray `k` round a shock. */
 const way = (k: number): [number, number] => [Math.sin((k / RAYS) * 2 * Math.PI), Math.cos((k / RAYS) * 2 * Math.PI)];
@@ -59,16 +54,6 @@ export function castWindUp(f: FighterState | undefined, tick: number, curr: numb
   const { releaseEnd } = castTimings(tuning, f.weapon, castOf(f.action, tuning));
   // One that waits in the air for the ground stands still, and is not drawn on its way there again each Tick.
   return Math.min(1, Math.max(0, (f.motion.tick - (slamWaits(f, tuning) ? 0 : curr - tick)) / releaseEnd));
-}
-
-/** The tell of the hold Fighter `f` winds up with its Weapon, at drawn Tick `tick` (`curr` being the Tick `f` is of): its light gathering (`charge`, 0 to 1), then the flare as it is about to reach (1, falling to 0). Null for none. */
-export function holdTell(f: FighterState | undefined, tick: number, curr: number, tuning: TuningData): { readonly charge: number; readonly flare: number } | null {
-  if (!f || f.death || f.benched || f.sheathed || f.action.kind !== 'Hold' || f.action.role !== 'Holder' || f.action.phase !== 'Wind-up') return null;
-  const special = holdOf(f.action, tuning);
-  if (special.chargeSeconds === undefined) return null;
-  const at = Math.min(holdTimings(tuning, f.weapon, special).windUpEnd, Math.max(0, f.motion.tick - (curr - tick)));
-  const lit = special.chargeSeconds / TICK_SECONDS;
-  return { charge: Math.min(1, at / lit), flare: at < lit ? 0 : Math.max(0, 1 - (at - lit) / TELL_FLARE) };
 }
 
 /** The ground under `f`, which it slams: where it stands, or what it is over in a Jump. */
@@ -312,8 +297,6 @@ export class CastViews {
       const warning = this.warnings[i];
       if (warning) warning.ground.mesh.visible = false;
       const pose = poses[i];
-      const tell = pose && !pose.weaponless ? holdTell(f, tick, curr.tick, tuning) : null;
-      if (tell) motes.push(...chargedBlade(litPath(pose!, pose!.blade.hilt, pose!.blade.tip), tick * TICK_SECONDS, tell.flare, tell.charge, VENOM));
       const u = pose ? castWindUp(f, tick, curr.tick, tuning) : null;
       if (u === null || f.action.kind !== 'Cast') return;
       const { shock } = castOf(f.action, tuning);
