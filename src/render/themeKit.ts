@@ -3,6 +3,8 @@
  * over the one reading of the Floor (`kitFloor.ts`). Pure and seeded, so every peer sees the same Floor. Render-only: nothing here is in the Simulation, the AI or the camera, which
  * keep reading Brushes. `kitModel.ts` draws what this lays.
  */
+import type { MapMaterial } from '../map/source';
+import type { FloorPlan } from '../sim/delver/plan';
 import type { ThemeName } from '../sim/delver/theme';
 import castle from '../../data/delver/castleKit.json';
 import palace from '../../data/delver/palaceKit.json';
@@ -22,6 +24,8 @@ interface ThemeKit {
   readonly tones?: Readonly<Record<string, Readonly<Record<string, number>>>>;
   /** Its parts that give light: where in their own frame, its colour, and its colour in each palette (null: none). */
   readonly lamps?: Readonly<Record<string, { readonly at: readonly [number, number, number]; readonly colour: number; readonly tones?: Readonly<Record<string, number | null>> }>>;
+  /** The material Hall `id` of `plan` is drawn in where its mood is not its kind's; null for any other. */
+  moodOf?(plan: Pick<FloorPlan, 'halls' | 'seed' | 'floor'>, id: string): MapMaterial | null;
   layHall(read: Reader, h: KitHall): KitPiece[];
   layPassage(read: Reader, p: KitPassage): KitPiece[];
 }
@@ -29,10 +33,13 @@ interface ThemeKit {
 /** The themes with a kit: its parts' bounds (written beside its model, `public/models/kits/<theme>.glb`) and its layout. */
 const KITS: Readonly<Partial<Record<ThemeName, ThemeKit>>> = {
   castle: { bounds: castle as unknown as KitBounds, layHall: castleKit.layHall, layPassage: castleKit.layPassage },
-  palace: { bounds: palace as unknown as KitBounds, tones: palaceKit.TONES, lamps: palaceKit.KIT_LAMPS, layHall: palaceKit.layHall, layPassage: palaceKit.layPassage },
+  palace: { bounds: palace as unknown as KitBounds, tones: palaceKit.TONES, lamps: palaceKit.KIT_LAMPS, moodOf: palaceKit.moodOf, layHall: palaceKit.layHall, layPassage: palaceKit.layPassage },
 };
 export const hasKit = (theme: ThemeName | undefined): theme is ThemeName => theme !== undefined && KITS[theme] !== undefined;
 export const kitBounds = (theme: ThemeName): KitBounds => KITS[theme]!.bounds;
+
+/** The material Hall `id` of `plan` is drawn in by its theme's kit in place of its own, or null. */
+export const moodOf = (theme: ThemeName, plan: Pick<FloorPlan, 'halls' | 'seed' | 'floor'>, id: string): MapMaterial | null => KITS[theme]?.moodOf?.(plan, id) ?? null;
 
 export const kitTones = (theme: ThemeName): NonNullable<ThemeKit['tones']> => KITS[theme]!.tones ?? {};
 

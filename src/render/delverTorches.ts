@@ -16,6 +16,7 @@ import type { ArenaGeometry } from '../tuning';
 import { onPiece } from '../sim/delver/geometry';
 import type { FloorDoor } from '../sim/delver/doors';
 import type { DelverHall, DelverHallKind, FloorPlan, PassagePiece } from '../sim/delver/plan';
+import type { Fittings } from './fittings';
 import { MeshBuckets } from './meshBuckets';
 
 /** A flame: where it burns (m) and its light's colour. */
@@ -187,27 +188,36 @@ export function sconcesOf(plan: SconcePlan, arena: ArenaGeometry, doors: readonl
 /** A palace's lamps and braziers. */
 export const BRASS: MaterialLook = { name: 'Map_Brass', colour: 0xb8883c };
 
-/** The sconces' meshes, one per material: an iron bracket out of the wall, a cup, and the flame in its colour; or, a palace's, a pierced brass lantern hung from a hook. */
-export function sconceMeshes(sconces: readonly Sconce[], palace = false): THREE.Mesh[] {
+/** The sconces' meshes, one per material, made as `fittings` says. */
+export function sconceMeshes(sconces: readonly Sconce[], fittings: Fittings = 'iron'): THREE.Mesh[] {
   const buckets = new MeshBuckets();
-  if (palace) {
-    // No one sees a plate's back or an arm's ends: open tubes of four sides.
-    const plate = new THREE.PlaneGeometry(1, 1);
-    const arm = new THREE.CylinderGeometry(Math.SQRT1_2, Math.SQRT1_2, 1, 4, 1, true).rotateY(Math.PI / 4).rotateX(Math.PI / 2);
-    const cone = (r0: number, r1: number, h: number, y: number) => new THREE.CylinderGeometry(r1, r0, h, 5, 1, true).translate(0, y + h / 2, 0);
-    const shell = [cone(0.02, 0.11, 0.1, -0.24), cone(0.15, 0.05, 0.14, 0.16), new THREE.ConeGeometry(0.05, 0.09, 5, 1, true).translate(0, 0.345, 0)];
-    const glass = [cone(0.09, 0.13, 0.13, -0.13), cone(0.13, 0.09, 0.15, 0)];
-    for (const s of sconces) {
-      const frame = new THREE.Matrix4().makeTranslation(s.x, s.y, s.z).multiply(new THREE.Matrix4().makeRotationY(Math.atan2(s.nx, s.nz)));
-      const part = (x: number, y: number, z: number, sx: number, sy: number, sz: number) => frame.clone().multiply(new THREE.Matrix4().makeTranslation(x, y, z)).multiply(new THREE.Matrix4().makeScale(sx, sy, sz));
-      buckets.geometry(BRASS, plate, part(0, 0.36, -FLAME_OUT + 0.05, 0.12, 0.4, 1));
-      buckets.geometry(BRASS, arm, part(0, 0.44, -FLAME_OUT / 2, 0.04, 0.04, FLAME_OUT + 0.04));
-      for (const g of shell) buckets.geometry(BRASS, g, frame);
-      for (const g of glass) buckets.geometry(FLAME_LOOK[s.colour] ?? PROP_LOOKS.fire, g, frame);
-    }
-    for (const g of [plate, arm, ...shell, ...glass]) g.dispose();
-    return buckets.meshes();
+  LAMPS[fittings](buckets, sconces);
+  return buckets.meshes();
+}
+
+const LAMPS: Readonly<Record<Fittings, (buckets: MeshBuckets, sconces: readonly Sconce[]) => void>> = { iron: ironSconces, palace: brassLanterns };
+
+/** A pierced brass lantern hung from a hook. */
+function brassLanterns(buckets: MeshBuckets, sconces: readonly Sconce[]): void {
+  // No one sees a plate's back or an arm's ends: open tubes of four sides.
+  const plate = new THREE.PlaneGeometry(1, 1);
+  const arm = new THREE.CylinderGeometry(Math.SQRT1_2, Math.SQRT1_2, 1, 4, 1, true).rotateY(Math.PI / 4).rotateX(Math.PI / 2);
+  const cone = (r0: number, r1: number, h: number, y: number) => new THREE.CylinderGeometry(r1, r0, h, 5, 1, true).translate(0, y + h / 2, 0);
+  const shell = [cone(0.02, 0.11, 0.1, -0.24), cone(0.15, 0.05, 0.14, 0.16), new THREE.ConeGeometry(0.05, 0.09, 5, 1, true).translate(0, 0.345, 0)];
+  const glass = [cone(0.09, 0.13, 0.13, -0.13), cone(0.13, 0.09, 0.15, 0)];
+  for (const s of sconces) {
+    const frame = new THREE.Matrix4().makeTranslation(s.x, s.y, s.z).multiply(new THREE.Matrix4().makeRotationY(Math.atan2(s.nx, s.nz)));
+    const part = (x: number, y: number, z: number, sx: number, sy: number, sz: number) => frame.clone().multiply(new THREE.Matrix4().makeTranslation(x, y, z)).multiply(new THREE.Matrix4().makeScale(sx, sy, sz));
+    buckets.geometry(BRASS, plate, part(0, 0.36, -FLAME_OUT + 0.05, 0.12, 0.4, 1));
+    buckets.geometry(BRASS, arm, part(0, 0.44, -FLAME_OUT / 2, 0.04, 0.04, FLAME_OUT + 0.04));
+    for (const g of shell) buckets.geometry(BRASS, g, frame);
+    for (const g of glass) buckets.geometry(FLAME_LOOK[s.colour] ?? PROP_LOOKS.fire, g, frame);
   }
+  for (const g of [plate, arm, ...shell, ...glass]) g.dispose();
+}
+
+/** An iron bracket out of the wall, a cup, and the flame in its colour. */
+function ironSconces(buckets: MeshBuckets, sconces: readonly Sconce[]): void {
   const box = new THREE.BoxGeometry(1, 1, 1);
   const cup = new THREE.CylinderGeometry(0.13, 0.07, 0.16, 7);
   const flame = new THREE.OctahedronGeometry(1, 0);
@@ -225,7 +235,6 @@ export function sconceMeshes(sconces: readonly Sconce[], palace = false): THREE.
   box.dispose();
   cup.dispose();
   flame.dispose();
-  return buckets.meshes();
 }
 
 /** How many flames carry a light at once, and each one's brightness (candela) and reach (m). */

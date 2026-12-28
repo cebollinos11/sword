@@ -16,11 +16,13 @@ import { weaponByName, weaponMotion, type TuningData } from '../tuning';
 import { sizedTuning } from '../tuning/size';
 import type { Body } from './bodyModel';
 import { drawnPose, FighterView } from './fighterView';
+import type { Fittings } from './fittings';
 
 /** The bars: iron, this thick (m, radius), this far apart (m) at most, this high (m, from the cage's floor, never above its Hall's ceiling). */
-const BAR_COLOR = 0x3c3934;
-/** A palace's: a screen of carved wood, its slats crossed. */
-const SCREEN_COLOR = 0x7a5030;
+const MAKES: Readonly<Record<Fittings, { readonly colour: number; /** Crossed slats between the bars: a carved screen. */ readonly slats?: true }>> = {
+  iron: { colour: 0x3c3934 },
+  palace: { colour: 0x7a5030, slats: true },
+};
 const BAR_RADIUS = 0.035;
 const BAR_GAP = 0.24;
 export const CAGE_HEIGHT = 2.6;
@@ -98,14 +100,15 @@ export class PrisonerCage {
   /** The door's swing (±1 about +y) that takes it out into the Hall. */
   private readonly swingSign: number;
 
-  constructor(view: CageView, hallTop: number, screen = false) {
+  constructor(view: CageView, hallTop: number, fittings: Fittings = 'iron') {
+    const make = MAKES[fittings];
     const { prisoner: pr } = view;
     this.root.name = 'prisonerCage';
     this.look = view.look;
     this.open = view.look === 'Opened' ? 1 : 0;
     const y0 = pr.exit.y;
     const height = Math.min(CAGE_HEIGHT, hallTop - y0 - 0.05);
-    const iron = this.own(new THREE.MeshLambertMaterial({ color: screen ? SCREEN_COLOR : BAR_COLOR, flatShading: true }));
+    const iron = this.own(new THREE.MeshLambertMaterial({ color: make.colour, flatShading: true }));
     const bar = this.own(new THREE.CylinderGeometry(BAR_RADIUS, BAR_RADIUS, 1, 6));
     const band = this.own(new THREE.BoxGeometry(1, 1, 1));
     const into = inward(pr);
@@ -132,7 +135,7 @@ export class PrisonerCage {
     };
     // A screen's slats, crossed between the bands from (ax, az) to (bx, bz).
     const slats = (g: THREE.Group, a: { x: number; z: number }, b: { x: number; z: number }) => {
-      if (!screen) return;
+      if (!make.slats) return;
       const len = Math.hypot(b.x - a.x, b.z - a.z);
       const tall = height / 4;
       const n = Math.max(1, Math.round(len / tall));

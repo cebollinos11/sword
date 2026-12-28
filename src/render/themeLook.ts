@@ -8,17 +8,18 @@ import { HAZARD_LOOKS, materialOf, type MaterialLook } from '../mapEditor/look';
 import type { MapMaterial, MapSource } from '../map/source';
 import type { DelverHallKind, FloorPlan } from '../sim/delver/plan';
 import { floorOf, parseFloorArena } from '../sim/delver';
-import type { ThemeName } from '../sim/delver/theme';
+import { floorTheme, type ThemeName } from '../sim/delver/theme';
 import { duelRoomOf } from '../sim/roomArena';
 import type { TuningData } from '../tuning';
 import { LAVA_LIGHT_COLOUR, LAVA_MAP_COLOUR, OIL_LIGHT_COLOUR } from './delverLava';
 import { FLAME_COLOUR } from './delverTorches';
-import { moodOf } from './palaceKit';
+import type { Fittings } from './fittings';
+import { moodOf } from './themeKit';
+
+export type { Fittings } from './fittings';
 
 /** What stands in a fall that kills. */
 export type PitLook = 'lava' | 'spikes' | 'oil';
-/** What its sconces, braziers, Doors, cage and litter are made as: a crypt's iron and boards, or a palace's brass and carved wood. */
-export type Fittings = 'iron' | 'palace';
 
 interface ThemeLook {
   /** A drawn room's materials that do not belong in the theme, and what each is drawn as. */
@@ -62,27 +63,46 @@ export const pitLook = (theme: ThemeName | undefined): PitLook => lookOf(theme).
 const PIT_FLOOR: MaterialLook = { name: 'Room_KeepPit', colour: 0x1c1816 };
 /** Burning oil's surface (`lavaMaterial.ts` shades it by this name): its colour is what a plain material would show. */
 const OIL: MaterialLook = { name: 'Map_OilSurface', colour: 0x3a2414, emissive: { colour: 0xc87820, strength: 1 } };
-/** The colour of the light its lava gives. */
-export const pitLight = (theme: ThemeName | undefined): number => (pitLook(theme) === 'oil' ? OIL_LIGHT_COLOUR : LAVA_LIGHT_COLOUR);
 /** How far (m) under its rim burning oil is drawn, wherever the deadly floor under it lies: near enough to be seen across a Hall. */
 export const OIL_DOWN = 0.9;
-/** What lava's floor is drawn as under `theme`. */
-export const deadlyLook = (theme: ThemeName | undefined): MaterialLook => ({ lava: HAZARD_LOOKS.lava, spikes: PIT_FLOOR, oil: OIL })[pitLook(theme)];
 /** A spiked pit on the minimap and the Floor Map: a dark gap in the floor; lava is orange, burning oil amber. */
 const PIT_MAP_COLOUR = '#1b1512';
 const OIL_MAP_COLOUR = '#d99a26';
-export const pitMapColour = (theme: ThemeName | undefined): string => ({ lava: LAVA_MAP_COLOUR, spikes: PIT_MAP_COLOUR, oil: OIL_MAP_COLOUR })[pitLook(theme)];
+
+/** How each fall that kills is drawn. */
+interface Pit {
+  readonly surface: MaterialLook;
+  /** How far (m) under its rim it is drawn, at least; absent: at the deadly floor itself. */
+  readonly down?: number;
+  /** The colour of its light; null: it gives none. */
+  readonly light: number | null;
+  readonly map: string;
+}
+const PITS: Readonly<Record<PitLook, Pit>> = {
+  lava: { surface: HAZARD_LOOKS.lava, light: LAVA_LIGHT_COLOUR, map: LAVA_MAP_COLOUR },
+  spikes: { surface: PIT_FLOOR, light: null, map: PIT_MAP_COLOUR },
+  oil: { surface: OIL, down: OIL_DOWN, light: OIL_LIGHT_COLOUR, map: OIL_MAP_COLOUR },
+};
+const pitOf = (theme: ThemeName | undefined): Pit => PITS[pitLook(theme)];
+/** The colour of the light its lava gives. */
+export const pitLight = (theme: ThemeName | undefined): number => pitOf(theme).light ?? LAVA_LIGHT_COLOUR;
+/** Whether what kills there gives light at all. */
+export const pitGlows = (theme: ThemeName | undefined): boolean => pitOf(theme).light !== null;
+/** What lava's floor is drawn as under `theme`. */
+export const deadlyLook = (theme: ThemeName | undefined): MaterialLook => pitOf(theme).surface;
+export const pitMapColour = (theme: ThemeName | undefined): string => pitOf(theme).map;
 
 /**
- * The height burning oil is drawn at over the deadly floor `y` at (x, z) of `source`: `OIL_DOWN` under the rim of the hole it lies in, never under `y`. For any theme whose lava is
- * not oil, `y` itself.
+ * The height what kills is drawn at over the deadly floor `y` at (x, z) of `source`: its `Pit.down` under the rim of the hole it lies in, never under `y`. For a theme whose pits
+ * have none, `y` itself.
  */
 export function pitSurface(source: MapSource, theme: ThemeName | undefined): (x: number, z: number, y: number) => number {
-  if (pitLook(theme) !== 'oil') return (_x, _z, y) => y;
+  const { down } = pitOf(theme);
+  if (down === undefined) return (_x, _z, y) => y;
   const holes = source.brushes.flatMap((b) => (b.kind === 'hole' ? [b] : []));
   return (x, z, y) => {
     const rims = holes.filter(({ rect: r, y: rim }) => rim > y && x > r.x0 - 0.01 && x < r.x1 + 0.01 && z > r.z0 - 0.01 && z < r.z1 + 0.01).map((h) => h.y);
-    return rims.length > 0 ? Math.max(y, Math.min(...rims) - OIL_DOWN) : y;
+    return rims.length > 0 ? Math.max(y, Math.min(...rims) - down) : y;
   };
 }
 
@@ -92,7 +112,7 @@ export function madeOver(source: MapSource, theme: ThemeName | undefined, plan?:
   if (Object.keys(materials).length === 0) return source;
   // Each room's material, by its Enclosure's id; a Duel room has one.
   const rooms = new Map<string, MapMaterial>();
-  if (asHall) for (const b of source.brushes) if (b.kind === 'enclosure') rooms.set(b.id, (plan && b.material === 'palace' ? moodOf(plan, b.id) : null) ?? materialOf(b, source));
+  if (asHall) for (const b of source.brushes) if (b.kind === 'enclosure') rooms.set(b.id, (plan && theme && b.material === floorTheme(theme).halls.Fight ? moodOf(theme, plan, b.id) : null) ?? materialOf(b, source));
   const roomOf = (id: string): MapMaterial | undefined => rooms.get(id) ?? rooms.get(/^hall\d+/.exec(id)?.[0] ?? '') ?? (rooms.size === 1 ? [...rooms.values()][0] : undefined);
   return {
     ...source,

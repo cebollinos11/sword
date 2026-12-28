@@ -9,7 +9,7 @@ import { braziersOf, brazierMeshes, pillarSconcesOf } from './delverBraziers';
 import { DELVER_LOOK } from './delverLook';
 import { glowMapOf, glowUniforms, type GlowUniforms } from './delverGlow';
 import { LavaLights, lavaPointsOf, type LavaPoint } from './delverLava';
-import { CLUTTER, CLUTTER_SHADE, clutterEnabled, clutterModel, palaceClutter, clutterOf } from './delverClutter';
+import { CLUTTER, CLUTTER_SHADE, clutterEnabled, clutterModel, litterOf, clutterOf } from './delverClutter';
 import { cameraSolidsOf, mapModel } from './mapModel';
 import { floorCages } from './floorCages';
 import { artFlames, dressedBlocks, dressedHalls, dressedRoom, roomArt, ROOM_ART_GROUP } from './roomArt';
@@ -17,7 +17,7 @@ import { cullRooms, KIT_GROUP, layTheme } from './kitModel';
 import { dressesRooms, hasKit, kitFlames, kitFloorOf, kitHallOf, kitPillars, layKit, type KitFloor } from './themeKit';
 import type { DelverHall } from '../sim/delver/plan';
 import { oilFireMesh, oilFlames } from './oilFire';
-import { deadlyLook, fittingsOf, flameColours, madeOver, pitLight, pitLook, pitSurface } from './themeLook';
+import { deadlyLook, fittingsOf, flameColours, madeOver, pitLight, pitGlows, pitLook, pitSurface } from './themeLook';
 import { SEAM_SHADE, seamShadeMaterial } from './seamShade';
 import type { ArenaGeometry, Kit, TuningData } from '../tuning';
 import { CameraCollider } from './cameraCollider';
@@ -751,18 +751,18 @@ function floorModelOf(tuning: TuningData, name: string): THREE.Object3D | null {
     const pillars = bareKit ? kitPillars(bareKit.halls, floor.source.brushes).filter((b) => !cages.has(b.id)) : [];
     const surface = pitSurface(floor.source, theme);
     const drawn = mapModel(madeOver(floor.source, theme, floor.plan), draft, cages, new Set([...dressedBlocks(dressed.values()), ...pillars.map((b) => b.id)]), deadlyLook(theme), surface);
-    // A spiked pit gives no light.
+    // What gives no light (a spiked pit) is left out of what is lit.
     const shown = (h: DelverHall): DelverHall['lava'] => {
       const r = h.lava?.rects[0];
-      return h.lava && r && pitLook(theme) !== 'spikes' ? { ...h.lava, y: surface((r.x0 + r.x1) / 2, (r.z0 + r.z1) / 2, h.lava.y) } : undefined;
+      return h.lava && r && pitGlows(theme) ? { ...h.lava, y: surface((r.x0 + r.x1) / 2, (r.z0 + r.z1) / 2, h.lava.y) } : undefined;
     };
     const lit = pitLook(theme) === 'lava' ? floor.plan : { ...floor.plan, halls: floor.plan.halls.map((h) => ({ ...h, lava: shown(h) })) };
-    const palatial = fittingsOf(theme) === 'palace';
+    const fittings = fittingsOf(theme);
     // Its wall and pillar sconces, the braziers at its features, and every flame (theirs and the fires') for the lights that follow the camera.
     const bare = { ...floor.plan, halls: floor.plan.halls.filter((_, k) => !dressed.has(k) || dressesRooms(theme)) };
     const sconces = [...sconcesOf(bare, draft.arena, doors, flameColours(theme)), ...pillarSconcesOf(floor.plan, draft.arena, flameColours(theme))];
     const braziers = braziersOf(floor.plan, draft.arena, sconces, flameColours(theme));
-    drawn.add(...sconceMeshes(sconces, palatial), ...brazierMeshes(braziers, palatial));
+    drawn.add(...sconceMeshes(sconces, fittings), ...brazierMeshes(braziers, fittings));
     const fires: Flame[] = [];
     drawn.traverse((o) => {
       if (o instanceof THREE.PointLight) fires.push({ x: o.position.x, y: o.position.y, z: o.position.z, colour: o.color.getHex() });
@@ -775,7 +775,7 @@ function floorModelOf(tuning: TuningData, name: string): THREE.Object3D | null {
     drawn.userData.glow = glowUniforms(glowMapOf(lit, drawn.userData.flames as Flame[], undefined, pitLight(theme)));
     // Its clutter (rubble, bones, cobwebs, chains, cracked tiles), its webs lit by those flames.
     const clutter = clutterOf(floor.plan, draft.arena, { fireRadius: tuning.delver.fireRadius, flames: drawn.userData.flames as Flame[], braziers, dressed: new Set(dressed.keys()) });
-    drawn.add(clutterModel(palatial ? palaceClutter(clutter, floor.plan) : clutter, palatial));
+    drawn.add(clutterModel(litterOf(clutter, floor.plan, fittings), fittings));
     model = drawnMapModel(drawn);
     const fire = pitLook(theme) === 'oil' ? oilFireMesh(oilFlames(draft, surface)) : null;
     if (fire) model.add(fire);
@@ -820,13 +820,13 @@ function roomModelOf(tuning: TuningData, name: string): THREE.Object3D | null {
     const pillars = built.source.brushes.flatMap((b) => (b.kind === 'block' ? [b.rect] : []));
     // Its theme's kit, as over a Delver Floor's Halls: every Brush is this one Hall's.
     const shelled = !art || dressesRooms(theme);
-    const kit: KitFloor | null = shelled && hasKit(theme) ? { theme, seed: 1, halls: [kitHallOf(room, built.room.top, art?.name)], passages: [], brushes: built.source.brushes, draft, keep: [], bare: [], doors: [] } : null;
+    const kit: KitFloor | null = shelled && hasKit(theme) ? { theme, seed: 1, depth: 2, halls: [kitHallOf(room, built.room.top, art?.name)], passages: [], brushes: built.source.brushes, draft, keep: [], bare: [], doors: [] } : null;
     const square = kit ? kitPillars(kit.halls, built.source.brushes) : [];
     const surface = pitSurface(built.source, theme);
     const drawn = mapModel(madeOver(built.source, theme), draft, new Set(), new Set([...dressedBlocks(dressed), ...square.map((b) => b.id)]), deadlyLook(theme), surface);
-    const pools = pitLook(theme) === 'spikes' ? [] : built.source.brushes.flatMap((b) => (b.kind === 'hazard' && b.hazard === 'lava' ? [b] : []));
+    const pools = !pitGlows(theme) ? [] : built.source.brushes.flatMap((b) => (b.kind === 'hazard' && b.hazard === 'lava' ? [b] : []));
     const sconces = !shelled ? [] : sconcesOf({ halls: [{ kind: 'Fight', rects: [room.rect], pillars, top: built.room.top }], passages: [] }, built.arena);
-    if (sconces.length > 0) drawn.add(...sconceMeshes(sconces, fittingsOf(theme) === 'palace'));
+    if (sconces.length > 0) drawn.add(...sconceMeshes(sconces, fittingsOf(theme)));
     const fires: Flame[] = [];
     drawn.traverse((o) => {
       if (o instanceof THREE.PointLight) fires.push({ x: o.position.x, y: o.position.y, z: o.position.z, colour: o.color.getHex() });

@@ -47,7 +47,8 @@ export interface KitHall {
 }
 
 /** Whether `theme`'s kit lays the shell of its modelled rooms too (walls, doorways, ledges, ceiling), or their models bring their own, as the first ones do. */
-export const dressesRooms = (theme: ThemeName | undefined): boolean => theme === 'palace';
+export const dressesRooms = (theme: ThemeName | undefined): boolean => theme !== undefined && SHELLS.has(theme);
+const SHELLS: ReadonlySet<ThemeName> = new Set(['palace']);
 
 /** Whether Brush `id` is Hall or Passage `h`'s own. */
 export const ownsBrush = (h: { readonly id: string; readonly alone?: true }, id: string): boolean => h.alone === true || id === h.id || id.startsWith(`${h.id}-`);
@@ -66,6 +67,8 @@ export interface KitFloor {
   /** Whose kit is laid. */
   readonly theme: ThemeName;
   readonly seed: number;
+  /** The Floor's place in its tier (1 to 3); a Duel room's is 2. */
+  readonly depth: number;
   readonly halls: readonly KitHall[];
   readonly passages: readonly KitPassage[];
   readonly brushes: readonly Brush[];
@@ -85,6 +88,7 @@ export function kitFloorOf(plan: FloorPlan, brushes: readonly Brush[], draft: Dr
   return {
     theme: plan.theme ?? 'castle',
     seed: kitSeed(plan),
+    depth: ((plan.floor - 1) % 3) + 1,
     halls: plan.halls.flatMap((h, k) => (dressed.has(k) && !dressesRooms(plan.theme) ? [] : [{ id: h.id, kind: h.kind, rect: h.rect, y: h.y, top: h.top, ...(dressed.has(k) && h.feature?.kind === 'room' ? { room: h.feature.name } : {}), pillars: h.layout === 'cover' || dressed.has(k) ? [] : h.pillars, skin: h.pillarShape !== undefined, ...(m.stairs.hall === k ? { stairs: { x: (zone.x0 + zone.x1) / 2, z: (zone.z0 + zone.z1) / 2, half: (zone.x1 - zone.x0) / 2 } } : {}) }])),
     passages: plan.passages.map((p) => {
       const top = Math.max(...p.pieces.map((q) => Math.max(q.y0, q.y1))) + 4;

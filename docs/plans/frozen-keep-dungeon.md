@@ -1,6 +1,6 @@
 # Frozen keep: the tier 3 Floors as a prison swallowed by ice
 
-> Status: plan, waiting for the user's approval (2026-12-28). Nothing is built yet.
+> Status: approved 2026-12-28, being built.
 
 A third theme for the Delver, for Floors 7 to 9: the stronghold of an order that kept the Wraith Lord in ice, until he broke out and his cold took the place. It needs a complete kit for every generated Hall and Passage, and 23 rooms modelled in Blender. Tiers 1 and 2 must not change.
 

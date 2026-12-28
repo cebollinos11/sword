@@ -8,14 +8,9 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { MATERIAL_LOOKS } from '../mapEditor/look';
 import { DOOR_TALL, type DoorState, type FloorDoor } from '../sim/delver/doors';
 import type { GlowUniforms } from './delverGlow';
+import type { Fittings } from './fittings';
 import { applyTriplanar, DOOR_PLANKS, type Surface } from './triplanar';
 
-/** The colours the textures are tinted with (as the maps' materials are, `MATERIAL_LOOKS`): the leaves' boards, the frame's darker timbers, their iron. */
-const WOOD = 0x5a4532;
-const FRAME = 0x4a3a2a;
-const IRON = 0x2c2d30;
-/** A palace's: carved dark wood under a gold lattice, in a gilt frame, under moonlit stucco. */
-const PALACE = { wood: 0x5c3420, frame: 0x8c6428, iron: 0xc8983c, over: 0x5566a0 } as const;
 /** A leaf's thickness, the frame's posts (across the doorway, and through it) and its beam's height (m). */
 const THICK = 0.1;
 const POST = 0.16;
@@ -55,7 +50,7 @@ export class DoorsView {
     readonly plan: readonly FloorDoor[],
     state: readonly DoorState[],
     glow?: GlowUniforms,
-    palace = false,
+    fittings: Fittings = 'iron',
   ) {
     this.root.name = 'doors';
     const material = (color: number, surface: Surface, local: boolean) => {
@@ -64,10 +59,11 @@ export class DoorsView {
       return m;
     };
     // What swings, and the frame's timbers (their grain along each), carry their texture with them; the stone over them runs on from the walls'.
-    const wood = material(palace ? PALACE.wood : WOOD, 'doorPlanks', true);
-    const iron = palace ? this.own(new THREE.MeshLambertMaterial({ color: PALACE.iron })) : material(IRON, 'rust', true);
-    const frame = material(palace ? PALACE.frame : FRAME, 'timber', true);
-    const stone = palace ? material(PALACE.over, 'nightpalace', false) : material(MATERIAL_LOOKS.stone.colour, 'stone', false);
+    const make = MAKES[fittings];
+    const wood = material(...make.leaf, true);
+    const iron = make.trim[1] ? material(make.trim[0], make.trim[1], true) : this.own(new THREE.MeshLambertMaterial({ color: make.trim[0] }));
+    const frame = material(...make.frame, true);
+    const stone = material(...make.over, false);
     const shapes = new Map<string, THREE.BufferGeometry>();
     /** One shape, made once for every Door that has it. */
     const shape = (key: string, make: () => THREE.BufferGeometry) => {
@@ -101,7 +97,7 @@ export class DoorsView {
         const hinge = new THREE.Group();
         hinge.position.set(s * half, 0, 0);
         add(hinge, shape(`boards ${half} ${s}`, () => boards(half, s)), wood, [0, 0, 0]);
-        add(hinge, shape(`iron ${half} ${s}`, () => (palace ? lattice(half, s) : ironwork(half, s))), iron, [0, 0, 0]);
+        add(hinge, shape(`iron ${half} ${s}`, () => make.work(half, s)), iron, [0, 0, 0]);
         way.add(hinge);
         return { hinge, turn: s * out * SWING };
       });
@@ -134,6 +130,22 @@ export class DoorsView {
     for (const r of this.owned) r.dispose();
   }
 }
+
+/** How a Door is made: the colour and texture (as the maps' materials are tinted, `MATERIAL_LOOKS`) of its leaves, its frame and the wall over it, and what is on its leaves and of what (flat, with no texture). */
+interface Make {
+  readonly leaf: readonly [number, Surface];
+  readonly frame: readonly [number, Surface];
+  readonly over: readonly [number, Surface];
+  readonly trim: readonly [number, Surface | null];
+  /** The work on both faces of a leaf `wide` wide, hinged at x 0 and reaching to -`side`·`wide`. */
+  work(wide: number, side: number): THREE.BufferGeometry;
+}
+const MAKES: Readonly<Record<Fittings, Make>> = {
+  // Boards in darker timbers, strapped with iron, under the Passage's stone.
+  iron: { leaf: [0x5a4532, 'doorPlanks'], frame: [0x4a3a2a, 'timber'], over: [MATERIAL_LOOKS.stone.colour, 'stone'], trim: [0x2c2d30, 'rust'], work: ironwork },
+  // Carved dark wood under a gold lattice, in a gilt frame, under moonlit stucco.
+  palace: { leaf: [0x5c3420, 'doorPlanks'], frame: [0x8c6428, 'timber'], over: [0x5566a0, 'nightpalace'], trim: [0xc8983c, null], work: lattice },
+};
 
 /** Several geometries as one. */
 function joined(parts: THREE.BufferGeometry[]): THREE.BufferGeometry {
