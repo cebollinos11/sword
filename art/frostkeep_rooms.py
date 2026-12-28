@@ -159,6 +159,8 @@ class KeepRoom(Room):
 
     def lantern(self, x, y, z, colour=BLUE, s=1.0):
         """One of the kit's lanterns, its flame at `y`, on its chain."""
+        # Its foot, and the ice on that, over a Fighter's head.
+        y = max(y, self.floor(x, z) + 3.3 + 0.74 * s)
         self.put('lantern', x, y - 0.4 * s, z, s, s, s)
         self.put('chain', x, y + 0.7 * s, z, 1, self.top - y - 0.7 * s, 1)
         if colour:
@@ -479,18 +481,23 @@ def lastsupper():
                 r.draw(fr, lambda k: k.lathe('ClothOldwood', u, 0.02, [(0.1, top), (0.13, top + 0.12), (0.07, top + 0.24), (0.08, top + 0.32)], n=7))
         r.rock('ClothFlesh', fr(0.1, top + 0.12, 0), (0.2, 0.14, 0.3) if bid != 'high' else (0.32, 0.14, 0.2), 2)
         # The ice.
-        a = -w
-        while a < w - 0.3:
-            b = min(w, a + g.uniform(0.4, 0.9))
-            if g.random() < 0.72:
-                for s in (-1, 1):
-                    c = g.uniform(0.02, 0.2)
-                    r.draw(fr, lambda k: k.poly('IcePale' if g.random() < 0.6 else 'IceMid', [(a, top + 0.012, s * c), (b, top + 0.012, s * c), (b, top + 0.01, s * 0.415), (a, top + 0.01, s * 0.415)]))
-                    m = 3
-                    for q in range(m):
-                        u0, u1 = lerp(a, b, q / m), lerp(a, b, (q + 1) / m)
-                        r.draw(fr, lambda k: k.poly('IcePale' if q % 2 else 'IceMid', [(u0, top + 0.01, s * 0.415), (u1, top + 0.01, s * 0.415), ((u0 + u1) / 2, top - g.uniform(0.25, 0.8), s * 0.42)]))
-            a = b
+        # A pool of it frozen over the board, a skin run over the edge here and there, and what dripped from that.
+        for s in (-1, 1):
+            u = -w + g.uniform(0, 0.8)
+            while u < w - 0.5:
+                l = min(g.uniform(0.7, 1.9), w - u)
+                n = max(3, round(l / 0.22))
+                us = [lerp(u, u + l, q / n) for q in range(n + 1)]
+                ends = [0.03 if q in (0, n) else g.uniform(0.05, 0.2) + (0.3 * g.random() if q % 3 == 1 else 0) for q in range(n + 1)]
+                back = [g.uniform(0.1, 0.34) for _ in us]
+                back[0] = back[-1] = 0.38
+                for q in range(n):
+                    m = 'IcePale' if q % 2 else 'IceMid'
+                    r.draw(fr, lambda k: (k.poly(m, [(us[q], top + 0.012, s * back[q]), (us[q + 1], top + 0.012, s * back[q + 1]), (us[q + 1], top + 0.012, s * 0.415), (us[q], top + 0.012, s * 0.415)]),
+                                          k.poly(m, [(us[q], top + 0.012, s * 0.415), (us[q + 1], top + 0.012, s * 0.415), (us[q + 1], top - ends[q + 1], s * 0.41), (us[q], top - ends[q], s * 0.41)])))
+                    if ends[q] > 0.24:
+                        r.draw(fr, lambda k: kit.icicle(us[q], top - ends[q] + 0.1, s * 0.4, 0.035, g.uniform(0.15, 0.38), n=4))
+                u += l + g.uniform(0.3, 1.3)
     # Two wheels of candles over the long tables, one lamp in each; a warden's shield over the high one.
     for x in (-4, 4):
         for y, q in ((4.75, 1.15), (5.25, 0.55)):
@@ -583,17 +590,28 @@ def tablet(r, fr, w, h, d=0.14, mat='WardRelic', rows=5, seed=1):
 
 def tablets():
     r = KeepRoom('tablets')
+    g = kit.rnd(71)
     # The racks, both sides of each full, ice run down over a bay of every one.
     for n, bid in enumerate(('rack-1', 'rack-2', 'rack-3', 'rack-4')):
         fr, w = r.rail(bid)
         m = 3
+        shelves = (0.14, 1.06, 2.0)
+        r.draw(fr, lambda k: ([k.box('WardDark', lerp(-w, w, j / m) - 0.08, 0, -0.4, lerp(-w, w, j / m) + 0.08, 2.95, 0.4, kit.ident) for j in range(m + 1)], [k.box('WardJoist', -w, y - 0.1, -0.4, w, y, 0.4, kit.ident) for y in shelves], k.poly('GlowVoid', [(-w, 0, 0), (w, 0, 0), (w, 2.95, 0), (-w, 2.95, 0)])))
         for s in (-1, 1):
             side = lambda u, y, d, s=s, fr=fr: fr(s * u, y, s * d)
-            for k in range(m):
-                u = lerp(-w, w, (k + 0.5) / m)
-                r.put('tabletrack', 0, 0, 0, 2 * w / m / 2.02, 1.1, 0.95, fr=lambda a, y, d, u=u, side=side: side(u + a, y, d))
-                if (k + n + (s > 0)) % 3 == 0:
-                    r.put('glaze_a' if s > 0 else 'glaze_c', 0, 0, 0, 0.66 if s < 0 else 0.86, 0.95, 1.05, fr=lambda a, y, d, u=u, side=side: side(u + a, y, d))
+            for j in range(m):
+                a, b = lerp(-w, w, j / m) + 0.1, lerp(-w, w, (j + 1) / m) - 0.1
+                iced = (j + n + (s > 0)) % 3 == 0
+                for y in shelves:
+                    u = a
+                    while u < b - 0.12:
+                        t, h, d = g(0.13, 0.27), g(0.5, 0.76), g(0.22, 0.36)
+                        t = min(t, b - u)
+                        if g(0, 1) < 0.84:
+                            r.draw(side, lambda k: (kit.flat(('WardLip', 'WardRelic', 'WardEdge')[int(g(0, 2.99))], [(u, y), (u + t - 0.025, y), (u + t - 0.025, y + h), (u, y + h)], d), k.poly('WardLip', [(u, y + h, 0.02), (u + t - 0.025, y + h, 0.02), (u + t - 0.025, y + h, d), (u, y + h, d)]), k.poly('WardDark', [(u, y, 0.02), (u, y + h, 0.02), (u, y + h, d), (u, y, d)])))
+                        u += t + 0.012
+                if iced:
+                    r.put('glaze_a' if s > 0 else 'glaze_c', 0, 0, 0, 0.7 if s < 0 else 0.92, 0.93, 1.0, fr=lambda u, y, d, c=(a + b) / 2, side=side: side(c + u, y, max(d, 0.36 + 0.03 * math.sin(u * 9))))
         r.draw(fr, lambda k: (k.box('WardLip', -w, 2.95, -0.4, w, 3.16, 0.4, kit.ident), k.box('SealBand', -w + 0.1, 3.0, -0.415, w - 0.1, 3.08, 0.415, kit.ident)))
         for u, a, h in ((-w * 0.5, 0.2, 1.3), (w * 0.35, -0.12, 1.0)):
             tablet(r, r.at(*fr(u, 3.14, 0), math.atan2(fr(1, 0, 0)[2] - fr(0, 0, 0)[2], fr(1, 0, 0)[0] - fr(0, 0, 0)[0]) + a), 0.42, h, 0.13, 'WardLip' if n % 2 else 'WardRelic', 4, 3 * n + 1)
@@ -685,4 +703,246 @@ def maskhall():
     return r
 
 
-ROOMS = [gatefall, killyard, snowcourt, bellfall, lastsupper, frozenbath, tablets, maskhall]
+
+# ============================================================================================================================== the prison
+def bars(r, bid, high=4.0):
+    """A Wall as a cell's bars: iron uprights along its line, straps across them, a stone post at each end."""
+    b = r.brushes[bid]
+    line = [(q['x'], q['z']) for q in (b['a'], *b.get('via', []), b['b'])]
+    for j, ((x0, z0), (x1, z1)) in enumerate(zip(line, line[1:])):
+        l, a = math.hypot(x1 - x0, z1 - z0), math.atan2(z1 - z0, x1 - x0)
+        fr = r.at(x0, 0, z0, a)
+        n = round(l / 0.32)
+
+        def shapes(k):
+            for q in range(1, n):
+                u = l * q / n
+                k.tube('MetalEdge' if q % 4 == 0 else 'MetalIron', [(u, 0, 0), (u, high, 0)], 0.055, 4)
+                if q % 3 == 1:
+                    kit.icicle(u, 2.62, 0.07, 0.05, 0.3 + 0.12 * (q % 4), n=4)
+            for y in (0.16, 1.35, 2.7, high - 0.14):
+                k.box('MetalIron', 0, y - 0.07, -0.09, l, y + 0.07, 0.09, kit.ident)
+            k.box('WardDark', 0, 0, -0.2, l, 0.12, 0.2, kit.ident)
+        r.draw(fr, shapes)
+    for x, z in line:
+        r.lathe('WardSlab', x, z, [(0.34, 0), (0.27, high + 0.1)], 4, turn=0.4), r.lathe('WardLip', x, z, [(0.38, high + 0.08), (0.38, high + 0.24), (0, high + 0.6)], 4, turn=0.4)
+
+
+def watchwheel():
+    r = KeepRoom('watchwheel', 'cell')
+    for k in range(8):
+        bars(r, f'bars-{k + 1}')
+    # The wheel over the post: eight spokes, a cell's chain wound on each, a lamp at its hub to see them all by.
+    cx, cz = 0, 2
+    y = 6.9
+    fr = r.at(cx, y, cz)
+
+    def wheel(k):
+        for q0, q1, h in ((3.5, 3.85, 0.3), (1.2, 1.45, 0.22)):
+            k.lathe('MetalIron', 0, 0, [(q1, -h / 2), (q1, h / 2)], n=24, caps=False), k.lathe('MetalIron', 0, 0, [(q0, -h / 2), (q0, h / 2)], n=24, caps=False)
+            kit.ring('MetalEdge', 0, 0, q0, q1, -h / 2, 24, True)
+        for j in range(8):
+            a = TAU * (j + 0.5) / 8
+            c, s = math.cos(a), math.sin(a)
+            k.hexa('MetalIron', [(q * c - e * s, h, q * s + e * c) for h in (-0.12, 0.12) for q, e in ((0.3, -0.12), (3.55, -0.1), (3.55, 0.1), (0.3, 0.12))])
+        k.lathe('WardDark', 0, 0, [(0.5, -0.4), (0.62, 0.0), (0.4, 1.1)], n=8)
+    r.draw(fr, wheel)
+    for j in range(8):
+        a = TAU * (j + 0.5) / 8
+        p = (cx + 3.7 * math.cos(a), y, cz + 3.7 * math.sin(a))
+        q = max(abs(math.cos(a)), abs(math.sin(a)))
+        r.chain(p, (cx + 9.6 * math.cos(a) / q, 7.7, (cz - 2) + 9.6 * math.sin(a) / q), 0.09)
+        r.icicles(p[0] - 0.4 * math.sin(a), p[2] + 0.4 * math.cos(a), p[0] + 0.4 * math.sin(a), p[2] - 0.4 * math.cos(a), y - 0.1, 2, 0.8)
+    r.lantern(cx, 6.2, cz, s=1.2)
+    # The post's floor: a ring with a mark for each cell.
+    r.draw(r.at(cx, 2.02, cz), lambda k: (kit.ring('MetalWorn', 0, 0, 3.0, 3.25, 0, 24, True), kit.seal('MetalSilver', 0, 0, 1.5, 0.002, True, 16, 4)))
+    for j in range(8):
+        a = TAU * (j + 0.5) / 8
+        c, s = math.cos(a), math.sin(a)
+        r.poly('MetalSilver', [(cx + q * c - e * s, 2.024, cz + q * s + e * c) for q, e in ((2.2, -0.05), (2.95, -0.16), (2.95, 0.16), (2.2, 0.05))])
+    for x, z in ((-9.5, 10), (9.5, 10), (9.5, -10), (-9.5, -10)):
+        r.lantern(x, 4.9, z, s=0.8)
+    r.lantern(0, 4.6, -8.5)
+    return r
+
+
+def oubliettes():
+    r = KeepRoom('oubliettes', 'cell')
+    wells = [(x, z) for z in (-8, 0, 8) for x in (-8, 0, 8) if x or z]
+    # The ninth is shut: an iron lid, its seal, and the ice that has come up round it.
+    r.draw(r.at(0, 0, 0), lambda k: (kit.ring('IceSnow', 0, 0, 1.9, 2.5, 0.016, 14, True), kit.ring('WardLip', 0, 0, 1.75, 2.15, 0.024, 16, True), kit.ring('MetalIron', 0, 0, 0, 1.75, 0.03, 16, True), kit.seal('MetalSilver', 0, 0, 1.5, 0.04, True, 16, 4), kit.ring('GlowSeal', 0, 0, 0.2, 0.42, 0.044, 10, True)))
+    for k in range(4):
+        a = TAU * (k + 0.5) / 4
+        c, s = math.cos(a), math.sin(a)
+        r.flat('MetalEdge', [(q * c - e * s, q * s + e * c) for q, e in ((1.45, -0.2), (2.35, -0.2), (2.35, 0.2), (1.45, 0.2))], 0.05)
+    for n, (x, z) in enumerate(wells):
+        # A gantry's beam over each, and what is let down from it.
+        r.beam((x - 1.9, 5.75, z), (x + 1.9, 5.75, z), 0.3, 0.36, 'MetalIron')
+        r.draw(r.at(x, 5.35, z), lambda k: (k.lathe('MetalEdge', 0, 0, [(0.3, -0.16), (0.3, 0.16)], n=9, fr=lambda a, y, b: (a, b, y)),))
+        if n % 3 == 0:
+            r.cage(x, 1.2, z, 1.15, 2.2, True, 0.4 * n)
+        elif n % 3 == 1:
+            r.chain((x + 0.28, 5.4, z), (x + 0.2, -0.4, z), 0.09), r.icicles(x - 0.8, z, x + 0.8, z, 5.6, 4, 1.2)
+        else:
+            r.cage(x, -1.3, z, 1.15, 2.2, True, 0.3 * n), r.chain((x, 1.4, z), (x, 5.4, z), 0.08)
+        # A number of strokes at each well's lip: the prisoner's.
+        for q in range(1 + n % 4):
+            u = x - 0.3 + 0.2 * q
+            d = -1 if z > 0 else 1
+            r.flat('MetalSilver', [(u - 0.03, z + d * 2.75), (u + 0.03, z + d * 2.75), (u + 0.03, z + d * 3.15), (u - 0.03, z + d * 3.15)], 0.02)
+    r.lantern(-4, 4.8, -4), r.lantern(4, 4.8, 4), r.lantern(4, 4.8, -4), r.lantern(-4, 4.8, 4), r.light((0, 0.7, 0), BLUE)
+    return r
+
+
+def wardstones():
+    r = KeepRoom('wardstones')
+    g = kit.rnd(33)
+    for n in range(6):
+        fr, w = r.rail(f'stone-{n + 1}')
+        lean = 0.12 * (-1) ** n
+
+        def shapes(k):
+            # One great stone, a little off the upright over a Fighter's reach, its head cut slantwise.
+            o = [(-w, 0, 0.4), (w, 0, 0.4), (w * 0.93, 3.6, 0.34), (w * 0.8, 5.1 + 0.3 * (n % 2), 0.26), (-w * 0.72, 5.5 - 0.5 * (n % 2), 0.26), (-w * 0.93, 3.6, 0.34)]
+            off = lambda y: lean * max(0, y - 3.4) * 1.2
+            for s in (-1, 1):
+                p = [(u, y, s * d + off(y)) for u, y, d in o]
+                k.poly('WardSlab', [p[0], p[1], p[2], p[5]]), k.poly('WardSlab', [p[5], p[2], p[3], p[4]])
+                face = lambda y: s * (lerp(0.4, 0.34, y / 3.6) + 0.012)
+                kit.seal('MetalSilver', 0, 2.15, 0.95, face, n=18, spokes=3 + n % 3)
+                kit.ring('GlowSeal', 0, 2.15, 0.16, 0.3, face, 10)
+                for y, l in ((0.5, 0.8), (0.72, 0.55), (3.35, 0.7)):
+                    kit.strip('MetalWorn', (-l, y), (l, y), 0.06, face)
+            for a, b in zip(o, o[1:] + o[:1]):
+                k.poly('WardEdge', [(a[0], a[1], -a[2] + off(a[1])), (b[0], b[1], -b[2] + off(b[1])), (b[0], b[1], b[2] + off(b[1])), (a[0], a[1], a[2] + off(a[1]))])
+        r.draw(fr, shapes)
+        s = -1 if n % 2 else 1
+        r.put(('glaze_b', 'glaze_a')[n % 2], 0, 0, 0, 0.9, 1.05, 1, fr=lambda u, y, d, fr=fr, s=s: fr(s * (u - 0.45), y, s * (0.405 + 0.02 * math.sin(7 * u))))
+        x, _, z = fr(0, 0, 0)
+        r.light((x * 0.82, 2.4, z * 0.82), BLUE) if n in (0, 1, 4, 5) else None
+    # The two that fell.
+    for n, bid in enumerate(('fallen-1', 'fallen-2')):
+        fr, w = r.rail(bid)
+
+        def shapes(k):
+            for q in range(3):
+                a, b = lerp(-w, w, (q + 0.03) / 3), lerp(-w, w, (q + 0.97) / 3)
+                h = (0.98, 0.9, 1.0)[q]
+                k.hexa('WardSlab', [(a, 0, -0.4), (b, 0, -0.4), (b, 0, 0.4), (a, 0, 0.4), (a + 0.05, h, -0.32), (b - 0.08, h - 0.05, -0.32), (b - 0.08, h - 0.05, 0.32), (a + 0.05, h, 0.32)])
+                k.poly('IceSnow', [(a + 0.1, h + 0.012, -0.3), (b - 0.12, h - 0.03, -0.26), (b - 0.2, h - 0.03, 0.2), (a + 0.12, h + 0.012, 0.28)])
+            for s in (-1, 1):
+                for u, l in ((-0.9, 0.5), (0.2, 0.4), (1.1, 0.5)):
+                    kit.strip('MetalSilver', (u - l / 2, 0.5), (u + l / 2, 0.5), 0.07, s * 0.372)
+        r.draw(fr, shapes)
+    # The ring they stand in, silver in the floor, broken where the two went; and what it was drawn round.
+    n = 40
+    for k in range(n):
+        a, b = TAU * k / n, TAU * (k + 1) / n
+        if k in (4, 5, 6, 24, 25, 26) or g(0, 1) < 0.12:
+            continue
+        for q0, q1, m in ((7.1, 7.4, 'MetalWorn'), (3.0, 3.12, 'MetalWorn')):
+            r.flat(m, [(q * math.cos(c), q * math.sin(c)) for q, c in ((q0, a), (q1, a), (q1, b), (q0, b))], 0.02)
+    r.draw(r.at(0, 0.02, 0), lambda k: kit.seal('MetalSilver', 0, 0, 1.9, 0.0, True, 18, 6))
+    for k in range(3):
+        a = TAU * k / 3 + 0.4
+        c, s = math.cos(a), math.sin(a)
+        r.flat('GlowVoid', [(q * c - e * s, q * s + e * c) for q, e in ((1.2, -0.04), (3.4, 0.12), (6.2, -0.1), (3.4, 0.22), (1.2, 0.06))], 0.026)
+    # Eight chains, from the stones' heads to one ring in the roof.
+    r.draw(r.at(0, r.top - 0.75, 0), lambda k: (k.lathe('MetalIron', 0, 0, [(0.9, 0), (0.9, 0.25)], n=14, caps=False), kit.ring('MetalEdge', 0, 0, 0.7, 0.9, 0, 14, True)))
+    for n in range(6):
+        fr, w = r.rail(f'stone-{n + 1}')
+        x, y, z = fr(0, 5.1, 0)
+        q = math.hypot(x, z)
+        r.chain((x, 5.0, z), (0.85 * x / q, r.top - 0.6, 0.85 * z / q), 0.08)
+    r.lantern(0, 4.7, 0), r.lantern(-9.6, 4.7, 0, s=0.8), r.lantern(9.6, 4.7, 0, s=0.8)
+    return r
+
+
+def chainbridge():
+    r = KeepRoom('chainbridge')
+    g = kit.rnd(12)
+    # The bridge's slabs, a silver line down each side; what is gone of it is water.
+    for z0, z1 in ((-5.9, -3.3), (-3.2, -0.9), (3.3, 5.1), (5.2, 7.9)):
+        for x0, x1 in ((-1.92, -0.04), (0.04, 1.92)):
+            pts = [(x0, z0), (x1, z0), (x1, z1), (x0, z1)]
+            if not any(r.pool(x * 0.99, z) for x, z in pts):
+                r.flat('WardEdge', pts, 0.02)
+        for s in (-1, 1):
+            q = [(s * 1.55, z0), (s * 1.75, z0), (s * 1.75, z1), (s * 1.55, z1)]
+            if not any(r.pool(*p) for p in q):
+                r.flat('MetalSilver', q, 0.032)
+    # The floes each side: pale plates, a lip of snow round them, cracks between.
+    for x, z, q in ((-4.6, 1.0, 1.7), (-4.4, -1.6, 1.3), (-4.5, 3.4, 1.2), (4.7, -0.4, 1.6), (4.6, 2.4, 1.5), (4.3, 4.3, 0.9), (-3.6, -2.4, 0.7), (3.4, -2.0, 0.9)):
+        n = 9
+        o = [(x + q * g(0.8, 1.0) * math.cos(TAU * k / n), z + q * g(0.8, 1.0) * math.sin(TAU * k / n)) for k in range(n)]
+        if not any(r.pool(*p) for p in o):
+            r.flat('IceSnow', o, 0.014), r.flat('IcePale', [(lerp(x, a, 0.86), lerp(z, b, 0.86)) for a, b in o], 0.024)
+    # What it hangs from: four stone heads in the walls' tops, and chains as thick as a man down to its edges, over the water.
+    for s in (-1, 1):
+        for z, low in ((-9.0, -4.2), (11.0, 6.0)):
+            r.box('WardSlab', s * 9.2 - 0.8, r.top - 1.5, z - 0.8, s * 9.2 + 0.8, r.top, z + 0.8), r.box('MetalIron', s * 8.7 - 0.45, r.top - 1.2, z - 0.4, s * 8.7 + 0.45, r.top - 0.5, z + 0.4)
+            r.chain((s * 8.6, r.top - 0.9, z), (s * 2.6, 0.1 if r.pool(s * 2.6, low) else 0.05, low), 0.19) if r.pool(s * 2.6, low) else None
+        for k, z in enumerate((-4.4, 6.2)):
+            if r.pool(s * 2.5, z):
+                r.chain((s * 2.5, 0.0, z), (s * 2.5, r.top, z), 0.13)
+    # The third pair broke: they hang over the gap.
+    for s, y in ((-1, 3.4), (1, 2.6)):
+        r.chain((s * 1.1, r.top, 1.0 + 0.3 * s), (s * 1.15, y, 1.0 + 0.4 * s), 0.17)
+        r.draw(r.at(s * 1.15, y + 0.2, 1.0 + 0.4 * s), lambda k: kit.icicle(0, 0, 0, 0.12, 0.8))
+    r.icicles(-3, 1.4, 3, 0.8, r.top - 0.1, 12, 1.6)
+    r.beam((-9.9, r.top - 0.5, 1), (9.9, r.top - 0.5, 1), 0.8, 0.9)
+    r.light((0, 1.2, 1), '#58b8ff'), r.lantern(-5, 4.8, 1), r.lantern(5, 4.8, 1), r.lantern(0, 4.7, -9), r.lantern(0, 4.7, 10.4)
+    return r
+
+
+def bell(r, x, y, z, s):
+    """A bell hung with its lip at `y`, `s` across at it."""
+    q = s / 2
+    r.lathe('MetalIron', x, z, [(q, y), (q * 1.0, y + 0.08 * s), (q * 0.78, y + 0.3 * s), (q * 0.66, y + 0.72 * s), (q * 0.5, y + 0.95 * s), (q * 0.16, y + 1.04 * s)], 12)
+    r.lathe('MetalSilver', x, z, [(q * 1.02, y + 0.02 * s), (q * 0.98, y + 0.1 * s)], 12, caps=False), r.lathe('MetalSilver', x, z, [(q * 0.71, y + 0.58 * s), (q * 0.69, y + 0.66 * s)], 12, caps=False)
+    r.lathe('MetalEdge', x, z, [(0.1 * s, y - 0.1 * s), (0.1 * s, y + 0.06 * s)], 6)
+    r.draw(r.at(x, 0, z), lambda k: [kit.icicle(q * 0.9 * math.cos(a), y + 0.04, q * 0.9 * math.sin(a), 0.05, 0.16 + 0.1 * (j % 3), n=4) for j, a in enumerate((0.4, 1.9, 2.8, 4.4, 5.5))])
+
+
+def bellchapel():
+    r = KeepRoom('bellchapel')
+    # Seven bells over the ledge, the great one in the middle, on one black frame.
+    for k, (x, s) in enumerate(((-6.6, 0.75), (-4.7, 0.95), (-2.6, 1.15), (0, 1.5), (2.6, 1.15), (4.7, 0.95), (6.6, 0.75))):
+        y = 6.05 + (0.1 if x else 0.0)
+        bell(r, x, y, 10.4, s)
+        r.draw(r.at(x, y + 1.02 * s, 10.4), lambda p: p.box('MetalEdge', -0.07, 0, -0.07, 0.07, 7.75 - y - 1.02 * s, 0.07, kit.ident))
+    r.beam((-8.6, 7.72, 10.4), (8.6, 7.72, 10.4), 0.5, 0.5, 'ClothOldwood')
+    for x in (-8.3, 8.3):
+        r.beam((x, 7.6, 8.9), (x, 7.6, 12.9), 0.5, 0.5, 'ClothOldwood')
+    # Ropes of chain, tied back to the wall.
+    for x in (-4.7, -2.6, 2.6, 4.7):
+        r.chain((x, 6.0, 10.45), (x * 1.08, 4.3, 12.7), 0.05)
+    # The great seal over the altar's place, a light behind its heart.
+    n = r.wall('n')
+    r.draw(n, lambda k: (kit.ring('WardDark', 0, 6.05, 0, 1.75, 0.3, 24), kit.seal('MetalSilver', 0, 6.05, 1.7, 0.34, n=28, spokes=7), kit.ring('GlowSeal', 0, 6.05, 0.35, 0.62, 0.35, 14), kit.ring('MetalEdge', 0, 6.05, 1.75, 1.95, 0.32, 28)))
+    # The kneeling stones: a low back, a step worn hollow, frost in it.
+    for j, bid in enumerate(('low-1', 'low-2', 'low-3', 'low-4')):
+        fr, w = r.rail(bid)
+
+        def shapes(k):
+            for q in range(3):
+                a, b = lerp(-w, w, (q + 0.03) / 3), lerp(-w, w, (q + 0.97) / 3)
+                k.hexa('WardSlab', [(a, 0, -0.12), (b, 0, -0.12), (b, 0, 0.38), (a, 0, 0.38), (a, 0.96, 0.06), (b, 0.96, 0.06), (b, 0.96, 0.32), (a, 0.96, 0.32)])
+                k.box('WardLip', a, 0.92, 0.0, b, 1.02, 0.38, kit.ident), k.box('WardJoist', a, 0, -0.4, b, 0.22, -0.1, kit.ident), k.box('ClothBlue', a + 0.2, 0.22, -0.38, b - 0.2, 0.3, -0.14, kit.ident)
+                k.poly('IceSnow', [(a, 1.03, 0.02), (b, 1.03, 0.05), (b - 0.2, 1.03, 0.34), (a + 0.1, 1.03, 0.36)])
+                c = (a + b) / 2
+                kit.seal('MetalSilver', c, 0.56, 0.26, lambda y: lerp(0.38, 0.32, y / 0.96) + 0.012, n=10)
+            for u in (-w + 0.15, w - 0.15):
+                k.lathe('Bone', u, 0.2, [(0.06, 1.02), (0.05, 1.3)], n=5), k.lathe('IceSnow', u, 0.2, [(0.07, 1.27), (0, 1.4)], n=5, caps=False)
+        r.draw(fr, shapes)
+    # A strip of pale stone up the middle, seals along it.
+    for k in range(6):
+        z = -11.6 + 2.6 * k
+        r.flat('WardEdge', [(-1.1, z), (1.1, z), (1.1, z + 2.5), (-1.1, z + 2.5)], 0.014)
+        if k % 2:
+            r.draw(r.at(0, 0.026, z + 1.25), lambda p: kit.seal('MetalSilver', 0, 0, 0.8, 0.0, True, 14, 7))
+    r.light((0, 5.9, 11.2), BLUE), r.lantern(-6, 4.7, -5), r.lantern(6, 4.7, -5), r.lantern(0, 5.0, 2.2), r.lantern(-8, 4.8, 2), r.lantern(8, 4.8, 2)
+    return r
+
+
+ROOMS = [gatefall, killyard, snowcourt, bellfall, lastsupper, frozenbath, tablets, maskhall, watchwheel, oubliettes, wardstones, chainbridge, bellchapel]

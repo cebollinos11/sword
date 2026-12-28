@@ -47,7 +47,7 @@ interface Style {
   readonly whole?: true;
   /** Its bays are wide enough for a gate's round door. */
   readonly wide?: true;
-  /** Its rails and low walls are its model's to draw. */
+  /** Its rails, and the walls that stand in it, low or tall, are its model's to draw. */
   readonly ownRails?: true;
   /** So are its stairs' treads. */
   readonly ownTreads?: true;
@@ -274,7 +274,8 @@ export function layHall(read: Reader, h: KitHall): KitPiece[] {
   const rand = rng(hash(h.id, seed));
   const walls = hallWalls(read, h);
   if (!walls) return out.pieces;
-  const { low, top, lines, shell, runs, pillars, lowWalls } = walls;
+  const { low, top, shell, runs, pillars, lowWalls } = walls;
+  const lines = style.ownRails ? shell : walls.lines;
   const { x0, z0, x1, z1 } = h.rect;
   const mid = { x: (x0 + x1) / 2, z: (z0 + z1) / 2 };
   const share = Math.min(0.92, ICE_SHARE[Math.min(2, Math.max(0, depth - 1))]! * style.ice);
