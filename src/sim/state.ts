@@ -700,6 +700,8 @@ export interface BlockImpact {
 export interface DaggerState {
   /** Its kind (Tuning Data `throwables`, or `projectiles` for what is never carried): absent for a Throwing Dagger, so a dagger hashes as it always did. */
   readonly kind?: string;
+  /** A charged hook's (`tether.chargeSeconds`): no Block stops it. Absent for all else. */
+  readonly unblockable?: true;
   /** Which it is of several thrown at once (a cast's `shots`), 0 the leftmost. Absent for one thrown alone. */
   readonly shot?: number;
   /**

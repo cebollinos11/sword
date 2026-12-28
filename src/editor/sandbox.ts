@@ -434,6 +434,20 @@ function throwDuel(tuning: TuningData): SandboxRun {
   return precompute(duelSandbox(tuning), start, [scriptedController(a), scriptedController(b)], trackLength(a));
 }
 
+/** Charged hook: yellow throws a Grappling Hook twice at blue 7 m off, who Blocks it anew each time: let go at once (Blocked), then held until it burns (`tether.chargeSeconds`), which no Block stops. */
+function chargedHookDuel(tuning: TuningData): SandboxRun {
+  const initial = createInitialState(tuning, 1, duelPlacements(7), pickedWeapons(), undefined, undefined, pickedSizes());
+  const yellow = { ...withThrowable(initial.fighters[0]!, 'Grappling Hook', tuning), daggers: 2 };
+  const { windUpEnd } = throwTimings(tuning, yellow);
+  const ready = readyToThrow(yellow, tuning);
+  const held = windUpEnd + 90;
+  const gap = 160;
+  const a: Track = [...ready, ...hold(1, { throw: true }), ...wait(windUpEnd + gap), ...hold(1, { throw: true, throwHeld: true }), ...hold(held, { throwHeld: true }), ...wait(300)];
+  const first = trackLength(ready) + 1 + windUpEnd;
+  const b: Track = [...wait(first + 4), ...block('Overhead', 60), ...wait(gap - 60 + 1 + held), ...block('Overhead', 60)];
+  return precompute(duelSandbox(tuning), { ...initial, fighters: [yellow, ...initial.fighters.slice(1)] }, [scriptedController(a), scriptedController(b)], trackLength(a));
+}
+
 /** Throw at a line: yellow throws once at three blues standing in a line 4, 5.5 and 7 m ahead (a Fuma cuts through all three; anything else stops at the first). */
 function throwLineDuel(tuning: TuningData): SandboxRun {
   const placements: Placement[] = [{ position: { x: 0, z: -3.5 }, facing: 0 }, ...[0.5, 2, 3.5].map((z) => ({ position: { x: 0, z }, facing: Math.PI }))];
@@ -509,6 +523,7 @@ const SCRIPTS: Record<string, (tuning: TuningData, local: LocalController) => Sa
   'Recovery Roll': recoveryRollDuel,
   Throw: throwDuel,
   'Throw at a line': throwLineDuel,
+  'Charged hook': chargedHookDuel,
   'AI vs AI Match': aiVsAiMatch,
   [PLAYER_VS_AI]: playerVsAiMatch,
 };
