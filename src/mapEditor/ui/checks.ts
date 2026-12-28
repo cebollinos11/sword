@@ -10,8 +10,8 @@ import { delverFloor, setPieceLines, setPieceOf, type DelverFloor, type DelverHa
 import { isFloorName } from '../../sim/delver/source';
 import { mapModel } from '../../render/mapModel';
 import { dressedBlocks, dressedHalls, roomArt } from '../../render/roomArt';
-import { hasKit, layTheme } from '../../render/kitModel';
-import { kitFloorOf, kitPillars } from '../../render/themeKit';
+import { layTheme } from '../../render/kitModel';
+import { hasKit, kitFloorOf, kitPillars } from '../../render/themeKit';
 import { deadlyLook, madeOver } from '../../render/themeLook';
 import { braziersOf, pillarSconcesOf } from '../../render/delverBraziers';
 import { sconcesOf } from '../../render/delverTorches';
@@ -197,7 +197,7 @@ export function addChecks(editor: EditorUi, host: ChecksHost): EditorChecks {
     const model = mapModel(madeOver(source, theme), draft, new Set(), new Set([...dressedBlocks(rooms), ...pillars.map((b) => b.id)]), deadlyLook(theme));
     const { group, loaded } = roomArt(rooms, undefined);
     model.add(group);
-    const kitted = kit && hasKit(theme) ? layTheme(model, theme, kit, pillars, undefined) : undefined;
+    const kitted = kit ? layTheme(model, kit, pillars, undefined) : undefined;
     void Promise.all([loaded, kitted]).then(() => drawChecks());
     return model;
   };

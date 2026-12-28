@@ -8,7 +8,7 @@ import { loadTuningData } from '../tuning';
 import { braziersOf } from './delverBraziers';
 import { sconcesOf } from './delverTorches';
 import { dressedHalls } from './roomArt';
-import { HEADROOM, KIT_BOUNDS, kitFloorOf, kitPillars, layKit, type KitPiece } from './themeKit';
+import { HEADROOM, kitBounds, kitFloorOf, kitPillars, layKit, type KitPiece } from './themeKit';
 
 /** The theme's kit laid on real generated Floors (docs/plans/castle-dungeon.md): what the plan's "Done when" asks of it, read off the pieces. */
 const tuning = loadTuningData();
@@ -31,7 +31,7 @@ const at = (seed: number, n: number) => {
 };
 /** A piece's bounds' corners in the world. */
 const cornersOf = (p: KitPiece): { x: number; y: number; z: number }[] => {
-  const b = KIT_BOUNDS[p.part]!;
+  const b = kitBounds('castle')[p.part]!;
   return [0, 1, 2, 3, 4, 5, 6, 7].map((k) => {
     const [x, y, z] = [b[k & 1 ? 3 : 0]!, b[k & 2 ? 4 : 1]!, b[k & 4 ? 5 : 2]!];
     const m = p.m;
@@ -43,7 +43,7 @@ describe('the castle kit laid over a Floor', () => {
   it.each(FLOORS)('names only parts it has, and lays the same twice (seed %i, Floor %i)', (seed, n) => {
     const { floor, regions } = at(seed, n);
     for (const r of regions) for (const p of r.pieces) {
-      expect(KIT_BOUNDS[p.part], p.part).toBeDefined();
+      expect(kitBounds('castle')[p.part], p.part).toBeDefined();
       if (!p.m.every(Number.isFinite)) throw new Error(`${r.id}: ${p.part} is nowhere`);
     }
     expect(layKit(floor)).toEqual(regions);

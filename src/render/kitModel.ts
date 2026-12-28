@@ -14,10 +14,6 @@ import { drawnMeshes } from './roomArt';
 import { layKit, ownsBrush, type KitFloor, type KitPiece, type KitRegion } from './themeKit';
 import { applyTriplanar, surfaceOf, type Surface } from './triplanar';
 
-/** The themes with a kit. */
-const KITS: ReadonlySet<ThemeName> = new Set(['castle']);
-export const hasKit = (theme: ThemeName | undefined): theme is ThemeName => theme !== undefined && KITS.has(theme);
-
 /** One material's triangles of a part, corners in order, with the bucket they are drawn in and their colour. */
 interface Shape {
   readonly bucket: Surface | 'flat' | 'glow';
@@ -157,11 +153,11 @@ export function themeKitModel(theme: ThemeName, regions: readonly KitRegion[], g
   return { group, loaded };
 }
 
-/** Lay `theme`'s kit over `floor` into `model`, the `pillars` it draws plain stone until it is read. Resolves once it is in. */
-export function layTheme(model: THREE.Object3D, theme: ThemeName, floor: KitFloor, pillars: readonly BlockBrush[], glow: GlowUniforms | undefined): Promise<void> {
+/** Lay its theme's kit over `floor` into `model`, the `pillars` it draws plain stone until it is read. Resolves once it is in. */
+export function layTheme(model: THREE.Object3D, floor: KitFloor, pillars: readonly BlockBrush[], glow: GlowUniforms | undefined): Promise<void> {
   const plain = new MeshBuckets();
   for (const { id, rect, top } of pillars) plain.box(MATERIAL_LOOKS.stone, rect.x0, (floor.halls.find((h) => ownsBrush(h, id))?.y ?? top - 6) - 6, rect.z0, rect.x1, top, rect.z1);
-  const { group, loaded } = themeKitModel(theme, layKit(floor), glow, drawnMeshes(plain.meshes(), glow));
+  const { group, loaded } = themeKitModel(floor.theme, layKit(floor), glow, drawnMeshes(plain.meshes(), glow));
   model.add(group);
   return loaded;
 }

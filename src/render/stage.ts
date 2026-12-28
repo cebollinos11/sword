@@ -13,8 +13,8 @@ import { CLUTTER, CLUTTER_SHADE, clutterEnabled, clutterModel, clutterOf } from 
 import { cameraSolidsOf, mapModel } from './mapModel';
 import { floorCages } from './floorCages';
 import { artFlames, dressedBlocks, dressedHalls, dressedRoom, roomArt } from './roomArt';
-import { hasKit, layTheme } from './kitModel';
-import { kitFloorOf, kitHallOf, kitPillars, type KitFloor } from './themeKit';
+import { layTheme } from './kitModel';
+import { hasKit, kitFloorOf, kitHallOf, kitPillars, type KitFloor } from './themeKit';
 import { deadlyLook, madeOver, pitLook } from './themeLook';
 import { SEAM_SHADE, seamShadeMaterial } from './seamShade';
 import type { ArenaGeometry, Kit, TuningData } from '../tuning';
@@ -763,7 +763,7 @@ function floorModelOf(tuning: TuningData, name: string): THREE.Object3D | null {
     model = drawnMapModel(drawn);
     const { group, loaded } = roomArt(dressed.values(), drawn.userData.glow as GlowUniforms);
     model.add(group);
-    const kit = bareKit && theme ? layTheme(model, theme, { ...bareKit, keep: [...sconces, ...braziers] }, pillars, drawn.userData.glow as GlowUniforms) : undefined;
+    const kit = bareKit ? layTheme(model, { ...bareKit, keep: [...sconces, ...braziers] }, pillars, drawn.userData.glow as GlowUniforms) : undefined;
     model.userData.loaded = Promise.all([loaded, kit]).then(() => undefined);
     if (floorModels.size >= KEPT_FLOOR_MODELS) {
       // The oldest goes: never the one just asked for, nor the one still drawn (one of the two latest before it: the Stage swaps settings in
@@ -801,7 +801,7 @@ function roomModelOf(tuning: TuningData, name: string): THREE.Object3D | null {
     const theme = built.room.theme;
     const pillars = built.source.brushes.flatMap((b) => (b.kind === 'block' ? [b.rect] : []));
     // Its theme's kit, as over a Delver Floor's Halls: every Brush is this one Hall's.
-    const kit: KitFloor | null = !art && hasKit(theme) ? { seed: 1, halls: [kitHallOf(room, built.room.top)], passages: [], brushes: built.source.brushes, draft, keep: [], bare: [], doors: [] } : null;
+    const kit: KitFloor | null = !art && hasKit(theme) ? { theme, seed: 1, halls: [kitHallOf(room, built.room.top)], passages: [], brushes: built.source.brushes, draft, keep: [], bare: [], doors: [] } : null;
     const square = kit ? kitPillars(kit.halls, built.source.brushes) : [];
     const drawn = mapModel(madeOver(built.source, theme), draft, new Set(), new Set([...dressedBlocks(dressed), ...square.map((b) => b.id)]), deadlyLook(theme));
     const pools = pitLook(theme) !== 'lava' ? [] : built.source.brushes.flatMap((b) => (b.kind === 'hazard' && b.hazard === 'lava' ? [b] : []));
@@ -818,7 +818,7 @@ function roomModelOf(tuning: TuningData, name: string): THREE.Object3D | null {
     model = drawnMapModel(drawn);
     const { group, loaded } = roomArt(dressed, drawn.userData.glow as GlowUniforms);
     model.add(group);
-    const kitted = kit && theme ? layTheme(model, theme, { ...kit, keep: sconces }, square, drawn.userData.glow as GlowUniforms) : undefined;
+    const kitted = kit ? layTheme(model, { ...kit, keep: sconces }, square, drawn.userData.glow as GlowUniforms) : undefined;
     model.userData.loaded = Promise.all([loaded, kitted]).then(() => undefined);
     if (roomModels.size >= KEPT_ROOM_MODELS) {
       const oldest = roomModels.keys().next().value!;
