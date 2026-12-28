@@ -10,6 +10,7 @@ import { THROWING_DAGGERS } from './throwables';
 import { isSize, MAX_SIZE, MIN_SIZE, SIZE_STEP, STANDARD_SIZE } from './size';
 import { array, finiteNumber, record, TuningDataError } from './validate';
 import { parseRooms, type DrawnRoom } from './delverRooms';
+import { FLOOR_THEMES, THEMES, type ThemeName } from '../sim/delver/theme';
 /** The most Relics one list names: a Variant's own, or an elite template's set. An elite Soldier wears both (its Variant's, then the set's it lacks), so up to twice this. */
 export const MAX_ENEMY_RELICS = 2;
 
@@ -166,6 +167,11 @@ export interface DelverFloorTuning {
   readonly prisoners: DelverPrisonersTuning;
   /** The drawn rooms (docs/plans/delver.md, Stage 7g): `data/delver/rooms/*.json` in file order, the set-piece kind `room`'s pool. [] for none. */
   readonly drawnRooms: readonly DrawnRoom[];
+  /**
+   * What the Floors of each Run tier are built in (docs/plans/castle-dungeon.md; the last for any deeper tier): a Floor deals only drawn rooms of its theme. Absent: no
+   * theme, every room dealt on every Floor.
+   */
+  readonly themes?: readonly ThemeName[];
   /**
    * Dev only, never parsed from the JSON: the Set Piece Gallery (`galleryFloorTuning` in `sim/delver/plan.ts`). The lattice cells the Halls take, in
    * growth order (each joined to the one before), and the set piece each must hold (a drawn room by its name), null for a plain Hall. Absent on every Run's Floor.
@@ -1338,6 +1344,19 @@ function parseGreat(f: Record<string, unknown>, w: string, lattice: { readonly h
   return { count: greatCount, half: greatHalf };
 }
 
+/** `floor.themes`: one per tier, each a theme a Floor can be built in, and with rooms of its own when the Tuning counts any. */
+function parseThemes(f: Record<string, unknown>, w: string, drawnRooms: readonly DrawnRoom[], rooms: readonly number[] | undefined): { themes?: readonly ThemeName[] } {
+  if (f.themes === undefined) return {};
+  const at = `${w}.themes`;
+  const themes = array(f.themes, at).map((v, i): ThemeName => {
+    if (!(THEMES as readonly unknown[]).includes(v) || !FLOOR_THEMES[v as ThemeName]) fail(`${at}[${i}]`, `one of ${Object.keys(FLOOR_THEMES).join(', ')}`, v);
+    if (rooms?.some((n) => n > 0) && drawnRooms.length > 0 && !drawnRooms.some((r) => r.theme === v)) fail(`${at}[${i}]`, 'a theme with a drawn room of its own', v);
+    return v as ThemeName;
+  });
+  if (themes.length === 0) fail(at, 'a theme at least, or left out', f.themes);
+  return { themes };
+}
+
 /**
  * Parse and validate `delver`; `fieldSize` is the Battle's field side (`battle.field.size`), which the lattice must fit, and `battle` the parsed
  * Battle Tuning, for the Troop names, `squad.size` and the Pool the Attack Slots must fit. Its sections are read in order, so the first error
@@ -1395,6 +1414,6 @@ export function parseDelver(raw: unknown, fieldSize: number, battle: Pick<Battle
     traitor: parseTraitor(root.traitor),
     wander: parseWander(root.wander),
     ...(root.doors === undefined ? {} : { doors: parseDoors(root.doors)! }),
-    floor: { cols, rows, rooms, gaps, halfSize, minPassage, passage, ...route, levels, galleries, features, turnPercent, ...angled, ...skeleton, ...heights, ...pairs, ...edges, ...posts, great, shapes, pillars, lava, setPieces, prisoners, drawnRooms },
+    floor: { cols, rows, rooms, gaps, halfSize, minPassage, passage, ...route, levels, galleries, features, turnPercent, ...angled, ...skeleton, ...heights, ...pairs, ...edges, ...posts, great, shapes, pillars, lava, setPieces, prisoners, drawnRooms, ...parseThemes(f, w, drawnRooms, setPieces.rooms) },
   };
 }

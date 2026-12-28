@@ -78,6 +78,14 @@ export function bloodSpurts(duel: Pick<SimState, 'events' | 'fighters'>): BloodS
   return spurts;
 }
 
+/** The blood of whoever fell on a pit's spikes this Tick (a Death by Lava where the lava is drawn as spikes, `themeLook.ts`): two spurts either way out of the body. */
+export const spikeSpurts = (duel: Pick<SimState, 'events' | 'fighters'>): BloodSpurt[] =>
+  duel.events.flatMap((e) => {
+    const f = e.type === 'Death' && e.cause === 'Lava' ? duel.fighters[e.fighter] : undefined;
+    if (!f) return [];
+    return [1, -1].map((s): BloodSpurt => ({ point: { x: f.position.x, y: f.y + 0.9, z: f.position.z }, dir: { x: Math.sin(f.facing) * s, z: Math.cos(f.facing) * s }, strength: 1, floorY: f.y, stains: KILL_STAINS }));
+  });
+
 /**
  * A cut end whose plane lies nearly level (its normal's level part under this) does not spray straight up or down: it
  * sprays along the blow, the way the blade went, tilted up or down out of the cut by `LEVEL_RISE` (the sine of the tilt).

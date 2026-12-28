@@ -14,6 +14,8 @@ import { applyTriplanar, DOOR_PLANKS, type Surface } from './triplanar';
 const WOOD = 0x5a4532;
 const FRAME = 0x4a3a2a;
 const IRON = 0x2c2d30;
+/** A palace's: carved dark wood under a gold lattice, in a gilt frame, under moonlit stucco. */
+const PALACE = { wood: 0x5c3420, frame: 0x8c6428, iron: 0xc8983c, over: 0x5566a0 } as const;
 /** A leaf's thickness, the frame's posts (across the doorway, and through it) and its beam's height (m). */
 const THICK = 0.1;
 const POST = 0.16;
@@ -53,6 +55,7 @@ export class DoorsView {
     readonly plan: readonly FloorDoor[],
     state: readonly DoorState[],
     glow?: GlowUniforms,
+    palace = false,
   ) {
     this.root.name = 'doors';
     const material = (color: number, surface: Surface, local: boolean) => {
@@ -61,10 +64,10 @@ export class DoorsView {
       return m;
     };
     // What swings, and the frame's timbers (their grain along each), carry their texture with them; the stone over them runs on from the walls'.
-    const wood = material(WOOD, 'doorPlanks', true);
-    const iron = material(IRON, 'rust', true);
-    const frame = material(FRAME, 'timber', true);
-    const stone = material(MATERIAL_LOOKS.stone.colour, 'stone', false);
+    const wood = material(palace ? PALACE.wood : WOOD, 'doorPlanks', true);
+    const iron = palace ? this.own(new THREE.MeshLambertMaterial({ color: PALACE.iron })) : material(IRON, 'rust', true);
+    const frame = material(palace ? PALACE.frame : FRAME, 'timber', true);
+    const stone = palace ? material(PALACE.over, 'nightpalace', false) : material(MATERIAL_LOOKS.stone.colour, 'stone', false);
     const shapes = new Map<string, THREE.BufferGeometry>();
     /** One shape, made once for every Door that has it. */
     const shape = (key: string, make: () => THREE.BufferGeometry) => {
@@ -98,7 +101,7 @@ export class DoorsView {
         const hinge = new THREE.Group();
         hinge.position.set(s * half, 0, 0);
         add(hinge, shape(`boards ${half} ${s}`, () => boards(half, s)), wood, [0, 0, 0]);
-        add(hinge, shape(`iron ${half} ${s}`, () => ironwork(half, s)), iron, [0, 0, 0]);
+        add(hinge, shape(`iron ${half} ${s}`, () => (palace ? lattice(half, s) : ironwork(half, s))), iron, [0, 0, 0]);
         way.add(hinge);
         return { hinge, turn: s * out * SWING };
       });
@@ -165,5 +168,28 @@ function ironwork(wide: number, side: number): THREE.BufferGeometry {
   }
   parts.push(boxAt(0.12, 0.16, THICK + 0.03, x(wide - RING_IN), RING_Y + 0.1, 0));
   for (const z of [-1, 1]) parts.push(new THREE.TorusGeometry(0.1, 0.016, 5, 10).translate(x(wide - RING_IN), RING_Y, z * (THICK / 2 + 0.035)));
+  return joined(parts);
+}
+
+/** A palace leaf's gold, on both faces: a border, a star lattice over its upper part, a boss, and a ring. */
+function lattice(wide: number, side: number): THREE.BufferGeometry {
+  const parts: THREE.BufferGeometry[] = [];
+  const bar = (u0: number, y0: number, u1: number, y1: number, w: number) => {
+    const len = Math.hypot(u1 - u0, y1 - y0);
+    parts.push(new THREE.BoxGeometry(len, w, THICK + 0.03).rotateZ(Math.atan2(y1 - y0, -side * (u1 - u0))).translate((-side * (u0 + u1)) / 2, (y0 + y1) / 2, 0));
+  };
+  const [a, b] = [0.07, wide - 0.07];
+  const [low, mid, high] = [0.12, 1.35, DOOR_TALL - 0.12];
+  for (const y of [low, mid, high]) bar(a, y, b, y, 0.06);
+  for (const u of [a, b]) bar(u, low, u, high, 0.06);
+  const m = (a + b) / 2;
+  const h = (high - mid) / 2;
+  for (const y of [mid + h / 2, mid + h * 1.5]) {
+    const [y0, y1] = [y - h / 2, y + h / 2];
+    bar(a, y, m, y1, 0.035), bar(m, y1, b, y, 0.035), bar(b, y, m, y0, 0.035), bar(m, y0, a, y, 0.035);
+    bar(a, y0, b, y1, 0.035), bar(a, y1, b, y0, 0.035);
+  }
+  for (const [r, turn] of [[0.2, 0], [0.2, Math.PI / 4]] as const) parts.push(new THREE.BoxGeometry(r * 1.4, r * 1.4, THICK + 0.05).rotateZ(turn).translate(-side * m, (low + mid) / 2, 0));
+  for (const z of [-1, 1]) parts.push(new THREE.TorusGeometry(0.1, 0.02, 3, 8).translate(-side * (wide - RING_IN), RING_Y, z * (THICK / 2 + 0.045)));
   return joined(parts);
 }

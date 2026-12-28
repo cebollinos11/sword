@@ -9,6 +9,7 @@ import { Minimap, DELVER_MINIMAP_RADIUS, DELVER_MINIMAP_PIXEL } from '../render/
 import { hallColour, INK, paintPlan, PASSAGE } from '../render/parchment';
 import { loadTuningData } from '../tuning';
 import { isRevealed } from '../sim/delver/reveal';
+import { noThemes } from '../sim/delver/flat.testdata';
 import type { FloorPlan } from '../sim/delver/plan';
 import { segGap } from '../sim/delver/freeHalls.testdata';
 import { inPolygon, insetBy } from '../sim/delver/geometry';
@@ -162,7 +163,7 @@ describe('the maps of a Floor of polygon Halls, in every reveal state', () => {
   });
 
   it('paints a cavern as it is (Stage 11c): floor in every nook, bare paper behind every rock, closed by its line, as the Floor Map paints it', () => {
-    const cave = delverFloor(onlyHall(loadTuningData(), 'cavern'), 5, 9).plan;
+    const cave = delverFloor(onlyHall(noThemes(loadTuningData()), 'cavern'), 5, 9).plan;
     const all = Array.from({ length: 32 }, () => -1);
     const l = delverMapLayout(cave, all, [], -1, status);
     const frame = delverMapFrame(cave, all)!;

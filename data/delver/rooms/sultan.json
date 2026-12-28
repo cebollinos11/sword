@@ -1,0 +1,25 @@
+{
+  "name": "sultan",
+  "half": [13, 13],
+  "doorways": {"e": 0, "s": 0, "w": 0},
+  "centre": [0, -3],
+  "material": "redpalace",
+  "theme": "palace",
+  "boss": true,
+  "weight": 20,
+  "brushes": [
+    {"kind":"platform","id":"dais","rect":{"x0":-7,"z0":7,"x1":7,"z1":11},"top":2,"material":"redpalace"},
+    {"kind":"platform","id":"dais-e","rect":{"x0":1,"z0":11,"x1":7,"z1":13},"top":2,"material":"redpalace"},
+    {"kind":"platform","id":"dais-w","rect":{"x0":-7,"z0":11,"x1":-1,"z1":13},"top":2,"material":"redpalace"},
+    {"kind":"ramp","id":"stair","rect":{"x0":-5,"z0":3,"x1":5,"z1":7},"lo":0,"hi":2,"up":"n","material":"marble"},
+    {"kind":"ramp","id":"side-e","rect":{"x0":7,"z0":9,"x1":11,"z1":13},"lo":0,"hi":2,"up":"w","material":"marble"},
+    {"kind":"ramp","id":"side-w","rect":{"x0":-11,"z0":9,"x1":-7,"z1":13},"lo":0,"hi":2,"up":"e","material":"marble"},
+    {"kind":"block","id":"throne","rect":{"x0":-1,"z0":11,"x1":1,"z1":13},"top":8},
+    {"kind":"block","id":"pillar-e1","rect":{"x0":7,"z0":-11,"x1":9,"z1":-9},"top":8},
+    {"kind":"block","id":"pillar-e2","rect":{"x0":7,"z0":-7,"x1":9,"z1":-5},"top":8},
+    {"kind":"block","id":"pillar-e3","rect":{"x0":7,"z0":5,"x1":9,"z1":7},"top":8},
+    {"kind":"block","id":"pillar-w1","rect":{"x0":-9,"z0":-11,"x1":-7,"z1":-9},"top":8},
+    {"kind":"block","id":"pillar-w2","rect":{"x0":-9,"z0":-7,"x1":-7,"z1":-5},"top":8},
+    {"kind":"block","id":"pillar-w3","rect":{"x0":-9,"z0":5,"x1":-7,"z1":7},"top":8}
+  ]
+}

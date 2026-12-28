@@ -3,6 +3,7 @@
   "half": [10,13],
   "doorways": {"n":0,"e":0,"s":0,"w":0},
   "centre": [0,0],
+  "theme": "castle",
   "brushes": [
     {"kind":"wall","id":"baffle-n","a":{"x":-10,"z":5},"b":{"x":2,"z":7},"via":[{"x":-8,"z":5}],"bottom":0,"top":3},
     {"kind":"wall","id":"baffle-s","a":{"x":10,"z":-5},"b":{"x":-2,"z":-7},"via":[{"x":8,"z":-5}],"bottom":0,"top":3},

@@ -61,6 +61,8 @@ import {
   fullFloors,
   noHold,
   noRoomCount,
+  noThemedRooms,
+  noThemes,
 } from "../sim/delver/flat.testdata";
 import { BOSS, ELITE } from "../sim/warband";
 import { createAiController } from "./ai";
@@ -3575,10 +3577,10 @@ describe("levelled Floors", { timeout: 60 * 60_000 }, () => {
     ).toEqual([]);
   });
 
-  // The second: free Brushes, Stage 11c (docs/plans/free-brushes.md), every Hall that may take one a cavern.
+  // The second: free Brushes, Stage 11c (docs/plans/free-brushes.md), every Hall that may take one a cavern, on Floors without a theme (a castle rolls none).
   for (const [what, SHAPED, tuning] of [
     ["an L, T, cross or ring Hall", ["L", "T", "cross", "ring"], sightless(scenarioTuning(0, 100))],
-    ["a cavern", ["cavern"], onlyHall(sightless(scenarioTuning(0, 100)), "cavern")],
+    ["a cavern", ["cavern"], onlyHall(noThemes(sightless(scenarioTuning(0, 100))), "cavern")],
   ] as const)
   it(`a patrol through a shaped Hall: with the party standing in the Entrance, the first patrol (seed order) whose loop holds ${what} walks its whole loop, its anchor stands in each such Hall and no Soldier is inside a Block`, () => {
     let found: { run: string; loop: number; halls: number[] } | null = null;
@@ -4278,7 +4280,7 @@ const CAVERN_FLOORS = [1, 5, 9] as const;
 
 describe("caverns", { timeout: 60 * 60_000 }, () => {
   it(`Warbands walk every cavern of seeds 1 to ${CAVERN_SEEDS}, Floors ${CAVERN_FLOORS.join(", ")}: a whole Formation from each of its doorways and out of each of its nooks to the farthest doorway, and into each nook`, () => {
-    const tuning = onlyHall(loadTuningData(), "cavern");
+    const tuning = onlyHall(noThemes(loadTuningData()), "cavern");
     let [halls, walks] = [0, 0];
     const stuck: string[] = [];
     for (let seed = 1; seed <= CAVERN_SEEDS; seed++)
@@ -4338,7 +4340,7 @@ describe("angled Passages", { timeout: 60 * 60_000 }, () => {
   it(`Warbands walk every angled Passage of seeds 1 to ${ANGLED_SEEDS}, Floors ${CAVERN_FLOORS.join(", ")}, and of two Floors with a diagonal one: a whole Formation from 1.5 m out of each end to the middle of the Hall at the other`, () => {
     const forced = onlyPassage(loadTuningData(), "angled");
     // Fewer drawn rooms (`noRoomCount`), so the two pinned Floors keep their diagonal Passages.
-    const octagons = onlyPassage(onlyHall(noRoomCount(loadTuningData()), "octagon"), "angled");
+    const octagons = onlyPassage(onlyHall(noRoomCount(noThemedRooms(loadTuningData())), "octagon"), "angled");
     const cases = [
       ...Array.from({ length: ANGLED_SEEDS }, (_, k) => k + 1).flatMap((seed) => CAVERN_FLOORS.map((floor) => [forced, seed, floor] as const)),
       ...ANGLED_DIAGONAL.map(([seed, floor]) => [octagons, seed, floor] as const),

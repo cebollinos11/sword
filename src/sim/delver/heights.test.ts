@@ -2,14 +2,14 @@ import { describe, expect, it } from 'vitest';
 import { loadTuningData, type TuningData } from '../../tuning';
 import type { DelverHeightsTuning, DelverPairsTuning } from '../../tuning/delver';
 import { LAVA_LANE, LEVEL_RISE, MAX_SLOPE } from './dims';
-import { noEdges, noHeights, noPosts, noRoomCount } from './flat.testdata';
+import { noThemedRooms, noEdges, noHeights, noPosts, noRoomCount } from './flat.testdata';
 import { apartBy } from './geometry';
 import { judgeAttempt } from './judge';
 import { planFloor, type DelverHall, type FloorPlan } from './plan';
 import { floorTuningOf } from './troops';
 
 /** Taller Halls and Passages, and what a Hall may hold two of (docs/plans/delver-heights.md). */
-const shipped = loadTuningData();
+const shipped = noThemedRooms(loadTuningData());
 const withThem = (heights: Partial<DelverHeightsTuning>, pairs: Partial<DelverPairsTuning> = {}): TuningData => {
   const floor = shipped.delver.floor;
   return { ...shipped, delver: { ...shipped.delver, floor: { ...floor, heights: { ...floor.heights!, ...heights }, pairs: { ...floor.pairs!, ...pairs } } } };

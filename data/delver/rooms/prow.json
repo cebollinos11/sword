@@ -5,6 +5,7 @@
   "centre": [0,-8],
   "boss": true,
   "weight": 4,
+  "theme": "castle",
   "brushes": [
     {"kind":"platform","id":"bow","outline":[{"x":0,"z":-2},{"x":7,"z":5},{"x":7,"z":13},{"x":-7,"z":13},{"x":-7,"z":5}],"top":2,"material":"onyx"},
     {"kind":"hole","id":"pool-e","outline":[{"x":0,"z":-2},{"x":6,"z":-2},{"x":3,"z":1}],"y":0},

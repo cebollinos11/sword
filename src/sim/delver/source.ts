@@ -7,10 +7,11 @@
  * Pure: whole and half metres only, but a free pillar's corners and a cover piece's top (free Brushes, Stage 6), a free lava piece's (Stage 7) and a free dais's, spiral
  * gallery's, ring gallery's and round pit's corners (Stage 8), on the vertex step; a free Hall's Enclosure is its outline (Stage 11a); every list in the plan's fixed order.
  */
-import { enclosureTop, withOutline, withStrip, type BlockBrush, type Brush, type Doors, type GroundPoint, type MapMaterial, type MapSource, type Rect, type Side, type SourceProp } from '../../map/source';
+import { enclosureTop, withOutline, withStrip, type BlockBrush, type Brush, type Doors, type GroundPoint, type MapSource, type Rect, type Side, type SourceProp } from '../../map/source';
 import { OCTAGON_CUT } from './dims';
+import { floorTheme } from './theme';
 import { boundsOf, flatOf, outlinePieces } from './geometry';
-import { hallBase, PASSAGE_STOREY, type DelverHall, type DelverHallKind, type DelverPassage, type FloorPlan } from './plan';
+import { hallBase, PASSAGE_STOREY, type DelverHall, type DelverPassage, type FloorPlan } from './plan';
 
 /** A doorway wider than any end edge, so that it is cut to the whole of it (free Brushes, Stage 12). */
 const ANGLED_DOOR = 8;
@@ -75,18 +76,6 @@ function brushHeights(b: Brush): number[] {
 /** Whether `name` is a Floor's Battle map name, one `floorName` makes. */
 export const isFloorName = (name: string): boolean => /^delver[1-9]\d*[sg]\d+$/.test(name);
 
-/** How each kind of Hall is drawn (render-only). */
-const HALL_MATERIAL: Readonly<Record<DelverHallKind, MapMaterial>> = {
-  Entrance: 'plaster',
-  Stairs: 'cobble',
-  Boss: 'bloodstone',
-  Rest: 'brick',
-  Treasure: 'marble',
-  Prisoner: 'dungeon',
-  Fight: 'dungeon',
-  Empty: 'basalt',
-};
-
 /**
  * The Floor's Map Source on a field `fieldSize` m across (the Battle's): the abyss under everything, an Enclosure for each Hall and each
  * piece of each Passage (a turning Passage has several: its legs and corners), a Deck (and a Deck for each wall it wraps onto) and a Ramp for each gallery, then (Stage 7c) each Hall's feature (a split's main tier, a pit's rims, a dais, an Uphill's high landing or a Spiral's landings (Stage 7f), then its step Ramps), then (Stage 7d) each lava Hall's lava (for each lava rect, a Hole in the Hall's floor and then a lava Hazard `LAVA_DEPTH` under it, so every lava edge is an open ledge), a Ramp along each sloped leg, then (Stage 7b) each Hall's
@@ -95,6 +84,7 @@ const HALL_MATERIAL: Readonly<Record<DelverHallKind, MapMaterial>> = {
  */
 export function floorSource(plan: FloorPlan, fieldSize: number): MapSource {
   const half = fieldSize / 2;
+  const { halls: HALL_MATERIAL, passage: passageMaterial, stone } = floorTheme(plan.theme);
   const abyss: Brush = { kind: 'hazard', id: 'abyss', rect: { x0: -half, z0: -half, x1: half, z1: half }, y: -8, hazard: 'abyss' };
   // Each piece of a Passage (a leg or a corner) stands at its lower side's height, roofed over its higher; both its sides open when it is flat, only
   // the low one when it is sloped (the Hall or corner at the high end cuts its own door at that height). The doors of a Passage through a gallery's
@@ -129,7 +119,7 @@ export function floorSource(plan: FloorPlan, fieldSize: number): MapSource {
   const levels = [...heights].sort((a, b) => a - b);
   const roof = (y: number, top: number): { top?: number } => (enclosureTop({ y }, levels) === top ? {} : { top });
   const halls: Brush[] = plan.halls.flatMap((h): Brush[] => {
-    const hall: Extract<Brush, { kind: 'enclosure' }> = { kind: 'enclosure', id: h.id, rect: h.rect, y: hallBase(h), doors: {}, ...roof(hallBase(h), h.top), material: HALL_MATERIAL[h.kind] };
+    const hall: Extract<Brush, { kind: 'enclosure' }> = { kind: 'enclosure', id: h.id, rect: h.rect, y: hallBase(h), doors: {}, ...roof(hallBase(h), h.top), material: (h.feature?.kind === 'room' ? h.feature.material : undefined) ?? HALL_MATERIAL[h.kind] };
     // Free Brushes, Stage 11a: a free Hall's doorways are on the edges that face the axes, keyed by their sides as a rect's are.
     if (h.shape !== 'cavern') return [{ ...(h.outline ? withOutline(hall, h.outline) : hall), doors: h.doors }];
     // Free Brushes, Stage 11c: a cavern is its convex pieces, one group. A flat off the middle of its side names no doorway (it would open centred on the flat): the Passage
@@ -146,7 +136,7 @@ export function floorSource(plan: FloorPlan, fieldSize: number): MapSource {
     });
   });
   const passages: Brush[] = spans.map(({ q, id, lo, top, doors, diagonal }) => {
-    const brush: Extract<Brush, { kind: 'enclosure' }> = { kind: 'enclosure', id, rect: q.rect, y: lo, doors, ...roof(lo, top), material: 'stone' };
+    const brush: Extract<Brush, { kind: 'enclosure' }> = { kind: 'enclosure', id, rect: q.rect, y: lo, doors, ...roof(lo, top), material: passageMaterial };
     if (!q.outline) return brush;
     // Free Brushes, Stage 12: an angled piece is its outline. A bent Passage's middle opens on its legs by the sides they meet; a diagonal one opens both its end
     // edges (those square to its line), which opens each Hall's slanted Wall with them.
@@ -171,22 +161,22 @@ export function floorSource(plan: FloorPlan, fieldSize: number): MapSource {
       // Free Brushes, Stage 8: a spiral gallery's pier and core (Platforms at the Deck's height: from the wall under the Ramp's head, and on the Ramp's inner corners) and its half-turn Ramp.
       ...(g.spiral
         ? [
-            { kind: 'platform', id: `${h.id}-pier`, rect: g.spiral.pier, top: g.y, material: 'stone' } as Brush,
-            withOutline({ kind: 'platform', id: `${h.id}-core`, rect: g.ramp, top: g.y, material: 'stone' } as Extract<Brush, { kind: 'platform' }>, g.spiral.core),
-            withStrip({ kind: 'ramp', id: `${h.id}-ramp`, rect: g.ramp, lo: h.y, hi: g.y, up: g.up, rails: [], material: 'stone' }, g.spiral.left, g.spiral.right),
+            { kind: 'platform', id: `${h.id}-pier`, rect: g.spiral.pier, top: g.y, material: stone } as Brush,
+            withOutline({ kind: 'platform', id: `${h.id}-core`, rect: g.ramp, top: g.y, material: stone } as Extract<Brush, { kind: 'platform' }>, g.spiral.core),
+            withStrip({ kind: 'ramp', id: `${h.id}-ramp`, rect: g.ramp, lo: h.y, hi: g.y, up: g.up, rails: [], material: stone }, g.spiral.left, g.spiral.right),
           ]
-        : [{ kind: 'ramp', id: `${h.id}-ramp`, rect: g.ramp, lo: h.y, hi: g.y, up: g.up, rails: [], material: 'stone' } as Brush]),
+        : [{ kind: 'ramp', id: `${h.id}-ramp`, rect: g.ramp, lo: h.y, hi: g.y, up: g.up, rails: [], material: stone } as Brush]),
     ];
   });
   // Each Hall's feature (Stage 7c) in index order: a split's main tier, a pit's four rims or a dais, then its steps (`<hall>-step<n>`, Ramps on the lower floor).
   const features: Brush[] = plan.halls.flatMap((h): Brush[] => {
     const f = h.feature;
     if (!f) return [];
-    const steps = f.steps.map((s, n): Brush => ({ kind: 'ramp', id: stepId(h, n), rect: s.rect, lo: s.lo, hi: s.hi, up: s.up, rails: [], material: 'stone' }));
+    const steps = f.steps.map((s, n): Brush => ({ kind: 'ramp', id: stepId(h, n), rect: s.rect, lo: s.lo, hi: s.hi, up: s.up, rails: [], material: stone }));
     if (f.kind === 'split') {
       const main = f.tiers.find((t) => t.level === h.level)!;
       // Each landing is laid under its upper step too, so that step, whose foot stands over the tier, is solid down to it.
-      const landings = (f.landings ?? []).map((l, n): Brush => ({ kind: 'platform', id: `${h.id}-landing${n}`, rect: boundsOf([l, f.steps[2 * n]!]), top: l.y, material: 'stone' }));
+      const landings = (f.landings ?? []).map((l, n): Brush => ({ kind: 'platform', id: `${h.id}-landing${n}`, rect: boundsOf([l, f.steps[2 * n]!]), top: l.y, material: stone }));
       return [{ kind: 'platform', id: `${h.id}-tier`, rect: main.rect, top: h.y, material: HALL_MATERIAL[h.kind] }, ...landings, ...steps];
     }
     if (f.kind === 'pit') {
@@ -198,7 +188,7 @@ export function floorSource(plan: FloorPlan, fieldSize: number): MapSource {
         ...rims,
         ...f.round.fills.map((o, n) => platform(`${h.id}-rimfill${n}`, o)),
         platform(`${h.id}-rimpier`, f.round.pier),
-        withStrip({ kind: 'ramp', id: stepId(h, 0), rect: f.pit, lo: h.y, hi: f.rim, up: 'n', rails: [], material: 'stone' }, f.round.left, f.round.right),
+        withStrip({ kind: 'ramp', id: stepId(h, 0), rect: f.pit, lo: h.y, hi: f.rim, up: 'n', rails: [], material: stone }, f.round.left, f.round.right),
         // The pit floor inside the step, one free Floor laid after it, so no sliver of the step's cut is left there.
         withOutline({ kind: 'floor', id: `${h.id}-pitfloor`, rect: f.pit, y: h.y, material: HALL_MATERIAL[h.kind] } as Extract<Brush, { kind: 'floor' }>, f.round.middle),
       ];
@@ -215,11 +205,11 @@ export function floorSource(plan: FloorPlan, fieldSize: number): MapSource {
         const b = f.steps[n + 1]?.rect;
         return b ? { x0: Math.min(a.x0, b.x0), z0: Math.min(a.z0, b.z0), x1: Math.max(a.x1, b.x1), z1: Math.max(a.z1, b.z1) } : a;
       };
-      return [...f.landings.map((l, n): Brush => ({ kind: 'platform', id: landingId(h, n), rect: under(n), top: l.y, material: 'stone' })), ...steps];
+      return [...f.landings.map((l, n): Brush => ({ kind: 'platform', id: landingId(h, n), rect: under(n), top: l.y, material: stone })), ...steps];
     }
     // Free Brushes, Stage 8: a round dais's rings (lowest first, each cut by the next), then a free dais's top on its outline.
-    const rings = (f.rings ?? []).map((ring, n): Brush => withOutline({ kind: 'platform', id: `${h.id}-dais-ring${n}`, rect: f.rect, top: ring.y, material: 'stone' }, ring.outline));
-    const top: Extract<Brush, { kind: 'platform' }> = { kind: 'platform', id: `${h.id}-dais`, rect: f.rect, top: f.y, material: 'stone' };
+    const rings = (f.rings ?? []).map((ring, n): Brush => withOutline({ kind: 'platform', id: `${h.id}-dais-ring${n}`, rect: f.rect, top: ring.y, material: stone }, ring.outline));
+    const top: Extract<Brush, { kind: 'platform' }> = { kind: 'platform', id: `${h.id}-dais`, rect: f.rect, top: f.y, material: stone };
     return [...rings, f.outline ? withOutline(top, f.outline) : top, ...steps];
   });
   // Each lava Hall's lava (Stage 7d) in index order: for each rect n, a Hole in the Hall's floor (`<hall>-hole<n>`, at the Hall's height, which takes the floor away from the Enclosure
@@ -234,7 +224,7 @@ export function floorSource(plan: FloorPlan, fieldSize: number): MapSource {
     }),
   );
   const slopes: Brush[] = spans.flatMap(({ q, id, lo, hi }): Brush[] =>
-    lo === hi ? [] : [{ kind: 'ramp', id: `${id}-ramp`, rect: q.rect, lo, hi, up: q.y1 > q.y0 ? q.to : q.from, rails: [], material: 'stone' }],
+    lo === hi ? [] : [{ kind: 'ramp', id: `${id}-ramp`, rect: q.rect, lo, hi, up: q.y1 > q.y0 ? q.to : q.from, rails: [], material: stone }],
   );
   // Each Hall in order: its solids (in its material), then its pillars (stone). Each Block's `top` is the Hall's ceiling, which the compiler's Block-in-an-Enclosure rule asks.
   // Free Brushes, Stage 6: an octagonal or diamond pillar is a free Platform to the ceiling instead (the compiler stands it as a Block there), and cover is a
@@ -243,9 +233,9 @@ export function floorSource(plan: FloorPlan, fieldSize: number): MapSource {
     ...h.solids.map((rect, n): BlockBrush => ({ kind: 'block', id: solidId(h, n), rect, top: h.top, material: HALL_MATERIAL[h.kind] })),
     ...h.pillars.map((rect, n): Brush => {
       const piece = h.cover?.[n];
-      if (piece) return { kind: 'wall', id: coverId(h, n), a: piece.a, b: piece.b, bottom: h.y - 1, top: piece.top, material: 'stone' };
-      if (h.pillarShape) return withOutline({ kind: 'platform', id: pillarId(h, n), rect, top: h.top, material: 'stone' }, pillarOutline(rect, h.pillarShape));
-      return { kind: 'block', id: pillarId(h, n), rect, top: h.top, material: 'stone' };
+      if (piece) return { kind: 'wall', id: coverId(h, n), a: piece.a, b: piece.b, bottom: h.y - 1, top: piece.top, material: stone };
+      if (h.pillarShape) return withOutline({ kind: 'platform', id: pillarId(h, n), rect, top: h.top, material: stone }, pillarOutline(rect, h.pillarShape));
+      return { kind: 'block', id: pillarId(h, n), rect, top: h.top, material: stone };
     }),
   ]);
 

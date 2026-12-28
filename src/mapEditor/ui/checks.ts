@@ -9,6 +9,13 @@ import { navMesh } from '../../sim';
 import { delverFloor, setPieceLines, setPieceOf, type DelverFloor, type DelverHall } from '../../sim/delver';
 import { isFloorName } from '../../sim/delver/source';
 import { mapModel } from '../../render/mapModel';
+import { dressedBlocks, dressedHalls, roomArt } from '../../render/roomArt';
+import { layTheme } from '../../render/kitModel';
+import { dressesRooms, hasKit, kitFloorOf, kitPillars } from '../../render/themeKit';
+import { deadlyLook, flameColours, madeOver, pitSurface } from '../../render/themeLook';
+import { braziersOf, pillarSconcesOf } from '../../render/delverBraziers';
+import { sconcesOf } from '../../render/delverTorches';
+import { floorDoors } from '../../sim/delver/doors';
 import { cameraCheck, cameraIssues, cameraSummary } from '../../render/cameraCheck';
 import { floorCages } from '../../render/floorCages';
 import { checkMap, EDGE_KINDS, fieldClearance, issueBounds, type ClearanceNode, type MapChecks, type MapIssue } from '../checks';
@@ -175,8 +182,27 @@ export function addChecks(editor: EditorUi, host: ChecksHost): EditorChecks {
   };
   /** The model the 3D view shows for the checks' source: built once per source (an overlay toggled draws the same one again). */
   let shownModel: { readonly of: MapChecks; readonly model: THREE.Object3D | null } | null = null;
+  /** `mapModel` as the game draws an open Delver Floor: in its theme's look, with its kit (`themeKit.ts`) and its rooms' Blender models (`roomArt.ts`) as they load. */
+  const dressedModel = (source: MapChecks['source'], draft: NonNullable<MapChecks['draft']>): THREE.Object3D => {
+    const plan = openFloor?.source.name === source.name ? openFloor.plan : null;
+    if (!plan) return mapModel(source, draft);
+    const theme = plan.theme;
+    const halls = dressedHalls(plan);
+    const rooms = [...halls.values()];
+    const doors = floorDoors(plan, tuning.delver.doors);
+    const bare = { ...plan, halls: plan.halls.filter((_, k) => !halls.has(k) || dressesRooms(theme)) };
+    const sconces = [...sconcesOf(bare, draft.arena, doors, flameColours(theme)), ...pillarSconcesOf(plan, draft.arena)];
+    const kit = hasKit(theme) ? kitFloorOf(plan, source.brushes, draft, doors, [...sconces, ...braziersOf(plan, draft.arena, sconces)], halls) : null;
+    const pillars = kit ? kitPillars(kit.halls, source.brushes) : [];
+    const model = mapModel(madeOver(source, theme, plan), draft, new Set(), new Set([...dressedBlocks(rooms), ...pillars.map((b) => b.id)]), deadlyLook(theme), pitSurface(source, theme));
+    const { group, loaded } = roomArt(rooms, undefined);
+    model.add(group);
+    const kitted = kit ? layTheme(model, kit, pillars, undefined) : undefined;
+    void Promise.all([loaded, kitted]).then(() => drawChecks());
+    return model;
+  };
   const lookModel = (c: MapChecks): THREE.Object3D | null => {
-    if (shownModel?.of !== c) shownModel = { of: c, model: c.draft ? mapModel(c.source, c.draft) : null };
+    if (shownModel?.of !== c) shownModel = { of: c, model: c.draft ? dressedModel(c.source, c.draft) : null };
     return shownModel.model;
   };
   const drawChecks = () => {

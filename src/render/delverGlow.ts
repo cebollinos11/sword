@@ -42,8 +42,8 @@ const LAVA_OVER = 1.5;
 
 const fall = (d: number, strength: number, l: { readonly reach: number; readonly soft: number }): number => (d >= l.reach ? 0 : (strength * (1 - (d / l.reach) ** 2) ** 2) / (1 + (d / l.soft) ** 2));
 
-/** The glow map of `plan` under `flames` (its sconces', braziers' and fires'), each kind as strong as `strengths` says (the player's `DELVER_LOOK`). Pure: the same three give the same map. */
-export function glowMapOf(plan: GlowPlan, flames: readonly Flame[], strengths: { readonly torchGlow: number; readonly lavaGlow: number } = DELVER_LOOK): GlowMap {
+/** The glow map of `plan` under `flames` (its sconces', braziers' and fires'), each kind as strong as `strengths` says (the player's `DELVER_LOOK`); `lavaColour`: its lava's light (burning oil's is another). Pure: the same three give the same map. */
+export function glowMapOf(plan: GlowPlan, flames: readonly Flame[], strengths: { readonly torchGlow: number; readonly lavaGlow: number } = DELVER_LOOK, lavaColour = LAVA_LIGHT_COLOUR): GlowMap {
   const places = [
     ...plan.passages.flatMap((p) => p.pieces.map((q) => ({ rect: q.rect, y: Math.min(q.y0, q.y1), top: Math.max(q.y0, q.y1) + 4, lava: undefined }))),
     ...plan.halls.map((h) => ({ rect: h.rect, y: h.y - 6, top: h.top, lava: h.lava })),
@@ -54,7 +54,7 @@ export function glowMapOf(plan: GlowPlan, flames: readonly Flame[], strengths: {
   const height = Math.ceil((Math.max(...places.map((p) => p.rect.z1)) + 2 - z0) / GLOW_CELL);
   const data = new Float32Array(width * height * 4);
   const colour = new THREE.Color();
-  const lava = new THREE.Color(LAVA_LIGHT_COLOUR);
+  const lava = new THREE.Color(lavaColour);
   for (const p of places) {
     const r = p.rect;
     const own = flames.filter((f) => f.x > r.x0 - 0.01 && f.x < r.x1 + 0.01 && f.z > r.z0 - 0.01 && f.z < r.z1 + 0.01 && f.y > p.y && f.y < p.top).map((f) => ({ f, c: colour.setHex(f.colour).toArray() }));

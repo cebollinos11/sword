@@ -451,9 +451,11 @@ function wedgeBottom(draft: DraftMap, r: RampBrush, p: THREE.Vector3, q: THREE.V
 
 /**
  * The model of `source` as compiled (`draft`, from `compileDraft(source, …)`): a group of one mesh per material, the torches' lights, and its sky.
- * The Blocks named in `hidden` (Brush ids) are not drawn, nor the Walls they stand: something else draws them (a Delver Floor's cage, as bars).
+ * The Blocks named in `hidden` (Brush ids) are not drawn, nor the Walls they stand: something else draws them (a Delver Floor's cage, as bars). Nor are
+ * those in `dressed` (a room's Blender model or a theme's kit draws them, `roomArt.ts`, `kitModel.ts`), but they still stop the camera. `deadly`: what lava's floor is drawn as (a castle's pits, `themeLook.ts`);
+ * `surface`: the height it is drawn at (burning oil's), which stops no camera.
  */
-export function mapModel(source: MapSource, draft: DraftMap, hidden: ReadonlySet<string> = new Set()): THREE.Group {
+export function mapModel(source: MapSource, draft: DraftMap, hidden: ReadonlySet<string> = new Set(), dressed: ReadonlySet<string> = new Set(), deadly: MaterialLook = HAZARD_LOOKS.lava, surface: (x: number, z: number, y: number) => number = (_x, _z, y) => y): THREE.Group {
   const buckets = new MeshBuckets();
   // What the camera stops at (`cameraSolidsOf`), laid beside the meshes.
   const solid = new MeshBuckets();
@@ -461,7 +463,7 @@ export function mapModel(source: MapSource, draft: DraftMap, hidden: ReadonlySet
     polygon: (look: MaterialLook, points: readonly THREE.Vector3Like[]) => (buckets.polygon(look, points), solid.polygon(look, points)),
     quad: (look: MaterialLook, a: THREE.Vector3Like, b: THREE.Vector3Like, c: THREE.Vector3Like, d: THREE.Vector3Like) => (buckets.quad(look, a, b, c, d), solid.quad(look, a, b, c, d)),
   };
-  const brushes = new Map<string, Brush>(source.brushes.filter((b) => !(b.kind === 'block' && hidden.has(b.id))).map((b) => [b.id, b]));
+  const brushes = new Map<string, Brush>(source.brushes.filter((b) => !(b.kind === 'block' && (hidden.has(b.id) || dressed.has(b.id)))).map((b) => [b.id, b]));
   const lookOf = (id: string) => {
     const b = brushes.get(id);
     return b ? brushLook(b, source) : MATERIAL_LOOKS.stone;
@@ -471,10 +473,16 @@ export function mapModel(source: MapSource, draft: DraftMap, hidden: ReadonlySet
   // The floors: each Walk Surface in its Brush's material, a Hazard's (and any deadly floor's) in its own look; a Deck's as a slab.
   map.walk.forEach((w, i) => {
     const owner = brushes.get(draft.surfaceBrush[i]!);
-    const look = w.lava ? HAZARD_LOOKS.lava : w.water ? HAZARD_LOOKS.water : w.abyss ? HAZARD_LOOKS.abyss : lookOf(draft.surfaceBrush[i]!);
+    const look = w.lava ? deadly : w.water ? HAZARD_LOOKS.water : w.abyss ? HAZARD_LOOKS.abyss : lookOf(draft.surfaceBrush[i]!);
     const slab = !!owner && isSlab(owner, w.points[0]!.y);
     // A Ramp's slope is drawn as stairs below, not as a plane.
-    if (!(slab && w.roof) && owner?.kind !== 'ramp') both.polygon(look, w.points);
+    if (w.lava) {
+      const n = w.points.length;
+      const y = w.points[0]!.y;
+      const drawn = surface(w.points.reduce((a, p) => a + p.x, 0) / n, w.points.reduce((a, p) => a + p.z, 0) / n, y);
+      buckets.polygon(look, drawn === y ? w.points : w.points.map((p) => ({ x: p.x, y: drawn, z: p.z })));
+      solid.polygon(look, w.points);
+    } else if (!(slab && w.roof) && owner?.kind !== 'ramp') both.polygon(look, w.points);
     if (!slab) return;
     if (w.roof) {
       // A roof: its slab stands over it, its underside (the ceiling seen from inside) on the Walk Surface itself.
@@ -612,6 +620,7 @@ export function mapModel(source: MapSource, draft: DraftMap, hidden: ReadonlySet
   });
 
   for (const b of source.brushes) {
+    if (b.kind === 'block' && dressed.has(b.id)) solid.box(MATERIAL_LOOKS.stone, b.rect.x0, Math.min(-BELOW, source.levels[0]! - BELOW), b.rect.z0, b.rect.x1, b.top, b.rect.z1);
     if (!brushes.has(b.id)) continue;
     const look = brushLook(b, source);
     // A Block from its floor (the map's lowest level: a Block stands only on a map of one) or the Simulation's -1 m, whichever is lower, to its top.

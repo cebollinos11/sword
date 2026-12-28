@@ -45,3 +45,4 @@ weathered_stone_block_wall_smooth: Source: https://polyhaven.com/a/stone_wall_05
 grey_stone_path_sharp: Source: https://polyhaven.com/a/grey_stone_path Authors: Amal Kumar
 smooth_onyx_stone_rough: Source: https://ambientcg.com/a/Onyx001 Authors: ambientCG
 black_interlocking_pavers_bright_2: Source: https://ambientcg.com/a/PavingStones079 Authors: ambientCG
+zellige_stars, arabesque_stucco, palace_carpet: original, drawn by art/build_room_textures.py

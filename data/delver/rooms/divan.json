@@ -1,0 +1,19 @@
+{
+  "name": "divan",
+  "half": [13, 13],
+  "doorways": {"n": 0, "e": 0, "s": 0, "w": 0},
+  "centre": [0, 0],
+  "weight": 8,
+  "material": "palace",
+  "theme": "palace",
+  "brushes": [
+    {"kind":"platform","id":"dais-ne","rect":{"x0":7,"z0":9,"x1":13,"z1":13},"top":1,"material":"palace"},
+    {"kind":"ramp","id":"step-ne","rect":{"x0":5,"z0":9,"x1":7,"z1":13},"lo":0,"hi":1,"up":"e","material":"marble"},
+    {"kind":"platform","id":"dais-sw","rect":{"x0":-13,"z0":-13,"x1":-7,"z1":-9},"top":1,"material":"palace"},
+    {"kind":"ramp","id":"step-sw","rect":{"x0":-7,"z0":-13,"x1":-5,"z1":-9},"lo":0,"hi":1,"up":"w","material":"marble"},
+    {"kind":"block","id":"column-ne","rect":{"x0":5,"z0":5,"x1":7,"z1":7},"top":7},
+    {"kind":"block","id":"column-nw","rect":{"x0":-7,"z0":5,"x1":-5,"z1":7},"top":7},
+    {"kind":"block","id":"column-se","rect":{"x0":5,"z0":-7,"x1":7,"z1":-5},"top":7},
+    {"kind":"block","id":"column-sw","rect":{"x0":-7,"z0":-7,"x1":-5,"z1":-5},"top":7}
+  ]
+}

@@ -6,6 +6,7 @@
   "kinds": ["Fight","Empty"],
   "island": 3,
   "weight": 4,
+  "alsoIn": ["palace"],
   "brushes": [
     {"kind":"hole","id":"pool-n","outline":[{"x":3,"z":4},{"x":5,"z":4},{"x":10,"z":9},{"x":-2,"z":9}],"y":0},
     {"kind":"hazard","id":"lava-n","outline":[{"x":3,"z":4},{"x":5,"z":4},{"x":10,"z":9},{"x":-2,"z":9}],"y":-4,"hazard":"lava"},

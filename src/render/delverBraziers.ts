@@ -10,9 +10,9 @@ import { MATERIAL_LOOKS, PROP_LOOKS } from '../mapEditor/look';
 import type { Rect, Side } from '../map/source';
 import { surfaceHeight, surfacesAt } from '../sim';
 import { onPiece } from '../sim/delver/geometry';
-import type { DelverHall, FloorPlan } from '../sim/delver/plan';
+import type { DelverHall, DelverHallKind, FloorPlan } from '../sim/delver/plan';
 import type { ArenaGeometry } from '../tuning';
-import { FLAME_COLOUR, FLAME_HEIGHT, FLAME_LOOK, FLAME_OUT, type Flame, type Sconce } from './delverTorches';
+import { BRASS, FLAME_COLOUR, FLAME_HEIGHT, FLAME_LOOK, FLAME_OUT, type Flame, type Sconce } from './delverTorches';
 import { MeshBuckets } from './meshBuckets';
 
 /** A brazier: its flame, and the floor it stands on (m). */
@@ -117,7 +117,7 @@ function wanted(h: DelverHall): Spot[] {
 }
 
 /** The braziers of Floor `plan` in `arena` (its compiled geometry), clear of `sconces` (its wall flames). */
-export function braziersOf(plan: FloorPlan, arena: ArenaGeometry, sconces: readonly Flame[] = []): Brazier[] {
+export function braziersOf(plan: FloorPlan, arena: ArenaGeometry, sconces: readonly Flame[] = [], colours: Readonly<Record<DelverHallKind, number>> = FLAME_COLOUR): Brazier[] {
   const out: Brazier[] = [];
   const m = plan.markers;
   const spots = [...m.fires, ...m.pedestals, ...m.spawns, ...m.posts, ...(m.caches ?? []), ...(m.boss ? [m.boss] : []), ...(m.prisoners ?? []).flatMap((p) => [p.exit, p.post])];
@@ -150,14 +150,14 @@ export function braziersOf(plan: FloorPlan, arena: ArenaGeometry, sconces: reado
       if (spots.some((p) => p.hall === hi && Math.hypot(p.x - x, p.z - z) < BRAZIER_MARKER) || (m.stairs.hall === hi && inside(m.stairs.zone, x, z, 1))) continue;
       const near = (o: Flame, d: number) => Math.hypot(o.x - x, o.z - z) < d && Math.abs(o.y - y) < 3;
       if (sconces.some((o) => near(o, SCONCE_APART)) || out.some((o) => near(o, APART))) continue;
-      out.push({ x, z, y: y + BRAZIER_HEIGHT, floor: y, colour: FLAME_COLOUR[h.kind] });
+      out.push({ x, z, y: y + BRAZIER_HEIGHT, floor: y, colour: colours[h.kind] });
     }
   });
   return out;
 }
 
 /** A sconce on each pillar's face toward its Hall's middle (the way it stands farther off), over the floor there; none on cover or a diamond's edge. */
-export function pillarSconcesOf(plan: FloorPlan, arena: ArenaGeometry): Sconce[] {
+export function pillarSconcesOf(plan: FloorPlan, arena: ArenaGeometry, colours: Readonly<Record<DelverHallKind, number>> = FLAME_COLOUR): Sconce[] {
   return plan.halls.flatMap((h): Sconce[] => {
     if (h.cover || h.pillarShape === 'diamond') return [];
     return h.pillars.flatMap((p): Sconce[] => {
@@ -167,14 +167,31 @@ export function pillarSconcesOf(plan: FloorPlan, arena: ArenaGeometry): Sconce[]
       const x = cx + nx * ((p.x1 - p.x0) / 2 + FLAME_OUT);
       const z = cz + nz * ((p.z1 - p.z0) / 2 + FLAME_OUT);
       const ys = surfacesAt(arena, x, z).filter((j) => !arena.walk[j]!.lava).map((j) => surfaceHeight(arena, j, x, z)).filter((y) => y < h.top - 0.5);
-      return ys.length === 0 ? [] : [{ x, y: Math.max(...ys) + FLAME_HEIGHT, z, nx, nz, colour: FLAME_COLOUR[h.kind] }];
+      return ys.length === 0 ? [] : [{ x, y: Math.max(...ys) + FLAME_HEIGHT, z, nx, nz, colour: colours[h.kind] }];
     });
   });
 }
 
 /** The braziers' meshes: three legs, a bowl, its coals and a flame each, one mesh per material. */
-export function brazierMeshes(braziers: readonly Brazier[]): THREE.Mesh[] {
+export function brazierMeshes(braziers: readonly Brazier[], palace = false): THREE.Mesh[] {
   const buckets = new MeshBuckets();
+  if (palace) {
+    // A palace's: a wide brass bowl on a turned stem.
+    const turned = [[0.24, 0.0], [0.24, 0.06], [0.07, 0.14], [0.05, 0.34], [0.1, 0.42], [0.05, 0.5], [0.12, 0.66], [0.34, 0.8], [0.38, 0.93], [0.3, 0.9]].map(([x, y]) => new THREE.Vector2(x, y));
+    const stand = new THREE.LatheGeometry(turned, 8);
+    const tongue = new THREE.OctahedronGeometry(1);
+    for (const b of braziers) {
+      buckets.geometry(BRASS, stand, new THREE.Matrix4().makeTranslation(b.x, b.floor, b.z));
+      const look = FLAME_LOOK[b.colour] ?? PROP_LOOKS.fire;
+      const place = (x: number, y: number, z: number, sx: number, sy: number) => new THREE.Matrix4().makeTranslation(b.x + x, b.floor + y, b.z + z).multiply(new THREE.Matrix4().makeScale(sx, sy, sx));
+      buckets.geometry(MATERIAL_LOOKS.glow, tongue, place(0, 0.9, 0, 0.3, 0.05));
+      buckets.geometry(look, tongue, place(0, 1.1, 0, 0.12, 0.3));
+      buckets.geometry(look, tongue, place(0.13, 1.0, -0.07, 0.07, 0.17));
+    }
+    stand.dispose();
+    tongue.dispose();
+    return buckets.meshes();
+  }
   const leg = new THREE.CylinderGeometry(0.03, 0.04, 0.86, 4);
   const bowl = new THREE.CylinderGeometry(0.32, 0.14, 0.24, 8);
   const flame = new THREE.OctahedronGeometry(1);

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { mapFileText } from '../../map/compile';
 import { loadTuningData } from '../../tuning';
 import { hashValue } from '../hash';
-import { everyFloorRests, flatFloors, flatHalls, flatRooms, fullFloors, noLava, noRooms, noSetPieces, plainHalls } from './flat.testdata';
+import { everyFloorRests, flatFloors, flatHalls, flatRooms, fullFloors, noLava, noRooms, noSetPieces, noThemes, plainHalls } from './flat.testdata';
 import { setPieceOf } from './plan';
 import { delverFloor } from './index';
 
@@ -57,9 +57,15 @@ import { delverFloor } from './index';
  * Fight guarding a cache (or, in line with the Entrance, Empty with a cache alone), a leaf Fight holds a cache by `cachePercent`, and the Empty share moves onto the Halls
  * that are no dead end. The plan's kinds and `markers.caches` moved, so plan hashes moved wherever a Floor has a dead end; no map hash or attempt count moved (a cache's
  * crate is a render-only prop of the source's `look`, which the map file's hash does not read).
+ *
+ * `DELVER_VERSION` 45 (`docs/plans/room-art.md`): eight themed rooms, and a drawn room may name its own `material`. Every pin runs without drawn rooms, so none moved.
+ *
+ * `DELVER_VERSION` 46 (`docs/plans/castle-dungeon.md`): a Floor has a theme. Every table below runs without one (`noThemes`), so none moved; `SHIPPED_PINS` are Floors as shipped.
+ *
+ * `DELVER_VERSION` 47 (`docs/plans/palace-dungeon.md`): Floors 4 to 6 are a palace. Tiers 1 and 3 did not move: seeds 1 and 123456789 of `SHIPPED_PINS` keep their pins.
  */
 // The pins were taken with 1 or 2 Rest Halls on every Floor.
-const tuning = everyFloorRests(noRooms(loadTuningData()));
+const tuning = everyFloorRests(noRooms(noThemes(loadTuningData())));
 
 /**
  * `flatHalls(tuning)` (the 7c knobs off) on the same seeds and Floors: 7b's default pins exactly (the map hashes, the plan hashes and the attempts: a Floor with every 7c knob off is byte
@@ -278,6 +284,25 @@ const HOLDS: Record<string, { split: boolean; pit: boolean; dais: boolean; wrapp
   '4294967295/3': { split: true, pit: true, dais: true, wrapped: true, shaped: true, pillared: true, lava: 'trough', setPiece: false },
   '4294967295/9': { split: true, pit: true, dais: true, wrapped: true, shaped: true, pillared: false, lava: false, setPiece: 'cross' },
 };
+
+/** Floors of the Tuning as shipped: a castle's, with its drawn rooms. */
+const SHIPPED_PINS: readonly { seed: number; floor: number; theme: string; hash: string; plan: string; attempts: number }[] = [
+  { seed: 1, floor: 1, theme: 'castle', hash: '74b5ad7b', plan: '74772149', attempts: 1 },
+  { seed: 7, floor: 5, theme: 'palace', hash: '5b6ff97f', plan: '970921c5', attempts: 1 },
+  { seed: 123456789, floor: 9, theme: 'castle', hash: '4dccfb7c', plan: '77cf6acb', attempts: 1 },
+];
+
+describe('golden themed Floors, as shipped', () => {
+  const shipped = loadTuningData();
+  for (const { seed, floor, theme, hash, plan, attempts } of SHIPPED_PINS)
+    it(`seed ${seed}, Floor ${floor}: same bytes twice, passes the judge, map hash ${hash} and plan hash ${plan} after ${attempts} attempt(s)`, () => {
+      const a = delverFloor(shipped, seed, floor);
+      expect(mapFileText(delverFloor(shipped, seed, floor).map)).toBe(mapFileText(a.map));
+      expect(a.judgement).toEqual({ ok: true, reasons: [] });
+      expect(a.plan.theme).toBe(theme);
+      expect({ hash: hashValue(mapFileText(a.map)), plan: hashValue(JSON.stringify(a.plan)), attempts: a.attempts }).toEqual({ hash, plan, attempts });
+    });
+});
 
 describe('golden Delver Floors', () => {
   const full = fullFloors(tuning);

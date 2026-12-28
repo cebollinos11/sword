@@ -1,0 +1,18 @@
+{
+  "name": "grotto",
+  "half": [12, 12],
+  "doorways": {"n": 0, "e": 0, "s": 0, "w": 0},
+  "centre": [0, 0],
+  "material": "geode",
+  "theme": "cave",
+  "brushes": [
+    {"kind":"platform","id":"mound-sw","rect":{"x0":-12,"z0":-12,"x1":-8,"z1":-8},"top":2,"material":"geode"},
+    {"kind":"ramp","id":"path-sw","rect":{"x0":-8,"z0":-12,"x1":-4,"z1":-8},"lo":0,"hi":2,"up":"w","material":"geode"},
+    {"kind":"platform","id":"mound-ne","rect":{"x0":8,"z0":8,"x1":12,"z1":12},"top":2,"material":"geode"},
+    {"kind":"ramp","id":"path-ne","rect":{"x0":8,"z0":4,"x1":12,"z1":8},"lo":0,"hi":2,"up":"n","material":"geode"},
+    {"kind":"block","id":"cap-nw","rect":{"x0":-8,"z0":6,"x1":-6,"z1":8},"top":8},
+    {"kind":"block","id":"cap-ne","rect":{"x0":4,"z0":6,"x1":6,"z1":8},"top":8},
+    {"kind":"block","id":"cap-se","rect":{"x0":6,"z0":-8,"x1":8,"z1":-6},"top":8},
+    {"kind":"block","id":"cap-sw","rect":{"x0":-8,"z0":-6,"x1":-6,"z1":-4},"top":8}
+  ]
+}

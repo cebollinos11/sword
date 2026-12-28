@@ -47,6 +47,16 @@ export const MATERIAL_LOOKS: Readonly<Record<MapMaterial, MaterialLook>> = {
   keep: { name: 'Map_Keep', colour: 0x847e76 },
   // Black veined onyx: a throne hall's.
   onyx: { name: 'Map_Onyx', colour: 0x403a3c },
+  // The themed rooms' own (docs/plans/room-art.md): carved, gilded stucco over star tiles; violet cave rock; scorched red rock.
+  palace: { name: 'Map_Palace', colour: 0xd8b27c },
+  geode: { name: 'Map_Geode', colour: 0x5c5684 },
+  brimstone: { name: 'Map_Brimstone', colour: 0x6a3428 },
+  // The rest of the sultan's palace (docs/plans/palace-dungeon.md): its moonlit places, its Rest, its Treasure, its Boss Hall and its prison.
+  nightpalace: { name: 'Map_NightPalace', colour: 0x5566a0 },
+  restpalace: { name: 'Map_RestPalace', colour: 0x9fb0b4 },
+  whitepalace: { name: 'Map_WhitePalace', colour: 0xe4dcc8 },
+  redpalace: { name: 'Map_RedPalace', colour: 0x7c3230 },
+  barepalace: { name: 'Map_BarePalace', colour: 0xa89478 },
 };
 
 /** How a Hazard's floor is drawn, by what it is: lava glows, water is a flat blue, the Abyss is near black. */
