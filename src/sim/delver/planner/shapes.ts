@@ -7,6 +7,7 @@ import { CAVERN_FLAT, CAVERN_PART, CAVERN_TRIES, CENTRE_KEEP, COLONNADE_ROW, COL
 import { centreDry } from '../edges';
 import { anticlockwise, apartBy, cavernOutline, CAVERN_CORNERS, ev, flatOf, insetBy, isConvex, keepsOff, octagonOutline, offSeams, outlinePieces, roundHallOutline, roundQuarter, ROUND_NUDGE, type CavernCorner, type Pt } from '../geometry';
 import { SIDES } from '../lattice';
+import { floorTheme } from '../theme';
 import type { DelverCover, DelverGallery, DelverPit, FreeHallShape, HallShape, PillarLayout, PillarShape } from '../plan';
 import type { FloorBuilder } from './builder';
 import { SALT } from './salt';
@@ -38,11 +39,13 @@ export function shapeHalls(b: FloorBuilder): void {
   const hallLayout = b.hallLayout;
   b.hallPillarShape = new Array<Exclude<PillarShape, 'square'> | undefined>(n).fill(undefined);
   b.hallCover = new Array<DelverCover[] | undefined>(n).fill(undefined);
+  /** A castle rolls no rock cavern and no diamond pillar. */
+  const theme = floorTheme(b.theme);
   /** A per-tier list's entry for this Floor's tier (the last for the tiers after it). */
   const ofTier = (l: readonly number[]): number => l[Math.min(tier, l.length) - 1]!;
   const cover = t.pillars.cover;
   const coverPercent = cover ? ofTier(cover.percent) : 0;
-  const shapeWeights = t.pillars.shapes ? [ofTier(t.pillars.shapes.square), ofTier(t.pillars.shapes.octagon), ofTier(t.pillars.shapes.diamond)] : null;
+  const shapeWeights = t.pillars.shapes ? [ofTier(t.pillars.shapes.square), ofTier(t.pillars.shapes.octagon), theme.diamonds ? ofTier(t.pillars.shapes.diamond) : 0] : null;
   // A corner's two sides (n 0, e 1, s 2, w 3) in corner order NE, SE, SW, NW; a T's side (n, e, s, w) notches the two corners that share it.
   const CORNER_SIDES = [[0, 1], [2, 1], [2, 3], [0, 3]] as const;
   const T_CORNERS = [[0, 3], [0, 1], [1, 2], [2, 3]] as const;
@@ -53,7 +56,7 @@ export function shapeHalls(b: FloorBuilder): void {
   // Free Brushes, Stage 11b: and the round Hall's, the same way.
   const round = t.shapes.weights.round ? ofTier(t.shapes.weights.round) : 0;
   // Free Brushes, Stage 11c: and the cavern's.
-  const cavern = t.shapes.weights.cavern ? ofTier(t.shapes.weights.cavern) : 0;
+  const cavern = theme.caverns && t.shapes.weights.cavern ? ofTier(t.shapes.weights.cavern) : 0;
   const free: readonly (readonly [FreeHallShape, number])[] = [['octagon', octagon], ['round', round], ['cavern', cavern]];
   const kinds: HallShape[] = ['L', 'T', 'cross', 'ring', ...free.filter(([, v]) => v > 0).map(([k]) => k)];
   const kindWeights = [t.shapes.weights.L, t.shapes.weights.T, t.shapes.weights.cross, t.shapes.weights.ring, ...free.map(([, v]) => v).filter((v) => v > 0)];

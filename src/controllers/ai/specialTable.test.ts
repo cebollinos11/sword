@@ -93,9 +93,12 @@ describe('when a Special is worth using, by its kind and its flags', () => {
     expect(at({ deadly: true })).toBeGreaterThan(at({ foes: 1 }));
     expect(at({ foes: 1 })).toBeGreaterThanOrEqual(GOOD_THROW);
     expect(at({})).toBeLessThan(GOOD_THROW);
-    expect(at({ deadly: true, foes: 2, mates: 1 })).toBeLessThan(at({ wall: true }));
+    expect(at({ deadly: true, foes: 2, mates: 1 })).toBeLessThan(at({}));
     // A Wall in the way: it never gets there.
-    expect(at({ deadly: true, wall: true })).toBeLessThan(at({}));
+    // A Wall slams it, but keeps it from what is beyond.
+    expect(at({ wall: true })).toBeGreaterThanOrEqual(GOOD_THROW);
+    expect(at({ deadly: true, wall: true })).toBeLessThan(at({ deadly: true }));
+    expect(at({ wall: true, mates: 1 })).toBeLessThan(at({}));
   });
 });
 

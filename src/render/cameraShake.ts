@@ -74,7 +74,7 @@ export function shakeFor(events: readonly SimEvent[], me: number, at?: { readonl
       // The one it fells is shaken by its `ShockHit`.
       if (e.fighter === me) impulses.push(QUAKE_DEALT);
       else if (near > 0 && !events.some((h) => h.type === 'ShockHit' && h.defender === me)) impulses.push(QUAKE_FELT * near);
-    } else if (e.type === 'Slam') {
+    } else if (e.type === 'Slam' || e.type === 'WallSlam') {
       const near = at ? 1 - Math.hypot(at.x - e.point.x, at.z - e.point.z) / QUAKE_NEAR : 0;
       if (e.defender === me) impulses.push(e.absorbed ? BLOCKING : QUAKE_TAKEN);
       else if (near > 0) impulses.push(QUAKE_FELT * near);

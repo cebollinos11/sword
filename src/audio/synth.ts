@@ -8,7 +8,7 @@
  *  - Chamber: a double clash and a blade sliding along a blade;
  *  - Feint, Kick, Jump: a flick, a snap and a push of air;
  *  - Knockdown, BodyFall, Land: bodies and feet on the Arena's floor (wood, stone, metal, snow);
- *  - Death: a deep, final boom and a body falling; a hiss in Lava; a splash in Water;
+ *  - Death: a deep, final boom and a body falling; a hiss in Lava, or a pit's spikes; a splash in Water;
  *  - Throw, Clink, Ricochet, Clatter, Thunk: a spinning dagger, a dagger turned aside and whirring away, landing on the floor, a dagger stuck;
  *  - Whirr, FumaStrike: a Fuma's spin in flight and spinning up in the hand; its clang and sparks off a Wall or the floor, heavier where it lodges;
  *  - Disarm: a Weapon struck from the hand, a long bright clang and steel whirring off; its landing is a Clatter, fuller than a dagger's;
@@ -1303,6 +1303,14 @@ export class WebAudioPlayer implements SoundPlayer {
       }
       case 'Lava': {
         const out = this.bus(0.3, 1);
+        if (cue.spiked) {
+          // The spikes: a wet, heavy thud, steel grating along steel, and a ring dying in the pit.
+          this.hiss(out, { filter: 'lowpass', freq: 1400, to: 180, q: 1, dur: 0.22, peak: 1, attack: 0.002 });
+          this.tone(out, { freq: 84, to: 34, dur: 0.5, peak: 0.9, attack: 0.004 });
+          this.hiss(out, { filter: 'bandpass', freq: 2400, to: 900, q: 3, at: 0.05, dur: 0.4, peak: 0.45, attack: 0.01, flutter: 31 });
+          this.tone(out, { freq: 610, to: 590, at: 0.02, dur: 0.9, peak: 0.12, attack: 0.002 });
+          break;
+        }
         // A whoomp of flame and a long, crackling hiss.
         this.hiss(out, { filter: 'lowpass', freq: 200, to: 1800, q: 1, dur: 0.6, peak: 0.9, attack: 0.05 });
         this.hiss(out, { filter: 'highpass', freq: 3000, to: 5500, q: 0.7, at: 0.05, dur: 1.6, peak: 0.55, attack: 0.04, flutter: 23 });

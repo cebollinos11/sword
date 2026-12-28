@@ -6,6 +6,7 @@
  * "opening" it is only the door drawn open (the freed Companion steps out at the cage's exit, outside the door).
  */
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { companionFighter, KNOCKDOWN_MOTION, secondsToTicks, type FighterState, type SimState } from '../sim';
 import { cageFacing } from '../sim/delverPrisoner';
 import { initialGait } from '../sim/gait';
@@ -18,6 +19,8 @@ import { drawnPose, FighterView } from './fighterView';
 
 /** The bars: iron, this thick (m, radius), this far apart (m) at most, this high (m, from the cage's floor, never above its Hall's ceiling). */
 const BAR_COLOR = 0x3c3934;
+/** A palace's: a screen of carved wood, its slats crossed. */
+const SCREEN_COLOR = 0x7a5030;
 const BAR_RADIUS = 0.035;
 const BAR_GAP = 0.24;
 export const CAGE_HEIGHT = 2.6;
@@ -95,14 +98,14 @@ export class PrisonerCage {
   /** The door's swing (±1 about +y) that takes it out into the Hall. */
   private readonly swingSign: number;
 
-  constructor(view: CageView, hallTop: number) {
+  constructor(view: CageView, hallTop: number, screen = false) {
     const { prisoner: pr } = view;
     this.root.name = 'prisonerCage';
     this.look = view.look;
     this.open = view.look === 'Opened' ? 1 : 0;
     const y0 = pr.exit.y;
     const height = Math.min(CAGE_HEIGHT, hallTop - y0 - 0.05);
-    const iron = this.own(new THREE.MeshLambertMaterial({ color: BAR_COLOR, flatShading: true }));
+    const iron = this.own(new THREE.MeshLambertMaterial({ color: screen ? SCREEN_COLOR : BAR_COLOR, flatShading: true }));
     const bar = this.own(new THREE.CylinderGeometry(BAR_RADIUS, BAR_RADIUS, 1, 6));
     const band = this.own(new THREE.BoxGeometry(1, 1, 1));
     const into = inward(pr);
@@ -127,6 +130,23 @@ export class PrisonerCage {
       m.rotation.y = -Math.atan2(b.z - a.z, b.x - a.x);
       g.add(m);
     };
+    // A screen's slats, crossed between the bands from (ax, az) to (bx, bz).
+    const slats = (g: THREE.Group, a: { x: number; z: number }, b: { x: number; z: number }) => {
+      if (!screen) return;
+      const len = Math.hypot(b.x - a.x, b.z - a.z);
+      const tall = height / 4;
+      const n = Math.max(1, Math.round(len / tall));
+      const turn = -Math.atan2(b.z - a.z, b.x - a.x);
+      for (let i = 0; i < n; i++)
+        for (let j = 0; j < 4; j++)
+          for (const s of [1, -1]) {
+            const m = new THREE.Mesh(band, iron);
+            m.scale.set(Math.hypot(len / n, tall), 0.045, 0.03);
+            m.position.set(a.x + ((b.x - a.x) * (i + 0.5)) / n, y0 + tall * (j + 0.5), a.z + ((b.z - a.z) * (i + 0.5)) / n);
+            m.rotation.set(0, turn, s * Math.atan2(tall, len / n), 'YXZ');
+            g.add(m);
+          }
+    };
     // The door's span along the front (from its middle), so the front's fixed bars leave it open.
     const across = { x: Math.abs(into.z), z: Math.abs(into.x) };
     const doorAt = (x: number, z: number) => Math.abs((x - front.x) * across.x + (z - front.z) * across.z) < DOOR_WIDE / 2 - 0.01;
@@ -141,6 +161,12 @@ export class PrisonerCage {
         const z = a.z + ((b.z - a.z) * i) / n;
         if (onFront && doorAt(x, z)) continue;
         vertical(this.root, x, z);
+      }
+      if (!onFront) slats(this.root, a, b);
+      else {
+        const t = (len - DOOR_WIDE) / 2 / len;
+        slats(this.root, a, { x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t });
+        slats(this.root, { x: b.x - (b.x - a.x) * t, z: b.z - (b.z - a.z) * t }, b);
       }
       for (const y of [y0 + BAND / 2, y0 + height / 2, y0 + height]) {
         if (!onFront) flat(this.root, a, b, y);
@@ -171,9 +197,12 @@ export class PrisonerCage {
       vertical(this.door, p.x, p.z);
     }
     vertical(this.door, 0, 0);
+    slats(this.door, local(0), local(DOOR_WIDE));
     for (const y of [y0 + BAND / 2, y0 + height / 2, y0 + height - BAND]) flat(this.door, local(0), local(DOOR_WIDE), y);
     // The swing's sign: outward, toward the Hall.
     this.swingSign = Math.sign(into.x * across.z - into.z * across.x) || 1;
+    // One mesh for the cage and one for its door, not one a bar.
+    for (const g of [this.root, this.door]) this.merge(g, iron);
     this.root.add(this.door);
     // The cage's floor.
     const stone = this.own(new THREE.MeshLambertMaterial({ color: FLOOR_COLOR, flatShading: true }));
@@ -208,6 +237,19 @@ export class PrisonerCage {
     if (this.look !== 'Opened' || this.open >= 1) return;
     this.open = doorSwing(this.open, this.look, seconds);
     this.show();
+  }
+
+  /** `group`'s own meshes, all of `material`, as one. */
+  private merge(group: THREE.Group, material: THREE.Material): void {
+    const meshes = group.children.filter((c): c is THREE.Mesh => c instanceof THREE.Mesh);
+    const parts = meshes.map((m) => {
+      m.updateMatrix();
+      return (m.geometry as THREE.BufferGeometry).clone().applyMatrix4(m.matrix);
+    });
+    const all = this.own(mergeGeometries(parts));
+    for (const p of parts) p.dispose();
+    group.remove(...meshes);
+    group.add(new THREE.Mesh(all, material));
   }
 
   private show(): void {

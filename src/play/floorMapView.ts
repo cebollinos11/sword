@@ -7,7 +7,8 @@ import { TROOP_RARITIES, type TroopRarity, type TuningData } from '../tuning';
 import { floorOf } from '../sim/delver';
 import { delverMapFrame, delverMapLayout, delverMapStatus, viewReveal, type DelverMapLayout } from './floorMap';
 import { pickMapSoldier, spreadMapSoldiers, traitorMapSoldiers, type MapPicking, type MapSoldier } from './traitorMap';
-import { LAVA_MAP_COLOUR } from '../render/delverLava';
+import { pitMapColour } from '../render/themeLook';
+import type { ThemeName } from '../sim/delver/theme';
 import { markLabel } from '../render/delverMapMarks';
 import { paintKeyGlyph } from '../render/keyGlyph';
 import { ALLY, fillPolygon, INK, INK_FADED, ME, paintArrow, paintPlan, paintSlantStub, paintStub, paintText, paperSheet } from '../render/parchment';
@@ -206,7 +207,7 @@ export class FloorMapView {
     const tier = Math.ceil(run.floor / tuning.delver.floorsPerTier);
     this.title.replaceChildren(`Floor ${run.floor} / ${run.floors}`);
     this.board.classList.add('delver');
-    this.board.replaceChildren(drawDelverMap(layout, tier), ...(this.soldierLayer.parentElement === this.board ? [this.soldierLayer] : []));
+    this.board.replaceChildren(drawDelverMap(layout, tier, plan.theme), ...(this.soldierLayer.parentElement === this.board ? [this.soldierLayer] : []));
   }
 
 }
@@ -299,9 +300,9 @@ function soldierLegend(): HTMLElement {
 
 /**
  * A Delver Floor's layout painted as pixel art on parchment (`parchment.ts`), DELVER_MAP_PIXELS square: the unexplored doorways' stubs, the
- * Passages and Halls in ink, a revealed Hall's lava in orange, the special Halls' names (`markLabel`), then the party's arrows, big, the local one red and last.
+ * Passages and Halls in ink, a revealed Hall's lava in orange (a castle's spiked pits dark, by `theme`), the special Halls' names (`markLabel`), then the party's arrows, big, the local one red and last.
  */
-export function drawDelverMap(layout: DelverMapLayout, tier: number): HTMLCanvasElement {
+export function drawDelverMap(layout: DelverMapLayout, tier: number, theme?: ThemeName): HTMLCanvasElement {
   const n = DELVER_MAP_PIXELS;
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = n;
@@ -317,7 +318,7 @@ export function drawDelverMap(layout: DelverMapLayout, tier: number): HTMLCanvas
     layout.rects.filter((r) => r.hall).map((r) => ({ ...shape(r), ...(r.kind === undefined ? {} : { kind: r.kind }) })),
   );
   // The revealed Halls' lava, orange over their floor (inside the Hall's outline).
-  g.fillStyle = LAVA_MAP_COLOUR;
+  g.fillStyle = pitMapColour(theme);
   for (const r of layout.lava) {
     if (r.points) {
       fillPolygon(g, r.points.map((p) => ({ x: p.x * n, y: p.y * n })));

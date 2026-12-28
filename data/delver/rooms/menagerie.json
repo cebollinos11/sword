@@ -1,0 +1,16 @@
+{
+  "name": "menagerie",
+  "half": [12, 12],
+  "doorways": {"n": 1, "e": 0, "s": 0, "w": 0},
+  "centre": [0, -5],
+  "material": "palace",
+  "theme": "palace",
+  "brushes": [
+    {"kind":"platform","id":"walk","rect":{"x0":-12,"z0":8,"x1":12,"z1":12},"top":2,"material":"palace"},
+    {"kind":"ramp","id":"stair-e","rect":{"x0":8,"z0":4,"x1":12,"z1":8},"lo":0,"hi":2,"up":"n","material":"marble"},
+    {"kind":"ramp","id":"stair-w","rect":{"x0":-12,"z0":4,"x1":-8,"z1":8},"lo":0,"hi":2,"up":"n","material":"marble"},
+    {"kind":"block","id":"tiger","rect":{"x0":-2,"z0":0,"x1":2,"z1":4},"top":8},
+    {"kind":"block","id":"aviary-se","rect":{"x0":4,"z0":-10,"x1":8,"z1":-6},"top":8},
+    {"kind":"block","id":"aviary-sw","rect":{"x0":-8,"z0":-10,"x1":-4,"z1":-6},"top":8}
+  ]
+}

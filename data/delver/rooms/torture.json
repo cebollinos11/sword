@@ -1,0 +1,18 @@
+{
+  "name": "torture",
+  "half": [10, 10],
+  "doorways": {"n": 1, "e": 1, "s": 0, "w": 0},
+  "centre": [-2, -2],
+  "weight": 2,
+  "material": "dungeon",
+  "theme": "castle",
+  "brushes": [
+    {"kind":"platform","id":"ledge-n","rect":{"x0":-10,"z0":6,"x1":10,"z1":10},"top":2,"material":"dungeon"},
+    {"kind":"platform","id":"ledge-e","rect":{"x0":6,"z0":-10,"x1":10,"z1":6},"top":2,"material":"dungeon"},
+    {"kind":"ramp","id":"stair-n","rect":{"x0":-4,"z0":2,"x1":0,"z1":6},"lo":0,"hi":2,"up":"n","material":"stone"},
+    {"kind":"ramp","id":"stair-e","rect":{"x0":2,"z0":-4,"x1":6,"z1":0},"lo":0,"hi":2,"up":"e","material":"stone"},
+    {"kind":"block","id":"pier","rect":{"x0":4,"z0":4,"x1":6,"z1":6},"top":8},
+    {"kind":"block","id":"hearth","rect":{"x0":-10,"z0":4,"x1":-8,"z1":6},"top":8},
+    {"kind":"rail","id":"rack","a":{"x":-6,"z":-8},"b":{"x":-4,"z":-8},"y":0,"height":1,"material":"stone"}
+  ]
+}

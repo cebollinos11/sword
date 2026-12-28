@@ -292,6 +292,10 @@ export interface KickTuning {
   readonly shoveSlideTicks: number;
   /** Ticks a knocked-down Fighter lies (the Down phase) before the Get-up. */
   readonly knockdownTicks: number;
+  /** What a Wall costs a knocked-down Fighter driven into it (`src/sim/wallSlam.ts`), whatever pushed it. */
+  readonly wallSlamDamage: number;
+  /** ...and how fast (m/s), straight into the Wall, it must still be going. */
+  readonly wallSlamSpeed: number;
   /** Extra Recovery Ticks a Kick that landed nothing takes: its Recovery Motion plays that much slower. */
   readonly whiffRecovery: number;
   /** Padding (m) around the kicking leg's segment when it is swept against Hit Zones. */
@@ -1291,6 +1295,8 @@ function parseKick(raw: unknown): KickTuning {
     knockdownSlideTicks: wholeTicks(k, 'knockdownSlideTicks', 'kick'),
     shoveSlideTicks: wholeTicks(k, 'shoveSlideTicks', 'kick'),
     knockdownTicks: wholeTicks(k, 'knockdownTicks', 'kick'),
+    wallSlamDamage: nonNegativeNumber(k, 'wallSlamDamage', 'kick'),
+    wallSlamSpeed: positiveNumber(k, 'wallSlamSpeed', 'kick'),
     whiffRecovery: wholeTicks(k, 'whiffRecovery', 'kick'),
     legRadius: positiveNumber(k, 'legRadius', 'kick'),
     rollDistance: positiveNumber(k, 'rollDistance', 'kick'),

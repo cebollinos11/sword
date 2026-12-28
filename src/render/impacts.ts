@@ -3,13 +3,14 @@
  * stops a blow, or a Chamber turns one, cold sparks and a ring around the body where armour soaks one and steel shards where it breaks (Poise), a ring and a spray thrown the way a Kick drives, and puffs of floor dust when a Fighter jumps, lands, hits the floor or is pushed. Like audio, they live outside the Simulation and only listen to its
  * events (ADR 0001); which burst or puff each event makes is pure, so it is tested headlessly.
  */
+import { arenaTheme, pitLook } from './themeLook';
 import * as THREE from 'three';
 import { bindPoint, soldierBody, type SimEvent, type SimState, type Vec3 } from '../sim';
 import { arenaTuning } from '../sim/delver';
 import { projectileTuning, weaponByName, type TuningData } from '../tuning';
 import { BladeBlood, floorUnder } from './bladeBlood';
 import { BodyBlood } from './bodyBlood';
-import { BloodEffects, bloodSpurts, stumpGush, stumpPulses, stumpSpurts } from './blood';
+import { BloodEffects, bloodSpurts, spikeSpurts, stumpGush, stumpPulses, stumpSpurts } from './blood';
 import type { EffectViews } from './effectView';
 import type { DrawnPose } from './fighterView';
 import { isBloodless } from './bodyModel';
@@ -70,6 +71,8 @@ const KICK_BODY = 0.22;
 const KICK_RISE = 0.2;
 /** A Knockdown Kick drags its dust along its push at this speed (m/s). */
 const KICK_DUST = 1.6;
+/** ...and a Wall Slam's comes back off the Wall at this one. */
+const WALL_DUST = 1.2;
 
 /** The way a Kick by `attacker` drives `defender`: straight away from the kicker, or where it faces if the two stand on one spot. */
 export function kickPush(duel: Pick<SimState, 'fighters'>, attacker: number, defender: number): { x: number; z: number } {
@@ -241,6 +244,9 @@ export function dustPuffs(tick: number, duel: Pick<SimState, 'events' | 'fighter
       if (point && !e.absorbed) puffs.push({ kind: 'Shove', point, strength: 1, kick: { x: push.x * KICK_DUST, z: push.z * KICK_DUST } });
     } else if (e.type === 'Slam') {
       if (e.damage > 0 || e.absorbed) puffs.push({ kind: 'Shove', point: e.point, strength: 1 });
+    } else if (e.type === 'WallSlam') {
+      // Dust knocked off the Wall, blown back out of it.
+      puffs.push({ kind: 'Shove', point: e.point, strength: 1, kick: { x: e.normal.x * WALL_DUST, z: e.normal.z * WALL_DUST } });
     } else if (e.type === 'WaveBroken') {
       // Dust blown off what it shattered on.
       if (e.ended) puffs.push({ kind: 'Down', point: e.point, strength: 1 });
@@ -509,6 +515,7 @@ export class ImpactEffects {
       // Blood only comes of the Hits on Bodies that bleed.
       const bleeding = { ...duel, events: duel.events.filter((e) => !dry(e)) };
       for (const s of bloodSpurts(bleeding)) this.blood.spurt(s);
+      if (duel.arena !== undefined && duel.events.some((e) => e.type === 'Death' && e.cause === 'Lava' && !this.bloodless(e.fighter)) && pitLook(arenaTheme(tuning, duel.arena)) === 'spikes') for (const s of spikeSpurts(duel)) this.blood.spurt(s);
       for (const s of stumpSpurts({ tick: duel.tick, fighters: duel.fighters.filter((_, i) => !this.bloodless(i)) }, tuning)) this.blood.spurt(s, false);
       this.blades.onTick(tick, bleeding);
       this.bodies.onTick(tick, bleeding, tuning);

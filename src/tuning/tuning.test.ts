@@ -19,7 +19,7 @@ function goodRaw() {
     chamber: { windowSeconds: 0.15, disarmSeconds: 0.05 },
     disarm: { flightSeconds: 0.6, arcHeight: 1.2, distance: 5, primedDistance: 5, shoulderAngle: 150, bind: { lockSeconds: 0.15, wrenchSeconds: 0.3, followSeconds: 0.2, radius: 0.25, arcHeight: 2, pushDistance: 0.7, pushSeconds: 0.3 }, reach: 0.6, returnSeconds: 10 },
     punch: { damage: 10, fistRadius: 0.07, slowSeconds: 0.35, restSeconds: 1 },
-    kick: { knockdownDamage: 5, shoveDamage: 1, knockdownSlide: 2.5, shoveSlide: 0.3, knockdownSlideTicks: 24, shoveSlideTicks: 6, knockdownTicks: 60, whiffRecovery: 24, legRadius: 0.08, rollDistance: 1.6, rollRiseFrom: 0.3, carryFactor: 1, carrySlideTicks: 10, lungeDistance: 0.2, lungeTicks: 10, assistAngle: 20, assistRange: 2, stompDamage: 10, stompRange: 2, stompStep: 1, stompReach: 0.8, stompRest: 0.3 },
+    kick: { knockdownDamage: 5, shoveDamage: 1, knockdownSlide: 2.5, shoveSlide: 0.3, knockdownSlideTicks: 24, shoveSlideTicks: 6, knockdownTicks: 60, wallSlamDamage: 10, wallSlamSpeed: 3, whiffRecovery: 24, legRadius: 0.08, rollDistance: 1.6, rollRiseFrom: 0.3, carryFactor: 1, carrySlideTicks: 10, lungeDistance: 0.2, lungeTicks: 10, assistAngle: 20, assistRange: 2, stompDamage: 10, stompRange: 2, stompStep: 1, stompReach: 0.8, stompRest: 0.3 },
     whirlwind: { armSeconds: 1, holdWalkFactor: 0.4, turns: 5, turnSeconds: 0.3, driveSpeed: 3, steerSpeed: 90, damageFactor: 0.5, knockdownSlide: 1.5, knockdownSlideTicks: 24, blockSlide: 0.4, blockSlideTicks: 8, allySlide: 0.5, allySlideTicks: 12, recoverySeconds: 0.5, unavailableWeapons: [] as string[] },
     specials: { specials: { Whirlwind: { kind: 'whirlwind', cost: 50, aiRestSeconds: 10 } } },
     rage: { max: 100, gains: { kill: 4, chamber: 2, hit: 1, block: 1, light: 0.5, damageTaken: 0.2 }, floorKeeps: 0.5 },
@@ -194,7 +194,7 @@ describe('Tuning Data', () => {
 
   it('loads the Kick Tuning Data and its Motion, and rejects bad Kick data', () => {
     const t = loadTuningData();
-    expect(t.kick).toEqual({ knockdownDamage: 5, shoveDamage: 1, knockdownSlide: 1.5, shoveSlide: 0.3, knockdownSlideTicks: 24, shoveSlideTicks: 6, knockdownTicks: 60, whiffRecovery: 24, legRadius: 0.08, rollDistance: 1.6, rollRiseFrom: 0.3, carryFactor: 1, carrySlideTicks: 30, lungeDistance: 0.8, lungeTicks: 15, assistAngle: 45, assistRange: 2.5, stompDamage: 10, stompRange: 2.2, stompStep: 1.45, stompReach: 0.78, stompRest: 0.34 });
+    expect(t.kick).toEqual({ knockdownDamage: 5, shoveDamage: 1, knockdownSlide: 1.5, shoveSlide: 0.3, knockdownSlideTicks: 24, shoveSlideTicks: 6, knockdownTicks: 60, wallSlamDamage: 10, wallSlamSpeed: 3, whiffRecovery: 24, legRadius: 0.08, rollDistance: 1.6, rollRiseFrom: 0.3, carryFactor: 1, carrySlideTicks: 30, lungeDistance: 0.8, lungeTicks: 15, assistAngle: 45, assistRange: 2.5, stompDamage: 10, stompRange: 2.2, stompStep: 1.45, stompReach: 0.78, stompRest: 0.34 });
     expect(t.motions.Kick!.markers.windUpEnd).toBeLessThan(t.motions.Kick!.markers.releaseEnd!);
     const good = goodRaw();
     expect(() => parseTuningData({ ...good, kick: undefined })).toThrow(/kick/);

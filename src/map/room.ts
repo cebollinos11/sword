@@ -13,8 +13,9 @@
 import { LAVA_DEPTH, LEVEL_RISE, PASSAGE_STOREY } from '../sim/delver/dims';
 import { roomFeature } from '../sim/delver/plan';
 import { framedRoom, frameHalf, parseRoom, ROOM_KINDS, type DrawnRoom, type RoomKind } from '../tuning/delverRooms';
+import { THEMES, type ThemeName } from '../sim/delver/theme';
 import { array, record } from '../tuning/validate';
-import { MAP_SOURCE_VERSION, parseBrush, shiftBrush, SIDES, type Brush, type Doors, type MapSource, type Rect, type Side } from './source';
+import { MAP_MATERIALS, MAP_SOURCE_VERSION, parseBrush, shiftBrush, SIDES, type Brush, type Doors, type MapMaterial, type MapSource, type Rect, type Side } from './source';
 
 /** A room's own settings, edited in the Room folder; its Brushes are the stub map's. */
 export interface RoomMeta {
@@ -25,6 +26,12 @@ export interface RoomMeta {
   readonly kinds: readonly RoomKind[];
   /** Offered as a Duel map too (`DrawnRoom.duel`). */
   readonly duel?: true;
+  /** What its walls, floor and ceiling are drawn in (`DrawnRoom.material`), and what its Blender model needs (`render/roomArt.ts`). */
+  readonly material?: MapMaterial;
+  /** The theme it suits (`DrawnRoom.theme`). */
+  readonly theme?: ThemeName;
+  /** The other themes that deal it (`DrawnRoom.alsoIn`). */
+  readonly alsoIn?: readonly ThemeName[];
 }
 
 /** The prefix of every Brush id the stub map writes for itself (the abyss, the room's Enclosure, the stub Passages): never a room's own. */
@@ -63,7 +70,7 @@ const OPP: Readonly<Record<Side, Side>> = { n: 's', s: 'n', e: 'w', w: 'e' };
  * A stub map round a room's rect: the abyss, the room's Enclosure (its floor at 0, roofed at `top`, a doorway in each level-0 doorway's wall; a raised one
  * is cut by its stub), a stub Passage at each doorway, `brushes`, and markers at the centre. `extra` heights join the levels.
  */
-function stubSource(rect: Rect, doorways: Readonly<Partial<Record<Side, number>>>, centre: [number, number], brushes: readonly Brush[], top: number, passage: number, fieldSize: number, extra: readonly number[], shift: readonly [number, number] = [0, 0]): MapSource {
+function stubSource(rect: Rect, doorways: Readonly<Partial<Record<Side, number>>>, centre: [number, number], brushes: readonly Brush[], top: number, passage: number, fieldSize: number, extra: readonly number[], shift: readonly [number, number] = [0, 0], material: MapMaterial = 'dungeon'): MapSource {
   const half = fieldSize / 2;
   const heights = new Set<number>([-8, -LAVA_DEPTH, 0, top, ...extra]);
   const doors: Partial<Record<Side, number>> = {};
@@ -93,7 +100,7 @@ function stubSource(rect: Rect, doorways: Readonly<Partial<Record<Side, number>>
     levels,
     brushes: [
       { kind: 'hazard', id: `${FIXED}abyss`, rect: { x0: -half, z0: -half, x1: half, z1: half }, y: -8, hazard: 'abyss' },
-      { kind: 'enclosure', id: ROOM_ENCLOSURE, rect, y: 0, doors, top, material: 'dungeon' },
+      { kind: 'enclosure', id: ROOM_ENCLOSURE, rect, y: 0, doors, top, material },
       ...stubs,
       ...brushes,
     ],
@@ -122,7 +129,7 @@ export function editSource(meta: RoomMeta, brushes: readonly Brush[], passage: n
   const rect: Rect = { x0: ox - hw, z0: oz - hd, x1: ox + hw, z1: oz + hd };
   // A Block stands to the editing stub's ceiling, as a Block in a Hall stands to the Hall's (`roomFeature`).
   const moved = brushes.map((b) => shiftBrush(b.kind === 'block' ? { ...b, top: EDIT_TOP } : b, ox, oz));
-  return stubSource(rect, meta.doorways, [ox + meta.centre[0], oz + meta.centre[1]], moved, EDIT_TOP, passage, fieldSize, editLevels());
+  return stubSource(rect, meta.doorways, [ox + meta.centre[0], oz + meta.centre[1]], moved, EDIT_TOP, passage, fieldSize, editLevels(), [0, 0], meta.material);
 }
 
 /** A new room's meta: `name`, `width` x `depth` m (even), a doorway on its n and s walls at the floor, every kind, its centre in the middle. */
@@ -132,7 +139,7 @@ export function newRoomMeta(name: string, width: number, depth: number): RoomMet
 
 /** A parsed room's meta and its Brushes. */
 export function roomParts(room: DrawnRoom): { meta: RoomMeta; brushes: readonly Brush[] } {
-  return { meta: { name: room.name, half: room.half, doorways: room.doorways, centre: room.centre, kinds: room.kinds, ...(room.duel ? { duel: true as const } : {}) }, brushes: room.brushes };
+  return { meta: { name: room.name, half: room.half, doorways: room.doorways, centre: room.centre, kinds: room.kinds, ...(room.duel ? { duel: true as const } : {}), ...(room.material !== undefined ? { material: room.material } : {}), ...(room.theme !== undefined ? { theme: room.theme } : {}), ...(room.alsoIn !== undefined ? { alsoIn: room.alsoIn } : {}) }, brushes: room.brushes };
 }
 
 /**
@@ -154,7 +161,7 @@ export function looseRoomParts(raw: unknown, halfSize: readonly [number, number]
   const centre: [number, number] = [Math.round(Number(cr[0]) || 0), Math.round(Number(cr[1]) || 0)];
   const kinds = Array.isArray(o.kinds) ? ROOM_KINDS.filter((k) => (o.kinds as unknown[]).includes(k)) : [...ROOM_KINDS];
   const brushes = array(o.brushes ?? [], 'room.brushes').map((b, i) => parseBrush(b, `room.brushes[${i}]`, 0.5, 1000, (v) => v, []));
-  return { meta: { name, half, doorways, centre, kinds: kinds.length ? kinds : [...ROOM_KINDS], ...(o.duel === true ? { duel: true as const } : {}) }, brushes };
+  return { meta: { name, half, doorways, centre, kinds: kinds.length ? kinds : [...ROOM_KINDS], ...(o.duel === true ? { duel: true as const } : {}), ...((MAP_MATERIALS as readonly unknown[]).includes(o.material) ? { material: o.material as MapMaterial } : {}), ...((THEMES as readonly unknown[]).includes(o.theme) ? { theme: o.theme as ThemeName } : {}), ...(Array.isArray(o.alsoIn) && o.alsoIn.length > 0 && o.alsoIn.every((v) => (THEMES as readonly unknown[]).includes(v)) ? { alsoIn: o.alsoIn as ThemeName[] } : {}) }, brushes };
 }
 
 /**
@@ -168,7 +175,7 @@ export function roomFromSource(meta: RoomMeta, source: MapSource): Record<string
     return plain;
   });
   const all = meta.kinds.length === ROOM_KINDS.length;
-  return { name: meta.name, half: [...meta.half], doorways: { ...meta.doorways }, centre: [...meta.centre], ...(all ? {} : { kinds: [...meta.kinds] }), ...(meta.duel ? { duel: true } : {}), brushes };
+  return { name: meta.name, half: [...meta.half], doorways: { ...meta.doorways }, centre: [...meta.centre], ...(all ? {} : { kinds: [...meta.kinds] }), ...(meta.duel ? { duel: true } : {}), ...(meta.material !== undefined ? { material: meta.material } : {}), ...(meta.theme !== undefined ? { theme: meta.theme } : {}), ...(meta.alsoIn !== undefined ? { alsoIn: [...meta.alsoIn] } : {}), brushes };
 }
 
 /** The room file's text as Save writes it: two-space JSON, one Brush a line. */
@@ -192,7 +199,7 @@ export function roomStub(room: DrawnRoom, frame: number, passage: number, fieldS
   const f = roomFeature('r', room, frame, rect, 0);
   const fr = framedRoom(room, frame);
   const centre: [number, number] = [ox + fr.centre[0], oz + fr.centre[1]];
-  return { source: stubSource(rect, f.doorways, centre, f.brushes, room.top, passage, fieldSize, [], shift), centre, rect, room: fr, shift };
+  return { source: stubSource(rect, f.doorways, centre, f.brushes, room.top, passage, fieldSize, [], shift, room.material), centre, rect, room: fr, shift };
 }
 
 /**
@@ -206,7 +213,7 @@ export function roomDuelSource(room: DrawnRoom, passage: number, fieldSize: numb
   const rect: Rect = { x0: ox - hw, z0: oz - hd, x1: ox + hw, z1: oz + hd };
   const f = roomFeature('r', room, 0, rect, 0);
   const centre: [number, number] = [ox + room.centre[0], oz + room.centre[1]];
-  return { source: stubSource(rect, {}, centre, f.brushes, room.top, passage, fieldSize, []), centre, rect };
+  return { source: stubSource(rect, {}, centre, f.brushes, room.top, passage, fieldSize, [], [0, 0], room.material), centre, rect };
 }
 
 /** Parse the room `raw` (refusing an id the stub map keeps for itself) against the Floor's half sizes and doorway width. Throws TuningDataError. */

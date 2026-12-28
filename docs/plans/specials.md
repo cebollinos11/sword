@@ -142,7 +142,7 @@ victim, which lands on its feet unhurt.
 rising scrape and two pings (cue `Cast`, `hook`).
 
 **Both holds.** The victim leaves the hold in a Knockdown in the air, marked as pushed by its thrower. So today's rules already make it bowl over whoever it
-meets (Chain Knockdown), stop at Walls (ADR 0035), fall off ledges and die in lava.
+meets (Chain Knockdown), stop at Walls (ADR 0035), hurt by them (a Wall Slam, ADR 0041), fall off ledges and die in lava.
 
 - **Landing damage is the Special's own `landDamage`**, on top of the fall's. Fall damage alone is capped at 10 of 100 HP (`MAX_FALL_DAMAGE`), too little for a
   full Special. It is dealt once, at the first Landing, and credits the thrower with the kill, which a fall does not do today.

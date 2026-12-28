@@ -18,6 +18,8 @@ export interface LavaPoint {
 
 /** The colour of the lava's glow (as the chamber's `LIGHT_lava`, `stage.ts`), and of its rects on the minimap and the Floor Map. */
 export const LAVA_LIGHT_COLOUR = 0xff5a18;
+/** Burning oil's light (`themeLook.ts`). */
+export const OIL_LIGHT_COLOUR = 0xff9438;
 export const LAVA_MAP_COLOUR = '#d8561c';
 
 /** How high (m) over the lava a light hangs. */
@@ -64,10 +66,13 @@ export class LavaLights {
   /** The point each light is on (-1 for none). */
   private readonly on = new Int32Array(LAVA_POOL).fill(-1);
 
-  constructor(private readonly points: readonly LavaPoint[]) {
+  constructor(
+    private readonly points: readonly LavaPoint[],
+    colour = LAVA_LIGHT_COLOUR,
+  ) {
     this.group.name = 'delverLavaLights';
     for (let k = 0; k < LAVA_POOL; k++) {
-      const light = new THREE.PointLight(LAVA_LIGHT_COLOUR, 0, LAVA_REACH, LAVA_DECAY);
+      const light = new THREE.PointLight(colour, 0, LAVA_REACH, LAVA_DECAY);
       this.lights.push(light);
       this.group.add(light);
     }

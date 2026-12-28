@@ -10,6 +10,7 @@ import { arenaOf } from './arena';
 import { flipOff, flyBody, landing, settleGround, takeOff, wheelOff } from './air';
 import { resolveBodies } from './collision';
 import { hauled, resolveHooks } from './hook';
+import { resolveWallSlams } from './wallSlam';
 import { placeHeld, resolveGrabs, resolveHolds, resolveSlams } from './hold';
 import { deadlyGround, groundBelow, outOfArena, sweepOutOfWalls, withDoors } from './ground';
 import { propAgainstWall } from './knockdownWall';
@@ -586,7 +587,7 @@ function thaw(f: FighterState): FighterState {
  * Hit-stop: each Hit (`fighter.hitStop.hit`, or `heavy` for a Heavy Blow) and each Block (`block`, or `heavy` for a Block Break) this
  * Tick freezes both its attacker and its defender for that many Ticks, from next Tick on; a longer freeze already running is kept.
  * A teammate's harmless touch freezes no one, and a Whirlwind's blow freezes only the struck (the spinner spins on). A dagger's Hit
- * (`hit`), a cast's shock (`hit`) and a throw's Landing (`heavy`) freeze only the struck too: the thrower is away across the Arena, and the shock is the ground's. A hold
+ * (`hit`), a cast's shock (`hit`), a Wall Slam (`hit`) and a throw's Landing (`heavy`) freeze only the struck too: the thrower is away across the Arena, and the shock is the ground's. A hold
  * freezes both as it catches (`block`: the held hangs from the Holder). A Bind freezes both as the blades lock and again as the Weapon tears free (`block`).
  */
 function applyHitStop(fighters: readonly FighterState[], events: readonly SimEvent[], tuning: TuningData): readonly FighterState[] {
@@ -604,7 +605,7 @@ function applyHitStop(fighters: readonly FighterState[], events: readonly SimEve
       if (!e.whirlwind) freeze(e.attacker, n);
     } else if (e.type === 'DaggerHit') {
       if (e.damage > 0) freeze(e.defender, stop.hit);
-    } else if (e.type === 'ShockHit') {
+    } else if (e.type === 'ShockHit' || e.type === 'WallSlam') {
       if (e.damage > 0) freeze(e.defender, stop.hit);
     } else if (e.type === 'Slam') {
       if (e.damage > 0) freeze(e.defender, stop.heavy);
@@ -658,8 +659,8 @@ function fellingBlow(events: readonly SimEvent[], defender: number, fighters: re
       return pushed({ point: e.point, bladeSpeed: projectileTuning(tuning, e.kind).speed, direction: 'Thrust', from: { x, z } });
     }
     // A Kick's, a shock's or a Chain Knockdown's blow: the push is the blow, driving the body away from whoever struck it.
-    const by = (e.type === 'KickLanded' || e.type === 'ShockHit' || e.type === 'Slam') && e.defender === defender ? e.attacker : e.type === 'ChainKnockdown' && e.fighter === defender ? e.by : -1;
-    if (by >= 0 && (e.type === 'KickLanded' || e.type === 'ShockHit' || e.type === 'Slam' || e.type === 'ChainKnockdown') && e.damage > 0) {
+    const by = (e.type === 'KickLanded' || e.type === 'ShockHit' || e.type === 'Slam' || e.type === 'WallSlam') && e.defender === defender ? e.attacker : e.type === 'ChainKnockdown' && e.fighter === defender ? e.by : -1;
+    if (by >= 0 && (e.type === 'KickLanded' || e.type === 'ShockHit' || e.type === 'Slam' || e.type === 'WallSlam' || e.type === 'ChainKnockdown') && e.damage > 0) {
       const { x, z } = fighters[by]!.position;
       const v = fighters[defender]!.slide ?? fighters[defender]!.air;
       return pushed({ point: e.point, bladeSpeed: v ? Math.hypot(v.vx, v.vz) : 0, direction: 'Thrust', from: { x, z } });
@@ -791,6 +792,8 @@ export function step(state: SimState, intents: readonly Intent[], tuning: Tuning
   }
   // A body a hold threw has landed: its thrower's blow.
   fighters = resolveSlams(state.fighters, fighters, arena, fighting, tuning, emit, delve);
+  // A body knocked down and driven into a Wall is hurt by it, and goes no further.
+  if (fighting) fighters = resolveWallSlams(state.fighters, fighters, arena, tuning, emit, delve);
   // A body knocked down and still pushed knocks down whoever it runs into (a Chain Knockdown), after every blow this Tick has landed.
   if (fighting) fighters = resolveChainKnockdowns(state.fighters, fighters, tuning, emit, delve, state.rng.seed);
   // A Bind goes on, tears the Weapon away or is broken, by what every blow this Tick did to the two in it.

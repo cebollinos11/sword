@@ -15,6 +15,9 @@ export function animateLava(seconds: number): void {
   lavaTime.value = seconds;
 }
 
+/** The clock, for what else burns with it (`oilFire.ts`). */
+export const lavaClock: { readonly value: number } = lavaTime;
+
 /** Whether a material of this name is lava (`Map_Lava`, `Cavern_Lava`; not the glowing brush `Map_LavaGlow`). */
 export const isLava = (name: string): boolean => /_Lava$/.test(name);
 
@@ -70,8 +73,17 @@ const texture = (): THREE.DataTexture => {
   return heatTexture;
 };
 
-/** Shade `material` as lava. Safe to call once per material. */
-export function applyLava(material: THREE.Material): void {
+/** Whether a material of this name is burning oil (`themeLook.ts`). */
+export const isOil = (name: string): boolean => /_OilSurface$/.test(name);
+
+/** The four levels of the ramp, as GLSL colours and how much each glows. */
+const LAVA_RAMP = { colours: ['vec3(0.09, 0.03, 0.02)', 'vec3(0.55, 0.12, 0.05)', 'vec3(1.0, 0.45, 0.1)', 'vec3(1.0, 0.85, 0.35)'], over: 'diffuseColor.rgb / vec3(1.0, 0.29, 0.06)', dim: '0.25', heat: 'lvA * lvB * 1.7' } as const;
+/** Oil: black, a slow blue sheen, and gold where it burns. */
+const OIL_RAMP = { colours: ['vec3(0.03, 0.022, 0.045)', 'vec3(0.05, 0.10, 0.34)', 'vec3(0.95, 0.46, 0.08)', 'vec3(1.0, 0.86, 0.42)'], over: 'vec3(0.25)', dim: '1.0', heat: '0.3 * (step(0.5, lvC) + step(0.74, lvC) + step(0.94, lvC))' } as const;
+
+/** Shade `material` as lava, or as burning oil. Safe to call once per material. */
+export function applyLava(material: THREE.Material, oil = false): void {
+  const ramp = oil ? OIL_RAMP : LAVA_RAMP;
   material.onBeforeCompile = (shader) => {
     shader.uniforms.lvTime = lavaTime;
     shader.uniforms.lvMap = { value: texture() };
@@ -87,16 +99,17 @@ export function applyLava(material: THREE.Material): void {
         vec2 lvUv = vLvPos.xz * ${(TEXELS_PER_M / LAVA_SIZE).toFixed(4)};
         float lvA = texture2D(lvMap, lvUv + vec2(lvTime * 0.011, lvTime * 0.006)).r;
         float lvB = texture2D(lvMap, lvUv * vec2(-1.0, 1.0) + vec2(0.37 - lvTime * 0.008, 0.61 + lvTime * 0.013)).r;
-        float lvLevel = floor(clamp(lvA * lvB * 1.7, 0.0, 0.999) * 4.0);
-        vec3 lvRamp = lvLevel < 1.0 ? vec3(0.09, 0.03, 0.02) : lvLevel < 2.0 ? vec3(0.55, 0.12, 0.05) : lvLevel < 3.0 ? vec3(1.0, 0.45, 0.1) : vec3(1.0, 0.85, 0.35);
-        diffuseColor.rgb = lvRamp * diffuseColor.rgb / vec3(1.0, 0.29, 0.06);`,
+        ${oil ? '// Oil burns in patches: a third, wider copy says where.\n        float lvC = lvA * lvB * texture2D(lvMap, floor(vLvPos.xz * 6.0) / 6.0 * 0.058 + vec2(0.2 + lvTime * 0.002, 0.0)).r;' : ''}
+        float lvLevel = floor(clamp(${ramp.heat}, 0.0, 0.999) * 4.0);
+        vec3 lvRamp = lvLevel < 1.0 ? ${ramp.colours[0]} : lvLevel < 2.0 ? ${ramp.colours[1]} : lvLevel < 3.0 ? ${ramp.colours[2]} : ${ramp.colours[3]};
+        diffuseColor.rgb = lvRamp * ${ramp.over};`,
       )
       .replace(
         '#include <emissivemap_fragment>',
         `#include <emissivemap_fragment>
-        totalEmissiveRadiance *= lvRamp * (lvLevel < 1.0 ? 0.25 : 1.0) * (0.9 + 0.1 * step(0.5, fract(lvTime * 0.5)));`,
+        totalEmissiveRadiance ${oil ? '= vec3(0.8)' : '*= vec3(1.0)'} * lvRamp * (lvLevel < 1.0 ? ${ramp.dim} : 1.0) * (0.9 + 0.1 * step(0.5, fract(lvTime * 0.5)));`,
       );
   };
-  material.customProgramCacheKey = () => 'lava2';
+  material.customProgramCacheKey = () => (oil ? 'oil1' : 'lava2');
   material.needsUpdate = true;
 }

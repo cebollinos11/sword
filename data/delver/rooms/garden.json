@@ -1,0 +1,31 @@
+{
+  "name": "garden",
+  "half": [13, 13],
+  "doorways": {"n": 0, "e": 0, "s": 0, "w": 0},
+  "centre": [0, 0],
+  "material": "nightpalace",
+  "theme": "palace",
+  "weight": 20,
+  "brushes": [
+    {"kind":"platform","id":"bed-ne1","rect":{"x0":5,"z0":5,"x1":11,"z1":7},"top":1,"material":"nightpalace"},
+    {"kind":"platform","id":"bed-ne2","rect":{"x0":5,"z0":7,"x1":7,"z1":9},"top":1,"material":"nightpalace"},
+    {"kind":"platform","id":"bed-ne3","rect":{"x0":9,"z0":7,"x1":11,"z1":9},"top":1,"material":"nightpalace"},
+    {"kind":"ramp","id":"step-ne","rect":{"x0":3,"z0":5,"x1":5,"z1":7},"lo":0,"hi":1,"up":"e","material":"marble"},
+    {"kind":"block","id":"tree-ne","rect":{"x0":7,"z0":7,"x1":9,"z1":9},"top":8},
+    {"kind":"platform","id":"bed-nw1","rect":{"x0":-11,"z0":5,"x1":-5,"z1":7},"top":1,"material":"nightpalace"},
+    {"kind":"platform","id":"bed-nw2","rect":{"x0":-7,"z0":7,"x1":-5,"z1":9},"top":1,"material":"nightpalace"},
+    {"kind":"platform","id":"bed-nw3","rect":{"x0":-11,"z0":7,"x1":-9,"z1":9},"top":1,"material":"nightpalace"},
+    {"kind":"ramp","id":"step-nw","rect":{"x0":-5,"z0":5,"x1":-3,"z1":7},"lo":0,"hi":1,"up":"w","material":"marble"},
+    {"kind":"block","id":"tree-nw","rect":{"x0":-9,"z0":7,"x1":-7,"z1":9},"top":8},
+    {"kind":"platform","id":"bed-se1","rect":{"x0":5,"z0":-7,"x1":11,"z1":-5},"top":1,"material":"nightpalace"},
+    {"kind":"platform","id":"bed-se2","rect":{"x0":5,"z0":-9,"x1":7,"z1":-7},"top":1,"material":"nightpalace"},
+    {"kind":"platform","id":"bed-se3","rect":{"x0":9,"z0":-9,"x1":11,"z1":-7},"top":1,"material":"nightpalace"},
+    {"kind":"ramp","id":"step-se","rect":{"x0":3,"z0":-7,"x1":5,"z1":-5},"lo":0,"hi":1,"up":"e","material":"marble"},
+    {"kind":"block","id":"tree-se","rect":{"x0":7,"z0":-9,"x1":9,"z1":-7},"top":8},
+    {"kind":"platform","id":"bed-sw1","rect":{"x0":-11,"z0":-7,"x1":-5,"z1":-5},"top":1,"material":"nightpalace"},
+    {"kind":"platform","id":"bed-sw2","rect":{"x0":-7,"z0":-9,"x1":-5,"z1":-7},"top":1,"material":"nightpalace"},
+    {"kind":"platform","id":"bed-sw3","rect":{"x0":-11,"z0":-9,"x1":-9,"z1":-7},"top":1,"material":"nightpalace"},
+    {"kind":"ramp","id":"step-sw","rect":{"x0":-5,"z0":-7,"x1":-3,"z1":-5},"lo":0,"hi":1,"up":"w","material":"marble"},
+    {"kind":"block","id":"tree-sw","rect":{"x0":-9,"z0":-9,"x1":-7,"z1":-7},"top":8}
+  ]
+}

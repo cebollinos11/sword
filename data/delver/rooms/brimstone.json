@@ -1,0 +1,21 @@
+{
+  "name": "brimstone",
+  "half": [13, 13],
+  "doorways": {"n": 0, "e": 0, "s": 0, "w": 0},
+  "centre": [0, 0],
+  "weight": 10,
+  "material": "brimstone",
+  "theme": "hell",
+  "brushes": [
+    {"kind":"platform","id":"crag-nw","rect":{"x0":-13,"z0":7,"x1":-7,"z1":13},"top":2,"material":"brimstone"},
+    {"kind":"ramp","id":"climb-nw","rect":{"x0":-7,"z0":9,"x1":-3,"z1":13},"lo":0,"hi":2,"up":"w","material":"brimstone"},
+    {"kind":"platform","id":"crag-se","rect":{"x0":7,"z0":-13,"x1":13,"z1":-7},"top":2,"material":"brimstone"},
+    {"kind":"ramp","id":"climb-se","rect":{"x0":3,"z0":-13,"x1":7,"z1":-9},"lo":0,"hi":2,"up":"e","material":"brimstone"},
+    {"kind":"hole","id":"pool-ne","rect":{"x0":7,"z0":7,"x1":11,"z1":11},"y":0},
+    {"kind":"hazard","id":"pool-ne-lava","rect":{"x0":7,"z0":7,"x1":11,"z1":11},"y":-4,"hazard":"lava"},
+    {"kind":"hole","id":"pool-sw","rect":{"x0":-11,"z0":-11,"x1":-7,"z1":-7},"y":0},
+    {"kind":"hazard","id":"pool-sw-lava","rect":{"x0":-11,"z0":-11,"x1":-7,"z1":-7},"y":-4,"hazard":"lava"},
+    {"kind":"block","id":"spire-ne","rect":{"x0":5,"z0":5,"x1":7,"z1":7},"top":8},
+    {"kind":"block","id":"spire-sw","rect":{"x0":-7,"z0":-7,"x1":-5,"z1":-5},"top":8}
+  ]
+}

@@ -86,7 +86,7 @@ function earned(i: number, before: readonly FighterState[], after: readonly Figh
   const enemy = (k: number) => after[k] !== undefined && after[k]!.team !== team;
   // What it deals while its Special runs is the Special's own: it gives nothing (the Hits say so themselves, a kill does not). So is what its cast or its swing sent flying, or whom its hold threw, whenever it lands.
   const special = usingSpecial(before[i]!) || usingSpecial(after[i]!);
-  const cast = (e: SimEvent) => e.type === 'ShockHit' || e.type === 'Slam' || (e.type === 'ChainKnockdown' && e.thrown === true) || (e.type === 'DaggerHit' && e.kind !== undefined && e.kind in tuning.projectiles);
+  const cast = (e: SimEvent) => e.type === 'ShockHit' || e.type === 'Slam' || ((e.type === 'ChainKnockdown' || e.type === 'WallSlam') && e.thrown === true) || (e.type === 'DaggerHit' && e.kind !== undefined && e.kind in tuning.projectiles);
   let sum = 0;
   const blow = (attacker: number, defender: number, damage: number, gain: number) => {
     if (damage <= 0) return;
@@ -107,6 +107,7 @@ function earned(i: number, before: readonly FighterState[], after: readonly Figh
         break;
       case 'ShockHit':
       case 'Slam':
+      case 'WallSlam':
         blow(e.attacker, e.defender, e.damage, 0);
         break;
       case 'ChainKnockdown':

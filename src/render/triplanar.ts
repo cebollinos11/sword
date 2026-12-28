@@ -8,7 +8,7 @@
  */
 import * as THREE from 'three';
 import { GLOW_ADD, GLOW_DECLARE, type GlowUniforms } from './delverGlow';
-import { applyLava, isLava } from './lavaMaterial';
+import { applyLava, isLava, isOil } from './lavaMaterial';
 
 /** A texture (public/textures/battle/<name>.png) and how many times it repeats per metre. */
 const TEXTURES = {
@@ -38,6 +38,7 @@ const TEXTURES = {
   mossy_sewer_bricks: 0.35,
   weathered_stone_block_wall_smooth: 0.4,
   smooth_onyx_stone_rough: 0.3,
+  arabesque_stucco: 0.5,
   // Floors.
   cobblestone_pavers_smooth_1: 0.5,
   roughhewn_stone_pavement_rough: 0.35,
@@ -58,6 +59,8 @@ const TEXTURES = {
   mossy_cobblestone_walkway_sharp_2: 0.4,
   grey_stone_path_sharp: 0.4,
   black_interlocking_pavers_bright_2: 0.3,
+  zellige_stars: 0.5,
+  palace_carpet: 0.5,
   // Ceilings.
   stacked_cabin_beams_dark: 0.5,
   log_cabin_wall_sharp: 0.5,
@@ -105,6 +108,21 @@ export const FINISHES = {
   mossy: { wall: { tex: 'mossy_sewer_bricks' }, floor: { tex: 'mossy_cobblestone_walkway_sharp_2' } },
   keep: { wall: { tex: 'weathered_stone_block_wall_smooth' }, floor: { tex: 'grey_stone_path_sharp' } },
   onyx: { wall: { tex: 'smooth_onyx_stone_rough' }, floor: { tex: 'black_interlocking_pavers_bright_2' } },
+  // The themed rooms (docs/plans/room-art.md). A palace: carved stucco over checkered marble, a ceiling of star tiles; its tiles and its carpets.
+  palace: { wall: { tex: 'arabesque_stucco' }, floor: { tex: 'dirty_checker_marble_smooth', tint: 0xf0e4d0 }, ceiling: { tex: 'zellige_stars', tint: 0x5a6a8a } },
+  zellige: { wall: { tex: 'zellige_stars', scale: 0.72 } },
+  palemarble: { wall: { tex: 'rough_medieval_plaster_smooth', scale: 0.5 } },
+  carpet: { wall: { tex: 'palace_carpet' } },
+  // Its moonlit places: the same stucco over dark slate tiles, under a dark ceiling; its Rest, on boards under timber; its Treasure, white marble; its Boss Hall, dark
+  // pavers under dark plaster; its prison, bare plaster (docs/plans/palace-dungeon.md).
+  nightpalace: { wall: { tex: 'arabesque_stucco' }, floor: { tex: 'weathered_granite_tiles', tint: 0xb8c0d8 }, ceiling: { tex: 'dark_old_wood', tint: 0x707890 } },
+  restpalace: { wall: { tex: 'arabesque_stucco' }, floor: { tex: 'aged_pine_floor', tint: 0xd8a878 }, ceiling: { tex: 'dark_old_wood', tint: 0xa08468 } },
+  whitepalace: { wall: { tex: 'arabesque_stucco' }, floor: { tex: 'dirty_checker_marble_smooth', tint: 0xf0ecdc }, ceiling: { tex: 'arabesque_stucco', tint: 0xb0a488 } },
+  redpalace: { wall: { tex: 'arabesque_stucco' }, floor: { tex: 'dirty_checker_marble_smooth', tint: 0x987878 }, ceiling: { tex: 'dark_old_wood', tint: 0x907060 } },
+  barepalace: { wall: { tex: 'rough_medieval_plaster_smooth' }, floor: { tex: 'weathered_granite_tiles', tint: 0xc8b898 }, ceiling: { tex: 'dark_old_wood', tint: 0x9a8468 } },
+  // A magical cave: raw rock over trodden earth. The pits of hell: cracked volcanic rock all round.
+  geode: { wall: { tex: 'mountain_rock_bright' }, floor: { tex: 'rocky_soil_smooth', tint: 0xb0a8c0 } },
+  brimstone: { wall: { tex: 'volcanic_lava_1' }, floor: { tex: 'fractured_dark_rock_bright', tint: 0xb09a90 } },
   // Wood: plank walls, boards underfoot, a log ceiling.
   wood: { wall: { tex: 'cracked_cabin_planks' }, floor: { tex: 'weathered_even_planks_sharp' }, ceiling: { tex: 'log_cabin_wall_sharp', tint: 0xb0a090 } },
   roofTile: { wall: { tex: 'interlocking_clay_roof_tiles_smooth' } },
@@ -152,7 +170,7 @@ export const textureUrl = (tex: TextureName): string => `${import.meta.env.BASE_
  * Each shipped Battle map's materials (`<Map>_<Part>`, built in art/) and the Map Editor's (`Map_<Part>`, `look.ts`), by map: the first rule
  * whose pattern matches the part gives its Surface, null to leave it flat (glow, metal, cloth, glass, foliage).
  */
-const FLAT = /Fire|Gold|Rune|Lava|Crust|Window|Banner|Awning|Leaf|DeckLine|Beam|Metal|Water|Abyss/;
+const FLAT = /Fire|Gold|Rune|Lava|Crust|Window|Banner|Awning|Leaf|DeckLine|Beam|Metal|Water|Abyss|Crystal|Bone|Cloth|Glow|Shroom|Oil|Brass/;
 const MAP_RULES: Readonly<Record<string, readonly (readonly [RegExp, Surface])[]>> = {
   Map: [
     [/^BloodDungeon$/, 'bloodstone'],
@@ -173,6 +191,30 @@ const MAP_RULES: Readonly<Record<string, readonly (readonly [RegExp, Surface])[]
     [/^MossyStone$/, 'mossy'],
     [/^Keep$/, 'keep'],
     [/^Onyx$/, 'onyx'],
+    [/^Palace$/, 'palace'],
+    [/^NightPalace$/, 'nightpalace'],
+    [/^RestPalace$/, 'restpalace'],
+    [/^WhitePalace$/, 'whitepalace'],
+    [/^RedPalace$/, 'redpalace'],
+    [/^BarePalace$/, 'barepalace'],
+    [/^Geode$/, 'geode'],
+    [/^Brimstone$/, 'brimstone'],
+  ],
+  // The Blender-made room models (`roomArt.ts`, built by art/build_rooms.py): `Room_<Surface><Variant>`, a variant capitalised. Flat parts are named for what `FLAT` lists.
+  Room: [
+    [/^Keep/, 'keep'],
+    [/^Dungeon/, 'dungeon'],
+    [/^Planks/, 'wood'],
+    [/^Palace/, 'palace'],
+    // The palace kit's marble: pale and calm, so that its edges read at the game's few lines.
+    [/^Marble(White|Lip)$/, 'palemarble'],
+    [/^Marble/, 'marble'],
+    [/^Zellige/, 'zellige'],
+    [/^Carpet/, 'carpet'],
+    [/^Geode/, 'geode'],
+    [/^Bark/, 'bark'],
+    [/^Brimstone/, 'brimstone'],
+    [/^Obsidian/, 'obsidian'],
   ],
   Fort: [
     [/^Stone|^Wall/, 'fortress'],
@@ -352,7 +394,7 @@ export function texturedModel(root: THREE.Object3D): void {
       const name = (m as THREE.Material).name;
       // An unlit material's texture is its own (the Palace's).
       if (m instanceof THREE.MeshBasicMaterial) continue;
-      if (isLava(name)) applyLava(m as THREE.Material);
+      if (isLava(name) || isOil(name)) applyLava(m as THREE.Material, isOil(name));
       const surface = surfaceOf(name);
       if (surface) applyTriplanar(m as THREE.Material, surface, glow);
     }

@@ -160,6 +160,8 @@ describe('Grappling Hook', () => {
     }
     expect(of(events, 'HookEnd')).toMatchObject([{ dropped: true }]);
     expect(s.fighters[1]!.position.z).toBeGreaterThan(4);
+    // Slammed into it as it goes: once.
+    expect(of(events, 'WallSlam')).toMatchObject([{ attacker: 0, defender: 1, damage: tuning.kick.wallSlamDamage }]);
   });
 
   it('bowls over whoever its victim is dragged into, its thrower\'s teammates unhurt, never its thrower', () => {

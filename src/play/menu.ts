@@ -172,7 +172,7 @@ const KEYS: readonly (readonly [string, string])[] = [
   ['Q (Longsword)', 'Special, the Crescent Wave: hold to wind up a right swing, your blade burning rose, and let go once it flares, after a second or whenever you like. The swing sends a wide wave of light flying far, to where your crosshair is, cutting everyone it meets. Let go sooner and nothing happens. Swing standing and it flies high: they duck under it. Swing crouched and it flies low: they jump over it. Only a shield Blocks it. It costs its Rage, half the bar, as it leaves'],
   ['Q (Twin Swords)', 'Special, Flurry: for 5 seconds your swings are much faster, one straight into the next while you hold attack'],
   ['Q (Dagger)', 'Special, Life Link: for 8 seconds half the damage your dagger does heals you'],
-  ['Q (Sword and Shield)', 'Special, Aegis: for 4 seconds no blow or fall can harm you. Lava, water and an Abyss still kill'],
+  ['Q (Sword and Shield)', 'Special, Aegis: for 4 seconds no blow or fall can harm you. Lava, burning oil, spikes, water and an Abyss still kill'],
   ['Q (Flail)', 'Special, Hellfire: for 8 seconds the ball burns, cannot be Blocked, and is always at full spin'],
   ['Q (Sledge Hammer)', 'Special, the Earthshaker: you raise the hammer and slam the ground, and every enemy standing within 4 m, inside the ring, is knocked down. Started in a jump, it strikes as you land. No Block helps them; a jump does. It takes 10 Rage as you start and 40 more as the slam lands: a blow on you before that stops it, and you keep the 40'],
   ['Q (Halberd)', 'Special, Hook and Fling: you reach out and hook the enemy in front of you, within 2.2 m, heave them over your head and slam them down behind you. No Block helps them, and those they fall on are bowled over. It catches a jumper too, and one falling or lying down. It is seen and heard coming: the Weapon is drawn back glowing green. Crouch under it, step back or strike first to escape it. It takes 10 Rage as you start and 40 more as you catch someone: a miss keeps you the 40, but leaves you open'],
@@ -798,6 +798,7 @@ export class Menu {
       h('li', '', 'A Block stops an Attack only from its Direction: watch the Wind-up, then answer it.'),
       h('li', '', 'Hold attack during Recovery to Chain straight into the next swing.'),
       h('li', '', 'A Kick knocks down a Fighter who moves into it, and only shoves one who stands still.'),
+      h('li', '', 'A Fighter knocked or thrown into a wall is slammed by it: extra damage, whatever sent it there.'),
       h('li', '', 'A Whirlwind can be Blocked on its mirrored side, ducked when high, jumped when low, and is stopped by any Hit, dagger or Kick.'),
       h('li', '', 'Three daggers a Duel: a hit wounds and slows.'),
     );

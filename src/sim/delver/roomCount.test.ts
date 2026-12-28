@@ -9,7 +9,7 @@ const shipped = loadTuningData();
 const planOf = (t: TuningData, seed: number, floor: number): FloorPlan => planFloor(floorTuningOf(t.delver, floor), seed, floor, 0, isBossFloor(t.delver, floor), tierOf(t.delver, floor));
 const roomsOf = (p: FloorPlan) => p.halls.flatMap((h) => (h.feature?.kind === 'room' ? [{ name: h.feature.name, h }] : []));
 const boss = new Set(shipped.delver.floor.drawnRooms.filter((r) => r.boss).map((r) => r.name));
-const SEEDS = Array.from({ length: 15 }, (_, k) => k + 1);
+const SEEDS = Array.from({ length: 40 }, (_, k) => k + 1);
 const RUNS = SEEDS.map((s) => [1, 2, 3, 4, 5, 6, 7, 8, 9].map((f) => planOf(shipped, s, f)));
 const mean = (n: readonly number[]) => n.reduce((a, b) => a + b, 0) / n.length;
 

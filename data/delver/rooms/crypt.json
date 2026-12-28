@@ -1,0 +1,18 @@
+{
+  "name": "crypt",
+  "half": [13, 13],
+  "doorways": {"n": 1, "e": 0, "s": 0, "w": 0},
+  "centre": [0, -4],
+  "weight": 14,
+  "material": "keep",
+  "theme": "castle",
+  "brushes": [
+    {"kind":"platform","id":"gallery","rect":{"x0":-13,"z0":7,"x1":13,"z1":13},"top":2,"material":"keep"},
+    {"kind":"ramp","id":"stair-e","rect":{"x0":9,"z0":3,"x1":13,"z1":7},"lo":0,"hi":2,"up":"n","material":"stone"},
+    {"kind":"ramp","id":"stair-w","rect":{"x0":-13,"z0":3,"x1":-9,"z1":7},"lo":0,"hi":2,"up":"n","material":"stone"},
+    {"kind":"block","id":"column-ne","rect":{"x0":5,"z0":1,"x1":7,"z1":3},"top":8},
+    {"kind":"block","id":"column-nw","rect":{"x0":-7,"z0":1,"x1":-5,"z1":3},"top":8},
+    {"kind":"block","id":"column-se","rect":{"x0":5,"z0":-11,"x1":7,"z1":-9},"top":8},
+    {"kind":"block","id":"column-sw","rect":{"x0":-7,"z0":-11,"x1":-5,"z1":-9},"top":8}
+  ]
+}
