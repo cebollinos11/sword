@@ -2,7 +2,8 @@ import { clampSize, MAX_SIZE, MIN_SIZE, SIZE_STEP, storedSize, STANDARD_SIZE, ty
 import { BODY_LABELS, BODY_MODELS, type BodyModelName } from '../render/bodyModel';
 import { cleanName, FORMAT_LABELS, MAX_NAME, member, startProblem, type Lobby } from '../lobby';
 import { devMode } from '../devMode';
-import { button, h, select, thumbImage } from './dom';
+import { button, h, iconSpan, select, thumbImage } from './dom';
+import { specialIcon } from './icons';
 import type { FeatureRun } from './duelScreen';
 import { isBossFloor } from '../sim/delver/troops';
 import { arenaLabel, formatTabs, lobbyParts } from './lobbyView';
@@ -155,8 +156,8 @@ function toggleFullscreen(): void {
   }
 }
 
-/** The controls, as [keys, what they do]. */
-const KEYS: readonly (readonly [string, string])[] = [
+/** The controls, as [keys, what they do, the Special they do (its icon is shown)]. */
+const KEYS: readonly (readonly [string, string, string?])[] = [
   ['Mouse', 'Aim the camera; the last way you moved picks the Direction (up = Overhead, down = Thrust)'],
   ['Hold left mouse', 'Wind up an Attack; let go to swing'],
   ['Mouse wheel up / down', 'Quick Overhead / Thrust Attack, queued to follow your current swing'],
@@ -168,16 +169,16 @@ const KEYS: readonly (readonly [string, string])[] = [
   ['A or D (knocked down)', 'Recovery Roll: once you lie on the ground, roll away to that side and get up sooner (you can still be hit)'],
   ['C or Left Ctrl (hold)', 'Crouch'],
   ['F', 'Kick: a boot to the chest. Close to an enemy lying knocked down, a Stomp instead'],
-  ['Q (Arming Sword)', 'Special, the Primed Blade: press to switch it on (your blade glows) or off. While it is on, the next blade you Block is caught and wrenched out of your enemy\'s hand, unless someone hits you first. Only that costs Rage, half the bar, which you need in hand to switch it on'],
-  ['Q (Longsword)', 'Special, the Crescent Wave: hold to wind up a right swing, your blade burning rose, and let go once it flares, after a second or whenever you like. The swing sends a wide wave of light flying far, to where your crosshair is, cutting everyone it meets. Let go sooner and nothing happens. Swing standing and it flies high: they duck under it. Swing crouched and it flies low: they jump over it. Only a shield Blocks it. It costs its Rage, half the bar, as it leaves'],
-  ['Q (Twin Swords)', 'Special, Flurry: for 5 seconds your swings are much faster, one straight into the next while you hold attack'],
-  ['Q (Dagger)', 'Special, Life Link: for 8 seconds half the damage your dagger does heals you'],
-  ['Q (Sword and Shield)', 'Special, Aegis: for 4 seconds no blow or fall can harm you. Lava, burning oil, spikes, water and an Abyss still kill'],
-  ['Q (Flail)', 'Special, Hellfire: for 8 seconds the ball burns, cannot be Blocked, and is always at full spin'],
-  ['Q (Sledge Hammer)', 'Special, the Earthshaker: you raise the hammer and slam the ground, and every enemy standing within 4 m, inside the ring, is knocked down. Started in a jump, it strikes as you land. No Block helps them; a jump does. It takes 10 Rage as you start and 40 more as the slam lands: a blow on you before that stops it, and you keep the 40'],
-  ['Q (Halberd)', 'Special, Hook and Fling: you reach out and hook the enemy in front of you, within 2.2 m, heave them over your head and slam them down behind you. No Block helps them, and those they fall on are bowled over. It catches a jumper too, and one falling or lying down. It is seen and heard coming: the Weapon is drawn back glowing green. Crouch under it, step back or strike first to escape it. It takes 10 Rage as you start and 40 more as you catch someone: a miss keeps you the 40, but leaves you open'],
-  ['Q (bare hands)', 'Special, the Suplex, whenever your Weapon is Sheathed or lost: you grab an enemy at arm\'s length, one jumping or knocked down too, carry them on your shoulders for up to 3 seconds, then throw them the way you face; Q or attack throws sooner. Crouch under it, step back or strike first to escape it. Be hit while you carry them, and you drop them. It takes 10 Rage as you start and 40 more as you catch someone'],
-  ['Q (hold)', 'Special, the Whirlwind with the Quarterstaff. It costs half your Rage bar, which fills as you hit, Block, Chamber, kill and take damage. Hold 1 s to coil it to the side you last moved (left or right), let go to spin five turns that hit everyone in reach; the mouse steers, crouch lowers the blade, Space jumps'],
+  ['Q (Arming Sword)', 'Special, the Primed Blade: press to switch it on (your blade glows) or off. While it is on, the next blade you Block is caught and wrenched out of your enemy\'s hand, unless someone hits you first. Only that costs Rage, half the bar, which you need in hand to switch it on', 'Primed Blade'],
+  ['Q (Longsword)', 'Special, the Crescent Wave: hold to wind up a right swing, your blade burning rose, and let go once it flares, after a second or whenever you like. The swing sends a wide wave of light flying far, to where your crosshair is, cutting everyone it meets. Let go sooner and nothing happens. Swing standing and it flies high: they duck under it. Swing crouched and it flies low: they jump over it. Only a shield Blocks it. It costs its Rage, half the bar, as it leaves', 'Crescent Wave'],
+  ['Q (Twin Swords)', 'Special, Flurry: for 5 seconds your swings are much faster, one straight into the next while you hold attack', 'Flurry'],
+  ['Q (Dagger)', 'Special, Life Link: for 8 seconds half the damage your dagger does heals you', 'Life Link'],
+  ['Q (Sword and Shield)', 'Special, Aegis: for 4 seconds no blow or fall can harm you. Lava, burning oil, spikes, water and an Abyss still kill', 'Aegis'],
+  ['Q (Flail)', 'Special, Hellfire: for 8 seconds the ball burns, cannot be Blocked, and is always at full spin', 'Hellfire'],
+  ['Q (Sledge Hammer)', 'Special, the Earthshaker: you raise the hammer and slam the ground, and every enemy standing within 4 m, inside the ring, is knocked down. Started in a jump, it strikes as you land. No Block helps them; a jump does. It takes 10 Rage as you start and 40 more as the slam lands: a blow on you before that stops it, and you keep the 40', 'Earthshaker'],
+  ['Q (Halberd)', 'Special, Hook and Fling: you reach out and hook the enemy in front of you, within 2.2 m, heave them over your head and slam them down behind you. No Block helps them, and those they fall on are bowled over. It catches a jumper too, and one falling or lying down. It is seen and heard coming: the Weapon is drawn back glowing green. Crouch under it, step back or strike first to escape it. It takes 10 Rage as you start and 40 more as you catch someone: a miss keeps you the 40, but leaves you open', 'Hook and Fling'],
+  ['Q (bare hands)', 'Special, the Suplex, whenever your Weapon is Sheathed or lost: you grab an enemy at arm\'s length, one jumping or knocked down too, carry them on your shoulders for up to 3 seconds, then throw them the way you face; Q or attack throws sooner. Crouch under it, step back or strike first to escape it. Be hit while you carry them, and you drop them. It takes 10 Rage as you start and 40 more as you catch someone', 'Suplex'],
+  ['Q (hold)', 'Special, the Whirlwind with the Quarterstaff. It costs half your Rage bar, which fills as you hit, Block, Chamber, kill and take damage. Hold 1 s to coil it to the side you last moved (left or right), let go to spin five turns that hit everyone in reach; the mouse steers, crouch lowers the blade, Space jumps', 'Whirlwind'],
   ['E (hold)', 'Throw a dagger: hold to draw it back, let go to throw'],
   ['Left Shift', 'Sheathe your Weapon to run, or Draw it again. Sheathed, attack Punches (nothing Blocks a fist) and block Draws'],
   ['X', 'Feint, during a Wind-up, into the Direction you last moved (or the opposite one, if that is the one you swing in)'],
@@ -790,7 +791,7 @@ export class Menu {
   private controlsScreen(): HTMLElement {
     const body = isTouchDevice()
       ? h('p', 'menu-help big', TOUCH_HELP)
-      : h('dl', 'keys', null, ...KEYS.flatMap(([k, what]) => [h('dt', '', null, ...k.split(' + ').map((x) => h('kbd', '', x))), h('dd', '', what)]));
+      : h('dl', 'keys', null, ...KEYS.flatMap(([k, what, special]) => [h('dt', '', null, ...k.split(' + ').map((x) => h('kbd', '', x))), special === undefined ? h('dd', '', what) : h('dd', 'special-line', null, iconSpan('special-icon', specialIcon(special)), h('span', '', what))]));
     const tips = h(
       'ul',
       'tips',

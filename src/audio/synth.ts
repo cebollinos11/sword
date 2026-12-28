@@ -1303,12 +1303,16 @@ export class WebAudioPlayer implements SoundPlayer {
       }
       case 'Lava': {
         const out = this.bus(0.3, 1);
-        if (cue.spiked) {
+        if (cue.pit === 'spikes') {
           // The spikes: a wet, heavy thud, steel grating along steel, and a ring dying in the pit.
           this.hiss(out, { filter: 'lowpass', freq: 1400, to: 180, q: 1, dur: 0.22, peak: 1, attack: 0.002 });
           this.tone(out, { freq: 84, to: 34, dur: 0.5, peak: 0.9, attack: 0.004 });
           this.hiss(out, { filter: 'bandpass', freq: 2400, to: 900, q: 3, at: 0.05, dur: 0.4, peak: 0.45, attack: 0.01, flutter: 31 });
           this.tone(out, { freq: 610, to: 590, at: 0.02, dur: 0.9, peak: 0.12, attack: 0.002 });
+          break;
+        }
+        if (cue.pit === 'water') {
+          this.icySplash(out);
           break;
         }
         // A whoomp of flame and a long, crackling hiss.
@@ -1331,6 +1335,20 @@ export class WebAudioPlayer implements SoundPlayer {
         }
         break;
       }
+    }
+  }
+
+  /** Black water closing over a Fighter: the ice on it cracks, a deep splash with little spray, and a few slow bubbles under it. */
+  private icySplash(out: AudioNode): void {
+    for (const [at, freq] of [[0, 4200], [0.03, 3100], [0.11, 5200], [0.19, 2700]] as const) {
+      this.hiss(out, { filter: 'bandpass', freq: freq * vary(0.08), q: 4, at, dur: 0.05, peak: 0.7, attack: 0.001 });
+      this.tone(out, { freq: freq / 2, to: freq / 2.3, at, dur: 0.16, peak: 0.07, attack: 0.001 });
+    }
+    this.hiss(out, { filter: 'lowpass', freq: 1500, to: 220, q: 0.9, at: 0.02, dur: 0.9, peak: 1, attack: 0.008 });
+    this.tone(out, { freq: 78, to: 30, dur: 0.7, peak: 0.9, attack: 0.005 });
+    for (let i = 0; i < 6; i++) {
+      const f = 150 + Math.random() * 260;
+      this.tone(out, { freq: f, to: f * 1.9, at: 0.5 + Math.random() * 1.2, dur: 0.09, peak: 0.2, attack: 0.006 });
     }
   }
 

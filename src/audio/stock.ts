@@ -111,7 +111,9 @@ export function stockFor(cue: SoundCue): StockPlay | null {
       return play('thud', 0.5 + 0.5 * cue.strength, { variant: 1 + Math.floor(Math.random() * 2) });
     case 'Death':
       // The cry is the Fighter's Voice (`speechFor`); a fall into Lava hisses under it.
-      if (cue.spiked) return play('heavy-hit', 1, { rate: 0.8, wet: 0.35 });
+      if (cue.pit === 'spikes') return play('heavy-hit', 1, { rate: 0.8, wet: 0.35 });
+      // Black water has no recording: the synth's splash.
+      if (cue.pit === 'water') return null;
       return cue.cause === 'Lava' ? play('lava', 1, { wet: 0.3 }) : null;
     case 'Clink':
       // On a shield: the shield's own knock, lighter than a swing's; a dagger's lightest and highest.

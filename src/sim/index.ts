@@ -130,6 +130,8 @@ export {
   ROLL_MOTIONS,
   rollSide,
   kickTimings,
+  lyingSpot,
+  lyingTick,
   type KickTimings,
   spinFacing,
   spinSign,

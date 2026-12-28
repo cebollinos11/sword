@@ -9,7 +9,8 @@ import { loadTuningData, type TuningData } from '../tuning';
 import { FIXTURE_ROOM } from '../sim/delver/rooms.testdata';
 import { oilFlames } from './oilFire';
 import { moodOf } from './palaceKit';
-import { fittingsOf, madeOver, OIL_DOWN, pitLook, pitMapColour, pitSurface } from './themeLook';
+import { ROOM_STYLES } from './frostkeepKit';
+import { airOf, fittingsOf, flameColours, madeOver, OIL_DOWN, WATER_DOWN, pitLook, pitMapColour, pitSurface } from './themeLook';
 
 /** Two themes side by side (docs/plans/palace-dungeon.md): which rooms each deals, and what each makes of a Floor's lava, materials and fittings. */
 const tuning = loadTuningData();
@@ -21,18 +22,19 @@ describe('which rooms a theme deals', () => {
   const allowed = (name: string, theme: ThemeName) => byName.get(name)!.theme === theme || !!byName.get(name)!.alsoIn?.includes(theme);
 
   it('a Floor holds only rooms of its own theme, or lent to it', () => {
-    let palace = 0;
+    const dealt = { castle: 0, palace: 0, frostkeep: 0 };
     for (let seed = 1; seed <= 12; seed++)
-      for (const floor of [1, 4, 5, 6, 8]) {
+      for (const floor of [1, 4, 5, 6, 8, 9]) {
         const p = planOn(tuning, seed, floor);
-        expect(p.theme).toBe(floor >= 4 && floor <= 6 ? 'palace' : 'castle');
+        expect(p.theme).toBe(floor >= 7 ? 'frostkeep' : floor >= 4 ? 'palace' : 'castle');
         for (const name of roomsOf(p)) expect(allowed(name, p.theme!), `${name} on ${seed}/${floor}`).toBe(true);
-        if (p.theme === 'palace') palace += roomsOf(p).length;
+        dealt[p.theme as keyof typeof dealt] += roomsOf(p).length;
       }
-    expect(palace).toBeGreaterThan(36);
+    expect(dealt.palace).toBeGreaterThan(36);
+    expect(dealt.frostkeep).toBeGreaterThan(80);
   });
 
-  it('a new room of the palace\'s moves no castle Floor', () => {
+  it('a new room of the palace\'s moves no Floor of another theme', () => {
     const { floor } = tuning.delver;
     const more = [...floor.drawnRooms, { ...FIXTURE_ROOM, name: 'aaa', theme: 'palace' as const, alsoIn: undefined }].sort((a, b) => (a.name < b.name ? -1 : 1));
     const t = { ...tuning, delver: { ...tuning.delver, floor: { ...floor, drawnRooms: more } } };
@@ -88,5 +90,36 @@ describe('a palace Floor\'s look', () => {
     }
     expect(moonlit).toBeGreaterThan(0);
     expect(madeOver(source, undefined)).toBe(source);
+  });
+});
+
+describe('a frozen keep Floor\'s look', () => {
+  const { source } = floorOf(tuning, floorArenaName(1, 8))!;
+
+  it('has black water for lava, frosted iron, its own map colour and cold air, and an orange fire only at Rest', () => {
+    expect([pitLook('frostkeep'), fittingsOf('frostkeep')]).toEqual(['water', 'frost']);
+    expect(new Set(([undefined, 'castle', 'palace', 'frostkeep'] as const).map(pitMapColour)).size).toBe(4);
+    expect([airOf('castle'), airOf('palace'), airOf(undefined)]).toEqual([undefined, undefined, undefined]);
+    expect(airOf('frostkeep')).toBeDefined();
+    const warm = Object.entries(flameColours('frostkeep')).filter(([, c]) => (c >> 16) > 2 * (c & 0xff));
+    expect(warm.map(([kind]) => kind)).toEqual(['Rest']);
+  });
+
+  it('draws its water just under the rim, never under the floor that kills', () => {
+    const water = pitSurface(source, 'frostkeep');
+    let pools = 0;
+    for (const h of source.brushes) {
+      if (h.kind !== 'hazard' || h.hazard !== 'lava') continue;
+      const [x, z] = [(h.rect.x0 + h.rect.x1) / 2, (h.rect.z0 + h.rect.z1) / 2];
+      const rim = Math.min(...source.brushes.flatMap((b) => (b.kind === 'hole' && b.y > h.y && x > b.rect.x0 && x < b.rect.x1 && z > b.rect.z0 && z < b.rect.z1 ? [b.y] : [])));
+      expect(water(x, z, h.y)).toBeCloseTo(Math.max(h.y, rim - WATER_DOWN), 6);
+      pools++;
+    }
+    expect(pools).toBeGreaterThan(0);
+  });
+
+  it('has a style for each of its rooms, whose shells its kit lays, and for no other', () => {
+    const rooms = tuning.delver.floor.drawnRooms.filter((r) => r.theme === 'frostkeep').map((r) => r.name);
+    expect(Object.keys(ROOM_STYLES).sort()).toEqual([...rooms].sort());
   });
 });

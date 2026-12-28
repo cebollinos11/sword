@@ -25,6 +25,9 @@ import palace_rooms  # noqa: E402
 
 # The palace's materials share names with the others', in its kit's colours: each theme is built with its own.
 PALACE = dict(room_kit.MATERIALS)
+import frostkeep_rooms  # noqa: E402
+
+KEEP = dict(room_kit.MATERIALS)
 from room_kit import ROOT, TAU, Room, lerp, lumps, smooth, steps  # noqa: E402
 
 WARM, COLD, AMBER, CYAN, VIOLET, SPORE, PINK, EMBER, BLOOD = '#ffa050', '#7aa8ff', '#ffc070', '#58d0ff', '#b478ff', '#6cffb4', '#ff78c8', '#ff6a28', '#ff3a1c'
@@ -1571,7 +1574,7 @@ def brimstone():
     return r
 
 
-ROOMS = [gaol, crypt, greathall, cells, torture, chapel, catacombs, armoury, cellars, *palace_rooms.ROOMS, geode, grotto, maw, brimstone]
+ROOMS = [gaol, crypt, greathall, cells, torture, chapel, catacombs, armoury, cellars, *palace_rooms.ROOMS, *frostkeep_rooms.ROOMS, geode, grotto, maw, brimstone]
 
 
 def main():
@@ -1582,7 +1585,7 @@ def main():
     for make in ROOMS:
         if asked and make.__name__ not in asked:
             continue
-        room_kit.MATERIALS.clear(), room_kit.MATERIALS.update(PALACE if make in palace_rooms.ROOMS else OWN)
+        room_kit.MATERIALS.clear(), room_kit.MATERIALS.update(PALACE if make in palace_rooms.ROOMS else KEEP if make in frostkeep_rooms.ROOMS else OWN)
         for m in list(bpy.data.materials):
             m.name = 'spent'
         r = make()

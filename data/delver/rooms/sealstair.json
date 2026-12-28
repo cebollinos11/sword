@@ -1,0 +1,17 @@
+{
+  "name": "sealstair",
+  "half": [13, 13],
+  "doorways": {"e": 2, "s": 0, "w": 1},
+  "centre": [0, -8],
+  "material": "wardstone",
+  "theme": "frostkeep",
+  "brushes": [
+    {"kind":"platform","id":"floor-4-1","rect":{"x0":1,"z0":7,"x1":7,"z1":13},"top":4,"material":"wardstone"},
+    {"kind":"platform","id":"floor-4-2","rect":{"x0":7,"z0":-5,"x1":13,"z1":13},"top":4,"material":"wardstone"},
+    {"kind":"platform","id":"floor-2-1","rect":{"x0":-13,"z0":-5,"x1":-7,"z1":13},"top":2,"material":"wardstone"},
+    {"kind":"platform","id":"floor-2-2","rect":{"x0":-7,"z0":7,"x1":1,"z1":13},"top":2,"material":"wardstone"},
+    {"kind":"ramp","id":"stair-1","rect":{"x0":-13,"z0":-9,"x1":-7,"z1":-5},"lo":0,"hi":2,"up":"n","material":"wardstone"},
+    {"kind":"ramp","id":"stair-2","rect":{"x0":-7,"z0":7,"x1":1,"z1":13},"lo":2,"hi":4,"up":"e","material":"wardstone"},
+    {"kind":"block","id":"pier-1","rect":{"x0":-3,"z0":-1,"x1":3,"z1":7},"top":8}
+  ]
+}

@@ -290,6 +290,12 @@ a Hammer's with the shaft (0.3 and 0.25 of the damage). `headKeep` (0..1; Beginn
 
 It draws only as it picks a Direction with such a Weapon, and keeps no memory. Results: docs/plans/specials.md. Tests: `ai/head.test.ts`, `aiHeadKeep.test.ts`.
 
+## Stomping an enemy lying down (`stompRate` knob, 2026-12-28)
+
+`stompRate` (0..1; Beginner 0, Skilled 0.05, Expert 0.25; 0 on Easy, Normal and Hard, so the golden test holds) is rolled once per Knockdown of its target that it could Stomp (`stompDowned`, `ai/stomp.ts`): Idle, the foot lands before the target gets up (counted from what it saw a Reaction Time ago, with the walk there), safe ground up to the body, and no other enemy on its feet near enough to punish it. Rolled, it walks up to the body and Kicks; else it swings at the target as before.
+
+The Styles Aggressive and Tricky double it, Reckless and Showoff triple it. They are plain multipliers with no `min`, so a Beginner Stomps in no Style. The roll is in its memory (`AiMemory.stomp`, protocol 92). Tests: `aiStomp.test.ts`.
+
 ## Sweeping legs (`legSweepRate` knob, 2026-12-24)
 
 **Changed on 2026-12-25: far fewer sweeps, and only where one suits.** At the rates above an Expert swept with 80% of its Attacks, most of them the punish after a Block, and 8% landed: a side swing takes 29 or 30 Ticks to land and a recoil off a Block lasts 29, so the

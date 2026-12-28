@@ -99,7 +99,7 @@ export class DelverMarks {
     // (The cage is built on the first view that has one: its Prisoner's Body is the plan's, so it never changes on a Floor.)
     if (view.cage && !this.cage) this.buildCage(view.plan, view.cage);
     if (view.cage) this.cage?.setLook(view.cage.look);
-    if (view.doors && !this.doors) this.root.add((this.doors = new DoorsView(view.doors.plan, view.doors.state, glow, fittingsOf(view.plan.theme) === 'palace')).root);
+    if (view.doors && !this.doors) this.root.add((this.doors = new DoorsView(view.doors.plan, view.doors.state, glow, fittingsOf(view.plan.theme))).root);
     if (view.doors) this.doors?.setState(view.doors.state);
     this.gateState = gate;
     this.stairs?.setOpen(gate !== 'closed');
@@ -188,7 +188,7 @@ export class DelverMarks {
 
   /** The Prisoner Hall's cage, its bars to under the Hall's ceiling. */
   private buildCage(plan: FloorPlan, view: CageView): void {
-    this.cage = new PrisonerCage(view, plan.halls[view.prisoner.hall]?.top ?? view.prisoner.exit.y + 4, fittingsOf(plan.theme) === 'palace');
+    this.cage = new PrisonerCage(view, plan.halls[view.prisoner.hall]?.top ?? view.prisoner.exit.y + 4, fittingsOf(plan.theme));
     this.root.add(this.cage.root);
   }
 

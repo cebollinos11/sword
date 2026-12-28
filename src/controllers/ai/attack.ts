@@ -77,7 +77,7 @@ export function goesFor(ctx: AiContext, fighter: number, seenTick: number): bool
  * Whether to Kick `target` this Tick: at `kickRate`, when it was last seen moving and is within `kickRange`
  * (the chance is lost at `mistakeRate`), four times as readily with a drop, Lava or Water behind it, twice with a Wall to slam it into; a
  * mistimed Kick from just beyond it, within `attackRange`, is the mistake. A shield-bearer it Kicks moving or not (a Kick always knocks
- * it down), and SHIELD_KICK_RATE times as readily behind a raised shield. Never at an opponent in a Knockdown, nor, wary (`AiContext.wary`), with
+ * it down), and SHIELD_KICK_RATE times as readily behind a raised shield. Never at an opponent in a Knockdown (`stompDowned` is for that), nor, wary (`AiContext.wary`), with
  * one of its `mates` where the Kick would slide it (`allyBehind`). Draws from the generator only when a Kick is possible.
  */
 export function kicks(ctx: AiContext, state: SimState, target: Sighting, dist: number, toward: Vec2, mates: readonly Ally[]): boolean {

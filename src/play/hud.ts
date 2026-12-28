@@ -12,8 +12,9 @@ import { pickupLabels, type PickupView } from '../render/pickupView';
 import { setGrade } from './gradeLook';
 import { delverMapStatus, viewReveal } from './floorMap';
 import { FloorMapView } from './floorMapView';
-import { itemIcon, upgradeIcon, weaponIcon } from './icons';
-import { BELT_KEY_LABELS, itemLabel, pickupInfoLines } from './inventoryView';
+import { iconSpan } from './dom';
+import { itemIcon, specialIcon, upgradeIcon, weaponIcon } from './icons';
+import { BELT_KEY_LABELS, itemLabel, itemSpecial, pickupInfoLines, TRAIT_LINE } from './inventoryView';
 import { daggerCapacity, playerName, type RunBuild } from './runBuilds';
 import { disarmedLine, showLine } from './disarmedLine';
 import { ChargeRing } from './chargeRing';
@@ -837,10 +838,18 @@ export class Hud {
       if (slot.key !== key) {
         slot.key = key;
         slot.name.textContent = itemLabel(mark.text, mark.grade, mark.enchants?.length ?? 0);
+        const special = itemSpecial(tuning, mark.kind, mark.text, mark.special);
         slot.info.replaceChildren(
-          ...pickupInfoLines(tuning, mark.kind, mark.text, mark.grade, mark.enchants, mark.special).map((line) => {
+          ...pickupInfoLines(tuning, mark.kind, mark.text, mark.grade, mark.enchants, mark.special).map((line, i) => {
             const el = document.createElement('div');
             el.textContent = line;
+            // A Weapon's special move: its icon before the words.
+            if (special !== undefined && i === TRAIT_LINE) {
+              const words = document.createElement('span');
+              words.textContent = line;
+              el.className = 'special-line';
+              el.replaceChildren(iconSpan('special-icon', specialIcon(special)), words);
+            }
             return el;
           }),
         );

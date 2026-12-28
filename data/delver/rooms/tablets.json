@@ -1,0 +1,17 @@
+{
+  "name": "tablets",
+  "half": [12, 12],
+  "doorways": {"n": 1, "e": 0, "s": 0, "w": 0},
+  "centre": [0, -4],
+  "material": "wardstone",
+  "theme": "frostkeep",
+  "brushes": [
+    {"kind":"platform","id":"floor-2-1","rect":{"x0":-12,"z0":8,"x1":12,"z1":12},"top":2,"material":"wardstone"},
+    {"kind":"ramp","id":"stair-1","rect":{"x0":-12,"z0":4,"x1":-8,"z1":8},"lo":0,"hi":2,"up":"n","material":"wardstone"},
+    {"kind":"ramp","id":"stair-2","rect":{"x0":8,"z0":4,"x1":12,"z1":8},"lo":0,"hi":2,"up":"n","material":"wardstone"},
+    {"kind":"wall","id":"rack-1","a":{"x":-6,"z":6},"b":{"x":-2,"z":2},"bottom":0,"top":3},
+    {"kind":"wall","id":"rack-2","a":{"x":2,"z":6},"b":{"x":6,"z":2},"bottom":0,"top":3},
+    {"kind":"wall","id":"rack-3","a":{"x":-8,"z":-4},"b":{"x":-4,"z":-8},"bottom":0,"top":3},
+    {"kind":"wall","id":"rack-4","a":{"x":6,"z":-4},"b":{"x":10,"z":-8},"bottom":0,"top":3}
+  ]
+}

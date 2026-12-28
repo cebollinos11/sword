@@ -4,11 +4,11 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { beforeAll, describe, expect, it } from 'vitest';
 import art from '../../data/delver/roomArt.json';
-import { SIDES, type GroundPoint, type Side } from '../map/source';
+import { isFreeRamp, SIDES, type GroundPoint, type Side } from '../map/source';
 import { arenaOf } from '../sim/arena';
 import { arenaTuning, floorArenaName, floorOf } from '../sim/delver';
 import { LEVEL_RISE } from '../sim/delver/dims';
-import { loadTuningData } from '../tuning';
+import { loadTuningData, stairCount, STEP_RISE } from '../tuning';
 import { framePoint, frameSide, ROOM_FRAMES, roomFloorAt, type DrawnRoom } from '../tuning/delverRooms';
 import { clutterOf } from './delverClutter';
 import { ART_NODES, artFlames, artRooms, dressedBlocks, dressedHalls, layRoom, nodeMatrix, type DressedRoom } from './roomArt';
@@ -49,12 +49,33 @@ function offRail(a: GroundPoint, b: GroundPoint, x: number, z: number): number {
   return Math.hypot(x - a.x - dx * t, z - a.z - dz * t);
 }
 
+/** The floor as it is drawn at (x, z): on a stair the tread there, up to a riser over the slope that is walked (`mapModel.ts`), or `floor`. What lies on it is flat. */
+function stepAt(room: DrawnRoom, x: number, z: number, floor: number): number {
+  let y = floor;
+  for (const b of room.brushes) {
+    if (b.kind !== 'ramp' || isFreeRamp(b)) continue;
+    const r = b.rect;
+    // What is laid on a riser stands 1 cm proud of it.
+    const proud = 0.01;
+    if (x < r.x0 - proud || x > r.x1 + proud || z < r.z0 - proud || z > r.z1 + proud || floor < b.lo - 1e-9 || floor > b.hi + 1e-9) continue;
+    const t = { n: (z - r.z0) / (r.z1 - r.z0), s: (r.z1 - z) / (r.z1 - r.z0), e: (x - r.x0) / (r.x1 - r.x0), w: (r.x1 - x) / (r.x1 - r.x0) }[b.up];
+    const n = stairCount(b.lo, b.hi, STEP_RISE);
+    y = Math.max(y, b.lo + (Math.min(n, Math.floor(t * n + (proud * n) / (b.up === 'n' || b.up === 's' ? r.z1 - r.z0 : r.x1 - r.x0)) + 1) / n) * (b.hi - b.lo));
+  }
+  return y;
+}
+
+/** A Wall's corners, end to end. */
+const wayOf = (b: { readonly a: GroundPoint; readonly b: GroundPoint; readonly via?: readonly GroundPoint[] }): readonly GroundPoint[] => [b.a, ...(b.via ?? []), b.b];
+
 /** Whether (x, z) is in something solid at height `y`: past a wall, in a Block, or in a Platform or Ramp higher than the floor at `from`. */
 function solidAt(room: DrawnRoom, x: number, z: number, y: number, from: number): boolean {
   if (Math.abs(x) >= room.half[0] || Math.abs(z) >= room.half[1]) return true;
   if (room.brushes.some((b) => b.kind === 'block' && x >= b.rect.x0 && x <= b.rect.x1 && z >= b.rect.z0 && z <= b.rect.z1)) return true;
   // A Rail stops a Fighter as a Wall does: what is laid on and round it (a table, a pew, a tomb) is no further in the way.
   if (room.brushes.some((b) => b.kind === 'rail' && y > b.y - 0.1 && y <= b.y + b.height + 1 && offRail(b.a, b.b, x, z) < 0.06)) return true;
+  // A Wall that stands in the room (a rack, a stone, a cell's bars) is as solid, straight or bent.
+  if (room.brushes.some((b) => b.kind === 'wall' && y > b.bottom - 0.1 && y <= b.top + 1 && wayOf(b).some((q, k, way) => k > 0 && offRail(way[k - 1]!, q, x, z) < 0.06))) return true;
   const floor = roomFloorAt(room, x, z);
   return floor !== null && floor > from + 0.3 && y <= floor + 0.25;
 }
@@ -67,6 +88,14 @@ function outOf(room: DrawnRoom, p: THREE.Vector3, floor: number): number {
   for (const b of room.brushes) {
     if (b.kind !== 'block') continue;
     const d = Math.hypot(Math.max(0, b.rect.x0 - p.x, p.x - b.rect.x1), Math.max(0, b.rect.z0 - p.z, p.z - b.rect.z1));
+    if (d <= OUT) return d;
+  }
+  // So is how far it stands from a Rail or a Wall: measured, not looked for, or a post at the end of one would be missed.
+  for (const b of room.brushes) {
+    if (b.kind !== 'rail' && b.kind !== 'wall') continue;
+    const [bottom, top] = b.kind === 'rail' ? [b.y, b.y + b.height] : [b.bottom, b.top];
+    if (p.y <= bottom - 0.1 || p.y > top + 1) continue;
+    const d = Math.min(...wayOf(b).flatMap((q, k, way) => (k > 0 ? [offRail(way[k - 1]!, q, p.x, p.z)] : [])));
     if (d <= OUT) return d;
   }
   for (let d = 0; d < 2; d += 0.05)
@@ -102,10 +131,10 @@ const all = ART_NODES.filter((n) => n === 'base' || doors.some((s) => n.endsWith
     }
   });
 
-  it('are nine of a castle, twelve of a palace, and two each of a cave and hell', () => {
+  it('are twenty-three of a frozen keep, twelve of a palace, nine of a castle, and two each of a cave and hell', () => {
     const count: Record<string, number> = {};
     for (const name of Object.keys(art)) count[drawnRoom(name).theme!] = (count[drawnRoom(name).theme!] ?? 0) + 1;
-    expect(count).toEqual({ castle: 9, cave: 2, hell: 2, palace: 12 });
+    expect(count).toEqual({ castle: 9, cave: 2, frostkeep: 23, hell: 2, palace: 12 });
   });
 
   it('are textured by name, but for what is meant to be plain', () => {
@@ -123,7 +152,7 @@ const all = ART_NODES.filter((n) => n === 'base' || doors.some((s) => n.endsWith
         for (const p of surfacePoints(mesh, 0.2)) {
           if (Math.abs(p.x) >= room.half[0] || Math.abs(p.z) >= room.half[1]) continue;
           const floor = roomFloorAt(room, p.x, p.z);
-          if (floor === null || p.y <= floor + FLAT || p.y >= floor + REACH) continue;
+          if (floor === null || p.y <= stepAt(room, p.x, p.z, floor) + FLAT || p.y >= floor + REACH) continue;
           const out = outOf(room, p, floor);
           if (out < OUT + 0.01) continue;
           const key = `${(mesh.material as THREE.Material).name} at ${Math.round(p.x)}, ${Math.round(p.y)}, ${Math.round(p.z)}`;

@@ -5,7 +5,7 @@ import { flatFloors } from '../sim/delver/flat.testdata';
 import { loadTuningData, type TuningData } from '../tuning';
 import { characterSheet, characterSheetKey } from './characterSheet';
 import { itemName, relicCount, relicWords } from './loot';
-import { placeRefusal, stageRefusal, arrowWords, buyRefusalWords, canPlace, canStageCombine, combineLock, combineNote, combineOutcome, delverContextOf, inventoryLock, inventoryView, inventoryViewKey, itemInfo, itemLabel, pickupInfoLines, upgradesView, upgradesViewKey, type DelverContext, type ItemView } from './inventoryView';
+import { placeRefusal, stageRefusal, arrowWords, buyRefusalWords, canPlace, canStageCombine, combineLock, combineNote, combineOutcome, delverContextOf, inventoryLock, inventoryView, inventoryViewKey, itemInfo, itemLabel, itemSpecial, pickupInfoLines, TRAIT_LINE, upgradesView, upgradesViewKey, type DelverContext, type ItemView } from './inventoryView';
 
 const tuning = loadTuningData();
 const [W0, W1, W2] = Object.keys(tuning.weapons) as [string, string, string];
@@ -458,6 +458,14 @@ describe('a pickup\'s info (issue #159: see an item before picking it up)', () =
     expect(trait).toContain('Primed Blade');
     expect(what).toBe(`Weapon · ${weapon.damage} damage`);
     expect(words).toContain('+15% damage (+2)');
+  });
+
+  it('names the Special whose icon stands by the special move\'s line: a Weapon\'s own, else its kind\'s, and none for another item', () => {
+    expect(itemSpecial(tuning, 'weapon', 'Arming Sword')).toBe('Primed Blade');
+    expect(itemSpecial(tuning, 'weapon', 'Arming Sword', 'Flurry')).toBe('Flurry');
+    expect(pickupInfoLines(tuning, 'weapon', 'Arming Sword', 1, [], 'Flurry')[TRAIT_LINE]).toMatch(/^Flurry: /);
+    expect(itemSpecial(tuning, 'relic', 'Whetstone')).toBeUndefined();
+    expect(itemSpecial(tuning, 'key', 'Exit Key')).toBeUndefined();
   });
 
   it('says the same as the inventory screen\'s tooltip for the item', () => {

@@ -317,7 +317,7 @@ function soldierLegend(): HTMLElement {
 
 /**
  * A Delver Floor's layout painted as pixel art on parchment (`parchment.ts`), DELVER_MAP_PIXELS square: the unexplored doorways' stubs, the
- * Passages and Halls in ink, a revealed Hall's lava in orange (a castle's spiked pits dark, by `theme`), the special Halls' names (`markLabel`), then the party's arrows, big, the local one red and last.
+ * Passages and Halls in ink, a revealed Hall's lava in orange (a castle's spiked pits dark, a frozen keep's black water cold blue, by `theme`), the special Halls' names (`markLabel`), then the party's arrows, big, the local one red and last.
  */
 export function drawDelverMap(layout: DelverMapLayout, tier: number, theme?: ThemeName): HTMLCanvasElement {
   const n = DELVER_MAP_PIXELS;

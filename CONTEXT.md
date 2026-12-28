@@ -212,7 +212,7 @@ An Action in which the Fighter lifts its right knee and drives the foot out at c
 _Avoid_: Strike, boot
 
 **Stomp**:
-A Kick started with an enemy lying in a Knockdown (falling, down or rolling, not getting up) as the nearest enemy within `kick.assistAngle` of the aim and `kick.stompRange` of its body (`stompSpot`, `src/sim/actions/stomp.ts`): the same Action (`KickAction.stomp`) with its own Motion (`Stomp`). The knee comes up high, the Fighter steps in (up to `kick.stompStep`, over the legs if need be: the two bodies pass through each other meanwhile) and the foot comes down on the body, then it steps back off. It deals `kick.stompDamage` (by the same Relics as a Kick) and neither pushes nor changes the Knockdown; a Recovery Roll gets out from under it. One that misses is as open as any Kick that misses. AI Fighters do not go for it.
+A Kick started with an enemy lying in a Knockdown (falling, down or rolling, not getting up) as the nearest enemy within `kick.assistAngle` of the aim and `kick.stompRange` of its body (`stompSpot`, `src/sim/actions/stomp.ts`): the same Action (`KickAction.stomp`) with its own Motion (`Stomp`). The knee comes up high, the Fighter steps in (up to `kick.stompStep`, over the legs if need be: the two bodies pass through each other meanwhile) and the foot comes down on the body, then it steps back off. It deals `kick.stompDamage` (by the same Relics as a Kick) and neither pushes nor changes the Knockdown; a Recovery Roll gets out from under it. One that misses is as open as any Kick that misses. An AI Fighter goes for it at its difficulty's `stompRate` (a Beginner never, a Skilled one very rarely, an Expert sometimes; more in some Styles).
 _Avoid_: Curb stomp, ground kick, finisher
 
 **Shove**:
@@ -416,11 +416,11 @@ One room of a Floor, an Enclosure the generator placed, with a kind: Entrance, F
 _Avoid_: Room (the online connection), chamber (a combat term), cell (the generator's grid), node
 
 **Themed room**:
-A drawn room that a Blender model dresses (`docs/plans/room-art.md`): of a castle, a palace, a cave or a pit of hell. A Floor deals only those of its Theme (a drawn room may name more themes than its own, `alsoIn`). Its Brushes are what stops and carries a Fighter; its model only shows.
+A drawn room that a Blender model dresses (`docs/plans/room-art.md`): of a castle, a palace, a frozen keep, a cave or a pit of hell. A Floor deals only those of its Theme (a drawn room may name more themes than its own, `alsoIn`). Its Brushes are what stops and carries a Fighter; its model only shows.
 _Avoid_: biome, tileset
 
 **Theme**:
-What a Floor is built to look like (`docs/plans/castle-dungeon.md`): its stone, its kit, the drawn rooms it deals and what its Lava is drawn as. Named by tier (`delver.floor.themes`); castle for tiers 1 and 3, palace for tier 2 (`docs/plans/palace-dungeon.md`).
+What a Floor is built to look like (`docs/plans/castle-dungeon.md`): its stone, its kit, the drawn rooms it deals and what its Lava is drawn as. Named by tier (`delver.floor.themes`); castle for tier 1, palace for tier 2 (`docs/plans/palace-dungeon.md`), frozen keep (`frostkeep`) for tier 3 (`docs/plans/frozen-keep-dungeon.md`).
 _Avoid_: biome, skin
 
 **Kit**:
@@ -434,6 +434,10 @@ _Avoid_: trap, chasm
 **Burning oil**:
 What Lava is drawn as on a palace Floor: black oil with low flames, just under a pale marble kerb. It is Lava in every rule, and the Death is by Lava.
 _Avoid_: tar, fire pit
+
+**Black water**:
+What Lava is drawn as on a frozen keep Floor: near-black water with broken ice, behind a jagged pale rim with a glowing blue line under its lip. It is Lava in every rule, and the Death is by Lava.
+_Avoid_: Water (a Delver Floor has no other)
 
 **Dead end**:
 A Hall of a Floor with one Passage, other than the Entrance (`docs/plans/delver.md`, "Dead ends"). It never holds nothing: it is a Fight, Treasure, Prisoner, Rest, Stairs or Boss Hall, or it holds a **cache**. A dead end that would have been Empty is a Fight whose Warband guards a cache; one in line with the Entrance, where no Warband may stand, is Empty with a cache alone; and a dead end that is a Fight anyway holds a cache by `delver.floor.cachePercent`. The Empty share (`emptyPercent`) goes to the Halls that are not dead ends.

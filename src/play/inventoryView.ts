@@ -8,7 +8,7 @@ import { floorOf } from '../sim/delver';
 import { fullReveal } from '../sim/delver/reveal';
 import { scaleEffects } from '../sim/mods';
 import { damageMultiplier, effectMultiplier, enchantCap, RELIC_MULTIPLIERS, throwableTuning, THROWING_DAGGERS, weaponByName, type ConsumableEffect, type Grade, type TuningData, type UpgradeTuning } from '../tuning';
-import { itemIcon, upgradeIcon } from './icons';
+import { itemIcon, specialIcon, upgradeIcon } from './icons';
 import { consumableWords, relicCount, relicWords, sightWords, specialWords, weaponTrait } from './loot';
 import { gradedName } from '../render/gradeColours';
 
@@ -36,6 +36,8 @@ export interface ItemView {
   readonly icon: string;
   /** The tooltip's lines under the label: what it is (`pickupInfoLines`), then any note (why a Consumable cannot be used now, or how to use it). */
   readonly lines: readonly string[];
+  /** A Weapon's Special, whose icon stands by its line (`TRAIT_LINE`); absent for a Weapon without one and any other item. */
+  readonly special?: string;
   /** The Weapon wielded. */
   readonly marked: boolean;
 }
@@ -167,6 +169,8 @@ export interface ItemInfo {
   readonly damage: number | null;
   /** A Weapon's special move in words (`weaponTrait`); absent for any other item, empty for a Weapon without one. */
   readonly trait?: string;
+  /** The Special `trait` names: the Weapon's own, or its kind's (`itemSpecial`). */
+  readonly special?: string;
   /**
    * A Relic's (or Consumable's) effects in words, scaled by its Grade; a Weapon's `loot.effects` scaled, then its Grade damage (counted only
    * while wielded). Empty when it has none.
@@ -175,6 +179,10 @@ export interface ItemInfo {
   /** A Weapon's enchantments, one line each (`✦ Whetstone +2: +15% damage`), then how many more it may take; empty for any other item. */
   readonly enchants: readonly string[];
 }
+
+/** The Special of the item `name`: a Weapon's own (`special`), or its kind's; undefined for a Weapon without one and any other item. */
+export const itemSpecial = (tuning: Pick<TuningData, 'weapons'>, kind: ItemKind, name: string, special?: string): string | undefined =>
+  kind === 'weapon' && !isKey(name) ? (special ?? weaponByName(tuning, name).special) : undefined;
 
 /**
  * What the item `name` of Grade `grade` is and does: `kind` says whether it is a Weapon, a Throwable, or else a Relic or a Consumable (told apart by Tuning
@@ -196,7 +204,8 @@ export function itemInfo(tuning: ItemTuning, kind: ItemKind, name: string, grade
     const effects = relicWords(scaleEffects(weapon.loot?.effects ?? {}, effectMultiplier(grades, grade)));
     const room = enchantCap(grade) - enchants.length;
     const lines = [...enchants.map((e) => enchantLine(tuning, e)), ...(room > 0 && enchants.length > 0 ? [`Room for ${room} more enchantment${room === 1 ? '' : 's'}`] : [])];
-    return { kind: 'Weapon', label, damage: weapon.damage, trait: weaponTrait(special === undefined ? weapon : { ...weapon, special }), words: [effects, damage].filter(Boolean).join(', '), enchants: lines };
+    const own = itemSpecial(tuning, kind, name, special);
+    return { kind: 'Weapon', label, damage: weapon.damage, trait: weaponTrait({ ...weapon, special: own }), ...(own !== undefined && { special: own }), words: [effects, damage].filter(Boolean).join(', '), enchants: lines };
   }
   const consumable = tuning.consumables.find((c) => c.name === name);
   if (consumable) return { kind: 'Consumable', label, damage: null, words: consumableWords(consumable.effect), enchants: [] };
@@ -204,6 +213,9 @@ export function itemInfo(tuning: ItemTuning, kind: ItemKind, name: string, grade
   const words = relic ? [relicWords(scaleEffects(relic.effects, effectMultiplier(grades, grade))), sightWords(relic.sees)].filter(Boolean).join(', ') : '';
   return { kind: 'Relic', label, damage: null, words, enchants: [] };
 }
+
+/** Which of `pickupInfoLines` is a Weapon's special move, when it has a Special (`itemSpecial`): its icon stands by that line. */
+export const TRAIT_LINE = 1;
 
 /**
  * The lines a pickup's floating label shows under its name, so a Player can weigh an item before stepping on it: what it is (its kind, a Weapon's base damage), a Weapon's special move, then what it does, when it does anything.
@@ -228,7 +240,8 @@ const ACCEPTS: Readonly<Record<SlotArea, ItemKind | null>> = { weapon: 'weapon',
 function itemView(tuning: ItemTuning, kind: ItemKind, item: Item, marked: boolean, notes: readonly string[], plain = false): ItemView {
   const { name, grade } = item;
   const enchants = enchantsOf(item);
-  return { name, grade, kind, label: itemLabel(name, grade, enchants.length), shownName: name, enchants: enchants.length, sockets: kind === 'weapon' ? enchantCap(grade) : 0, icon: itemIcon(tuning, name), lines: [...pickupInfoLines(tuning, kind, name, grade, enchants, item.special, !plain), ...notes], marked };
+  const special = itemSpecial(tuning, kind, name, item.special);
+  return { name, grade, kind, label: itemLabel(name, grade, enchants.length), shownName: name, enchants: enchants.length, sockets: kind === 'weapon' ? enchantCap(grade) : 0, icon: itemIcon(tuning, name), lines: [...pickupInfoLines(tuning, kind, name, grade, enchants, item.special, !plain), ...notes], ...(special !== undefined && { special }), marked };
 }
 
 /**
@@ -448,6 +461,8 @@ export function combineOutcome(fighter: FighterState | undefined, tuning: Pick<T
 export interface SpecialOption {
   readonly slot: 'a' | 'b';
   readonly name: string;
+  /** The Special's icon, an inline SVG; absent for no special move. */
+  readonly icon?: string;
   readonly words: string;
   readonly from: string;
 }
@@ -462,7 +477,7 @@ export function specialOptions(fighter: FighterState | undefined, tuning: Pick<T
   const option = (slot: 'a' | 'b'): SpecialOption => {
     const item = choice[slot];
     const name = item.special ?? tuning.weapons[item.name]?.special;
-    return { slot, name: name ?? 'No special move', words: specialWords(name), from: labelOf(item.name, item.grade) };
+    return { slot, name: name ?? 'No special move', ...(name !== undefined && { icon: specialIcon(name) }), words: specialWords(name), from: labelOf(item.name, item.grade) };
   };
   return mainSlot(combine) === combine.a ? [option('a'), option('b')] : [option('b'), option('a')];
 }

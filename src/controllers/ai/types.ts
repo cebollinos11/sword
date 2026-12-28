@@ -284,6 +284,8 @@ export interface AiMemory {
   readonly kickRead?: KickRead;
   /** Whether it braces for the Kick coming at it (`kickBrace`); absent while none, so a memory without one is as it was. */
   readonly kickBrace?: KickBrace;
+  /** Whether it Stomps the enemy it sees lying down (`stompRate`); absent while none, so a memory without one is as it was. */
+  readonly stomp?: StompRoll;
   /** The Cartwheel Attack it is about (`cartwheelAttackRate`); absent while none, so a memory without one is as it was. */
   readonly wheelPlan?: WheelPlan;
 }
@@ -312,6 +314,13 @@ export interface KickRead {
 export interface KickBrace {
   readonly kicker: number;
   readonly brace: boolean;
+}
+
+/** The `stompRate` roll for one Knockdown of `fighter`, which lies until Tick `until`: `go` is whether it Stomps it. */
+export interface StompRoll {
+  readonly fighter: number;
+  readonly until: number;
+  readonly go: boolean;
 }
 
 /** The roll for one phase of one enemy Whirlwind: `since` (the Tick the phase began, as seen) identifies it; `read` is whether it answers. */

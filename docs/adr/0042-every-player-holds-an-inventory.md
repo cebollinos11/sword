@@ -21,6 +21,6 @@ An inventory in Duels could not be a Run's as it is: a Delver Weapon carries `lo
 ## Consequences
 
 - A Duel or a Battle nobody opens the inventory in plays exactly as before; `plainInventory.test.ts` holds it to that, for every Weapon.
-- A plain inventory is state: hashed, rolled back and sent in a resync. `PROTOCOL_VERSION` 92, so an older build cannot join a newer one.
+- A plain inventory is state: hashed, rolled back and sent in a resync. `PROTOCOL_VERSION` 93, so an older build cannot join a newer one.
 - The Format picked is remembered while the page is open, not between visits.
 - Leaving Delver for Duels gives up the Run's Random Map for the default Arena, and a Room's empty Team 1 opens to guests, so a Room opened on Delver can go on to Duels.

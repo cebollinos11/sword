@@ -102,6 +102,8 @@ export const MENU_CSS = `
 /* How to play */
 .keys { display: grid; grid-template-columns: auto 1fr; gap: 0.55rem 1.1rem; margin: 0 0 1rem; align-items: baseline; }
 .keys dt { text-align: right; white-space: nowrap; }
+.keys dd.special-line { align-self: start; align-items: flex-start; }
+.keys dt:has(+ .special-line) { align-self: start; }
 .keys dd { margin: 0; color: var(--muted); font-size: 1.2rem; }
 .menu kbd { display: inline-block; padding: 0.05rem 0.5rem; border: var(--px) solid var(--ink); border-bottom-width: calc(var(--px) * 2); background: var(--line); font: 1.15rem var(--font-body); color: var(--text); }
 .tips { margin: 0; padding-left: 1.1rem; color: var(--muted); font-size: 1.2rem; line-height: 1.3; }
@@ -165,6 +167,7 @@ export const MENU_CSS = `
 .lb-weapon svg { display: block; width: 100%; height: 100%; }
 .lb-weapon-line { display: flex; justify-content: space-between; gap: 0.5rem; margin-top: 0.5rem; font-size: 1.1rem; color: var(--muted); }
 .lb-weapon-name { color: var(--text); }
+.lb-special { margin-top: 0.4rem; font-size: 1rem; line-height: 1.15; color: var(--muted); }
 .lb-throwable-pick { margin-top: 0.6rem; }
 .lb-throwables { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.3rem; }
 .lb-throwable { display: flex; flex-direction: column; align-items: center; gap: 0.15rem; padding: 0.25rem; border: var(--px) solid var(--panel-2); background: var(--panel); color: var(--muted); font-size: 0.95rem; line-height: 1.1; }
