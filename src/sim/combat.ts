@@ -864,7 +864,8 @@ function resolveWall(out: FighterState[], c: WallContact, tuning: TuningData, em
  * Staggers it, ending the Spin, as a Hit would; on its Wind-up or Recovery it leaves the Action alone). A shield-bearer is knocked down
  * moving or not: the shield's cost, and the Kick its counter (docs/plans/sword-and-shield.md). A teammate is pushed all the same but takes no damage. The
  * push goes along the ground from kicker to defender. An invulnerable defender (`absorbs`) keeps its feet, its HP and its Action, and is pushed as far as it
- * would have been: a Kick is the answer to it, at the edge of the lava. A Kick lands once: the kicker's Action is marked `landed`, and its step forward ends.
+ * would have been: a Kick is the answer to it, at the edge of the lava. A Stomp (`KickAction.stomp`) on a Fighter lying down deals `kick.stompDamage` and
+ * pushes nobody. A Kick lands once: the kicker's Action is marked `landed`, and its step forward ends.
  */
 function resolveKick(before: readonly FighterState[], out: FighterState[], c: KickContact, defenderIntent: Intent, tuning: TuningData, emit: Emit, delve: boolean, seed: number): void {
   const attacker = before[c.attacker]!;
@@ -882,8 +883,18 @@ function resolveKick(before: readonly FighterState[], out: FighterState[], c: Ki
   // An enemy in the air is knocked down whatever it does, and so is a shield-bearer standing still; a defender already in Knockdown is only Shoved: nobody is knocked down twice.
   const knocked = (mx !== 0 || mz !== 0 || (defender.air !== undefined && attacker.team !== defender.team) || (hasShield(tuning, defender.weapon) !== undefined && !defender.lost)) && defender.action.kind !== 'Knockdown';
   const absorbed = absorbs(defender, tuning);
-  const fells = knocked && !absorbed;
   const { kick } = tuning;
+  // A Stomp on one lying down only hurts it: no push, and its Knockdown (and any chain it carries) runs on. On anyone else it is a Kick like any other.
+  if (attacker.action.stomp && defender.action.kind === 'Knockdown') {
+    const damage = attacker.team === defender.team || absorbed ? 0 : kick.stompDamage * modsOf(attacker).kickDamage * modsOf(defender).damageTaken;
+    const hurt = out[c.defender]!;
+    const wounded = wound(hurt, damage, tuning);
+    out[c.defender] = wounded;
+    rewardKill(out, c.attacker, hurt.hp, wounded.hp, tuning, delve);
+    emit({ type: 'KickLanded', attacker: c.attacker, defender: c.defender, outcome: 'Stomp', zone: c.zone, point: c.point, damage, ...(absorbed && { absorbed }) });
+    return;
+  }
+  const fells = knocked && !absorbed;
   const damage = attacker.team === defender.team || absorbed ? 0 : (knocked ? kick.knockdownDamage : kick.shoveDamage) * modsOf(attacker).kickDamage * modsOf(defender).damageTaken;
   // Steel Boots' `kickPush` lengthens the Slide over the same Ticks (a faster push); a Chain Knockdown it starts slides as ever.
   const distance = (knocked ? kick.knockdownSlide : kick.shoveSlide) * kickPushOf(attacker);

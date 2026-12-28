@@ -81,7 +81,8 @@ export function shakeFor(events: readonly SimEvent[], me: number, at?: { readonl
     } else if (e.type === 'Grab' && (e.fighter === me || e.caught === me)) impulses.push(BLOCKING);
     else if (e.type === 'ShockHit' && e.defender === me) impulses.push(e.absorbed ? BLOCKING : QUAKE_TAKEN);
     else if (e.type === 'KickLanded' && e.defender === me && e.outcome === 'Knockdown') impulses.push(KNOCKED_DOWN);
-    else if (e.type === 'KickLanded' && e.defender === me && e.outcome === 'Resisted') impulses.push(HIT_TAKEN);
+    else if (e.type === 'KickLanded' && e.defender === me && (e.outcome === 'Resisted' || e.outcome === 'Stomp')) impulses.push(HIT_TAKEN);
+    else if (e.type === 'KickLanded' && e.attacker === me && e.outcome === 'Stomp') impulses.push(HIT_DEALT);
     else if (e.type === 'PunchLanded' && e.defender === me) impulses.push(HIT_TAKEN);
     else if (e.type === 'PunchLanded' && e.attacker === me) impulses.push(HIT_DEALT);
     else if (e.type === 'ChainKnockdown' && !e.absorbed && e.fighter === me) impulses.push(steadied ? HIT_TAKEN : KNOCKED_DOWN);

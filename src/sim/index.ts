@@ -119,6 +119,7 @@ export {
   GET_UP_MOTION,
   GUARD_FROM_GET_UP,
   KICK_MOTION,
+  STOMP_MOTION,
   PUNCH_MOTION,
   punchHand,
   punchSlowed,

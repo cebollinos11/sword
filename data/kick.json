@@ -17,5 +17,10 @@
   "lungeDistance": 0.8,
   "lungeTicks": 15,
   "assistAngle": 45,
-  "assistRange": 2.5
+  "assistRange": 2.5,
+  "stompDamage": 10,
+  "stompRange": 2.2,
+  "stompStep": 1.45,
+  "stompReach": 0.78,
+  "stompRest": 0.34
 }

@@ -572,7 +572,7 @@ export function solveSkeleton(targets: PoseTargets, s: SkeletonTuning, weapon: W
   const leftHipZ = pelvisZ - halfHipZ;
   // A Motion that owns the right foot (a Kick) sets the ankle itself; otherwise it stands on the ground under the foot. The knees bend forward (and up, for a leg stretched out in front: `kneeLift`).
   const kick = targets.kickFoot;
-  if (kick) ik(rightHipX, rightHipY, rightHipZ, kick.x, kick.y, kick.z, s.thigh, s.shin, 0, 0, 1);
+  if (kick) ik(rightHipX, rightHipY, rightHipZ, kick.x, kick.y, kick.z, s.thigh, s.shin, 0, kneeLift(rightHipY, kick.y, Math.sqrt((kick.x - rightHipX) * (kick.x - rightHipX) + (kick.y - rightHipY) * (kick.y - rightHipY) + (kick.z - rightHipZ) * (kick.z - rightHipZ))), 1);
   else legIk(rightHipX, rightHipY, rightHipZ, targets.rightFoot.x, groundRight + s.ankleHeight + lift.right, targets.rightFoot.z, s);
   const rightKneeX = midX;
   const rightKneeY = midY;
@@ -607,7 +607,7 @@ export function solveSkeleton(targets: PoseTargets, s: SkeletonTuning, weapon: W
   let rightToeY = groundRight + lift.right;
   let rightToeZ = rightAnkleZ + TOE_LENGTH;
   if (kick) {
-    // A foot the Motion owns points along the shin instead.
+    // A foot the Motion owns points along the shin instead, or is flexed up from it by `flex`, the toes toward the front of the shin.
     const ax = rightAnkleX - rightKneeX;
     const ay = rightAnkleY - rightKneeY;
     const az = rightAnkleZ - rightKneeZ;
@@ -620,6 +620,13 @@ export function solveSkeleton(targets: PoseTargets, s: SkeletonTuning, weapon: W
       dx = ax * inv;
       dy = ay * inv;
       dz = az * inv;
+    }
+    if (kick.flex !== undefined) {
+      const c = Math.cos(kick.flex * DEG);
+      const sn = Math.sin(kick.flex * DEG);
+      const y = dy * c + dz * sn;
+      dz = dz * c - dy * sn;
+      dy = y;
     }
     rightToeX = rightAnkleX + dx * TOE_LENGTH;
     rightToeY = rightAnkleY + dy * TOE_LENGTH;

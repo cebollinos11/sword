@@ -87,7 +87,8 @@ export function updateAction(f: FighterState, intent: Intent, ctx: ActionContext
 export { attackSweepLive, attackTimings, attackMotionName, shieldLowering, type AttackTimings } from './attack';
 export { advanceBlockImpact, applyBlockImpact, applyGuard, blockMotionName, blocksAttack, guardDirection, guardsAgainst, impactDirection, roughlyFaces, shieldRaised, startBlockImpact } from './block';
 export { IDLE_ACTION, IDLE_MOTION, idleMotionFor, isIdleMotion, LAND_SOFT_MOTION, SHEATHED_IDLE_MOTION, SHEATHED_RUN_MOTION } from './idleAction';
-export { KICK_MAX_CROUCH, KICK_MOTION, kickSweepLive, kickTimings, type KickTimings } from './kick';
+export { KICK_MAX_CROUCH, KICK_MOTION, STOMP_MOTION, kickSweepLive, kickTimings, type KickTimings } from './kick';
+export { stompsOver, stompSpot } from './stomp';
 export { advancePunchSlow, PUNCH_MOTION, punchHand, punchMotionName, punchSlowed, punchSweepLive, punchTimings, unarmed, type PunchTimings } from './punch';
 import { updateCharge } from './wave';
 export { waveArmTicks, waveSpecialOf } from './wave';

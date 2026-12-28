@@ -79,7 +79,7 @@ export type { ArenaGeometry, ArenaPoint, ArenaSelection, SpawnPoint, WalkSurface
 export { parseArena, stairCount, stairHeight, STEP_RISE, surfacePlane } from './arena';
 export type { Connector, Kit, Piece, PieceId, PieceSurface, PieceWall, Side, Skirt } from './kit';
 export { parseKit, PIECE_IDS } from './kit';
-export type { BodyTarget, Ease, FootPlant, HandTarget, HipTarget, Motion, OffHandTarget, Path, PoseKey, PoseKeyChannel, TorsoTarget } from './motion';
+export type { BodyTarget, Ease, FootPlant, HandTarget, HipTarget, KickFootTarget, Motion, OffHandTarget, Path, PoseKey, PoseKeyChannel, TorsoTarget } from './motion';
 export { EASES, PATHS, POSE_KEY_CHANNELS, linksIdle, motionFileName, parseMotion, serializeMotion } from './motion';
 export type { OffHandGrip, SheatheSlot, WeaponBlockImpact, WeaponGrip, WeaponHeavyBlow, WeaponLoot, WeaponLook, WeaponSheathe, WeaponShield, WeaponSpinUp, WeaponTempo, WeaponTuning } from './weapon';
 export { attackDirection, isHeavyBlow, isHeavyHit, NO_HEAVY_BLOW, parseWeapon, serializeWeapon, SHEATHE_SLOTS, spinUpChargeTicks, spinUpSpeed, UNIT_TEMPO, WHIRL_TURNS_PER_SECOND, whirlTurns, WEAPON_GRIPS, WEAPON_LOOKS, weaponFileName } from './weapon';
@@ -296,7 +296,7 @@ export interface KickTuning {
   readonly wallSlamDamage: number;
   /** ...and how fast (m/s), straight into the Wall, it must still be going. */
   readonly wallSlamSpeed: number;
-  /** Extra Recovery Ticks a Kick that landed nothing holds its pose for. */
+  /** Extra Recovery Ticks a Kick that landed nothing takes: its Recovery Motion plays that much slower. */
   readonly whiffRecovery: number;
   /** Padding (m) around the kicking leg's segment when it is swept against Hit Zones. */
   readonly legRadius: number;
@@ -316,6 +316,16 @@ export interface KickTuning {
   readonly assistAngle: number;
   /** ...and no further away than this (m, pelvis to pelvis along the ground). */
   readonly assistRange: number;
+  /** Damage of a Stomp (a Kick started at an enemy lying in a Knockdown). */
+  readonly stompDamage: number;
+  /** How far away (m, along the ground) the body of an enemy lying down is Stomped rather than Kicked. */
+  readonly stompRange: number;
+  /** The furthest (m) a Stomp steps in, as the foot comes down, to land it on the body. */
+  readonly stompStep: number;
+  /** How far ahead of the Fighter (m) the Stomp Motion brings the foot down: it steps in until the body is this close. */
+  readonly stompReach: number;
+  /** The height (m) the ankle of a Stomp that landed rests at, on top of the body instead of through it. */
+  readonly stompRest: number;
 }
 
 /**
@@ -1297,6 +1307,11 @@ function parseKick(raw: unknown): KickTuning {
     lungeTicks: wholeTicks(k, 'lungeTicks', 'kick'),
     assistAngle: nonNegativeNumber(k, 'assistAngle', 'kick'),
     assistRange: nonNegativeNumber(k, 'assistRange', 'kick'),
+    stompDamage: nonNegativeNumber(k, 'stompDamage', 'kick'),
+    stompRange: nonNegativeNumber(k, 'stompRange', 'kick'),
+    stompStep: nonNegativeNumber(k, 'stompStep', 'kick'),
+    stompReach: positiveNumber(k, 'stompReach', 'kick'),
+    stompRest: nonNegativeNumber(k, 'stompRest', 'kick'),
   };
 }
 

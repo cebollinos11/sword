@@ -165,14 +165,14 @@ export interface HitEvent {
 
 /**
  * A Kick's leg sweep connected: a Knockdown (the victim moved, or bears a shield)
- * or a Shove (it gave no movement input, or was already down). Teammates take no damage.
+ * a Stomp (a Kick brought down on one already down) or a Shove (it gave no movement input, or was already down). Teammates take no damage.
  */
 export interface KickLandedEvent {
   readonly type: 'KickLanded';
   readonly attacker: number;
   readonly defender: number;
   /** `Resisted`: it would have been a Knockdown, but the defender kept its feet (`KnockdownResistedEvent`): the Knockdown's damage, no push. */
-  readonly outcome: 'Shove' | 'Knockdown' | 'Resisted';
+  readonly outcome: 'Shove' | 'Knockdown' | 'Resisted' | 'Stomp';
   readonly zone: HitZone;
   /** World-space contact point. */
   readonly point: Vec3;

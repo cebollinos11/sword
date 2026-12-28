@@ -54,6 +54,7 @@ describe('EditorSession', () => {
       'StaggerOverhead',
       'StaggerRight',
       'StaggerThrust',
+      'Stomp',
       'SuplexHeldCarry',
       'SuplexHeldLift',
       'SuplexHeldThrow',
