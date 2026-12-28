@@ -59,7 +59,7 @@ Agreed with the user, who asked for a new roster now that there are more Bodies,
 | Cutthroat | snake 1 × 0.85 | Dagger | Skirmisher | Fuma Shuriken | 42 | ×0.45 | Throwable Bandolier |
 | Halberdier | asturian 1.1 × 1.1 | Halberd | Balanced | Throwing Spear | 60 | ×0.46 | Throwable Bandolier |
 | Ranger | ranger 1.05 × 0.9 | Twin Swords | Skirmisher + Watchful | no (its hands are full) | 50 | ×0.5 |  |
-| Pugilist | brawler 1.1 × 1.15 | none (unarmed) | Aggressive + Armored | no | 70 | ×0.65 | Steel Boots |
+| Pugilist | brawler 1.1 × 1.15 | none (unarmed) | Aggressive + Armored | no | 70 | ×0.4 | Steel Boots |
 
 ### Rare
 | Troop | Body, height × thickness | Weapon + Special | Style + Quirks | Throws | HP | Damage | Relics, tiers |
@@ -133,7 +133,7 @@ Troop Rarity (2026-11-27): common are Goblin and Ork; uncommon are Sellsword, Br
 
 The Styles and Quirks (Dumb, Slow, Hopper) are the roster pass of docs/plans/enemy-behaviours.md (Stage 6, 2026-11-26); the Bosses keep their own Style and no Quirks.
 
-**Unarmed Prefabs** (2026-12-23): a Prefab with `unarmed: true` names no Weapon. Its look is its Body with empty hands, so the Pugilist and the Bruiser may share the brawler. Its Soldiers are Weaponless (`FighterState.noWeapon`): always Sheathed, they run, Punch and Kick, never Block, and nothing they do can be Blocked. `weapon` is then the roster's first, which only names the Motions they play. Their AI is `src/controllers/ai/unarmed.ts`. The Pugilist's Punch does 15 (`punch.damage` 10 × its damage Mod 1.5; the user's call, 2026-12-23), before the Hit Zone multiplier.
+**Unarmed Prefabs** (2026-12-23): a Prefab with `unarmed: true` names no Weapon. Its look is its Body with empty hands, so the Pugilist and the Bruiser may share the brawler. Its Soldiers are Weaponless (`FighterState.noWeapon`): always Sheathed, they run, Punch and Kick, never Block, and nothing they do can be Blocked. `weapon` is then the roster's first, which only names the Motions they play. Their AI is `src/controllers/ai/unarmed.ts`. The Pugilist's Punch does 4 (`punch.damage` 10 × its damage Mod 0.4; lowered from 0.65 on 2026-12-28, as it dealt far more than any other uncommon), before the Hit Zone multiplier.
 
 Every Weapon is used: Arming Sword, Dagger, Flail, Halberd, Longsword, Quarterstaff and Sledge Hammer. A Variant's Mods default to its Prefab's, and then to the generic soldier's half damage (`battle.soldier.mods`). The Bosses wear none, as before. The old templates were mapped to skills: Levy to Beginner, Halberdier to Skilled, Swordsman and Brute to Expert.
 

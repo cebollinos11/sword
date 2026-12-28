@@ -76,7 +76,7 @@
     { "name": "Ranger", "body": "ranger", "weapon": "Twin Swords", "size": [1.05, 0.9], "rarity": "uncommon", "style": "Skirmisher", "quirks": ["Watchful"], "variants": [
       { "difficulty": "Skilled", "hp": 50 }
     ] },
-    { "name": "Pugilist", "body": "brawler", "unarmed": true, "size": [1.1, 1.15], "rarity": "uncommon", "style": "Aggressive", "quirks": ["Armored", "NoThrow"], "mods": { "damage": 0.65 }, "variants": [
+    { "name": "Pugilist", "body": "brawler", "unarmed": true, "size": [1.1, 1.15], "rarity": "uncommon", "style": "Aggressive", "quirks": ["Armored", "NoThrow"], "mods": { "damage": 0.4 }, "variants": [
       { "difficulty": "Skilled", "hp": 70, "relics": ["Steel Boots"] }
     ] },
     { "name": "Cinder", "body": "cinder", "weapon": "Sledge Hammer", "special": "Hellfire", "size": [1.15, 1.1], "rarity": "rare", "minTier": 2, "style": "Reckless", "quirks": ["Armored", "NoThrow", "Eager"], "mods": { "damage": 0.65 }, "variants": [
