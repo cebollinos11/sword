@@ -323,7 +323,7 @@ export interface BeltItem {
 
 /**
  * The items on Fighter `me`'s belt, in slot order (empty slots and slots past the belt's size left out), each with the key that uses it
- * (`BELT_KEY_LABELS`, the Local Controller's `BELT_KEYS`). Empty outside a Run (no inventory). Pure, render only.
+ * (`BELT_KEY_LABELS`, the Local Controller's `BELT_KEYS`). Empty for a Fighter with no inventory. Pure, render only.
  */
 export function beltItems(match: MatchState, tuning: TuningData, me: number): BeltItem[] {
   const inv = match.duel.fighters[me]?.inventory;
