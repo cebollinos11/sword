@@ -559,6 +559,8 @@ export interface CameraTuning {
   readonly orbitDistance: number;
   /** Orbit camera: height (m) above the floor. */
   readonly orbitHeight: number;
+  /** Fall Shot: how long (s) the camera stays with the player's own fallen Fighter before it goes on to watch the others, and the cards to choose whom to come back as stay off it (0: not at all). */
+  readonly fallSeconds: number;
   /** Final Blow Shot: seconds of the Duel shown before the last Fighter falls... */
   readonly finalBlowLead: number;
   /** ...and after it. */
@@ -1694,6 +1696,7 @@ function parseCamera(cam: Record<string, unknown>): TuningData['camera'] {
     lookHeight: finiteNumber(cam, 'lookHeight', 'camera'),
     orbitDistance: positiveNumber(cam, 'orbitDistance', 'camera'),
     orbitHeight: positiveNumber(cam, 'orbitHeight', 'camera'),
+    fallSeconds: nonNegativeNumber(cam, 'fallSeconds', 'camera'),
     finalBlowLead: finiteNumber(cam, 'finalBlowLead', 'camera'),
     finalBlowTail: positiveNumber(cam, 'finalBlowTail', 'camera'),
     finalBlowSpeed: positiveNumber(cam, 'finalBlowSpeed', 'camera'),

@@ -6,6 +6,7 @@
   "lookHeight": 1.3499999999999999,
   "orbitDistance": 7,
   "orbitHeight": 5,
+  "fallSeconds": 2,
   "finalBlowLead": 0.35,
   "finalBlowTail": 0.55,
   "finalBlowSpeed": 0.3,
