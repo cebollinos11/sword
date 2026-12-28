@@ -360,6 +360,10 @@ _Avoid_: Death animation, death Motion
 When the last Fighter of a Team falls, the view cuts to a camera close to the fallen Fighter (and its killer, if near) that replays the Duel from a moment before the blow (`camera.finalBlowLead`) to a moment after (`camera.finalBlowTail`) in slow motion (`camera.finalBlowSpeed`), spinning slowly around it, letterboxed. Render only: it replays Ticks the game already showed while the Match runs on into the pause before the next Duel (`match.interDuelSeconds`, long enough to hold it), and never changes an outcome. In a Run it plays on the party's wipe (a Defeat).
 _Avoid_: Kill cam
 
+**Fall Shot**:
+When the player's own Fighter falls while the fight goes on (in a team Duel, a Run, as a traitor or in a Battle), the camera stays with it: it draws back without a cut to an orbit round the body and its killer (if within 6 m), turned with the mouse, for `camera.fallSeconds` (2), then flies on to the ally it watches (`src/render/fallShot.ts`). In a Battle it stays until the flyby to the Soldier the Player takes over. The cards to choose whom to come back as (a Battle's Troops, a traitor's enemy types) and the traitor's Floor Map wait those seconds, so they do not cover the body; the number keys and `M` work meanwhile. In real time. Render only. When the fall ends the Duel, the Final Blow Shot plays instead.
+_Avoid_: Kill cam, death cam
+
 **Bind Shot**:
 While the player's own Fighter is in a Bind, either side of it, its third-person camera swings round to a low view from the side of the two (`camera.bindDistance`, `bindHeight`, `bindAngle`; 0 distance turns it off), and back behind it as the Weapon is torn away, home before it can act (`src/render/bindCamera.ts`). With no room to swing on either side (a Passage) it stays behind; a Bind that ends early (a blow, a Death) sends it back at once. In real time, with no cut. Render only: the player's aim stays where the mouse points. In first person the view stays in the head, and nobody else's camera moves.
 _Avoid_: Cutscene, disarm cam
