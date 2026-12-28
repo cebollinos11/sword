@@ -3,7 +3,7 @@
  * `pathIsSafe`), a move turned aside onto safe ground (`safeMove`), keeping off Lava's edge (`edgeKeep`), and stepping
  * round a Fighter in its way (`sidestep`).
  */
-import { type Airborne, blockedAt, deadlyGround, type FighterState, groundBelow, inDuel, type Intent, jumpArcFrom, navMesh, navPolygon, type SimState, type Vec2, type Vec3 } from '../../sim';
+import { type Airborne, blockedAt, deadlyGround, type FighterState, groundBelow, inDuel, type Intent, jumpArcFrom, navMesh, navPolygon, type SimState, type Vec2, type Vec3, wallCrossing } from '../../sim';
 import { parseFloorArena } from '../../sim/delver';
 import type { ArenaGeometry, TuningData } from '../../tuning';
 import type { Sighting } from './types';
@@ -249,6 +249,18 @@ export function hazardBehind(ctx: AiContext, state: SimState, target: Pick<Fight
     if (g === null || target.y - g.y > ctx.tuning.fall.safeHeight * 0.5 || deadlyGround(arena, x, z, g.y)) return true;
   }
   return false;
+}
+
+/** How far (m) before `target` a Wall may stand for a Kick to slam it there: most of its Knockdown's Slide is still to come. */
+const WALL_NEAR = 1;
+
+/** Whether a Kick along `dir` would drive `target` into a Wall (a Wall Slam). */
+export function wallBehind(ctx: AiContext, state: SimState, target: Pick<FighterState, 'position' | 'y'>, dir: Vec2): boolean {
+  const { arena, tuning } = world(ctx, state);
+  const y = target.y + tuning.fighter.height / 2;
+  const { x, z } = target.position;
+  const far = tuning.fighter.radius + WALL_NEAR;
+  return wallCrossing({ x, y, z }, { x: x + dir.x * far, y, z: z + dir.z * far }, arena) !== null;
 }
 
 /** The eight compass directions (unit vectors) `edgeKeep` looks along. */

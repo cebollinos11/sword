@@ -6,6 +6,8 @@
   "knockdownSlideTicks": 24,
   "shoveSlideTicks": 6,
   "knockdownTicks": 60,
+  "wallSlamDamage": 10,
+  "wallSlamSpeed": 3,
   "whiffRecovery": 24,
   "legRadius": 0.08,
   "rollDistance": 1.6,

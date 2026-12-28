@@ -756,6 +756,14 @@ export function soundCues(events: readonly SimEvent[], now?: SimState, tuning?: 
         cues.push({ sound: 'Hit', defender: e.defender, zone: 'torso', strength: hitStrength(e.damage), by: 'Kick', at: e.point });
         cues.push({ sound: 'Quake', fighter: e.defender, small: true, at: e.point });
         break;
+      case 'WallSlam':
+        if (e.absorbed || e.damage <= 0) {
+          cues.push(e.absorbed ? { sound: 'Absorb', defender: e.defender, at: e.point } : { sound: 'Knockdown', fighter: e.defender, at: e.point });
+          break;
+        }
+        cues.push({ sound: 'Hit', defender: e.defender, zone: 'torso', strength: hitStrength(e.damage), by: 'Kick', at: e.point });
+        cues.push({ sound: 'Quake', fighter: e.defender, small: true, at: e.point });
+        break;
       case 'HoldPhase':
         if (e.phase === 'Wind-up') {
           const special = tuning?.specials.specials[e.name];

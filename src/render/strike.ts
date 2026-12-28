@@ -93,7 +93,7 @@ export function strikesOf(tick: number, events: readonly SimEvent[], stop: HitSt
       const shove = e.outcome === 'Shove';
       const { x, z } = push?.(e.attacker, e.defender) ?? { x: 0, z: 0 };
       out.set(e.defender, { tick, freeze: KICK_RINGS, flash: shove ? SHOVE_FLASH : KICK_FLASH, shudder: shove ? SHOVE_SHUDDER : HEAVY_SHUDDER, x, z });
-    } else if (e.type === 'ShockHit' || e.type === 'Slam') {
+    } else if (e.type === 'ShockHit' || e.type === 'Slam' || e.type === 'WallSlam') {
       // The ground heaves under it, or it comes down on it: a blade's blow on the same Tick keeps its own strike.
       if (e.damage <= 0 || out.has(e.defender)) continue;
       out.set(e.defender, { tick, freeze: (e.type === 'Slam' ? stop?.heavy : stop?.hit) ?? NO_FREEZE, flash: KICK_FLASH, shudder: HEAVY_SHUDDER, ...(push?.(e.attacker, e.defender) ?? { x: 0, z: 0 }) });

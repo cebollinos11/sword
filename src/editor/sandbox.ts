@@ -1028,6 +1028,7 @@ saved ${file} (${result})`),
         if (e.type === 'HoldEnd') return `${e.tick} F${e.fighter} ${e.dropped ? 'drops' : 'throws'} F${e.released}`;
         if (e.type === 'Hooked') return `${e.tick} F${e.fighter} hooks F${e.caught}`;
         if (e.type === 'HookEnd') return `${e.tick} F${e.fighter} ${e.dropped ? 'loses' : 'has hauled in'} F${e.released}`;
+        if (e.type === 'WallSlam') return `${e.tick} Wall Slam F${e.defender} (F${e.attacker}'s) −${e.damage.toFixed(1)}`;
         if (e.type === 'Slam') return `${e.tick} Throw ${e.attacker}→${e.defender} lands −${e.damage.toFixed(1)}`;
         if (e.type === 'Shockwave') return `${e.tick} F${e.fighter} shakes the ground`;
         if (e.type === 'ShockHit') return `${e.tick} Shock ${e.attacker}→${e.defender} −${e.damage.toFixed(1)}`;

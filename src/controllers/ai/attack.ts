@@ -7,7 +7,7 @@ import type { Ally, Beat, Sighting, TeamView } from './types';
 import { SWING_IN, SWING_IN_HOLD, THRUST_REACH, ZERO } from './constants';
 import { type AiContext, attacksOf, blend, chance, circling, closeStep, defenceless, guardOf, pick, random, randomAttack, swingReach } from './context';
 import { ownTimings } from './sight';
-import { hazardBehind, safeMove } from './safety';
+import { hazardBehind, safeMove, wallBehind } from './safety';
 import { allyBehind, allyInLine, narrowLine } from './team';
 import { ballBand, spinAim, spinOn } from './spin';
 import { unpinch } from './footwork';
@@ -75,7 +75,7 @@ export function goesFor(ctx: AiContext, fighter: number, seenTick: number): bool
 
 /**
  * Whether to Kick `target` this Tick: at `kickRate`, when it was last seen moving and is within `kickRange`
- * (the chance is lost at `mistakeRate`), four times as readily with a drop, Lava or Water behind it; a
+ * (the chance is lost at `mistakeRate`), four times as readily with a drop, Lava or Water behind it, twice with a Wall to slam it into; a
  * mistimed Kick from just beyond it, within `attackRange`, is the mistake. A shield-bearer it Kicks moving or not (a Kick always knocks
  * it down), and SHIELD_KICK_RATE times as readily behind a raised shield. Never at an opponent in a Knockdown, nor, wary (`AiContext.wary`), with
  * one of its `mates` where the Kick would slide it (`allyBehind`). Draws from the generator only when a Kick is possible.
@@ -89,9 +89,9 @@ export function kicks(ctx: AiContext, state: SimState, target: Sighting, dist: n
   // Wary (the party's AIs), never into a mate: its Knockdown would knock the mate down too.
   if (ctx.wary && allyBehind(ctx, mates, target, toward)) return false;
   if (dist > kickRange) return random(ctx) < kickRate * mistakeRate;
-  const ringOut = ctx.skill.footwork > 0 && hazardBehind(ctx, state, target, toward);
+  const behind = ctx.skill.footwork <= 0 ? 1 : hazardBehind(ctx, state, target, toward) ? 4 : wallBehind(ctx, state, target, toward) ? 2 : 1;
   const turtle = raisedShield(ctx, target) ? SHIELD_KICK_RATE : 1;
-  return random(ctx) < Math.min(1, kickRate * (1 - mistakeRate) * (ringOut ? 4 : 1) * turtle);
+  return random(ctx) < Math.min(1, kickRate * (1 - mistakeRate) * behind * turtle);
 }
 
 /** An Attack to make: its Direction, and whether it is a leg sweep. */

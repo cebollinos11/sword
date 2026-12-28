@@ -1,6 +1,6 @@
 import type { HitZone } from '../tuning';
 import type { Direction } from './intent';
-import type { AttackPhase, DeathCause, Hand, HoldPhase, KnockdownPhase, StaggerCause, WhirlwindPhase, WaveState } from './state';
+import type { AttackPhase, DeathCause, Hand, HoldPhase, KnockdownPhase, StaggerCause, Vec2, WhirlwindPhase, WaveState } from './state';
 import type { Vec3 } from './vec';
 
 /**
@@ -100,6 +100,21 @@ export interface SlamEvent {
   /** World-space point: the ground it landed on. */
   readonly point: Vec3;
   readonly damage: number;
+  readonly absorbed?: Absorbed;
+}
+
+/** A knocked-down Fighter was driven into a Wall (`src/sim/wallSlam.ts`): a blow of `attacker`'s, who started the push (`damage` 0: a teammate). */
+export interface WallSlamEvent {
+  readonly type: 'WallSlam';
+  readonly attacker: number;
+  readonly defender: number;
+  /** World-space point: where its body met the Wall. */
+  readonly point: Vec3;
+  /** Out of the Wall, along the ground (unit). */
+  readonly normal: Vec2;
+  readonly damage: number;
+  /** It was thrown by a hold, or bowled over by one that was (`FighterState.bowled`). */
+  readonly thrown?: true;
   readonly absorbed?: Absorbed;
 }
 
@@ -542,13 +557,13 @@ export interface RageReadyEvent {
  * Everything observable that happened during one Tick, in order. Add new
  * members to this union; consumers switch on `type`.
  */
-export type SimEvent = HookedEvent | HookEndEvent | AttackPhaseEvent | CastPhaseEvent | HoldPhaseEvent | GrabEvent | HoldEndEvent | SlamEvent | ShockwaveEvent | ShockHitEvent | BindEvent | EffectEvent | LifeStealEvent | KickPhaseEvent | PunchPhaseEvent | WhirlwindPhaseEvent | WhirlwindArmedEvent | KnockdownPhaseEvent | DeathEvent | HitEvent | KickLandedEvent | PunchLandedEvent | ChainKnockdownEvent | KnockdownResistedEvent | DaggerThrownEvent | WaveChargeEvent | WaveSentEvent | WaveBrokenEvent | DaggerStuckEvent | DaggerBouncedEvent | DaggerHitEvent | SoldierHitEvent | DaggerBlockedEvent | BlockEvent | WallStrikeEvent | ChamberEvent | StaggerEvent | PoiseEvent | RageDeniedEvent | RageReadyEvent | FeintEvent | StepEvent | JumpEvent | LandEvent | SheathedEvent | DrawnEvent | DisarmedEvent | PrimedEvent | WeaponRecoveredEvent | DuelEndEvent;
+export type SimEvent = HookedEvent | HookEndEvent | AttackPhaseEvent | CastPhaseEvent | HoldPhaseEvent | GrabEvent | HoldEndEvent | SlamEvent | WallSlamEvent | ShockwaveEvent | ShockHitEvent | BindEvent | EffectEvent | LifeStealEvent | KickPhaseEvent | PunchPhaseEvent | WhirlwindPhaseEvent | WhirlwindArmedEvent | KnockdownPhaseEvent | DeathEvent | HitEvent | KickLandedEvent | PunchLandedEvent | ChainKnockdownEvent | KnockdownResistedEvent | DaggerThrownEvent | WaveChargeEvent | WaveSentEvent | WaveBrokenEvent | DaggerStuckEvent | DaggerBouncedEvent | DaggerHitEvent | SoldierHitEvent | DaggerBlockedEvent | BlockEvent | WallStrikeEvent | ChamberEvent | StaggerEvent | PoiseEvent | RageDeniedEvent | RageReadyEvent | FeintEvent | StepEvent | JumpEvent | LandEvent | SheathedEvent | DrawnEvent | DisarmedEvent | PrimedEvent | WeaponRecoveredEvent | DuelEndEvent;
 
-/** The blow this Tick that last struck Fighter `fighter` (a Hit, Kick, Punch, Throwing Dagger, a cast's shock, a throw's Landing, or a Chain Knockdown) and whose it was: a Chain Knockdown's is the Fighter's whose blow started it. */
+/** The blow this Tick that last struck Fighter `fighter` (a Hit, Kick, Punch, Throwing Dagger, a cast's shock, a throw's Landing, a Wall Slam, or a Chain Knockdown) and whose it was: a Chain Knockdown's is the Fighter's whose blow started it. */
 export function lastBlow(events: readonly SimEvent[], fighter: number): { readonly by: number; readonly blow: SimEvent } | null {
   let last: { by: number; blow: SimEvent } | null = null;
   for (const b of events) {
-    if ((b.type === 'Hit' || b.type === 'KickLanded' || b.type === 'PunchLanded' || b.type === 'ShockHit' || b.type === 'Slam') && b.defender === fighter) last = { by: b.attacker, blow: b };
+    if ((b.type === 'Hit' || b.type === 'KickLanded' || b.type === 'PunchLanded' || b.type === 'ShockHit' || b.type === 'Slam' || b.type === 'WallSlam') && b.defender === fighter) last = { by: b.attacker, blow: b };
     else if (b.type === 'ChainKnockdown' && b.fighter === fighter) last = { by: b.source, blow: b };
     else if (b.type === 'DaggerHit' && b.defender === fighter) last = { by: b.thrower, blow: b };
   }
