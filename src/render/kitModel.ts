@@ -114,6 +114,7 @@ export function kitGeometries(pieces: readonly KitPiece[], kit: Kit, tones: Retu
     geometry.setAttribute('position', new THREE.BufferAttribute(o.position, 3));
     geometry.setAttribute('normal', new THREE.BufferAttribute(o.normal, 4, true));
     geometry.setAttribute('color', bucket === 'glow' ? new THREE.BufferAttribute(o.colour, 3) : new THREE.BufferAttribute(o.colour, 4, true));
+    geometry.computeBoundingBox();
     geometry.computeBoundingSphere();
     meshes.set(bucket, geometry);
   }
@@ -157,6 +158,27 @@ export function themeKitModel(theme: ThemeName, regions: readonly KitRegion[], g
     })
     .catch((e: unknown) => console.error(`Theme kit "${theme}" failed to load`, e));
   return { group, loaded };
+}
+
+const frustum = new THREE.Frustum();
+const viewProjection = new THREE.Matrix4();
+const view = new THREE.Box3();
+const corner = new THREE.Vector3();
+const world = new THREE.Box3();
+/** Leave out of the next drawing what of `group` (a kit, or modelled rooms) is out of `camera`'s sight, by each part's box: a Hall is wide and flat, so the sphere three.js tests by itself also takes in Halls beside the view and behind it. A box can pass every side of the view and still lie off its corner, so the view's own box is tried too. */
+export function cullRooms(group: THREE.Object3D, camera: THREE.Camera): void {
+  camera.updateMatrixWorld();
+  group.updateWorldMatrix(true, true);
+  frustum.setFromProjectionMatrix(viewProjection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+  view.makeEmpty();
+  for (let k = 0; k < 8; k++) view.expandByPoint(corner.set(k & 1 ? 1 : -1, k & 2 ? 1 : -1, k & 4 ? 1 : -1).unproject(camera));
+  group.traverse((o) => {
+    if (!(o instanceof THREE.Mesh)) return;
+    const geometry = o.geometry as THREE.BufferGeometry;
+    if (!geometry.boundingBox) geometry.computeBoundingBox();
+    world.copy(geometry.boundingBox!).applyMatrix4(o.matrixWorld);
+    o.visible = view.intersectsBox(world) && frustum.intersectsBox(world);
+  });
 }
 
 /** Lay its theme's kit over `floor` into `model`, the `pillars` it draws plain stone until it is read. Resolves once it is in. */

@@ -6,6 +6,7 @@
  * "opening" it is only the door drawn open (the freed Companion steps out at the cage's exit, outside the door).
  */
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { companionFighter, KNOCKDOWN_MOTION, secondsToTicks, type FighterState, type SimState } from '../sim';
 import { cageFacing } from '../sim/delverPrisoner';
 import { initialGait } from '../sim/gait';
@@ -200,6 +201,8 @@ export class PrisonerCage {
     for (const y of [y0 + BAND / 2, y0 + height / 2, y0 + height - BAND]) flat(this.door, local(0), local(DOOR_WIDE), y);
     // The swing's sign: outward, toward the Hall.
     this.swingSign = Math.sign(into.x * across.z - into.z * across.x) || 1;
+    // One mesh for the cage and one for its door, not one a bar.
+    for (const g of [this.root, this.door]) this.merge(g, iron);
     this.root.add(this.door);
     // The cage's floor.
     const stone = this.own(new THREE.MeshLambertMaterial({ color: FLOOR_COLOR, flatShading: true }));
@@ -234,6 +237,19 @@ export class PrisonerCage {
     if (this.look !== 'Opened' || this.open >= 1) return;
     this.open = doorSwing(this.open, this.look, seconds);
     this.show();
+  }
+
+  /** `group`'s own meshes, all of `material`, as one. */
+  private merge(group: THREE.Group, material: THREE.Material): void {
+    const meshes = group.children.filter((c): c is THREE.Mesh => c instanceof THREE.Mesh);
+    const parts = meshes.map((m) => {
+      m.updateMatrix();
+      return (m.geometry as THREE.BufferGeometry).clone().applyMatrix4(m.matrix);
+    });
+    const all = this.own(mergeGeometries(parts));
+    for (const p of parts) p.dispose();
+    group.remove(...meshes);
+    group.add(new THREE.Mesh(all, material));
   }
 
   private show(): void {

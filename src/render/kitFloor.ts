@@ -5,6 +5,7 @@
  */
 import type { DraftMap } from '../map/compile';
 import { inEnclosure, type BlockBrush, type Brush, type EnclosureBrush, type Rect } from '../map/source';
+import { floorCages } from './floorCages';
 import type { FloorDoor } from '../sim/delver/doors';
 import type { DelverHallKind, FloorPlan } from '../sim/delver/plan';
 import type { ThemeName } from '../sim/delver/theme';
@@ -79,6 +80,7 @@ export interface KitFloor {
 /** What the kit reads of a Floor: its plan's Halls but those a model of their own dresses whole (`dressed`, by index), and its Passages. `keep`: its sconces and braziers. */
 export function kitFloorOf(plan: FloorPlan, brushes: readonly Brush[], draft: DraftMap, doors: readonly FloorDoor[], keep: KitFloor['keep'], dressed: { has(hall: number): boolean }): KitFloor {
   const m = plan.markers;
+  const cages = floorCages(plan);
   const { zone } = m.stairs;
   return {
     theme: plan.theme ?? 'castle',
@@ -99,7 +101,8 @@ export function kitFloorOf(plan: FloorPlan, brushes: readonly Brush[], draft: Dr
         corners: p.pieces.flatMap((q) => (q.corner && !q.line ? [{ x: (q.rect.x0 + q.rect.x1) / 2, z: (q.rect.z0 + q.rect.z1) / 2, top: Math.min(top, Math.max(q.y0, q.y1) + 4) }] : [])),
       };
     }),
-    brushes,
+    // A Prisoner's cage is drawn as a cage, not as the Block it is: nothing is fitted to that Block. (The castle's kit still does, and stays as it is.)
+    brushes: dressesRooms(plan.theme) ? brushes.filter((b) => !cages.has(b.id)) : brushes,
     draft,
     keep,
     bare: [...m.spawns, ...m.fires, ...m.pedestals, ...(m.caches ?? []), ...(m.boss ? [m.boss] : []), { x: (zone.x0 + zone.x1) / 2, z: (zone.z0 + zone.z1) / 2 }, ...(m.prisoners ?? []).map((p) => ({ x: (p.cage.x0 + p.cage.x1) / 2, z: (p.cage.z0 + p.cage.z1) / 2 }))],

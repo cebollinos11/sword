@@ -190,6 +190,6 @@ function lattice(wide: number, side: number): THREE.BufferGeometry {
     bar(a, y0, b, y1, 0.035), bar(a, y1, b, y0, 0.035);
   }
   for (const [r, turn] of [[0.2, 0], [0.2, Math.PI / 4]] as const) parts.push(new THREE.BoxGeometry(r * 1.4, r * 1.4, THICK + 0.05).rotateZ(turn).translate(-side * m, (low + mid) / 2, 0));
-  for (const z of [-1, 1]) parts.push(new THREE.TorusGeometry(0.1, 0.018, 5, 10).translate(-side * (wide - RING_IN), RING_Y, z * (THICK / 2 + 0.045)));
+  for (const z of [-1, 1]) parts.push(new THREE.TorusGeometry(0.1, 0.02, 3, 8).translate(-side * (wide - RING_IN), RING_Y, z * (THICK / 2 + 0.045)));
   return joined(parts);
 }

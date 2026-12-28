@@ -105,13 +105,13 @@ def rim(mat, outline, w, d0, d1, u=0, y=0, foot=True):
         K.poly(mat, [at(p, d1), at(q, d1), at(q, d0), at(p, d0)])
 
 
-def lattice(glow, bar, u, y, w, h, step=0.36, tip=0.42, d=0.03):
+def lattice(glow, bar, u, y, w, h, step=0.36, tip=0.42, d=0.03, n=6):
     """A keel-headed window: a glowing face, a net of bars before it and a frame."""
-    o = keel(w, 0, h * (1 - tip), h * tip)
+    o = keel(w, 0, h * (1 - tip), h * tip, n)
     shaped(glow, o, d, u, y)
     inside = lambda a, b: abs(a) <= w / 2 + 1e-6 and 0 <= b and b <= next((lerp(p[1], q[1], (a - p[0]) / (q[0] - p[0])) for p, q in zip(o[1:-1], o[2:-1]) if p[0] <= a <= q[0] and q[0] > p[0]), 0)
-    n = int((w / 2 + h * 0.6) / step) + 1
-    for k in range(-n, n + 1):
+    m = int((w / 2 + h * 0.6) / step) + 1
+    for k in range(-m, m + 1):
         for s in (-1, 1):
             line = [(k * step + s * h * 0.6 * (t / 24 - 0.5), h * t / 24) for t in range(25)]
             seg = [p for p in line if inside(*p)]
@@ -121,7 +121,7 @@ def lattice(glow, bar, u, y, w, h, step=0.36, tip=0.42, d=0.03):
     box(bar, u - w / 2 - 0.09, y - 0.1, 0, u + w / 2 + 0.09, y, d + 0.13)
 
 
-def lamp(x, y, z, s, glow='GlowLamp', chain=0.0, n=6):
+def lamp(x, y, z, s, glow='GlowLamp', chain=0.0, n=5):
     """A pierced brass lantern: `y` its lowest point, 1.6 `s` high."""
     K.lathe('MetalBrass', x, z, [(0, y), (0.3 * s, y + 0.3 * s), (0.34 * s, y + 0.38 * s)], n)
     K.lathe(glow, x, z, [(0.27 * s, y + 0.38 * s), (0.4 * s, y + 0.64 * s), (0.27 * s, y + 0.96 * s)], n, caps=False)
@@ -160,7 +160,7 @@ def lengths():
     # A small one, for a Passage and under a Deck.
     K.part('cornice_low', BACK, *ENDS, (1, 0.0))
     profile(['GoldTrim', 'ZelligeFrieze', 'GoldTrim', 'MarbleWhite', 'MarbleWhite'], [(-0.4, 0), (-0.4, 0.06), (-0.16, 0.06), (-0.16, 0.12), (-0.1, 0.12), (0, 0.24)])
-    # Honeycomb plaster where wall and ceiling meet, 1.2 m a run: three rows of cells, each hung out over the last. y 0 the ceiling.
+    # Honeycomb plaster where wall and ceiling meet, 1.5 m a run: three rows of cells, each hung out over the last. y 0 the ceiling.
     K.part('cornice_honeycomb', BACK)
     for t in range(3):
         y, d0, d1 = -1.15 + 0.36 * t, 0.3 * t, 0.3 * t + 0.34
@@ -172,7 +172,8 @@ def lengths():
             K.poly(mat, [(a, y, d0), (m, y + 0.36, d1 - 0.1), (a, y + 0.4, d1)]), K.poly(mat, [(b, y, d0), (b, y + 0.4, d1), (m, y + 0.36, d1 - 0.1)])
             K.poly('PalaceDeep', [(a, y, d0), (b, y, d0), (m, y + 0.36, d1 - 0.1)])
             K.poly(mat, [(a, y + 0.4, d1), (m, y + 0.36, d1 - 0.1), (b, y + 0.4, d1)])
-    box('GoldTrim', 0, -0.05, 0.9, 1, 0.0, 1.0), box('GoldTrim', 0, -1.22, 0, 1, -1.13, 0.06)
+    K.poly('GoldTrim', [(0, -0.05, 1.0), (1, -0.05, 1.0), (1, 0, 1.0), (0, 0, 1.0)]), K.poly('GoldTrim', [(0, -0.05, 0.9), (1, -0.05, 0.9), (1, -0.05, 1.0), (0, -0.05, 1.0)])
+    K.poly('GoldTrim', [(0, -1.22, 0.06), (1, -1.22, 0.06), (1, -1.13, 0.06), (0, -1.13, 0.06)]), K.poly('GoldTrim', [(0, -1.22, 0), (1, -1.22, 0), (1, -1.22, 0.06), (0, -1.22, 0.06)])
     # A panel's frame: an upright (1 m high, stretched) and a crosspiece (a length); y 0 its middle.
     K.part('stile', BACK, (1, 0.0), (1, 1.0))
     profile_up('GoldTrim', 0.045, 0.045)
@@ -316,11 +317,14 @@ def arches():
     """An arch's stones: x along its curve, y up from its underside, z across it (-0.5 to 0.5); and the wall over them."""
     # A scallop: its underside one hollow lobe, a fillet of gold on each face.
     K.part('scallop')
-    lobe = [(0, 0), (0.1, 0.3), (0.32, 0.52), (0.5, 0.58), (0.68, 0.52), (0.9, 0.3), (1, 0)]
+    # Laid by the hundred: as few triangles as hold the curve.
+    lobe = [(0, 0), (0.15, 0.38), (0.5, 0.58), (0.85, 0.38), (1, 0)]
     for (u0, y0), (u1, y1) in zip(lobe, lobe[1:]):
         K.poly('MarbleWhite', [(u0, y0, -0.5), (u1, y1, -0.5), (u1, y1, 0.5), (u0, y0, 0.5)])
         for d in (-0.5, 0.5):
-            K.poly('MarbleWhite', [(u0, y0, d), (u1, y1, d), (u1, 1, d), (u0, 1, d)])
+            K.poly('MarbleWhite', [(u0, y0, d), (u1, y1, d), (0 if u1 <= 0.5 else 1, 1, d)])
+    for d in (-0.5, 0.5):
+        K.poly('MarbleWhite', [(0, 1, d), (0.5, 0.58, d), (1, 1, d)])
     for d in (-0.56, 0.56):
         K.poly('GoldTrim', [(0, 0.86, d), (1, 0.86, d), (1, 1.04, d), (0, 1.04, d)])
     K.poly('MarbleWhite', [(0, 1.04, -0.56), (1, 1.04, -0.56), (1, 1.04, 0.56), (0, 1.04, 0.56)])
@@ -351,10 +355,10 @@ def arches():
         for u in (0.0, 0.5):
             K.poly('MarbleWhite', [(u, 0.62, d), (u + 0.12, 0.8, d), (u + 0.25, 0.86, d), (u, 0.86, d)]), K.poly('MarbleWhite', [(u + 0.5, 0.62, d), (u + 0.5, 0.86, d), (u + 0.25, 0.86, d), (u + 0.38, 0.8, d)])
     for u in (0.0, 0.5):
-        K.lathe('MarbleWhite', u, 0, [(0.07, 0.06), (0.045, 0.16), (0.045, 0.56), (0.09, 0.66)], 5, caps=False)
+        K.lathe('MarbleWhite', u, 0, [(0.06, 0.06), (0.06, 0.66)], 4, caps=False)
     K.part('spandrel')
     for s in (1, -1):
-        star('GoldTrim', 0, 0, 0.36, s * 0.5, 8, 0.7), star('ZelligePanel', 0, 0, 0.27, s * 0.52, 8, 0.7)
+        star('GoldTrim', 0, 0, 0.36, s * 0.5, 6, 0.7), star('ZelligePanel', 0, 0, 0.27, s * 0.52, 6, 0.7)
 
 
 def doorways():
@@ -388,11 +392,11 @@ def openings():
         lattice('GlowWindow', 'PlanksDark', u, 1.75, 1.05, 2.0)
     star('GoldTrim', 0, 3.7, 0.16, 0.06)
     # A small one, for a high wall; y 0 its sill.
-    K.part('window_high', BACK), lattice('GlowWindow', 'PlanksDark', 0, 0, 0.85, 1.5, 0.4)
+    K.part('window_high', BACK), lattice('GlowWindow', 'PlanksDark', 0, 0, 0.85, 1.5, 0.42, n=3)
     K.part('niche', BACK)
     o = keel(0.95, 0, 1.25, 0.65)
     shaped('PalaceDeep', o, 0.015, 0, 1.5), rim('MarbleWhite', o, 0.1, 0, 0.16, 0, 1.5), box('MarbleWhite', -0.6, 1.36, 0, 0.6, 1.5, 0.3)
-    K.lathe('ZelligeFrieze', 0, 0.16, [(0.08, 1.5), (0.17, 1.68), (0.19, 1.85), (0.07, 2.1), (0.1, 2.22)], 8)
+    K.lathe('ZelligeFrieze', 0, 0.16, [(0.08, 1.5), (0.17, 1.68), (0.19, 1.85), (0.07, 2.1), (0.1, 2.22)], 6)
     # Behind a wall lamp: a tall blind keel, tiled.
     K.part('lampback', BACK)
     o = keel(1.0, 0, 1.5, 0.75)
@@ -501,7 +505,10 @@ def library():
     for u in (-1.25, 0, 1.25):
         box('PlanksCarved', u - 0.06, 0, 0, u + 0.06, 3.05, 0.4)
     for k in range(6):
-        box('PlanksCarved', -1.25, 0.1 + 0.55 * k, 0, 1.25, 0.16 + 0.55 * k, 0.39)
+        y0, y1 = 0.1 + 0.55 * k, 0.16 + 0.55 * k
+        K.poly('PlanksCarved', [(-1.25, y0, 0.39), (1.25, y0, 0.39), (1.25, y1, 0.39), (-1.25, y1, 0.39)])
+        for y in (y0, y1):
+            K.poly('PlanksCarved', [(-1.25, y, 0), (1.25, y, 0), (1.25, y, 0.39), (-1.25, y, 0.39)])
     K.hexa('GoldTrim', [(-1.35, 3.05, 0), (1.35, 3.05, 0), (1.35, 3.05, 0.44), (-1.35, 3.05, 0.44), (-1.2, 3.18, 0), (1.2, 3.18, 0), (1.2, 3.18, 0.36), (-1.2, 3.18, 0.36)])
     for row in range(5):
         for side in (0, 1):
@@ -509,13 +516,22 @@ def library():
             if (row + side) % 2:
                 for j in range(5):
                     for i in range(1 + (j < 4 and j % 2 == 0)):
-                        K.lathe('ClothScroll', 0, 0, [(0.085, 0.12), (0.085, 0.34)], 5, fr=lambda a, b, c, u=u0 + 0.12 + 0.2 * j + 0.1 * i, v=y + 0.09 + 0.15 * i: (u + a, v + c, b))
+                        u, v = u0 + 0.12 + 0.2 * j + 0.1 * i, y + 0.09 + 0.15 * i
+                        ring = [(u + 0.085 * math.cos(0.94 + TAU * n / 5), v + 0.085 * math.sin(0.94 + TAU * n / 5)) for n in range(5)]
+                        K.poly('ClothScroll', [(*p, 0.34) for p in ring])
+                        for n in (4, 0, 1):
+                            p, q = ring[n], ring[(n + 1) % 5]
+                            K.poly('ClothScroll', [(*p, 0.34), (*q, 0.34), (*q, 0.12), (*p, 0.12)])
             else:
                 x = u0
                 k = 0
                 while x < u0 + 0.98:
                     w, h = 0.1 + 0.05 * ((k * 7 + row) % 3), 0.33 + 0.05 * ((k * 5 + row) % 3)
-                    box(('ClothRed', 'ClothTeal', 'ClothSaffron', 'ClothBlue', 'ClothPurple')[(k * 3 + row) % 5], x, y, 0.06, x + w - 0.012, y + h, 0.32)
+                    m, e = ('ClothRed', 'ClothTeal', 'ClothSaffron', 'ClothBlue', 'ClothPurple')[(k * 3 + row) % 5], x + w - 0.012
+                    # Its back and its top: no one sees the rest, but at a shelf's ends.
+                    K.poly(m, [(x, y, 0.32), (e, y, 0.32), (e, y + h, 0.32), (x, y + h, 0.32)]), K.poly(m, [(x, y + h, 0.32), (e, y + h, 0.32), (e, y + h, 0.06), (x, y + h, 0.06)])
+                    for a in ((x,) if k == 0 else ()) + ((e,) if x + w >= u0 + 0.98 else ()):
+                        K.poly(m, [(a, y, 0.32), (a, y + h, 0.32), (a, y + h, 0.06), (a, y, 0.06)])
                     x += w
                     k += 1
     K.part('starmap', BACK)
@@ -540,9 +556,9 @@ def library():
     K.part('globe', BACK, FOOT)
     for k in range(3):
         a = TAU * k / 3 + 0.5
-        K.tube('PlanksCarved', [(0.32 * math.cos(a), 0, 0.2 + 0.14 * math.sin(a)), (0.1 * math.cos(a), 0.55, 0.2), (0.3 * math.cos(a), 0.95, 0.2 + 0.1 * math.sin(a))], 0.04, 4)
+        K.tube('PlanksCarved', [(0.32 * math.cos(a), 0, 0.2 + 0.14 * math.sin(a)), (0.1 * math.cos(a), 0.55, 0.2), (0.3 * math.cos(a), 0.95, 0.2 + 0.1 * math.sin(a))], 0.04, 3)
     K.lathe('ClothSky', 0, 0.1, [(0, 0.85), (0.24, 0.95), (0.33, 1.2), (0.24, 1.45), (0, 1.55)], 9), K.lathe('MetalBrass', 0, 0.1, [(0.34, 1.16), (0.38, 1.2), (0.34, 1.24)], 12, caps=False)
-    ring = [(0.36 * math.cos(TAU * k / 14 + 0.4), 1.2 + 0.36 * math.sin(TAU * k / 14 + 0.4), 0.12) for k in range(15)]
+    ring = [(0.36 * math.cos(TAU * k / 9 + 0.4), 1.2 + 0.36 * math.sin(TAU * k / 9 + 0.4), 0.12) for k in range(10)]
     K.tube('MetalBrass', ring, 0.025, 3)
     for k in range(7):
         a = 0.35 + k * 0.4
@@ -612,20 +628,20 @@ def places():
     for u in (-0.6, -0.04, 0.52):
         box('GoldTrim', u, 0, 0, u + 0.08, 0.46, 0.44)
     K.hexa('PlanksDark', [(-0.6, 0.45, 0), (0.6, 0.45, 0), (0.6, 0.45, 0.06), (-0.6, 0.45, 0.06), (-0.6, 0.92, 0), (0.6, 0.92, 0), (0.6, 0.86, 0.16), (-0.6, 0.86, 0.16)])
-    K.rock('GoldTrim', (0, 0.46, 0.22), (0.52, 0.17, 0.18), 3, 1, 0.12)
-    for k in range(7):
-        K.lathe('GoldTrim', -0.8 + 0.27 * k, 0.24 + 0.1 * math.sin(k * 2.3), [(0.09, 0), (0.09, 0.03 + 0.03 * (k % 3))], 6)
+    K.rock('GoldTrim', (0, 0.46, 0.22), (0.56, 0.2, 0.2), 3, 0, 0.12)
+    for k in range(5):
+        K.lathe('GoldTrim', -0.8 + 0.4 * k, 0.24 + 0.1 * math.sin(k * 2.3), [(0.09, 0), (0.09, 0.03 + 0.03 * (k % 3))], 5)
     for k, m in enumerate(('GlowSmoke', 'ClothTeal')):
-        K.rock(m, (-0.2 + 0.42 * k, 0.62, 0.28), (0.06, 0.06, 0.06), k, 1, 0)
+        K.rock(m, (-0.2 + 0.42 * k, 0.62, 0.28), (0.06, 0.06, 0.06), k, 0, 0)
     # Shelves of plate.
     K.part('plate', BACK)
     o = keel(2.0, 0, 1.4, 0.85)
     shaped('ClothPurple', o, 0.02, 0, 1.2), rim('GoldTrim', o, 0.12, 0, 0.22, 0, 1.2)
     for y in (1.2, 1.8, 2.35):
         box('MarbleLip', -1.02 if y < 2.3 else -0.86, y - 0.06, 0, 1.02 if y < 2.3 else 0.86, y, 0.32)
-        for k in range(4 if y < 2.3 else 3):
-            u = (-0.72 + 0.48 * k) if y < 2.3 else (-0.45 + 0.45 * k)
-            K.lathe('MetalBrass' if (k + int(y * 2)) % 2 else 'MetalSteel', u, 0.17, [(0.09, y), (0.04, y + 0.08), (0.12, y + 0.2), (0.13, y + 0.32), (0.05, y + 0.36), (0, y + 0.42)] if k % 2 else [(0.08, y), (0.15, y + 0.16), (0.12, y + 0.3), (0.05, y + 0.4), (0.07, y + 0.46)], 7)
+        for k in range(3 if y < 2.3 else 2):
+            u = (-0.66 + 0.66 * k) if y < 2.3 else (-0.35 + 0.7 * k)
+            K.lathe('MetalBrass' if (k + int(y * 2)) % 2 else 'MetalSteel', u, 0.17, [(0.05, y), (0.13, y + 0.22), (0.12, y + 0.32), (0, y + 0.42)] if k % 2 else [(0.08, y), (0.15, y + 0.16), (0.05, y + 0.38), (0.08, y + 0.46)], 5, caps=False)
     K.part('coins', BACK, FOOT)
     K.rock('GoldTrim', (0, 0.02, 0.12), (0.7, 0.36, 0.3), 9, 1, 0.16)
     for p in K.faces['coins', 'GoldTrim']:
@@ -694,7 +710,7 @@ def ceilings():
     K.part('beam', *ENDS, (1, 0.0))
     profile(['PlanksBeam', 'GoldTrim', 'PlanksBeam', 'GoldTrim', 'PlanksBeam'], [(0, -0.15), (-0.26, -0.15), (-0.3, -0.07), (-0.3, 0.07), (-0.26, 0.15), (0, 0.15)])
     K.part('lozenge')
-    K.poly('ZelligePanel', [(-0.8, -0.03, 0), (0, -0.03, -0.62), (0.8, -0.03, 0), (0, -0.03, 0.62)]), star('GoldTrim', 0, 0, 0.26, -0.045, 8, 0.65, flat=True)
+    K.poly('ZelligePanel', [(-0.8, -0.03, 0), (0, -0.03, -0.62), (0.8, -0.03, 0), (0, -0.03, 0.62)]), star('GoldTrim', 0, 0, 0.26, -0.045, 5, 0.6, flat=True)
     # A dome of stars, 1 m from its middle to its rim (stretched) and 1 m deep: a drum, two steps, and the night.
     K.part('dome', (1, 0.0))
     q, n = math.pi / 16, 16
@@ -702,7 +718,7 @@ def ceilings():
     K.lathe('GoldTrim', 0, 0, [(0.93, -0.96), (0.96, -1.06), (1.02, -1.0), (1.02, -0.9)], n, q, caps=False), K.lathe('GoldTrim', 0, 0, [(1.0, -0.66), (1.03, -0.6), (1.0, -0.5), (1.0, 0)], n, q, caps=False)
     K.lathe('GoldTrim', 0, 0, [(0.9, -0.62), (0.86, -0.66), (0.82, -0.6)], n, q, caps=False), K.lathe('ClothSky', 0, 0, [(0.82, -0.6), (0.7, -0.3), (0.42, -0.1), (0, -0.04)], n, q, caps=False)
     g = K.rng
-    for k in range(90):
+    for k in range(75):
         a, r = g.random() * TAU, 0.8 * math.sqrt(g.random())
         y = (lerp(-0.05, -0.12, r / 0.42) if r < 0.42 else lerp(-0.12, -0.32, (r - 0.42) / 0.28) if r < 0.7 else lerp(-0.32, -0.62, (r - 0.7) / 0.12)) - 0.03
         s = 0.009 + 0.012 * g.random() ** 2
@@ -735,16 +751,16 @@ def ceilings():
 def hung():
     # y 0 the lowest point; its chain is hung over it.
     K.part('chain', (1, 0.0), (1, 1.0)), K.tube('MetalBrass', [(0, 0, 0), (0, 1, 0)], 0.022, 3)
-    K.part('lantern'), lamp(0, 0, 0, 1.15, n=8)
+    K.part('lantern'), lamp(0, 0, 0, 1.15, n=6)
     K.part('lantern_small'), lamp(0, 0, 0, 0.6)
     # A ring of little lamps.
     K.part('ring')
-    K.tube('MetalBrass', [(1.0 * math.cos(TAU * k / 12), 0.55, math.sin(TAU * k / 12)) for k in range(13)], 0.05, 4)
+    K.tube('MetalBrass', [(1.0 * math.cos(TAU * k / 12), 0.55, math.sin(TAU * k / 12)) for k in range(13)], 0.05, 3)
     for k in range(6):
         a = TAU * k / 6
         x, z = math.cos(a), math.sin(a)
         K.tube('MetalBrass', [(x, 0.55, z), (0.1 * x, 1.5, 0.1 * z)], 0.018, 3)
-        K.lathe('GlowLamp', x, z, [(0.05, 0.2), (0.13, 0.34), (0.1, 0.5)], 6), K.lathe('MetalBrass', x, z, [(0, 0.08), (0.06, 0.2)], 6, caps=False)
+        K.lathe('GlowLamp', x, z, [(0.05, 0.2), (0.13, 0.34), (0.1, 0.5)], 5, caps=False), K.lathe('MetalBrass', x, z, [(0, 0.08), (0.06, 0.2)], 4, caps=False)
     lamp(0, 0, 0, 0.7)
     # A carpet in the air, its corners stirring; y 0 its middle.
     K.part('flyingcarpet')

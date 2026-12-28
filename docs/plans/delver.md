@@ -170,6 +170,8 @@ The user asked for ten more drawn rooms on the free Brushes (`free-brushes.md`),
 ## Eight themed rooms modelled in Blender (2026-12-27)
 The user asked for custom rooms modelled in Blender, on four themes: gaol and crypt (a castle's dungeon), divan and alcazar (an Arabian palace), geode and grotto (a magical cave), maw and brimstone (the pits of hell). They are ordinary drawn rooms that a model dresses: `room-art.md`. `DELVER_VERSION` 45.
 
+Then (2026-12-28) Floors 4 to 6 became a sultan's palace, with its own kit, ten new modelled rooms and Lava drawn as burning oil (`palace-dungeon.md`).
+
 Then (2026-12-27) every Floor got a theme, castle for now: a Blender kit over each generated Hall and Passage, Lava drawn as a spiked pit, seven more modelled rooms, and only the theme's rooms dealt: `castle-dungeon.md`. `DELVER_VERSION` 46.
 
 ## Height rooms and Boss rooms (2026-12-07)

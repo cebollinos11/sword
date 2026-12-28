@@ -12,8 +12,8 @@ import { LavaLights, lavaPointsOf, type LavaPoint } from './delverLava';
 import { CLUTTER, CLUTTER_SHADE, clutterEnabled, clutterModel, palaceClutter, clutterOf } from './delverClutter';
 import { cameraSolidsOf, mapModel } from './mapModel';
 import { floorCages } from './floorCages';
-import { artFlames, dressedBlocks, dressedHalls, dressedRoom, roomArt } from './roomArt';
-import { layTheme } from './kitModel';
+import { artFlames, dressedBlocks, dressedHalls, dressedRoom, roomArt, ROOM_ART_GROUP } from './roomArt';
+import { cullRooms, KIT_GROUP, layTheme } from './kitModel';
 import { dressesRooms, hasKit, kitFlames, kitFloorOf, kitHallOf, kitPillars, layKit, type KitFloor } from './themeKit';
 import type { DelverHall } from '../sim/delver/plan';
 import { oilFireMesh, oilFlames } from './oilFire';
@@ -636,6 +636,8 @@ function battle(name: string, field: Battlefield, current: () => boolean, floor:
   let motion: ReturnType<typeof mapMotion> = null;
   /** A Delver Floor's clutter, shown or hidden each frame as the menu's setting says. */
   let clutter: THREE.Object3D | undefined;
+  /** A Delver Floor's theme kit and its modelled rooms. */
+  let dressing: THREE.Object3D[] = [];
   /** Whether the map's look has no sky, so its haze hides all past the fog (see `Setting.far`). */
   let skyless = false;
   const apply = (model: THREE.Object3D): void => {
@@ -656,6 +658,7 @@ function battle(name: string, field: Battlefield, current: () => boolean, floor:
     setting.root.add(model);
     motion = mapMotion(model);
     clutter = model.getObjectByName(CLUTTER);
+    dressing = [KIT_GROUP, ROOM_ART_GROUP].flatMap((n) => model.getObjectByName(n) ?? []);
     // A Delver Floor's flames: its fires' static lights give way to the few that follow the camera from flame to flame.
     const flames = model.userData.flames as readonly Flame[] | undefined;
     if (flames) {
@@ -690,6 +693,7 @@ function battle(name: string, field: Battlefield, current: () => boolean, floor:
     animateLava(seconds);
     motion?.(seconds);
     if (clutter) clutter.visible = clutterEnabled();
+    for (const g of dressing) cullRooms(g, camera);
   };
   const far = (): number | undefined => (skyless ? setting.fog.far + PAST_FOG : undefined);
   // A Delver Floor is drawn from its generated source, built already (no file to load): put in at once, so its first frame is lit as every

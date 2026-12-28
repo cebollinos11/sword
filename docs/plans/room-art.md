@@ -1,6 +1,6 @@
 # Room art: drawn rooms modelled in Blender
 
-> Status: done (2026-12-27). Eight themed rooms, two to a theme; seven more of a castle came with `castle-dungeon.md`, which also keeps the other themes' rooms out of Runs until a tier has their theme.
+> Status: done (2026-12-27). Eight themed rooms, two to a theme; ten more of a palace came with `palace-dungeon.md`; seven more of a castle came with `castle-dungeon.md`, which also keeps the other themes' rooms out of Runs until a tier has their theme.
 
 The user asked for custom rooms modelled in Blender for the Delver, for more variety: a medieval castle's dungeon, an Arabian palace, a magical cave and the pits of hell.
 
@@ -17,8 +17,18 @@ The user asked for custom rooms modelled in Blender for the Delver, for more var
 | Castle | **catacombs** | 24 × 24 | Lanes 2 m wide between walls of the dead, two crypts up a stair. |
 | Castle | **armoury** | 24 × 24 | A forge as wide as a gate, a loft round and behind it, racks of arms. |
 | Castle | **cellars** | 20 × 20 | Barrel vaults on squat piers, great tuns, casks: short sight lines. |
-| Palace | **divan** | 26 × 26 | A pavilion of striped arches over a carpet, daises 1 m up in two corners. |
-| Palace | **alcazar** | 20 × 26 | Arcades beside a water channel, and a stair up to a throne end 2 m up. |
+| Palace | **divan** | 26 × 26 | A pavilion of scalloped arches under drawn silk, daises 1 m up in two corners. |
+| Palace | **alcazar** | 20 × 26 | Two-tiered arches beside a water channel, and a stair up to a sultan's bed 2 m up. |
+| Palace | **sultan** | 26 × 26 | A Boss room: a throne under a tail of gold feathers, an arcade down either side. |
+| Palace | **lamp** | 26 × 26 | A Boss room: a gold lamp as big as a boat on an island in burning oil. |
+| Palace | **bathhouse** | 24 × 24 | An eight-sided floor and its warm slab between tiled ledges, a dome of stars. |
+| Palace | **library** | 24 × 24 | Lanes between tall bookcases by moonlight, a reading floor 2 m up. |
+| Palace | **observatory** | 20 × 20 | A globe of the night in brass rings, lamps that float. |
+| Palace | **jars** | 20 × 20 | Racks of man-high oil jars, rolled carpets and sacks to vault. |
+| Palace | **garden** | 26 × 26 | Four raised beds with orange trees and palms round a star of water. |
+| Palace | **screens** | 24 × 24 | Two galleries behind carved screens, silk hung over a great carpet. |
+| Palace | **causeway** | 20 × 26 | A marble way and two islands over burning oil. |
+| Palace | **menagerie** | 24 × 24 | A tiger and birds in gilded cages, a keeper's walk 2 m up. |
 | Cave | **geode** | 26 × 26 | Giant crystals, a rock shelf 2 m up along the north side. |
 | Cave | **grotto** | 24 × 24 | Glowing mushrooms as big as trees, two mounds 2 m up. |
 | Hell | **maw** | 26 × 26 | Inside a dead titan: its ribs, its spine, its skull drooling lava into a pool. |
@@ -32,6 +42,7 @@ How they look: `delver-rooms/themed-rooms.jpg`.
 - **The model dresses them** (`src/render/roomArt.ts`). `mapModel` still draws the floor, walls, ceiling, Platforms and Ramps. The model, `public/models/rooms/<name>.glb`, adds what stands on and hangs from them, and draws the room's Blocks in place of plain boxes. Until it has loaded, or if it cannot, the Blocks are plain stone, so nothing solid is unseen.
 - **`material`** on a room file: what its walls and roof are made of (absent: its Hall kind's). New Map materials: `palace`, `geode`, `brimstone`.
 - **Nodes.** `base` is always drawn. Each wall that may hold a doorway has `door_<side>`, the frame round one in use, and `wall_<side>`, what fills that wall when it is not (a hearth, a lattice window, a geode, a demon's face). They turn, mirror and slide with the room's frame and shift.
+- **A palace's rooms** (`palace-dungeon.md`) are dressed by both: the theme's kit lays their walls, doorways, ledges, stairs, kerbs and ceiling as any Hall's, in a style of their own (`ROOM_STYLES`, `src/render/palaceKit.ts`; `dressesRooms`), and the model (`art/palace_rooms.py`) brings its Blocks and what makes the room itself. It has a `base`, and a `wall_<side>` only where something stands across a wall that may hold a doorway.
 - **Lights** are in `data/delver/roomArt.json`, by node, and are lit as any flame is (the eight nearest, `TorchLights`). A dressed Hall has no sconces and no clutter of its own.
 - **Cost**: 13,000 to 29,000 triangles and 11 to 26 draw calls with the walls and floor a room, one mesh per material, 190 to 380 kB a file.
 - **The rule for a model**: below 3.2 m over the floor under it, nothing stands more than 0.45 m out from a wall, a Block or a Platform's side, but what lies flat on the floor. A Fighter would walk through it. `Room.tuck` (`art/room_kit.py`) draws back what does, and `src/render/roomArt.test.ts` checks every surface.

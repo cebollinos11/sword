@@ -117,7 +117,7 @@ export const KIT_LAMPS: Readonly<Record<string, { readonly at: readonly [number,
 };
 
 const JAMB = 0.86;
-const ARCH = { scallop: { deep: 0.52, wide: 0.62, stone: 0.74 }, keel: { deep: 0.34, wide: 0.62, stone: 0.5 } } as const;
+const ARCH = { scallop: { deep: 0.52, wide: 0.62, stone: 1.0 }, keel: { deep: 0.34, wide: 0.62, stone: 0.5 } } as const;
 const PILASTER_HALF = 0.5;
 
 /** An arch's inside from (0, 0) to (span, 0), `rise` high: a half ellipse, a pointed keel, or a circle that turns in under its middle (`lean`, radians). */
@@ -197,7 +197,7 @@ function arcade(out: PalaceLayer, a: Vec2, b: Vec2, spring: number, top: number,
   const wall = wide * 0.72;
   const sill = top - crown > 1.55 ? top - 1.3 : top;
   if (sill < top) {
-    const m = Math.max(1, Math.round(span));
+    const m = Math.max(1, Math.round(span / 1.4));
     for (let k = 0; k < m; k++) out.at('pierced', a.x + (u.x * span * k) / m, sill, a.z + (u.z * span * k) / m, u, n, span / m, 1, wall);
     out.at('web', a.x, sill + 1, a.z, u, n, span, top - sill - 1, wall);
   }
@@ -526,7 +526,7 @@ export function layHall(read: Reader, h: KitHall): KitPiece[] {
     // Under the ceiling.
     for (const s of l.solid) {
       if (s.top < l.top - EPS || s.t1 - s.t0 < 0.05) continue;
-      if (style.ceiling === 'honeycomb' && l.kind !== 'wall') out.runOn(l, 'cornice_honeycomb', s.t0, s.t1, l.top, 1.2, off);
+      if (style.ceiling === 'honeycomb' && l.kind !== 'wall') out.runOn(l, 'cornice_honeycomb', s.t0, s.t1, l.top, 1.5, off);
       else {
         out.on(l, 'cornice', s.t0, l.top, off, s.t1 - s.t0);
         out.runOn(l, 'steps', s.t0, s.t1, l.top, 1, off);

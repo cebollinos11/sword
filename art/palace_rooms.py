@@ -338,7 +338,7 @@ def bookcase(r, bid, tall=4.3):
             for k, y in enumerate(ys):
                 room = (ys[k + 1] if k + 1 < len(ys) else tall) - y - 0.1
                 u = a
-                scrolls = g.random() < 0.22
+                scrolls = g.random() < 0.1
                 while u < c - 0.12:
                     if scrolls:
                         w = 0.17
@@ -358,8 +358,10 @@ def bookcase(r, bid, tall=4.3):
                     if g.random() < 0.86:
                         m = g.choice(books)
                         a0, a1, t1, o = u + 0.01, u + w - 0.01, y + tallness, -0.05 + 0.05 * g.random()
-                        # Its back and its top: no one sees the rest.
-                        r.poly(m, [fr(a0, y, o), fr(a1, y, o), fr(a1, t1, o), fr(a0, t1, o)]), r.poly('ClothScroll', [fr(a0, t1, o), fr(a1, t1, o), fr(a1, t1, -0.23), fr(a0, t1, -0.23)])
+                        # Its back, its sides, and its top where an eye is over it: no one sees the rest.
+                        r.poly(m, [fr(a0, y, o), fr(a1, y, o), fr(a1, t1, o), fr(a0, t1, o)])
+                        if y < 3.5:
+                            r.poly('ClothScroll', [fr(a0, t1, o), fr(a1, t1, o), fr(a1, t1, -0.23), fr(a0, t1, -0.23)])
                         r.poly(m, [fr(a0, y, o), fr(a0, t1, o), fr(a0, t1, -0.23), fr(a0, y, -0.23)]), r.poly(m, [fr(a1, y, o), fr(a1, t1, o), fr(a1, t1, -0.23), fr(a1, y, -0.23)])
                         if w > 0.24:
                             q = y + tallness * 0.72

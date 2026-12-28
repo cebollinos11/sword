@@ -1,6 +1,6 @@
 # Palace dungeon: the tier 2 Floors as a sultan's palace at night
 
-> Status: planned (2026-12-28), waiting for the user's approval. Nothing is built.
+> Status: done (2026-12-28). "What was built" says what differs from the Design, and why.
 
 The user wants a second theme for the Delver, for Floors 4 to 6: a sultan's palace out of the Arabian Nights, indoors, at night. It needs a complete kit that dresses every generated Hall and Passage, and custom rooms modelled in Blender, as the castle has (`castle-dungeon.md`). Tier 1 must not change.
 
@@ -161,3 +161,22 @@ A commit after each step, and tier 1 compared after each.
 - 30 Runs, plans only: a Run meets about 9 different drawn rooms on Floors 4 to 6, at least half of them modelled, and each of the 20 is met.
 - typecheck, the fast suite, every slow suite that plays the Delver, and the build pass, or a failure is shown to be older than this work. Known before it starts: the 800 ms build budget in `delverGen.slow`, and one 62 s way home (60 allowed) in `warbandSoak.slow`. No test's bar is lowered.
 - The final report has screenshots of Halls, Passages and every new room, what differs from this plan and why, the assumptions, and anything not met.
+
+## What was built
+
+![Palace Halls and Passages](delver-rooms/palace-halls.jpg)
+
+![Palace rooms](delver-rooms/palace-rooms.jpg)
+
+**Theme**: `delver.floor.themes` is castle, palace, castle by tier. **Kit** (`art/build_palace_kit.py`): 121 parts in `public/models/kits/palace.glb`, bounds in `data/delver/palaceKit.json`. `src/render/kitFloor.ts` reads a Floor for any theme's kit; `castleKit.ts` and `palaceKit.ts` each lay their own; `themeLook.ts` holds what else a theme changes. **Rooms**: 21 dealt, of which ten are new, divan and alcazar are remade, and nine are old ones without a model (colonnade, sunken, terraces, summit, crossing, aqueduct, labyrinth, pinwheel, brink).
+
+What differs from the Design:
+
+- **The kit lays the shell of the modelled rooms too** (`dressesRooms`, `ROOM_STYLES`): walls, doorways, ledges, stairs, kerbs, ceiling and wall lamps are the same as next door, in the room's own colours. The Blender model brings only its Blocks and its wonders. So a palace room has no door nodes; `roomArt.test.ts` checks for a `base` and, only where something stands across a wall that may hold a doorway, a `wall_<side>` (the alcazar's bed).
+- **A drawn room is shared by an `alsoIn` list** beside its `theme`, not by making `theme` a list: a room still has one theme of its own, which a Duel is drawn in.
+- **Stone stays `marble` in the plan** and is drawn in its Hall's material at render, so the plan does not depend on the look.
+- **throne left the palace**: its island fits almost no Hall there, and it was never met in 30 Runs. The sultan's room is the palace's throne.
+- **Some layouts moved** to keep lanes and doorways free: the bathhouse's slab is 8 m wide with two steps, the garden's beds have steps, the causeway is 4 to 8 m wide.
+- **Hiding**: a Hall or modelled room is left out of a drawing by its box (`cullRooms`), not by the sphere three.js tests. The pictures are the same, for every theme.
+- **A Prisoner's cage** is one mesh and its door another, not one mesh a bar (over 200 draw calls with the palace's crossed slats). The palace's kit no longer dresses the undrawn Block inside it. The castle's still does, because tier 1 was not to change.
+
