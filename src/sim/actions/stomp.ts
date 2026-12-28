@@ -1,9 +1,9 @@
 /**
  * What a Stomp comes down on: a Kick started near an enemy lying in a Knockdown is one (`KickAction.stomp`, `kick.ts`).
  */
-import type { TuningData } from '../../tuning';
+import type { Size, TuningData } from '../../tuning';
 import { canBeStruck } from '../duel';
-import type { FighterState } from '../state';
+import type { FighterState, Vec2 } from '../state';
 
 /**
  * A lying Fighter's position is where its feet are, its body stretched out behind it: the part of it that is Stomped, thighs to chest, as how far
@@ -18,8 +18,21 @@ export interface StompSpot {
   readonly bearing: number;
 }
 
+/** Where the nearest part of the body of `o`, lying down, is from `from`. */
+export function lyingSpot(from: Vec2, o: Pick<FighterState, 'position' | 'facing'> & { readonly size?: Size | undefined }): StompSpot {
+  const [bx, bz] = [-Math.sin(o.facing), -Math.cos(o.facing)];
+  const tall = o.size?.height ?? 1;
+  const beside = (from.x - o.position.x) * bx + (from.z - o.position.z) * bz;
+  const back = Math.min(CHEST * tall, Math.max(THIGHS * tall, beside));
+  const dx = o.position.x + bx * back - from.x;
+  const dz = o.position.z + bz * back - from.z;
+  return { distance: Math.hypot(dx, dz), bearing: Math.atan2(dx, dz) };
+}
+
 /** Whether `o` lies (or is falling, or rolling over) on the ground, low enough to be Stomped: not once it is getting up. */
 const lies = (o: FighterState): boolean => o.action.kind === 'Knockdown' && o.action.phase !== 'Rising' && !o.air && o.hookedBy === undefined;
+
+const standingSpot = (from: Vec2, at: Vec2): StompSpot => ({ distance: Math.hypot(at.x - from.x, at.z - from.z), bearing: Math.atan2(at.x - from.x, at.z - from.z) });
 
 /**
  * The nearest enemy lying down within `kick.assistAngle` of the yaw `aim`, `kick.stompRange` and a step's height of `f`, or null. With `first`, only
@@ -34,15 +47,8 @@ export function stompSpot(f: FighterState, aim: number, others: readonly Fighter
     if (o.team === f.team || !canBeStruck(o) || Math.abs(o.y - f.y) > tuning.fall.stepUp) continue;
     const lying = lies(o);
     if (!lying && (!first || o.action.kind === 'Knockdown')) continue;
-    const [bx, bz] = [-Math.sin(o.facing), -Math.cos(o.facing)];
-    const tall = o.size?.height ?? 1;
-    const beside = (f.position.x - o.position.x) * bx + (f.position.z - o.position.z) * bz;
-    const back = lying ? Math.min(CHEST * tall, Math.max(THIGHS * tall, beside)) : 0;
-    const dx = o.position.x + bx * back - f.position.x;
-    const dz = o.position.z + bz * back - f.position.z;
-    const distance = Math.hypot(dx, dz);
+    const { distance, bearing } = lying ? lyingSpot(f.position, o) : standingSpot(f.position, o.position);
     if (distance === 0 || distance > stompRange || distance >= nearest) continue;
-    const bearing = Math.atan2(dx, dz);
     const off = Math.abs(bearing - aim) % (2 * Math.PI);
     if (Math.min(off, 2 * Math.PI - off) > cone) continue;
     nearest = distance;

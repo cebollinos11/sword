@@ -116,6 +116,7 @@ export function skillOf(tuning: TuningData, d: AiDifficulty, style: AiStyle = {}
     kickBrace: 0,
     legSweepRate: 0,
     headKeep: 0,
+    stompRate: 0,
     defendRate: 1,
     startRest: 0.5,
     ...d,

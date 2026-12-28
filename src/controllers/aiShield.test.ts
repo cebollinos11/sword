@@ -139,7 +139,8 @@ describe('the AI against a shield', () => {
   });
 
   it('Kicks a raised shield standing still (a Knockdown), and never a sword Block standing still', () => {
-    const kicked = (weapon: string) => SEEDS.flatMap((seed) => turtle('Expert', weapon, SWORD, seed, 0.9).run.events.filter((e) => e.type === 'KickLanded' && e.attacker === 1));
+    // (Its Stomps on the one it knocked down left out.)
+    const kicked = (weapon: string) => SEEDS.flatMap((seed) => turtle('Expert', weapon, SWORD, seed, 0.9).run.events.filter((e) => e.type === 'KickLanded' && e.attacker === 1 && e.outcome !== 'Stomp'));
     const atShield = kicked(SHIELD);
     expect(atShield.length).toBeGreaterThan(0);
     expect(atShield.every((e) => e.type === 'KickLanded' && e.outcome === 'Knockdown')).toBe(true);

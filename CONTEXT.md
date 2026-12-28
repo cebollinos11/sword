@@ -212,7 +212,7 @@ An Action in which the Fighter lifts its right knee and drives the foot out at c
 _Avoid_: Strike, boot
 
 **Stomp**:
-A Kick started with an enemy lying in a Knockdown (falling, down or rolling, not getting up) as the nearest enemy within `kick.assistAngle` of the aim and `kick.stompRange` of its body (`stompSpot`, `src/sim/actions/stomp.ts`): the same Action (`KickAction.stomp`) with its own Motion (`Stomp`). The knee comes up high, the Fighter steps in (up to `kick.stompStep`, over the legs if need be: the two bodies pass through each other meanwhile) and the foot comes down on the body, then it steps back off. It deals `kick.stompDamage` (by the same Relics as a Kick) and neither pushes nor changes the Knockdown; a Recovery Roll gets out from under it. One that misses is as open as any Kick that misses. AI Fighters do not go for it.
+A Kick started with an enemy lying in a Knockdown (falling, down or rolling, not getting up) as the nearest enemy within `kick.assistAngle` of the aim and `kick.stompRange` of its body (`stompSpot`, `src/sim/actions/stomp.ts`): the same Action (`KickAction.stomp`) with its own Motion (`Stomp`). The knee comes up high, the Fighter steps in (up to `kick.stompStep`, over the legs if need be: the two bodies pass through each other meanwhile) and the foot comes down on the body, then it steps back off. It deals `kick.stompDamage` (by the same Relics as a Kick) and neither pushes nor changes the Knockdown; a Recovery Roll gets out from under it. One that misses is as open as any Kick that misses. An AI Fighter goes for it at its difficulty's `stompRate` (a Beginner never, a Skilled one very rarely, an Expert sometimes; more in some Styles).
 _Avoid_: Curb stomp, ground kick, finisher
 
 **Shove**:
