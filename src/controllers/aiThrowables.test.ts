@@ -175,7 +175,7 @@ describe('AI: the Grappling Hook', () => {
     expect(expert.hit / expert.thrown).toBeLessThan(0.4);
   });
 
-  it('from close it beats the Block of one that sees it out only Reaction Time later; from further off it is Blocked, as a dagger is from either', () => {
+  it('from close it, or a dagger, beats the Block of one that sees it out only Reaction Time later; from further off it is Blocked', () => {
     // Thrown by a script from `dist`, at an AI that always defends and keeps its place.
     const thrown = (tier: string, kind: string | null, dist: number) => {
       const guard = createAiController(repo, calm(tier, { mistakeRate: 0, cartwheelRate: 0, footwork: 0 }));
@@ -183,9 +183,8 @@ describe('AI: the Grappling Hook', () => {
       const run = duel(1, [{ x: 0, z: 0 }, { x: -0.2, z: dist }], [0, 1], [], [null, kind], [planted, scriptedController([...wait(30), ...hold(1, { throw: true }), ...wait(200)])], 160);
       return ofType(run, 'DaggerHit').length > 0 ? 'hit' : ofType(run, 'DaggerBlocked').length > 0 ? 'blocked' : 'missed';
     };
-    for (const [tier, near, far] of [['Skilled', 5, 9], ['Expert', 3.5, 7]] as const) {
-      expect([thrown(tier, HOOK, near), thrown(tier, HOOK, far)], tier).toEqual(['hit', 'blocked']);
-      expect([thrown(tier, null, near), thrown(tier, null, far)], tier).toEqual(['blocked', 'blocked']);
+    for (const [tier, near, far] of [['Skilled', 4, 9], ['Expert', 2.5, 7]] as const) {
+      for (const kind of [HOOK, null]) expect([thrown(tier, kind, near), thrown(tier, kind, far)], `${tier} ${kind}`).toEqual(['hit', 'blocked']);
     }
   });
 });
@@ -215,16 +214,17 @@ describe('AI: Cartwheeling off the path of a throw', () => {
     }
   });
 
-  it('not from too near the thrower: it Blocks a dagger from there', () => {
+  it('not from too near the thrower: it raises a Block at a dagger from there, too late to have seen it out', () => {
     let hit = 0;
     for (let seed = 1; seed <= 5; seed++) {
       const d = recorded(createAiController(repo, calm('Expert', { cartwheelRate: 1, mistakeRate: 0, footwork: 0 })));
       const run = duel(seed, [{ x: 0, z: 0 }, { x: 0, z: 2.5 }], [0, 1], [], [], [d.c, createAiController(repo, thrower())], 110);
       expect(ofType(run, 'DaggerThrown')).toHaveLength(1);
       expect(d.intents.some((i) => i.cartwheel)).toBe(false);
+      expect(d.throwing.some((i) => i.block)).toBe(true);
       hit += ofType(run, 'DaggerHit').length;
     }
-    expect(hit).toBe(0);
+    expect(hit).toBe(5);
   });
 
   it('sparingly: an Expert at some throws, a Beginner at none', () => {
