@@ -6,17 +6,19 @@
  *   cracks that stay a while, and stones jump. Both follow the ground as the shock itself does (`shockRay`): behind a Wall or over a ledge there is none.
  * - `shots` (a Fan of Knives) glint in the hand, fanned out, until they leave it, before each round (`daggerView.ts` draws the knives), each with a streak of cold light behind it.
  * - a hold with a tell (a Hook and Fling's `chargeSeconds`) lights its Weapon up in venom green as it is wound up, flares, and burns until it reaches out.
+ * - a Grappling Hook held back (`tether.chargeSeconds`; not a cast, but lit as a hold's tell is) gathers fire as it is whirled, flares as no Block can stop it any more, burns on, and trails fire as it flies.
  * - a thrown body coming down (a hold's `Slam`) cracks the ground under it as a small shock does.
  *
  * Render only and pure functions of the state, the drawn Tick and the Tick each shock fell on (as `effectView.ts`), so a scrub, a Rollback or a replay draws the same.
  */
 import * as THREE from 'three';
-import { castOf, castTimings, groundBelow, holdOf, holdTimings, shockRay, slamWaits, TICK_SECONDS, type FighterState, type SimState, type Vec3 } from '../sim';
+import { castOf, castTimings, groundBelow, hookCharge, secondsToTicks, tetherOf, holdOf, holdTimings, shockRay, slamWaits, TICK_SECONDS, type FighterState, type SimState, type Vec3 } from '../sim';
 import type { ArenaGeometry, CastShock, TuningData } from '../tuning';
-import { HOOK_COLOUR, KNIFE_COLOUR, QUAKE_COLOUR } from './effectColours';
+import { FIRE_COLOUR, HOOK_COLOUR, KNIFE_COLOUR, QUAKE_COLOUR } from './effectColours';
 import { LIGHT_OVER, scatter, type Mote } from './motes';
 import { chargedBlade, litPath } from './waveView';
 import type { DrawnPose } from './fighterView';
+import { HOOK_RING, whirledHook } from './throwableLooks';
 
 /** Ticks a shock's wave takes to its rim. The Simulation fells everyone at once, so it is quick. */
 export const WAVE_TICKS = 11;
@@ -39,6 +41,7 @@ const GRAVITY = 9.8;
 const rgb = (colour: number): [number, number, number] => [((colour >> 16) & 255) / 255, ((colour >> 8) & 255) / 255, (colour & 255) / 255];
 const KNIFE = rgb(KNIFE_COLOUR);
 const VENOM = rgb(HOOK_COLOUR);
+const FIRE = rgb(FIRE_COLOUR);
 /** Ticks the flare that ends a hold's tell takes to die down. */
 const TELL_FLARE = 16;
 
@@ -70,6 +73,21 @@ export function holdTell(f: FighterState | undefined, tick: number, curr: number
   const lit = special.chargeSeconds / TICK_SECONDS;
   return { charge: Math.min(1, at / lit), flare: at < lit ? 0 : Math.max(0, 1 - (at - lit) / TELL_FLARE) };
 }
+
+/** The fire in the Grappling Hook Fighter `f` whirls, at drawn Tick `tick` (`curr` being the Tick `f` is of), as `holdTell`: gathering, then the flare as it is charged. Null while it is not held back. */
+export function hookTell(f: FighterState | undefined, tick: number, curr: number, tuning: TuningData): { readonly charge: number; readonly flare: number } | null {
+  if (!f || f.death || f.benched || f.action.kind !== 'Throw' || f.action.phase !== 'Wind-up' || !f.action.held) return null;
+  const tether = tetherOf(f, tuning);
+  if (!tether) return null;
+  const held = f.action.held - (curr - tick);
+  const charge = hookCharge(f, tuning, held);
+  return { charge, flare: charge < 1 ? 0 : Math.max(0, 1 - (held - secondsToTicks(tether.chargeSeconds)) / TELL_FLARE) };
+}
+
+/** How bright a hook's fire gets before it is charged, as a share: well short of it, so charged is plain to see. */
+const GATHERING = 0.25;
+/** How far (m) behind a charged hook in flight its fire trails. */
+const FIRE_TRAIL = 1.5;
 
 /** The ground under `f`, which it slams: where it stands, or what it is over in a Jump. */
 const groundUnder = (f: FighterState, arena: ArenaGeometry | undefined): Vec3 => ({ x: f.position.x, y: (f.air && arena && groundBelow(arena, f.position.x, f.position.z, f.y)?.y) ?? f.y, z: f.position.z });
@@ -314,6 +332,14 @@ export class CastViews {
       const pose = poses[i];
       const tell = pose && !pose.weaponless ? holdTell(f, tick, curr.tick, tuning) : null;
       if (tell) motes.push(...chargedBlade(litPath(pose!, pose!.blade.hilt, pose!.blade.tip), tick * TICK_SECONDS, tell.flare, tell.charge, VENOM));
+      const fire = pose ? hookTell(f, tick, curr.tick, tuning) : null;
+      if (fire && f.action.kind === 'Throw') {
+        const was = prev.fighters[i] ?? f;
+        const turn = f.facing - was.facing;
+        const { centre: c, way: w } = whirledHook(pose!, was.facing + Math.atan2(Math.sin(turn), Math.cos(turn)) * alpha, curr.tick - 1 - f.action.startTick, alpha);
+        const along = (m: number): Vec3 => ({ x: c.x + w.x * m, y: c.y + w.y * m, z: c.z + w.z * m });
+        motes.push(...chargedBlade([along(-HOOK_RING), along(HOOK_RING)], tick * TICK_SECONDS, fire.flare, fire.charge < 1 ? GATHERING * fire.charge : 1, FIRE));
+      }
       const u = pose ? castWindUp(f, tick, curr.tick, tuning) : null;
       if (u === null || f.action.kind !== 'Cast') return;
       const { shock } = castOf(f.action, tuning);
@@ -352,6 +378,16 @@ export class CastViews {
     this.rubble.instanceMatrix.needsUpdate = true;
 
     for (const d of curr.daggers) {
+      if (d.unblockable) {
+        const speed = Math.hypot(d.velocity.x, d.velocity.y, d.velocity.z) || 1;
+        // Where it is drawn, and `m` metres back the way it came: no further than it has flown.
+        const back = (m: number): Vec3 => {
+          const s = (1 - alpha) * TICK_SECONDS + m / speed;
+          return { x: d.position.x - d.velocity.x * s, y: d.position.y - d.velocity.y * s, z: d.position.z - d.velocity.z * s };
+        };
+        motes.push(...chargedBlade([back(Math.min(FIRE_TRAIL, Math.max(0, d.ticks - 1 + alpha) * TICK_SECONDS * speed)), back(0)], tick * TICK_SECONDS, 0, 1, FIRE));
+        continue;
+      }
       if (d.shot === undefined) continue;
       const ticks = d.ticks - 1 + alpha;
       const back = (1 - alpha) * TICK_SECONDS;

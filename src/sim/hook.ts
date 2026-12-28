@@ -4,6 +4,7 @@
  *
  * - **Out** (`ThrowAction.rope`): from the Release on the thrower does nothing but turn and walk slowly, till the hook is gone: stuck, Blocked, spent on a Soldier in the
  *   Crowd, or at the end of its rope. Then it is Idle at once.
+ * - **The charge** (`hookCharge`): its Wind-up held for `tether.chargeSeconds`, it flies `unblockable`: no Block stops it.
  * - **The catch** (`catchOnHook`): a Hit that would knock its victim down (armour's Poise and a Buckler Rim may resist it, as a Spear's) hooks it: the rope names the
  *   victim (`with`), and the victim its thrower (`hookedBy`).
  * - **The drag** (`hauled`): the victim, in its Knockdown, is drawn to the thrower's feet, wherever those go. It follows the floor, but the rope holds it up over any drop, lava
@@ -13,7 +14,7 @@
  */
 import { sizedTuning, throwableTuning, projectileTuning, type ArenaGeometry, type TetherTuning, type TuningData } from '../tuning';
 import { IDLE_ACTION, idleMotionFor, ropeOut } from './actions';
-import { TICK_SECONDS } from './constants';
+import { secondsToTicks, TICK_SECONDS } from './constants';
 import { inDuel } from './duel';
 import { hurt, type Emit, type SimEvent } from './events';
 import { blockedAt, ceilingAbove, deadlyGround, groundBelow, pushOutOfWalls, sweepOutOfWalls } from './ground';
@@ -30,6 +31,12 @@ const HELD_UP = 0.2;
 
 /** The rope of the hook Fighter `f` throws, if that is what it carries. */
 export const tetherOf = (f: Pick<FighterState, 'throwable'>, tuning: Pick<TuningData, 'dagger' | 'throwables'>): TetherTuning | undefined => throwableTuning(tuning, f.throwable).tether;
+
+/** How far (0 to 1, charged: no Block stops it) Fighter `f` has charged the hook it throws, by holding its Wind-up `held` Ticks; 0 for anything else. */
+export function hookCharge(f: Pick<FighterState, 'action' | 'throwable'>, tuning: Pick<TuningData, 'dagger' | 'throwables'>, held = f.action.kind === 'Throw' ? (f.action.held ?? 0) : 0): number {
+  const tether = f.action.kind === 'Throw' ? tetherOf(f, tuning) : undefined;
+  return tether ? Math.min(1, Math.max(0, held) / secondsToTicks(tether.chargeSeconds)) : 0;
+}
 
 /** `out[caught]` becomes `down`, the Fighter as the hook's Hit knocked it down: on the rope of Fighter `by`, unless a blow this very Tick has broken that, or the Hit killed it. */
 export function catchOnHook(out: FighterState[], by: number, caught: number, down: FighterState, point: Vec3, emit: Emit): void {

@@ -65,7 +65,8 @@
       "reach": 15,
       "walkFactor": 0.35,
       "haulSpeed": 12,
-      "gap": 0.15
+      "gap": 0.15,
+      "chargeSeconds": 1
     }
   }
 }
