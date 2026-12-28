@@ -41,7 +41,7 @@ describe('which rooms a theme deals', () => {
 });
 
 describe('a palace Floor\'s look', () => {
-  const { plan, source, battle } = floorOf(tuning, floorArenaName(1, 4))!;
+  const { plan, source } = floorOf(tuning, floorArenaName(1, 4))!;
 
   it('has burning oil for lava, brass for iron, and leaves the castle its own', () => {
     expect([pitLook('palace'), pitLook('castle'), pitLook(undefined)]).toEqual(['oil', 'spikes', 'lava']);
@@ -61,9 +61,19 @@ describe('a palace Floor\'s look', () => {
       pools++;
     }
     expect(pools).toBeGreaterThan(0);
-    const flames = oilFlames(compileDraft(source, battle), oil);
-    expect(flames.length).toBeGreaterThan(20);
-    for (const f of flames) expect(source.brushes.some((b) => b.kind === 'hazard' && f.x > b.rect.x0 && f.x < b.rect.x1 && f.z > b.rect.z0 && f.z < b.rect.z1)).toBe(true);
+  });
+
+  it('burns on every pool of oil 3 m across or more, thickly on a wide one, and nowhere else', () => {
+    // Seed 1's Floor 4 has two 4 m pits, seed 2's Floor 5 a river 26 m by 10.
+    for (const [seed, floor, least] of [[1, 4, 4], [2, 5, 40]] as const) {
+      const { source, battle } = floorOf(tuning, floorArenaName(seed, floor))!;
+      const flames = oilFlames(compileDraft(source, battle), pitSurface(source, 'palace'));
+      const pools = source.brushes.flatMap((b) => (b.kind === 'hazard' && b.hazard === 'lava' ? [b.rect] : []));
+      const over = (r: (typeof pools)[number]) => flames.filter((f) => f.x > r.x0 && f.x < r.x1 && f.z > r.z0 && f.z < r.z1).length;
+      expect(flames.length).toBeGreaterThanOrEqual(least);
+      for (const r of pools) if (Math.min(r.x1 - r.x0, r.z1 - r.z0) >= 3) expect(over(r)).toBeGreaterThan(0);
+      expect(pools.reduce((n, r) => n + over(r), 0)).toBe(flames.length);
+    }
   });
 
   it('draws every Hall in one of its own materials, its stone in its Hall\'s, a library moonlit', () => {

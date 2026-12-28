@@ -41,6 +41,7 @@ export function oilFlames(draft: DraftMap, surface: (x: number, z: number, y: nu
         const len = Math.hypot(q.x - p.x, q.z - p.z) || 1;
         return Math.abs((q.x - p.x) * (z - p.z) - (q.z - p.z) * (x - p.x)) / len > CLEAR;
       }) && crossings(w.points, x, z) % 2 === 1;
+    const before = out.length;
     for (let i = Math.floor(Math.min(...xs) / step); i * step < Math.max(...xs); i++)
       for (let j = Math.floor(Math.min(...zs) / step); j * step < Math.max(...zs); j++) {
         const [x, z] = [(i + 0.5 + 0.7 * (vary(i, j, 1) - 0.5)) * step, (j + 0.5 + 0.7 * (vary(i, j, 2) - 0.5)) * step];
@@ -48,6 +49,10 @@ export function oilFlames(draft: DraftMap, surface: (x: number, z: number, y: nu
         if (vary(Math.floor(i / 2), Math.floor(j / 2), 3) < 0.3 || !inside(x, z)) continue;
         out.push({ x, y: surface(x, z, w.points[0]!.y), z, s: 0.55 + 0.7 * vary(i, j, 4), k: vary(i, j, 5) });
       }
+    // A small pit between two patches still burns: it is known by its fire.
+    const [x, z] = [(Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...zs) + Math.max(...zs)) / 2];
+    if (out.length === before && Math.min(Math.max(...xs) - x, Math.max(...zs) - z) > 1.4 && inside(x, z))
+      for (const s of [-1, 1]) out.push({ x: x + 0.45 * s, y: surface(x, z, w.points[0]!.y), z: z + 0.3 * s, s: 0.9 + 0.2 * s, k: vary(Math.round(x), Math.round(z), s) });
   }
   return out;
 }
