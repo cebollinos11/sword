@@ -48,7 +48,7 @@ export interface KitHall {
 
 /** Whether `theme`'s kit lays the shell of its modelled rooms too (walls, doorways, ledges, ceiling), or their models bring their own, as the first ones do. */
 export const dressesRooms = (theme: ThemeName | undefined): boolean => theme !== undefined && SHELLS.has(theme);
-const SHELLS: ReadonlySet<ThemeName> = new Set(['palace']);
+const SHELLS: ReadonlySet<ThemeName> = new Set(['palace', 'frostkeep']);
 
 /** Whether Brush `id` is Hall or Passage `h`'s own. */
 export const ownsBrush = (h: { readonly id: string; readonly alone?: true }, id: string): boolean => h.alone === true || id === h.id || id.startsWith(`${h.id}-`);

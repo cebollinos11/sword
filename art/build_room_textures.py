@@ -88,18 +88,14 @@ def noise(seed, *octaves):
 
 
 def ward_slab():
-    """Great black slabs with worn edges, a pale scratch or two and rime in the joints."""
+    """One great black stone: worn, dressed with upright chisel strokes, cracked here and there, rime in its hollows."""
     worn = noise(11, (4, 4, 1), (9, 9, 0.7), (20, 20, 0.5))
-    v = 138 + 52 * worn
-    # Two courses of one slab, their upright joints half a tile apart.
-    up = np.where(yy < 32, xx, (xx + 32) % N)
-    joint = np.minimum(np.minimum(yy % 32, 31 - yy % 32), np.minimum(up, 63 - up))
-    v = np.where(joint == 0, 74, v)
-    v = np.where((joint == 1) & (yy % 32 < 16), v + 34, v)
+    v = 128 + 58 * worn + 16 * (noise(16, (48, 5, 1), (64, 9, 0.6)) - 0.5)
+    crack = np.abs(noise(17, (3, 5, 1), (7, 9, 0.5)) - 0.5)
+    v = np.where(crack < 0.006, v * 0.74, np.where(crack < 0.014, v + 14, v))
     img = np.stack([v * 0.96, v, v * 1.05], -1)
-    rime = noise(12, (16, 16, 1), (31, 31, 1))
-    img[(joint <= 1) & (rime > 0.6)] = (196, 212, 226)
-    save('ward_slab', img, 5)
+    rime = np.clip((noise(12, (5, 5, 1), (14, 14, 0.7), (31, 31, 0.5)) - 0.63) * 5, 0, 0.55)[..., None]
+    save('ward_slab', img * (1 - rime) + np.array([196, 212, 226]) * rime, 5)
 
 
 def ward_flags():

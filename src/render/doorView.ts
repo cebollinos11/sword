@@ -144,6 +144,8 @@ const MAKES: Readonly<Record<Fittings, Make>> = {
   // Boards in darker timbers, strapped with iron, under the Passage's stone.
   iron: { leaf: [0x5a4532, 'doorPlanks'], frame: [0x4a3a2a, 'timber'], over: [MATERIAL_LOOKS.stone.colour, 'stone'], trim: [0x2c2d30, 'rust'], work: ironwork },
   // Carved dark wood under a gold lattice, in a gilt frame, under moonlit stucco.
+  // Black iron plates, a silver seal split down the middle where the leaves meet, in a frame of the keep's stone.
+  frost: { leaf: [0x3c4654, 'rust'], frame: [0x59626f, 'wardslab'], over: [0x59626f, 'wardslab'], trim: [0xb4c2d2, null], work: sealwork },
   palace: { leaf: [0x5c3420, 'doorPlanks'], frame: [0x8c6428, 'timber'], over: [0x5566a0, 'nightpalace'], trim: [0xc8983c, null], work: lattice },
 };
 
@@ -180,6 +182,27 @@ function ironwork(wide: number, side: number): THREE.BufferGeometry {
   }
   parts.push(boxAt(0.12, 0.16, THICK + 0.03, x(wide - RING_IN), RING_Y + 0.1, 0));
   for (const z of [-1, 1]) parts.push(new THREE.TorusGeometry(0.1, 0.016, 5, 10).translate(x(wide - RING_IN), RING_Y, z * (THICK / 2 + 0.035)));
+  return joined(parts);
+}
+
+/** Half a warden's seal on both faces of an iron leaf, its middle where the leaves meet; bars above and below it, and a ring. */
+function sealwork(wide: number, side: number): THREE.BufferGeometry {
+  const parts: THREE.BufferGeometry[] = [];
+  const bar = (u0: number, y0: number, u1: number, y1: number, w: number) => {
+    const len = Math.hypot(u1 - u0, y1 - y0);
+    parts.push(new THREE.BoxGeometry(len, w, THICK + 0.04).rotateZ(Math.atan2(y1 - y0, -side * (u1 - u0))).translate((-side * (u0 + u1)) / 2, (y0 + y1) / 2, 0));
+  };
+  const [y, m] = [DOOR_TALL * 0.55, wide - GAP / 2];
+  for (const [r, w] of [[Math.min(0.78, wide - 0.14), 0.09], [0.3, 0.07]] as const) {
+    const n = 8;
+    for (let k = 0; k < n; k++) {
+      const [a, b] = [Math.PI / 2 + (Math.PI * k) / n, Math.PI / 2 + (Math.PI * (k + 1)) / n];
+      bar(m + r * Math.cos(a), y + r * Math.sin(a), m + r * Math.cos(b), y + r * Math.sin(b), w);
+    }
+  }
+  bar(m - 0.3, y, m - Math.min(0.78, wide - 0.14), y, 0.06);
+  for (const h of [0.16, DOOR_TALL - 0.16]) bar(0.05, h, wide - 0.05, h, 0.09);
+  for (const z of [-1, 1]) parts.push(new THREE.TorusGeometry(0.1, 0.02, 3, 8).translate(-side * (wide - RING_IN), y - 0.98, z * (THICK / 2 + 0.045)));
   return joined(parts);
 }
 

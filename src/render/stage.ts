@@ -16,8 +16,9 @@ import { artFlames, dressedBlocks, dressedHalls, dressedRoom, roomArt, ROOM_ART_
 import { cullRooms, KIT_GROUP, layTheme } from './kitModel';
 import { dressesRooms, hasKit, kitFlames, kitFloorOf, kitHallOf, kitPillars, layKit, type KitFloor } from './themeKit';
 import type { DelverHall } from '../sim/delver/plan';
-import { oilFireMesh, oilFlames } from './oilFire';
-import { deadlyLook, fittingsOf, flameColours, madeOver, pitLight, pitGlows, pitLook, pitSurface } from './themeLook';
+import { breakSnow } from './keepAir';
+import { overPit } from './overPit';
+import { deadlyLook, fittingsOf, flameColours, madeOver, airOf, type Air, pitLamp, pitLight, pitGlows, pitLook, pitSurface } from './themeLook';
 import { SEAM_SHADE, seamShadeMaterial } from './seamShade';
 import type { ArenaGeometry, Kit, TuningData } from '../tuning';
 import { CameraCollider } from './cameraCollider';
@@ -674,9 +675,10 @@ function battle(name: string, field: Battlefield, current: () => boolean, floor:
     // so the number of lights never changes from Floor to Floor and no shader is recompiled.
     const lavaPoints = model.userData.lava as readonly LavaPoint[] | undefined;
     if (lavaPoints) {
-      lava = new LavaLights(lavaPoints);
+      lava = new LavaLights(lavaPoints, model.userData.lavaLamp as number | undefined);
       setting.root.add(lava.group);
     }
+    inAir(setting, model.userData.air as Air | undefined);
     // The look's dust, if it has any, is lit by the flames: a Delver Floor's that follow the camera, else the map's own torches.
     const dust = setting.root.children.find((o): o is Dustfall => o instanceof Dustfall);
     if (dust) {
@@ -771,14 +773,15 @@ function floorModelOf(tuning: TuningData, name: string): THREE.Object3D | null {
     const regions = kitted ? layKit(kitted) : [];
     drawn.userData.flames = [...sconces, ...braziers, ...artFlames(dressed.values()), ...(kitted ? kitFlames(kitted.theme, regions) : []), ...fires];
     drawn.userData.lavaColour = pitLight(theme);
+    drawn.userData.lavaLamp = pitLamp(theme);
     drawn.userData.lava = lavaPointsOf(lit);
     drawn.userData.glow = glowUniforms(glowMapOf(lit, drawn.userData.flames as Flame[], undefined, pitLight(theme)));
     // Its clutter (rubble, bones, cobwebs, chains, cracked tiles), its webs lit by those flames.
     const clutter = clutterOf(floor.plan, draft.arena, { fireRadius: tuning.delver.fireRadius, flames: drawn.userData.flames as Flame[], braziers, dressed: new Set(dressed.keys()) });
     drawn.add(clutterModel(litterOf(clutter, floor.plan, fittings), fittings));
     model = drawnMapModel(drawn);
-    const fire = pitLook(theme) === 'oil' ? oilFireMesh(oilFlames(draft, surface)) : null;
-    if (fire) model.add(fire);
+    for (const air of [overPit(theme, draft, surface), breakSnow(regions)]) if (air) model.add(air);
+    model.userData.air = airOf(theme);
     const { group, loaded } = roomArt(dressed.values(), drawn.userData.glow as GlowUniforms);
     model.add(group);
     const kit = kitted ? layTheme(model, kitted, pillars, drawn.userData.glow as GlowUniforms, regions) : undefined;
@@ -825,7 +828,7 @@ function roomModelOf(tuning: TuningData, name: string): THREE.Object3D | null {
     const surface = pitSurface(built.source, theme);
     const drawn = mapModel(madeOver(built.source, theme), draft, new Set(), new Set([...dressedBlocks(dressed), ...square.map((b) => b.id)]), deadlyLook(theme), surface);
     const pools = !pitGlows(theme) ? [] : built.source.brushes.flatMap((b) => (b.kind === 'hazard' && b.hazard === 'lava' ? [b] : []));
-    const sconces = !shelled ? [] : sconcesOf({ halls: [{ kind: 'Fight', rects: [room.rect], pillars, top: built.room.top }], passages: [] }, built.arena);
+    const sconces = !shelled ? [] : sconcesOf({ halls: [{ kind: 'Fight', rects: [room.rect], pillars, top: built.room.top }], passages: [] }, built.arena, [], flameColours(theme));
     if (sconces.length > 0) drawn.add(...sconceMeshes(sconces, fittingsOf(theme)));
     const fires: Flame[] = [];
     drawn.traverse((o) => {
@@ -835,11 +838,12 @@ function roomModelOf(tuning: TuningData, name: string): THREE.Object3D | null {
     drawn.userData.flames = [...sconces, ...artFlames(dressed), ...(kit ? kitFlames(kit.theme, regions) : []), ...fires];
     const poolLava = pools.length > 0 ? { rects: pools.map((b) => b.rect), y: surface((pools[0]!.rect.x0 + pools[0]!.rect.x1) / 2, (pools[0]!.rect.z0 + pools[0]!.rect.z1) / 2, pools[0]!.y) } : undefined;
     drawn.userData.lavaColour = pitLight(theme);
+    drawn.userData.lavaLamp = pitLamp(theme);
     drawn.userData.lava = poolLava ? lavaPointsOf({ halls: [{ lava: poolLava }] }) : [];
     drawn.userData.glow = glowUniforms(glowMapOf({ halls: [{ rect: room.rect, y: room.y, top: built.room.top, lava: poolLava }], passages: [] }, drawn.userData.flames as Flame[], undefined, pitLight(theme)));
     model = drawnMapModel(drawn);
-    const fire = pitLook(theme) === 'oil' ? oilFireMesh(oilFlames(draft, surface)) : null;
-    if (fire) model.add(fire);
+    for (const air of [overPit(theme, draft, surface), breakSnow(regions)]) if (air) model.add(air);
+    model.userData.air = airOf(theme);
     const { group, loaded } = roomArt(dressed, drawn.userData.glow as GlowUniforms);
     model.add(group);
     const kitted = kit ? layTheme(model, kit, square, drawn.userData.glow as GlowUniforms, regions) : undefined;
@@ -852,6 +856,20 @@ function roomModelOf(tuning: TuningData, name: string): THREE.Object3D | null {
   }
   roomModels.set(name, model);
   return model;
+}
+
+/** Put `setting`'s lights, haze and motes in a theme's own colours (`themeLook.ts`); as they are for a theme with none. */
+function inAir(setting: { readonly root: THREE.Object3D; readonly background: THREE.Color; readonly fog: THREE.Fog }, air: Air | undefined): void {
+  if (!air) return;
+  let side = 0;
+  for (const o of setting.root.children) {
+    if (o instanceof THREE.HemisphereLight) (o.color.set(air.hemisphere[0]), o.groundColor.set(air.hemisphere[1]));
+    else if (o instanceof THREE.AmbientLight) o.color.set(air.ambient);
+    else if (o instanceof THREE.DirectionalLight) o.color.set(air.sides[side++ % 2]!);
+    else if (o instanceof Dustfall) o.tint(air.motes);
+  }
+  setting.background.set(air.haze);
+  setting.fog.color.set(air.haze);
 }
 
 /** A Duel room's setting: its model in the look it names (the Delver's crypt), lit by its sconces' lights that follow the camera and its lava's glow. */
@@ -869,6 +887,7 @@ function roomSetting(model: THREE.Object3D): Setting {
   setting.root.add(torches.group);
   const lava = new LavaLights(model.userData.lava as readonly LavaPoint[], model.userData.lavaColour as number | undefined);
   setting.root.add(lava.group);
+  inAir(setting, model.userData.air as Air | undefined);
   const dust = setting.root.children.find((o): o is Dustfall => o instanceof Dustfall);
   if (dust) dust.lights = torches.flameLights;
   const clutter = model.getObjectByName(CLUTTER);

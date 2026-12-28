@@ -8,7 +8,7 @@
  */
 import * as THREE from 'three';
 import { GLOW_ADD, GLOW_DECLARE, type GlowUniforms } from './delverGlow';
-import { applyLava, isLava, isOil } from './lavaMaterial';
+import { applyLava, liquidOf } from './lavaMaterial';
 
 /** A texture (public/textures/battle/<name>.png) and how many times it repeats per metre. */
 const TEXTURES = {
@@ -421,7 +421,8 @@ export function texturedModel(root: THREE.Object3D): void {
       const name = (m as THREE.Material).name;
       // An unlit material's texture is its own (the Palace's).
       if (m instanceof THREE.MeshBasicMaterial) continue;
-      if (isLava(name) || isOil(name)) applyLava(m as THREE.Material, isOil(name));
+      const liquid = liquidOf(name);
+      if (liquid) applyLava(m as THREE.Material, liquid);
       const surface = surfaceOf(name);
       if (surface) applyTriplanar(m as THREE.Material, surface, glow);
     }

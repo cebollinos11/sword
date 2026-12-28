@@ -8,8 +8,10 @@ import type { FloorPlan } from '../sim/delver/plan';
 import type { ThemeName } from '../sim/delver/theme';
 import castle from '../../data/delver/castleKit.json';
 import palace from '../../data/delver/palaceKit.json';
+import frostkeep from '../../data/delver/frostkeepKit.json';
 import * as castleKit from './castleKit';
 import type { Flame } from './delverTorches';
+import * as frostkeepKit from './frostkeepKit';
 import { Reader, type KitFloor, type KitHall, type KitPassage, type KitPiece, type KitRegion } from './kitFloor';
 import * as palaceKit from './palaceKit';
 
@@ -34,6 +36,7 @@ interface ThemeKit {
 const KITS: Readonly<Partial<Record<ThemeName, ThemeKit>>> = {
   castle: { bounds: castle as unknown as KitBounds, layHall: castleKit.layHall, layPassage: castleKit.layPassage },
   palace: { bounds: palace as unknown as KitBounds, tones: palaceKit.TONES, lamps: palaceKit.KIT_LAMPS, moodOf: palaceKit.moodOf, layHall: palaceKit.layHall, layPassage: palaceKit.layPassage },
+  frostkeep: { bounds: frostkeep as unknown as KitBounds, tones: frostkeepKit.TONES, lamps: frostkeepKit.KIT_LAMPS, layHall: frostkeepKit.layHall, layPassage: frostkeepKit.layPassage },
 };
 export const hasKit = (theme: ThemeName | undefined): theme is ThemeName => theme !== undefined && KITS[theme] !== undefined;
 export const kitBounds = (theme: ThemeName): KitBounds => KITS[theme]!.bounds;

@@ -518,7 +518,15 @@ interface Litter {
 const placed = (x: number, y: number, z: number, turn: number, sx: number, sy: number, sz: number, tilt = 0): THREE.Matrix4 =>
   new THREE.Matrix4().makeTranslation(x, y, z).multiply(new THREE.Matrix4().makeRotationY(turn)).multiply(new THREE.Matrix4().makeRotationX(tilt)).multiply(new THREE.Matrix4().makeScale(sx, sy, sz));
 
+const SHARD: MaterialLook = { name: 'Map_CrystalShard', colour: 0xb4d0e4 };
+const CHIP: MaterialLook = { name: 'Map_CrystalSlab', colour: 0x59626f };
+
 const LITTER: Readonly<Record<Fittings, Litter>> = {
+  // Broken slab and broken ice; what webs there were have long since frozen and fallen.
+  frost: {
+    of: (c) => ({ ...c, webs: [] }),
+    scrap: (buckets, shapes, { h, k, big, x, z, s, v }) => buckets.geometry(v(5 + k) < 0.55 ? SHARD : CHIP, big ? shapes.stone : shapes.chip, placed(x, h.y + s * 0.3, z, v(70 + k) * Math.PI, s, s * 0.55, s * 0.8, (v(80 + k) - 0.5) * 0.7)),
+  },
   iron: { scrap: (buckets, shapes, { h, k, big, x, z, s, v }) => buckets.geometry(PROP_LOOKS.rubble, big ? shapes.stone : shapes.chip, placed(x, h.y + s * 0.35, z, v(70 + k) * Math.PI, s, s * 0.62, s * (0.75 + 0.4 * v(90 + k)))) },
   palace: {
     of: palaceClutter,
