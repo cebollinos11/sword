@@ -798,6 +798,7 @@ export class Menu {
       h('li', '', 'A Block stops an Attack only from its Direction: watch the Wind-up, then answer it.'),
       h('li', '', 'Hold attack during Recovery to Chain straight into the next swing.'),
       h('li', '', 'A Kick knocks down a Fighter who moves into it, and only shoves one who stands still.'),
+      h('li', '', 'A Fighter knocked or thrown into a wall is slammed by it: extra damage, whatever sent it there.'),
       h('li', '', 'A Whirlwind can be Blocked on its mirrored side, ducked when high, jumped when low, and is stopped by any Hit, dagger or Kick.'),
       h('li', '', 'Three daggers a Duel: a hit wounds and slows.'),
     );

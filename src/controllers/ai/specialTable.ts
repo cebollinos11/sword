@@ -90,11 +90,11 @@ export interface Landing {
   readonly mates: number;
 }
 
-/** How good a throw is: into a hazard best, then into the victim's friends; never into its own. */
-export const throwScore = (l: Landing): number => (l.mates > 0 ? -20 : l.wall ? -1 : (l.deadly ? 10 : 0) + 3 * Math.min(2, l.foes));
-
 /** A throw at least this good (`throwScore`) is worth turning, and walking, for. */
 export const GOOD_THROW = 3;
+
+/** How good a throw is: into a hazard best, then into the victim's friends or a Wall (a Wall Slam); never into its own. */
+export const throwScore = (l: Landing): number => (l.mates > 0 ? -20 : l.wall ? GOOD_THROW : (l.deadly ? 10 : 0) + 3 * Math.min(2, l.foes));
 
 /** How it fights an enemy whose effect (or Primed Blade) it has read. */
 export interface Answer {

@@ -267,6 +267,8 @@ export interface KnockdownAction {
   readonly guard: Direction | null;
   /** In the Roll phase, the side it rolls to; absent in every other phase. */
   readonly side?: RollSide;
+  /** A Wall has slammed it in this Knockdown (`src/sim/wallSlam.ts`): none does again. Absent otherwise. */
+  readonly slammed?: true;
 }
 
 /** In the air after a Jump, or after `fall.fallDelay` airborne. After a ledge or push it cannot Attack or Block until it lands; after a Jump it can. */

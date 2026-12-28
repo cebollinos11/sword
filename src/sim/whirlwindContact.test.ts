@@ -127,7 +127,10 @@ describe('Whirlwind contacts: Hits', () => {
     expect(after.action.kind).toBe('Knockdown');
     // Restarting would set its Knockdown clock back to the start; it only goes on.
     expect(after.motion.name).toBe(before.motion.name);
-    expect(after.motion.tick).toBeGreaterThan(before.motion.tick);
+    // (Or holds, frozen by the Hit-stop of the Wall that has just slammed it: once, whatever the later turns do.)
+    expect(before.motion.tick).toBeGreaterThan(0);
+    expect(after.motion.tick).toBeGreaterThanOrEqual(before.motion.tick);
+    expect(r.events.filter((e) => e.type === 'WallSlam')).toHaveLength(1);
     expect(after.slide).toBeDefined();
     expect(second!.fighters[1]!.hp).toBeLessThan(first!.fighters[1]!.hp);
   });
