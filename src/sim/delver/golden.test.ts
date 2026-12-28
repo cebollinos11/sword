@@ -60,7 +60,9 @@ import { delverFloor } from './index';
  *
  * `DELVER_VERSION` 45 (`docs/plans/room-art.md`): eight themed rooms, and a drawn room may name its own `material`. Every pin runs without drawn rooms, so none moved.
  *
- * `DELVER_VERSION` 46 (`docs/plans/castle-dungeon.md`): a Floor has a theme. Every table below runs without one (`noThemes`), so none moved; `CASTLE_PINS` are Floors as shipped.
+ * `DELVER_VERSION` 46 (`docs/plans/castle-dungeon.md`): a Floor has a theme. Every table below runs without one (`noThemes`), so none moved; `SHIPPED_PINS` are Floors as shipped.
+ *
+ * `DELVER_VERSION` 47 (`docs/plans/palace-dungeon.md`): Floors 4 to 6 are a palace. Tiers 1 and 3 did not move: seeds 1 and 123456789 of `SHIPPED_PINS` keep their pins.
  */
 // The pins were taken with 1 or 2 Rest Halls on every Floor.
 const tuning = everyFloorRests(noRooms(noThemes(loadTuningData())));
@@ -284,20 +286,20 @@ const HOLDS: Record<string, { split: boolean; pit: boolean; dais: boolean; wrapp
 };
 
 /** Floors of the Tuning as shipped: a castle's, with its drawn rooms. */
-const CASTLE_PINS: readonly { seed: number; floor: number; hash: string; plan: string; attempts: number }[] = [
-  { seed: 1, floor: 1, hash: '74b5ad7b', plan: '74772149', attempts: 1 },
-  { seed: 7, floor: 5, hash: 'c4dbea11', plan: 'f64fe77b', attempts: 1 },
-  { seed: 123456789, floor: 9, hash: '4dccfb7c', plan: '77cf6acb', attempts: 1 },
+const SHIPPED_PINS: readonly { seed: number; floor: number; theme: string; hash: string; plan: string; attempts: number }[] = [
+  { seed: 1, floor: 1, theme: 'castle', hash: '74b5ad7b', plan: '74772149', attempts: 1 },
+  { seed: 7, floor: 5, theme: 'palace', hash: '5ac80847', plan: '1cb76cfd', attempts: 1 },
+  { seed: 123456789, floor: 9, theme: 'castle', hash: '4dccfb7c', plan: '77cf6acb', attempts: 1 },
 ];
 
-describe('golden castle Floors, as shipped', () => {
+describe('golden themed Floors, as shipped', () => {
   const shipped = loadTuningData();
-  for (const { seed, floor, hash, plan, attempts } of CASTLE_PINS)
+  for (const { seed, floor, theme, hash, plan, attempts } of SHIPPED_PINS)
     it(`seed ${seed}, Floor ${floor}: same bytes twice, passes the judge, map hash ${hash} and plan hash ${plan} after ${attempts} attempt(s)`, () => {
       const a = delverFloor(shipped, seed, floor);
       expect(mapFileText(delverFloor(shipped, seed, floor).map)).toBe(mapFileText(a.map));
       expect(a.judgement).toEqual({ ok: true, reasons: [] });
-      expect(a.plan.theme).toBe('castle');
+      expect(a.plan.theme).toBe(theme);
       expect({ hash: hashValue(mapFileText(a.map)), plan: hashValue(JSON.stringify(a.plan)), attempts: a.attempts }).toEqual({ hash, plan, attempts });
     });
 });

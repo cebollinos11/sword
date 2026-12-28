@@ -6,6 +6,7 @@
   "kinds": ["Fight","Empty"],
   "weight": 6,
   "theme": "castle",
+  "alsoIn": ["palace"],
   "brushes": [
     {"kind":"platform","id":"ledge-e","outline":[{"x":9.5,"z":-3},{"x":13,"z":-3},{"x":13,"z":3},{"x":9.5,"z":3}],"top":2,"material":"mossy"},
     {"kind":"platform","id":"ledge-w","outline":[{"x":-9.5,"z":3},{"x":-13,"z":3},{"x":-13,"z":-3},{"x":-9.5,"z":-3}],"top":2,"material":"mossy"},

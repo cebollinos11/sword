@@ -21,6 +21,8 @@ export interface FloorTheme {
   /** Whether its Floors may roll a rock cavern Hall, and diamond pillars. */
   readonly caverns: boolean;
   readonly diamonds: boolean;
+  /** Over how many of a Run's Floors its drawn rooms are dealt out (`dealtRooms`): those it holds, so none of them repeats a room while others wait. */
+  readonly dealt: number;
 }
 
 /** A Floor of no theme (`delver.floor.themes` absent): what every Floor was before themes. */
@@ -30,6 +32,7 @@ export const PLAIN_FLOOR: FloorTheme = {
   stone: 'stone',
   caverns: true,
   diamonds: true,
+  dealt: 9,
 };
 
 export const FLOOR_THEMES: Readonly<Partial<Record<ThemeName, FloorTheme>>> = {
@@ -40,6 +43,16 @@ export const FLOOR_THEMES: Readonly<Partial<Record<ThemeName, FloorTheme>>> = {
     stone: 'keep',
     caverns: false,
     diamonds: false,
+    dealt: 9,
+  },
+  // A sultan's palace at night (docs/plans/palace-dungeon.md): sand stucco and marble where people live, blue and moonlit where it is quiet. It holds one tier, three Floors.
+  palace: {
+    halls: { Entrance: 'palace', Stairs: 'nightpalace', Boss: 'redpalace', Rest: 'restpalace', Treasure: 'whitepalace', Prisoner: 'barepalace', Fight: 'palace', Empty: 'nightpalace' },
+    passage: 'nightpalace',
+    stone: 'marble',
+    caverns: false,
+    diamonds: false,
+    dealt: 3,
   },
 };
 

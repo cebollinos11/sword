@@ -745,7 +745,7 @@ describe('a castle Floor', () => {
   it('is built in its theme\'s stone, with no cavern and no diamond pillar', () => {
     const tuning = noRooms(loadTuningData());
     const castle = FLOOR_THEMES.castle!;
-    for (const [seed, floor] of [[1, 3], [2, 5], [3, 9]] as const) {
+    for (const [seed, floor] of [[1, 3], [2, 8], [3, 9]] as const) {
       const f = delverFloor(tuning, seed, floor);
       expect(f.plan.theme).toBe('castle');
       for (const h of f.plan.halls) {
@@ -754,6 +754,23 @@ describe('a castle Floor', () => {
         expect(h.pillarShape).not.toBe('diamond');
       }
       for (const b of f.source.brushes) if (/^pass\d+$/.test(b.id)) expect(b).toMatchObject({ material: castle.passage });
+    }
+  });
+});
+
+describe('a palace Floor', () => {
+  it('is built in its theme\'s stone, Hall by Hall by its kind, with no cavern and no diamond pillar', () => {
+    const tuning = noRooms(loadTuningData());
+    const palace = FLOOR_THEMES.palace!;
+    for (const [seed, floor] of [[1, 4], [2, 5], [3, 6]] as const) {
+      const f = delverFloor(tuning, seed, floor);
+      expect(f.plan.theme).toBe('palace');
+      for (const h of f.plan.halls) {
+        expect(f.source.brushes.find((b) => b.id === h.id)).toMatchObject({ kind: 'enclosure', material: palace.halls[h.kind] });
+        expect(h.shape).not.toBe('cavern');
+        expect(h.pillarShape).not.toBe('diamond');
+      }
+      for (const b of f.source.brushes) if (/^pass\d+$/.test(b.id)) expect(b).toMatchObject({ material: palace.passage });
     }
   });
 });

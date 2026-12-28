@@ -30,6 +30,8 @@ export interface RoomMeta {
   readonly material?: MapMaterial;
   /** The theme it suits (`DrawnRoom.theme`). */
   readonly theme?: ThemeName;
+  /** The other themes that deal it (`DrawnRoom.alsoIn`). */
+  readonly alsoIn?: readonly ThemeName[];
 }
 
 /** The prefix of every Brush id the stub map writes for itself (the abyss, the room's Enclosure, the stub Passages): never a room's own. */
@@ -137,7 +139,7 @@ export function newRoomMeta(name: string, width: number, depth: number): RoomMet
 
 /** A parsed room's meta and its Brushes. */
 export function roomParts(room: DrawnRoom): { meta: RoomMeta; brushes: readonly Brush[] } {
-  return { meta: { name: room.name, half: room.half, doorways: room.doorways, centre: room.centre, kinds: room.kinds, ...(room.duel ? { duel: true as const } : {}), ...(room.material !== undefined ? { material: room.material } : {}), ...(room.theme !== undefined ? { theme: room.theme } : {}) }, brushes: room.brushes };
+  return { meta: { name: room.name, half: room.half, doorways: room.doorways, centre: room.centre, kinds: room.kinds, ...(room.duel ? { duel: true as const } : {}), ...(room.material !== undefined ? { material: room.material } : {}), ...(room.theme !== undefined ? { theme: room.theme } : {}), ...(room.alsoIn !== undefined ? { alsoIn: room.alsoIn } : {}) }, brushes: room.brushes };
 }
 
 /**
@@ -159,7 +161,7 @@ export function looseRoomParts(raw: unknown, halfSize: readonly [number, number]
   const centre: [number, number] = [Math.round(Number(cr[0]) || 0), Math.round(Number(cr[1]) || 0)];
   const kinds = Array.isArray(o.kinds) ? ROOM_KINDS.filter((k) => (o.kinds as unknown[]).includes(k)) : [...ROOM_KINDS];
   const brushes = array(o.brushes ?? [], 'room.brushes').map((b, i) => parseBrush(b, `room.brushes[${i}]`, 0.5, 1000, (v) => v, []));
-  return { meta: { name, half, doorways, centre, kinds: kinds.length ? kinds : [...ROOM_KINDS], ...(o.duel === true ? { duel: true as const } : {}), ...((MAP_MATERIALS as readonly unknown[]).includes(o.material) ? { material: o.material as MapMaterial } : {}), ...((THEMES as readonly unknown[]).includes(o.theme) ? { theme: o.theme as ThemeName } : {}) }, brushes };
+  return { meta: { name, half, doorways, centre, kinds: kinds.length ? kinds : [...ROOM_KINDS], ...(o.duel === true ? { duel: true as const } : {}), ...((MAP_MATERIALS as readonly unknown[]).includes(o.material) ? { material: o.material as MapMaterial } : {}), ...((THEMES as readonly unknown[]).includes(o.theme) ? { theme: o.theme as ThemeName } : {}), ...(Array.isArray(o.alsoIn) && o.alsoIn.length > 0 && o.alsoIn.every((v) => (THEMES as readonly unknown[]).includes(v)) ? { alsoIn: o.alsoIn as ThemeName[] } : {}) }, brushes };
 }
 
 /**
@@ -173,7 +175,7 @@ export function roomFromSource(meta: RoomMeta, source: MapSource): Record<string
     return plain;
   });
   const all = meta.kinds.length === ROOM_KINDS.length;
-  return { name: meta.name, half: [...meta.half], doorways: { ...meta.doorways }, centre: [...meta.centre], ...(all ? {} : { kinds: [...meta.kinds] }), ...(meta.duel ? { duel: true } : {}), ...(meta.material !== undefined ? { material: meta.material } : {}), ...(meta.theme !== undefined ? { theme: meta.theme } : {}), brushes };
+  return { name: meta.name, half: [...meta.half], doorways: { ...meta.doorways }, centre: [...meta.centre], ...(all ? {} : { kinds: [...meta.kinds] }), ...(meta.duel ? { duel: true } : {}), ...(meta.material !== undefined ? { material: meta.material } : {}), ...(meta.theme !== undefined ? { theme: meta.theme } : {}), ...(meta.alsoIn !== undefined ? { alsoIn: [...meta.alsoIn] } : {}), brushes };
 }
 
 /** The room file's text as Save writes it: two-space JSON, one Brush a line. */
