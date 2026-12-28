@@ -138,9 +138,8 @@ shoulders; its carrier walks slowly and turns. Q or attack throws at once, else 
 victim, which lands on its feet unhurt.
 
 **Hook and Fling.** The same rules at the Halberd's reach with no carrying: caught, up, over the head, released behind. But it comes in `high`: a Jump, Backflip or Cartwheel does not
-escape it, and one crouched past half on the ground is under it. It is charged first (phase `Charge`, `chargeSeconds`, 0.2 s of the 0.67 s before it catches): its button is held,
-the ring round the crosshair filling; let go once it is full, whenever its wielder likes, it reaches out, 0.47 s before it catches; let go sooner it is off, for no Rage. Meanwhile the Weapon snapped back over the head as for an Overhead and held there,
-then glinting as an armed Whirlwind's does (`tellGlint`, `src/render/whirlwindView.ts`), with a rising scrape and two pings (cue `Cast`, `hook`).
+escape it, and one crouched past half on the ground is under it. Its Wind-up (0.67 s) begins with a tell, `chargeSeconds` (0.2 s): the Weapon snapped back as for a Crescent Wave and held there,
+lighting up venom green to a flare (`holdTell`, `src/render/castView.ts`), with a rising scrape and two pings (cue `Cast`, `hook`).
 
 **Both holds.** The victim leaves the hold in a Knockdown in the air, marked as pushed by its thrower. So today's rules already make it bowl over whoever it
 meets (Chain Knockdown), stop at Walls (ADR 0035), fall off ledges and die in lava.
@@ -259,9 +258,9 @@ Result (the why is in ADR 0039):
   (`holdMotions`: `HookReach`, `HookLift`, `HookThrow` and the victim's `HookHeldLift`, `HookHeldThrow`; one that carries has a `HeldCarry` too), from `npm run motions:holds`. One set serves every Weapon and Size, as
   the Simulation puts the body where the hands or the Head are. All nine Weapons play both; no list.
 - **Where:** the clocks in `src/sim/actions/hold.ts`, all between the two in `src/sim/hold.ts` (`resolveGrabs`, `placeHeld`, `resolveSlams`, `resolveHolds`). Events `HoldPhase`, `Grab`, `HoldEnd` (`dropped` or not), `Slam`.
-- **Seeing it come, in Ticks:** the hook catches from 41 to 48 Ticks after the press (0.67 s of Wind-up, the first 0.2 s its Charge), the hands from 22 to 30 (0.36 s). A miss is open for 36 more, with either.
+- **Seeing it come, in Ticks:** the hook catches from 41 to 48 Ticks after the press (0.67 s of Wind-up, the first 0.2 s its tell), the hands from 22 to 30 (0.36 s). A miss is open for 36 more, with either.
 - **Avoiding it:** no Block helps. The hook (`high`) is ducked: crouched past half (5 Ticks) for as long as it reaches out. It catches a jumper, unless their feet are more than 1.8 m up (a long Jump begun before it).
-  The Suplex a Jump at any time before the catch clears, first and last Tick of the Wind-up alike. (Measured before the hook had its Charge, 12 Ticks shorter:) walking straight back 15 Ticks after the press escapes the hook from 1.9 m on and the hands from 1.25 m on (standing,
+  The Suplex a Jump at any time before the catch clears, first and last Tick of the Wind-up alike. (Measured before the hook had its tell, 12 Ticks shorter:) walking straight back 15 Ticks after the press escapes the hook from 1.9 m on and the hands from 1.25 m on (standing,
   they catch to 2.2 m and 1.55 m, lunge included); stepping aside gains little. Any Hit stops it, but most swings started at the press land just too late: a Thrust begun within 5 Ticks beats the hook, nothing begun after
   the press beats the hands. A Kick stops one that walks in; one that stands is only Shoved, and reaches on.
 - **Who:** the nearest enemy within the arc, on the same level, with no Wall or shut Door between. Not teammates, nor whoever is in the air (the Suplex) or crouched (the hook), down, in a Bind or in a hold (this plan first let a hold break a Bind). One that

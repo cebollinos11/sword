@@ -324,8 +324,8 @@ export interface BindAction {
   readonly torn?: true;
 }
 
-/** The phases of a hold's Holder: one with `chargeSeconds` is charged first, for as long as its button is held (the Charge: let go too soon, it is off); it reaches out as an Attack does (the Release catches), and with a victim caught it lifts it, carries it and throws it. A Recovery ends either. */
-export const HOLD_PHASES = ['Charge', 'Wind-up', 'Release', 'Lift', 'Carry', 'Throw', 'Recovery'] as const;
+/** The phases of a hold's Holder: it reaches out as an Attack does (the Release catches), and with a victim caught it lifts it, carries it and throws it. A Recovery ends either. */
+export const HOLD_PHASES = ['Wind-up', 'Release', 'Lift', 'Carry', 'Throw', 'Recovery'] as const;
 export type HoldPhase = (typeof HOLD_PHASES)[number];
 
 /**
@@ -340,8 +340,6 @@ export interface HolderAction {
   readonly phase: HoldPhase;
   /** The Fighter it holds: present in Lift, Carry and Throw, and only then. */
   readonly with?: number;
-  /** Ticks its button has been held on since it was charged; only in Charge, and only once it is: let go now, it reaches out. */
-  readonly charged?: number;
   /** Ticks it has carried its victim; only in Carry. */
   readonly carried?: number;
 }

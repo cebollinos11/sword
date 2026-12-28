@@ -132,18 +132,14 @@ const PLAYS: Readonly<Record<SpecialKind, (t: TuningData, weapon: string, cost: 
     const { windUpEnd, liftEnd, carry, letGo } = holdTimings(t, weapon, special);
     const seen: SimEvent[] = [];
     // Held from the press on: one press is one hold, and does not throw at once either.
-    // (One that is charged is let go once it is, and pressed again at once.)
-    const { chargeEnd } = holdTimings(t, weapon, special);
-    let m = start(t, weapon, cost, 1);
-    if (chargeEnd > 0) m = run(t, run(t, m, chargeEnd + 1, G, IDLE_INTENT, seen), 1, IDLE_INTENT, IDLE_INTENT, seen);
-    m = run(t, m, windUpEnd + 1 - (chargeEnd > 0 ? chargeEnd + 2 : 0), G, IDLE_INTENT, seen);
+    let m = run(t, start(t, weapon, cost, 1), windUpEnd + 1, G, IDLE_INTENT, seen);
     expect(me(m).action).toMatchObject({ kind: 'Hold', role: 'Holder', name: special.name, phase: 'Lift', with: 1 });
     expect(m.duel.fighters[1]!.action).toEqual({ kind: 'Hold', role: 'Held', name: special.name, with: 0 });
     expect(me(m).rage!.points).toBe(0);
     m = run(t, m, t.fighter.hitStop!.block + liftEnd + carry + letGo, G, IDLE_INTENT, seen);
     expect(me(m).action).toMatchObject({ kind: 'Hold', phase: 'Recovery' });
     m = run(t, m, 300, G, IDLE_INTENT, seen);
-    expect(seen.filter((e) => e.type === 'HoldPhase').map((e) => e.phase)).toEqual([...(special.chargeSeconds !== undefined ? ['Charge'] : []), 'Wind-up', 'Release', 'Lift', ...(carry > 0 ? ['Carry'] : []), 'Throw', 'Recovery']);
+    expect(seen.filter((e) => e.type === 'HoldPhase').map((e) => e.phase)).toEqual(['Wind-up', 'Release', 'Lift', ...(carry > 0 ? ['Carry'] : []), 'Throw', 'Recovery']);
     expect(seen.filter((e) => e.type === 'HoldEnd')).toEqual([{ type: 'HoldEnd', fighter: 0, released: 1, dropped: false }]);
     expect(seen.filter((e) => e.type === 'Slam')).toMatchObject([{ attacker: 0, defender: 1, damage: expect.closeTo(special.landDamage, 5) as number }]);
     expect(m.duel.fighters[1]!.hp).toBeCloseTo(t.fighter.maxHp - special.landDamage, 5);

@@ -326,7 +326,7 @@ export function flailBall(input: FlailInput): FlailChain {
       }
     }
   } else if (action.kind === 'Hold' && timings) {
-    const phase = action.role === 'Holder' && action.phase !== 'Charge' ? action.phase : 'Wind-up';
+    const phase = action.role === 'Holder' ? action.phase : 'Wind-up';
     const into = phase === 'Wind-up' ? (motionTick - 1 + alpha - timings.windUpEnd) / CATCH_BLEND + 1 : 1;
     const out = phase === 'Recovery' ? motionTick - 1 + alpha - timings.releaseEnd : 0;
     ball = lerp(hang(), rigid, ease(into) * (1 - ease(out / HANG_BLEND)));

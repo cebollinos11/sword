@@ -104,7 +104,7 @@ describe('flailChainOf', () => {
     const hooks = withWeapon(tuning, { special: 'Hook and Fling' }, FLAIL);
     for (const far of [1.4, 6]) {
       const start = createInitialState(hooks, 1, [{ position: { x: 0, z: 0 }, facing: 0 }, { position: { x: 0, z: far }, facing: Math.PI }], [FLAIL, 'Longsword'], [0, 1], 'circle');
-      const { states } = runScript(hooks, start, [hold(13, { special: true })], 150);
+      const { states } = runScript(hooks, start, [hold(1, { special: true })], 150);
       let held = 0;
       let before: Vec3 | undefined;
       for (let k = 1; k < states.length; k++) {

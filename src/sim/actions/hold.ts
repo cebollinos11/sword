@@ -4,9 +4,7 @@
  * The Holder plays three Motions of its Special (`holdMotions`). The first reaches out, by its `windUpEnd` and `releaseEnd` markers as an Attack does: it
  * catches in the Release, and a miss stands through the Recovery. With a victim caught it plays the second (Lift), holds its last pose for as long as it
  * carries (Carry), and lets go at the `releaseEnd` marker of the third (Throw), whose rest is its Recovery. A press of the Special button, or attack, while it
- * carries throws at once. Nothing else it asks for does anything, and there is no letting go. But one with `chargeSeconds` (the Hook and Fling) is charged first, as a
- * Whirlwind is coiled: the button held through the start of the first Motion (Charge), whose pose it keeps for as long as it is
- * held on; let go once charged it reaches out, let go sooner it is off, for no Rage.
+ * carries throws at once. Nothing else it asks for does anything, and there is no letting go.
  *
  * It starts where a cast does, but only on the ground: Idle, one press one hold (`specialHeld`). Its Rage is spent when it catches (`stepRage`).
  */
@@ -20,8 +18,6 @@ import { advance, type ActionHandler, type ActionStarter } from './types';
 
 /** The hold's points in time, as playhead Ticks of the Motion each is in. */
 export interface HoldTimings {
-  /** Its button must be held until here (0: a press is enough). */
-  readonly chargeEnd: number;
   /** Reaching out: from here on it catches... */
   readonly windUpEnd: number;
   /** ...until here, and is Idle again here if it caught no one. */
@@ -57,7 +53,6 @@ export function holdTimings(tuning: TuningData, weapon: string, special: HoldSpe
     return secondsToTicks(at);
   };
   return {
-    chargeEnd: secondsToTicks(special.chargeSeconds ?? 0),
     windUpEnd: marker(names.reach, 'windUpEnd'),
     releaseEnd: marker(names.reach, 'releaseEnd'),
     missEnd: secondsToTicks(motion(names.reach).duration),
@@ -80,9 +75,8 @@ export const startHold: ActionStarter = (f, intent, ctx) => {
   const special = specialOf(f, ctx.tuning);
   if (special?.kind !== 'hold' || !hasRageFor(f, ctx.tuning)) return null;
   const { name } = special;
-  const phase = special.chargeSeconds === undefined ? 'Wind-up' : 'Charge';
-  ctx.emit({ type: 'HoldPhase', fighter: ctx.fighter, name, phase });
-  return { action: { kind: 'Hold', role: 'Holder', name, phase }, motion: { name: holdMotions(special).reach, tick: 0 } };
+  ctx.emit({ type: 'HoldPhase', fighter: ctx.fighter, name, phase: 'Wind-up' });
+  return { action: { kind: 'Hold', role: 'Holder', name, phase: 'Wind-up' }, motion: { name: holdMotions(special).reach, tick: 0 } };
 };
 
 export const updateHold: ActionHandler<HoldAction> = (f, intent, ctx) => {
@@ -96,17 +90,13 @@ export const updateHold: ActionHandler<HoldAction> = (f, intent, ctx) => {
   const { tick } = motion;
   const to = (phase: HoldPhase, name = f.motion.name, at = tick) => {
     if (phase !== a.phase) ctx.emit({ type: 'HoldPhase', fighter: ctx.fighter, name: a.name, phase });
-    const { carried, charged: _charged, with: held, ...rest } = a;
+    const { carried, with: held, ...rest } = a;
     return {
       action: { ...rest, phase, ...(held !== undefined && phase !== 'Recovery' && { with: held }), ...(phase === 'Carry' && { carried: a.phase === 'Carry' ? (carried ?? 0) + 1 : 0 }) },
       motion: { name, tick: at },
     };
   };
   switch (a.phase) {
-    case 'Charge':
-      if (intent.special !== true) return a.charged === undefined ? { action: IDLE_ACTION, motion: IDLE_MOTION } : to('Wind-up');
-      if (tick < t.chargeEnd) return to('Charge');
-      return { action: { ...a, charged: a.charged === undefined ? 0 : a.charged + 1 }, motion: { name: f.motion.name, tick: t.chargeEnd } };
     case 'Wind-up':
       return to(tick >= t.windUpEnd ? 'Release' : 'Wind-up');
     case 'Release':

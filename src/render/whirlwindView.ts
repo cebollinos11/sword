@@ -1,10 +1,10 @@
 /**
  * Whirlwind feedback: the whirl trail (a fan swept back behind the spinning blade) and the armed flash (a glint and a floor ring when the
- * Wind-up's hold becomes armed; the glint alone as a hold, a Hook and Fling, is charged). Render-only, and pure functions of Simulation state, the drawn Tick and the drawn pose with no history kept
+ * Wind-up's hold becomes armed). Render-only, and pure functions of Simulation state, the drawn Tick and the drawn pose with no history kept
  * between frames, so a scrub, a Rollback or a replay draws the same (ADR 0026). They never change an outcome.
  */
 import * as THREE from 'three';
-import { holdOf, secondsToTicks, spinSign, whirlwindTimings, type BladeTransform, type SimState, type Vec3 } from '../sim';
+import { spinSign, whirlwindTimings, type BladeTransform, type SimState, type Vec3 } from '../sim';
 import type { TuningData } from '../tuning';
 
 /** How far back the fan reaches: 10 Ticks of turning at the default tuning. */
@@ -93,19 +93,6 @@ export function armedFlash(_prev: SimState, curr: SimState, i: number, alpha: nu
   return { flash: since < FLASH_TICKS ? Math.max(0, 1 - since / FLASH_TICKS) : 0, glow: ARMED_GLOW };
 }
 
-/**
- * Fighter `i`'s glint at drawn Tick `prev.tick + alpha` with a hold that is charged (`HoldSpecial.chargeSeconds`), or null: as an armed Whirlwind's,
- * from the Tick it is charged until it reaches out, flashing as it is charged and again as it is let go.
- */
-export function tellGlint(curr: SimState, i: number, alpha: number, tuning: TuningData): { flash: number; glow: number } | null {
-  const f = curr.fighters[i];
-  const a = f?.action;
-  if (!f || f.death || f.sheathed || a?.kind !== 'Hold' || a.role !== 'Holder' || (a.phase !== 'Charge' && a.phase !== 'Wind-up')) return null;
-  const { chargeSeconds } = holdOf(a, tuning);
-  const since = chargeSeconds === undefined ? undefined : a.phase === 'Charge' ? a.charged : f.motion.tick - secondsToTicks(chargeSeconds);
-  return since === undefined ? null : { flash: Math.max(0, 1 - (since + alpha) / FLASH_TICKS), glow: ARMED_GLOW };
-}
-
 /** A small white radial gradient (opaque centre, clear edge), built in code so it needs no DOM. */
 function glintTexture(): THREE.DataTexture {
   const n = 32;
@@ -146,21 +133,20 @@ export class WhirlwindEffects {
     blades.forEach((blade, i) => {
       const trail = blade ? whirlTrail(prev, curr, i, alpha, tuning) : null;
       const flash = blade ? armedFlash(prev, curr, i, alpha, tuning) : null;
-      const glint = flash ?? (blade ? tellGlint(curr, i, alpha, tuning) : null);
-      if (!trail && !glint && !this.effects[i]) return;
+      if (!trail && !flash && !this.effects[i]) return;
       const fx = this.effects[i] ?? this.make(i);
       const now = curr.fighters[i];
       const was = prev.fighters[i] ?? now;
       const pivot = now && was ? { x: was.position.x + (now.position.x - was.position.x) * alpha, z: was.position.z + (now.position.z - was.position.z) * alpha } : { x: 0, z: 0 };
       const y = now && was ? was.y + (now.y - was.y) * alpha : 0;
       this.setFan(fx, blade, pivot, trail);
-      fx.glint.visible = !!blade && !!glint;
+      fx.glint.visible = !!blade && !!flash;
       fx.ring.visible = !!flash && flash.flash > 0;
-      if (blade && glint) {
+      if (blade && flash) {
         fx.glint.position.set(blade.tip.x, blade.tip.y, blade.tip.z);
-        const size = 0.25 + 0.6 * glint.flash;
+        const size = 0.25 + 0.6 * flash.flash;
         fx.glint.scale.set(size, size, 1);
-        fx.glint.material.opacity = Math.max(glint.flash, glint.glow);
+        fx.glint.material.opacity = Math.max(flash.flash, flash.glow);
       }
       if (flash && flash.flash > 0) {
         fx.ring.position.set(pivot.x, y + 0.02, pivot.z);

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createMatch, holdOf, holdTimings, IDLE_INTENT, stepMatch, waveArmTicks, whirlwindTimings, type Intent, type MatchState } from '../sim';
+import { createMatch, IDLE_INTENT, stepMatch, waveArmTicks, whirlwindTimings, type Intent, type MatchState } from '../sim';
 import { loadTuningData } from '../tuning';
 import { heldCharge } from './chargeRing';
 
@@ -24,20 +24,6 @@ describe('the charge ring', () => {
     if (weapon === 'Longsword') while (m.duel.fighters[0]!.action.kind === 'Attack' && ring(m) !== null) m = step(m, {});
     expect(ring(m)).toBeNull();
     expect(m.duel.fighters[0]!.action.kind).not.toBe('Idle');
-  });
-
-  it('fills for the Hook and Fling, stays full while it is held on and goes as it is let go, and never shows for a Suplex', () => {
-    const { chargeEnd } = holdTimings(tuning, 'Halberd', holdOf({ name: 'Hook and Fling' }, tuning));
-    let m = start('Halberd');
-    for (let k = 0; k <= chargeEnd + 20; k++) {
-      m = step(m, { special: true });
-      expect(ring(m), `Tick ${k}`).toBe(Math.min(1, k / chargeEnd));
-    }
-    m = step(m, {});
-    expect(ring(m)).toBeNull();
-    expect(m.duel.fighters[0]!.action).toMatchObject({ kind: 'Hold', phase: 'Wind-up' });
-    const f = m.duel.fighters[0]!;
-    expect(heldCharge({ ...f, action: { kind: 'Hold', role: 'Holder', name: 'Suplex', phase: 'Wind-up' } }, tuning)).toBeNull();
   });
 
   it('goes when it is let go too soon, and shows for no plain Attack or Throw', () => {

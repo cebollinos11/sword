@@ -364,8 +364,7 @@ function holdDuel(tuning: TuningData): SandboxRun {
   const placements: Placement[] = [{ position: { x: 0, z: 0 }, facing: 0 }, { position: { x: 0, z: (hold1?.reach ?? 1.2) * 0.9 }, facing: Math.PI }, { position: { x: 0.2, z: (hold1?.throwForward ?? 5) < 0 ? -4.2 : 5.6 }, facing: Math.PI }];
   const initial = createInitialState(tuning, 1, placements, [yellow!, blue!, blue!], [0, 1, 1], undefined, [sizes[0], sizes[1], sizes[1]]);
   const start = armed ? initial : { ...initial, fighters: initial.fighters.map((f, i) => (i === 0 ? { ...f, sheathed: true } : f)) };
-  // (Held long enough to charge a hook; one press of a Suplex.)
-  const a: Track = [...wait(40), ...hold(13, { special: true }), ...wait(489)];
+  const a: Track = [...wait(40), ...hold(2, { special: true }), ...wait(500)];
   return precompute(duelSandbox(tuning), start, [scriptedController(a), scriptedController([...wait(20), ...block('Overhead', 60), ...wait(1)]), scriptedController(wait(1))], trackLength(a));
 }
 

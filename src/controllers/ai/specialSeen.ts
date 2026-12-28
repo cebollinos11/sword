@@ -78,7 +78,7 @@ export function worthFighting(ctx: AiContext, enemies: readonly Enemy[]): readon
 export function committedFor(ctx: AiContext, o: Sighting): number | null {
   const a = o.action;
   if (a.kind === 'Cast') return a.phase === 'Recovery' ? castTimings(ctx.tuning, o.weapon, castOf(a, ctx.tuning)).end - o.motionTick : null;
-  if (a.kind !== 'Hold' || a.role !== 'Holder' || a.phase === 'Charge' || a.phase === 'Wind-up' || a.phase === 'Release') return null;
+  if (a.kind !== 'Hold' || a.role !== 'Holder' || a.phase === 'Wind-up' || a.phase === 'Release') return null;
   const special = holdOf(a, ctx.tuning);
   const t = holdTimings(ctx.tuning, o.weapon, special);
   if (a.phase === 'Lift') return t.liftEnd - o.motionTick + t.carry + t.throwEnd;

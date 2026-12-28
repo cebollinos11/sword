@@ -4,21 +4,20 @@ import { describe, expect, it } from 'vitest';
 import { soundCues } from '../audio/cues';
 import { damageNumbersFor } from '../play/damageNumbers';
 import { rageGauge } from '../play/rageBar';
-import { attack, createInitialState, hold, holdTimings, runScript, secondsToTicks, wait, type SimEvent, type SimState, type Track } from '../sim';
+import { attack, createInitialState, hold, holdTimings, runScript, wait, type SimEvent, type SimState, type Track } from '../sim';
 import { loadTuningData, type HoldSpecial } from '../tuning';
 import { shakeFor } from './cameraShake';
-import { CastViews, MARK_TICKS } from './castView';
+import { CastViews, holdTell, MARK_TICKS } from './castView';
 import { firstPersonBlocked } from './firstPerson';
 import { dustPuffs } from './impacts';
 import { strikesOf } from './strike';
-import { ARMED_GLOW, FLASH_TICKS, tellGlint } from './whirlwindView';
 
 const tuning = loadTuningData();
 const HOOK = tuning.specials.specials['Hook and Fling'] as HoldSpecial;
 /** Fighter 0 on Fighter 1, a third looking on from the side. */
 function play(sheathed: boolean, third: Track = wait(1)) {
   const start = createInitialState(tuning, 1, [{ position: { x: 0, z: 0 }, facing: 0 }, { position: { x: 0, z: 1 }, facing: Math.PI }, { position: { x: 1.2, z: 0 }, facing: -Math.PI / 2 }], ['Halberd', 'Longsword', 'Longsword'], [0, 1, 1], 'circle');
-  return runScript(tuning, { ...start, fighters: start.fighters.map((f, i) => (i === 0 ? { ...f, sheathed } : f)) }, [hold(sheathed ? 1 : 13, { special: true }), wait(1), third], 420);
+  return runScript(tuning, { ...start, fighters: start.fighters.map((f, i) => (i === 0 ? { ...f, sheathed } : f)) }, [hold(1, { special: true }), wait(1), third], 420);
 }
 const hook = play(false);
 const suplex = play(true);
@@ -32,21 +31,21 @@ describe('a hold', () => {
       expect(heard.map((c) => c.sound)).toEqual(['Kick', 'Grab', 'Heave', 'Hit', 'Quake']);
       expect(heard).toMatchObject([{ fighter: 0 }, { fighter: 0, by }, { fighter: 0 }, { defender: 1 }, { small: true }]);
     }
-    const miss = runScript(tuning, createInitialState(tuning, 1, [{ position: { x: 0, z: 0 }, facing: 0 }, { position: { x: 0, z: 6 }, facing: Math.PI }], ['Halberd', 'Longsword'], [0, 1], 'circle'), [hold(13, { special: true })], 120);
-    expect(sounds(miss).filter((c) => c.sound !== 'Footstep').map((c) => c.sound)).toEqual(['Cast', 'Cast', 'Kick']);
+    const miss = runScript(tuning, createInitialState(tuning, 1, [{ position: { x: 0, z: 0 }, facing: 0 }, { position: { x: 0, z: 6 }, facing: Math.PI }], ['Halberd', 'Longsword'], [0, 1], 'circle'), [hold(1, { special: true })], 120);
+    expect(sounds(miss).filter((c) => c.sound !== 'Footstep').map((c) => c.sound)).toEqual(['Cast', 'Kick']);
   });
 
-  it('by the hook warns first: a sound as it is pressed, another as it is let go, and a glint on its Weapon until it reaches; by the hands has none of it', () => {
+  it('by the hook warns first: a sound as it is pressed, and its Weapon lit, then flaring, until it reaches; by the hands has none of it', () => {
     const cast = (run: typeof hook) => run.states.flatMap((s) => soundCues(s.events, s, tuning).flatMap((c) => (c.sound === 'Cast' ? [[s.tick, c.fighter, c.of]] : [])));
-    expect(cast(hook)).toEqual([[1, 0, 'hook'], [2 + secondsToTicks(HOOK.chargeSeconds!), 0, 'hooked']]);
+    expect(cast(hook)).toEqual([[1, 0, 'hook']]);
     expect(cast(suplex)).toEqual([]);
-    const glints = hook.states.map((_, k) => tellGlint(hook.states[k]!, 0, 0, tuning));
-    const lit = glints.flatMap((g, k) => (g ? [k] : []));
-    const from = 1 + secondsToTicks(HOOK.chargeSeconds!);
-    expect([lit[0], lit.at(-1)]).toEqual([from, holdTimings(tuning, 'Halberd', HOOK).windUpEnd]);
-    expect(glints[from]).toEqual({ flash: 1, glow: ARMED_GLOW });
-    expect(glints[from + FLASH_TICKS]).toEqual({ flash: 0, glow: ARMED_GLOW });
-    expect(suplex.states.some((s) => tellGlint(s, 0, 0, tuning))).toBe(false);
+    const tells = hook.states.map((s) => holdTell(s.fighters[0], s.tick, s.tick, tuning));
+    const lit = tells.flatMap((t, k) => (t ? [k] : []));
+    const { windUpEnd } = holdTimings(tuning, 'Halberd', HOOK);
+    expect([lit[0], lit.at(-1)! - lit[0]!]).toEqual([1, windUpEnd - 1]);
+    expect(tells[7]).toMatchObject({ charge: expect.closeTo(0.5, 1) as number, flare: 0 });
+    expect(tells[13]).toEqual({ charge: 1, flare: 1 });
+    expect(suplex.states.some((s) => holdTell(s.fighters[0], s.tick, s.tick, tuning))).toBe(false);
   });
 
   it('is felt by both as it catches, and its Landing by whoever is near', () => {
