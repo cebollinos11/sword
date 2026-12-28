@@ -1,0 +1,12 @@
+{
+  "name": "procession",
+  "half": [10, 13],
+  "doorways": {"n": 0, "e": 0, "s": 0, "w": 0},
+  "centre": [2, 0],
+  "material": "wardstone",
+  "theme": "frostkeep",
+  "brushes": [
+    {"kind":"block","id":"pier-1","rect":{"x0":-4,"z0":1,"x1":-2,"z1":7},"top":8},
+    {"kind":"block","id":"pier-2","rect":{"x0":-4,"z0":-7,"x1":-2,"z1":-1},"top":8}
+  ]
+}

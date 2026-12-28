@@ -23,6 +23,7 @@ import { PASSAGE_STOREY, type DelverHall, type DelverHallKind, type FloorPlan } 
 import { insetBy, onPiece, turnsLeft } from '../sim/delver/geometry';
 import { lerp } from '../sim/vec';
 import { angledSides, outlineSides, type WallSide } from './delverTorches';
+import type { Fittings } from './fittings';
 import { MeshBuckets } from './meshBuckets';
 import { vary } from './mapProps';
 
@@ -478,14 +479,10 @@ export function clutterShadeMaterial(): THREE.MeshBasicMaterial {
 }
 
 /**
- * The clutter's model: a group (`CLUTTER`) of at most four meshes, the stones (`Map_Rubble`, textured as rubble), the bones, the chains (iron)
- * and the cobwebs with the floor cracks (`CLUTTER_SHADE`).
- */
-/**
  * A palace's litter, made of `c` on Floor `plan` (docs/plans/palace-dungeon.md): cobwebs and cracked tiles only where nobody has lived for long (its empty Halls and its prison), chains
- * only in the prison, no bones; its heaps are broken jars and fallen cushions (`clutterModel`'s `palace`).
+ * only in the prison, no bones; its heaps are broken jars and fallen cushions.
  */
-export function palaceClutter(c: Clutter, plan: FloorPlan): Clutter {
+function palaceClutter(c: Clutter, plan: FloorPlan): Clutter {
   const kind = (p: { readonly x: number; readonly z: number }): DelverHallKind | null => plan.halls.find((h) => p.x > h.rect.x0 - 0.5 && p.x < h.rect.x1 + 0.5 && p.z > h.rect.z0 - 0.5 && p.z < h.rect.z1 + 0.5)?.kind ?? null;
   const left = (p: { readonly x: number; readonly z: number }): boolean => ['Empty', 'Prisoner'].includes(kind(p) ?? '');
   return {
@@ -499,7 +496,58 @@ export function palaceClutter(c: Clutter, plan: FloorPlan): Clutter {
 const SHERD: MaterialLook = { name: 'Map_ClothSherd', colour: 0xa06038 };
 const CUSHIONS: readonly MaterialLook[] = [0x8c2c28, 0x24686a, 0xb87c2c, 0x57305c].map((colour, k) => ({ name: `Map_ClothCushion${k}`, colour }));
 
-export function clutterModel(c: Clutter, palace = false): THREE.Group {
+/** One thing of heap `h` at (x, z): its `k`th, a big one or a chip, `s` m wide; `v`: the heap's own chance numbers. */
+interface Scrap {
+  readonly h: Heap;
+  readonly k: number;
+  readonly big: boolean;
+  readonly x: number;
+  readonly z: number;
+  readonly s: number;
+  readonly v: (k: number) => number;
+}
+interface Shapes {
+  readonly stone: THREE.BufferGeometry;
+  readonly chip: THREE.BufferGeometry;
+}
+interface Litter {
+  /** What of a Floor's litter suits the place; absent: all of it. */
+  readonly of?: (c: Clutter, plan: FloorPlan) => Clutter;
+  scrap(buckets: MeshBuckets, shapes: Shapes, p: Scrap): void;
+}
+const placed = (x: number, y: number, z: number, turn: number, sx: number, sy: number, sz: number, tilt = 0): THREE.Matrix4 =>
+  new THREE.Matrix4().makeTranslation(x, y, z).multiply(new THREE.Matrix4().makeRotationY(turn)).multiply(new THREE.Matrix4().makeRotationX(tilt)).multiply(new THREE.Matrix4().makeScale(sx, sy, sz));
+
+const SHARD: MaterialLook = { name: 'Map_CrystalShard', colour: 0xb4d0e4 };
+const CHIP: MaterialLook = { name: 'Map_CrystalSlab', colour: 0x59626f };
+
+const LITTER: Readonly<Record<Fittings, Litter>> = {
+  // Broken slab and broken ice; what webs there were have long since frozen and fallen.
+  frost: {
+    of: (c) => ({ ...c, webs: [] }),
+    scrap: (buckets, shapes, { h, k, big, x, z, s, v }) => buckets.geometry(v(5 + k) < 0.55 ? SHARD : CHIP, big ? shapes.stone : shapes.chip, placed(x, h.y + s * 0.3, z, v(70 + k) * Math.PI, s, s * 0.55, s * 0.8, (v(80 + k) - 0.5) * 0.7)),
+  },
+  iron: { scrap: (buckets, shapes, { h, k, big, x, z, s, v }) => buckets.geometry(PROP_LOOKS.rubble, big ? shapes.stone : shapes.chip, placed(x, h.y + s * 0.35, z, v(70 + k) * Math.PI, s, s * 0.62, s * (0.75 + 0.4 * v(90 + k)))) },
+  palace: {
+    of: palaceClutter,
+    // A cushion or two against the wall, or a jar in pieces.
+    scrap: (buckets, shapes, { h, k, big, x, z, s, v }) => {
+      const soft = v(5) < 0.45;
+      if (soft && !big) return;
+      const w = soft ? 0.3 : s * 0.62;
+      buckets.geometry(soft ? CUSHIONS[Math.floor(v(200 + k) * 4) % 4]! : SHERD, soft ? shapes.stone : shapes.chip, placed(x, h.y + (soft ? 0.12 : w * 0.3), z, v(70 + k) * Math.PI, w, soft ? 0.13 : w * 0.45, w * (0.75 + 0.4 * v(90 + k)), soft ? 0 : v(60 + k) - 0.5));
+    },
+  },
+};
+
+/** The clutter `c` of Floor `plan`, less what does not suit a place of `fittings`. */
+export const litterOf = (c: Clutter, plan: FloorPlan, fittings: Fittings): Clutter => LITTER[fittings].of?.(c, plan) ?? c;
+
+/**
+ * The clutter's model: a group (`CLUTTER`) of at most four meshes, the stones (`Map_Rubble`, textured as rubble; or what `fittings` makes of them), the bones, the chains (iron)
+ * and the cobwebs with the floor cracks (`CLUTTER_SHADE`).
+ */
+export function clutterModel(c: Clutter, fittings: Fittings = 'iron'): THREE.Group {
   const group = new THREE.Group();
   group.name = CLUTTER;
   const buckets = new MeshBuckets();
@@ -512,8 +560,7 @@ export function clutterModel(c: Clutter, palace = false): THREE.Group {
     shackle: new THREE.TorusGeometry(1, 0.2, 2, 8),
   };
   const m4 = () => new THREE.Matrix4();
-  const place = (x: number, y: number, z: number, turn: number, sx: number, sy: number, sz: number, tilt = 0) =>
-    m4().makeTranslation(x, y, z).multiply(m4().makeRotationY(turn)).multiply(m4().makeRotationX(tilt)).multiply(m4().makeScale(sx, sy, sz));
+  const place = placed;
 
   for (const h of c.heaps) {
     const v = (k: number) => vary(h.id, k);
@@ -542,15 +589,7 @@ export function clutterModel(c: Clutter, palace = false): THREE.Group {
       }
       const x = h.x + Math.cos(a) * d;
       const z = h.z + Math.sin(a) * d;
-      if (palace) {
-        // A cushion or two against the wall, or a jar in pieces.
-        const soft = v(5) < 0.45;
-        if (soft && !big) continue;
-        const w = soft ? 0.3 : s * 0.62;
-        buckets.geometry(soft ? CUSHIONS[Math.floor(v(200 + k) * 4) % 4]! : SHERD, soft ? shapes.stone : shapes.chip, place(x, h.y + (soft ? 0.12 : w * 0.3), z, v(70 + k) * Math.PI, w, soft ? 0.13 : w * 0.45, w * (0.75 + 0.4 * v(90 + k)), soft ? 0 : v(60 + k) - 0.5));
-        continue;
-      }
-      buckets.geometry(PROP_LOOKS.rubble, big ? shapes.stone : shapes.chip, place(x, h.y + s * 0.35, z, v(70 + k) * Math.PI, s, s * 0.62, s * (0.75 + 0.4 * v(90 + k))));
+      LITTER[fittings].scrap(buckets, shapes, { h, k, big, x, z, s, v });
     }
     // Bones on the heap's near side, lying flat; a skull among them.
     for (let k = 0; k < h.bones; k++) {

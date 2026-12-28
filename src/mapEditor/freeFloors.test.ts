@@ -75,10 +75,10 @@ describe('an outline in the Map Source', () => {
 
 describe('the vector pass', () => {
   it('is not entered by any source with no free Brush: every rect drawn room and Floor compiles to the same bytes', () => {
-    // Stage 5: a drawn room with free Brushes (the showcase rooms) enters it; every other room does not.
-    const free = (b: Brush) => isFree(b) || isFreeRamp(b) || ((b.kind === 'rail' || b.kind === 'wall') && b.via !== undefined);
+    // Stage 5: a drawn room with free Brushes (a slanted Wall is one) enters it; every other room does not.
+    const free = (b: Brush) => isFree(b) || isFreeRamp(b) || ((b.kind === 'rail' || b.kind === 'wall') && (b.via !== undefined || (b.a.x !== b.b.x && b.a.z !== b.b.z)));
     for (const room of tuning.delver.floor.drawnRooms) expect(vectorNeeded(roomStub(room, 0, tuning.delver.floor.passage, battle.field.size).source.brushes), room.name).toBe(room.brushes.some(free));
-    expect(tuning.delver.floor.drawnRooms.filter((r) => r.brushes.some(free)).map((r) => r.name)).toEqual(['amphitheatre', 'bathhouse', 'cauldrons', 'crescent', 'delta', 'fault', 'gauntlet', 'geode', 'helix', 'hourglass', 'labyrinth', 'pinwheel', 'prow', 'rampart', 'rotunda', 'ruin', 'sunken', 'terraces', 'throne']);
+    expect(tuning.delver.floor.drawnRooms.filter((r) => r.brushes.some(free)).map((r) => r.name)).toEqual(['amphitheatre', 'bathhouse', 'brokenseal', 'cauldrons', 'chainbridge', 'councilring', 'crescent', 'delta', 'fault', 'floes', 'gauntlet', 'geode', 'helix', 'hourglass', 'labyrinth', 'oubliettes', 'pinwheel', 'prow', 'rampart', 'rotunda', 'ruin', 'splithall', 'sunken', 'tablets', 'terraces', 'throne', 'wardstones', 'watchwheel']);
     expect(vectorNeeded(delverFloor(noRooms(tuning), 1, 1).source.brushes)).toBe(false);
     expect(vectorNeeded(blankSource().brushes)).toBe(false);
   });

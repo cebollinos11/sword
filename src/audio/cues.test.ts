@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { loadTuningData, spinUpChargeTicks, weaponByName, whirlTurns, withWeapon } from '../tuning';
 import { swordWhirls } from '../sim/whirlwindWeapons.testdata';
 import { attack, createInitialState, duelPlacements, hold, IDLE_INTENT, runDuel, step, TICK_SECONDS, wait, whirlwindTimings, withThrowable, type Intent, type SimEvent, type SimState, type Track } from '../sim';
+import { floorArenaName } from '../sim/delver';
 import { arenaSurface, matchCues, soundCues, WAVE_SONG_TICKS, WHIRR_TICKS, type SoundCue } from './cues';
 import { CHEST } from './spatial';
 import { stockFor } from './stock';
@@ -147,6 +148,12 @@ describe('Kicks, Knockdowns and Deaths', () => {
       { sound: 'BodyFall', fighter: 1, surface: 'wood', at: expect.any(Object) },
       { sound: 'Death', fighter: 1, cause: 'Water', at: expect.any(Object) },
     ]);
+  });
+
+  it.each([[1, 'spikes'], [4, undefined], [8, 'water']] as const)('a Death in what a Floor %i draws for lava is heard as that', (floor, pit) => {
+    const state = { ...createInitialState(tuning, 1, duelPlacements(2)), arena: floorArenaName(1, floor) };
+    const cues = soundCues([{ type: 'Death', fighter: 1, cause: 'Lava' }], state, tuning);
+    expect(cues).toEqual([{ sound: 'Death', fighter: 1, cause: 'Lava', ...(pit ? { pit } : {}), at: expect.any(Object) }]);
   });
 
   it('the blow that ends a Duel sounds before the Death, and the Death before the Duel ends', () => {

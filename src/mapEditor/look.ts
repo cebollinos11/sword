@@ -57,6 +57,13 @@ export const MATERIAL_LOOKS: Readonly<Record<MapMaterial, MaterialLook>> = {
   whitepalace: { name: 'Map_WhitePalace', colour: 0xe4dcc8 },
   redpalace: { name: 'Map_RedPalace', colour: 0x7c3230 },
   barepalace: { name: 'Map_BarePalace', colour: 0xa89478 },
+  // The frozen keep (docs/plans/frozen-keep-dungeon.md): its black slab, its Rest, its Treasure, its Boss Hall, its cells, and where the frost has it all.
+  wardstone: { name: 'Map_WardStone', colour: 0x3a4048 },
+  wardrest: { name: 'Map_WardRest', colour: 0x4a4440 },
+  wardhoard: { name: 'Map_WardHoard', colour: 0x56585e },
+  wardseal: { name: 'Map_WardSeal', colour: 0x34323e },
+  wardcell: { name: 'Map_WardCell', colour: 0x3c4244 },
+  wardrime: { name: 'Map_WardRime', colour: 0x8fa4b4 },
 };
 
 /** How a Hazard's floor is drawn, by what it is: lava glows, water is a flat blue, the Abyss is near black. */

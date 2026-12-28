@@ -13,9 +13,9 @@ import { dressesRooms, HEADROOM, hasKit, kitBounds, kitFloorOf, kitPillars, layK
 
 /** The theme's kit laid on real generated Floors (docs/plans/castle-dungeon.md, docs/plans/palace-dungeon.md): what the plans' "Done when" ask of it, read off the pieces. */
 const tuning = loadTuningData();
-// `KIT_FLOORS=all` checks the castle's Floors 1 and 9 and the palace's three on ten seeds each, `KIT_FLOORS=4,5` those Floors; a run of the suite, six Floors.
+// `KIT_FLOORS=all` checks the castle's Floor 1 and the palace's and the frozen keep's three each on ten seeds each, `KIT_FLOORS=4,5` those Floors; a run of the suite, six Floors.
 const wanted = process.env.KIT_FLOORS;
-const FLOORS: readonly (readonly [number, number])[] = wanted ? (wanted === 'all' ? [1, 4, 5, 6, 9] : wanted.split(',').map(Number)).flatMap((n) => Array.from({ length: 10 }, (_, k) => [k + 1, n] as const)) : [[1, 1], [2, 5], [3, 9], [5, 7], [1, 4], [4, 6]];
+const FLOORS: readonly (readonly [number, number])[] = wanted ? (wanted === 'all' ? [1, 4, 5, 6, 7, 8, 9] : wanted.split(',').map(Number)).flatMap((n) => Array.from({ length: 10 }, (_, k) => [k + 1, n] as const)) : [[1, 1], [2, 2], [4, 8], [2, 5], [3, 9], [5, 7], [1, 4], [4, 6]];
 const built = new Map<string, ReturnType<typeof build>>();
 function build(seed: number, n: number) {
   const { plan, source, battle } = floorOf(tuning, floorArenaName(seed, n))!;

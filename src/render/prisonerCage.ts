@@ -16,11 +16,14 @@ import { weaponByName, weaponMotion, type TuningData } from '../tuning';
 import { sizedTuning } from '../tuning/size';
 import type { Body } from './bodyModel';
 import { drawnPose, FighterView } from './fighterView';
+import type { Fittings } from './fittings';
 
 /** The bars: iron, this thick (m, radius), this far apart (m) at most, this high (m, from the cage's floor, never above its Hall's ceiling). */
-const BAR_COLOR = 0x3c3934;
-/** A palace's: a screen of carved wood, its slats crossed. */
-const SCREEN_COLOR = 0x7a5030;
+const MAKES: Readonly<Record<Fittings, { readonly colour: number; /** Crossed slats between the bars: a carved screen. */ readonly slats?: true; /** Its bars this much thicker, and hung with icicles. */ readonly iced?: number }>> = {
+  iron: { colour: 0x3c3934 },
+  palace: { colour: 0x7a5030, slats: true },
+  frost: { colour: 0x3a424e, iced: 1.5 },
+};
 const BAR_RADIUS = 0.035;
 const BAR_GAP = 0.24;
 export const CAGE_HEIGHT = 2.6;
@@ -98,15 +101,16 @@ export class PrisonerCage {
   /** The door's swing (±1 about +y) that takes it out into the Hall. */
   private readonly swingSign: number;
 
-  constructor(view: CageView, hallTop: number, screen = false) {
+  constructor(view: CageView, hallTop: number, fittings: Fittings = 'iron') {
+    const make = MAKES[fittings];
     const { prisoner: pr } = view;
     this.root.name = 'prisonerCage';
     this.look = view.look;
     this.open = view.look === 'Opened' ? 1 : 0;
     const y0 = pr.exit.y;
     const height = Math.min(CAGE_HEIGHT, hallTop - y0 - 0.05);
-    const iron = this.own(new THREE.MeshLambertMaterial({ color: screen ? SCREEN_COLOR : BAR_COLOR, flatShading: true }));
-    const bar = this.own(new THREE.CylinderGeometry(BAR_RADIUS, BAR_RADIUS, 1, 6));
+    const iron = this.own(new THREE.MeshLambertMaterial({ color: make.colour, flatShading: true }));
+    const bar = this.own(new THREE.CylinderGeometry(BAR_RADIUS * (make.iced ?? 1), BAR_RADIUS * (make.iced ?? 1), 1, 6));
     const band = this.own(new THREE.BoxGeometry(1, 1, 1));
     const into = inward(pr);
     // The cage's corners, the rear two against the wall (inset), the front two in the Hall: walked from the door's hinge side round.
@@ -132,7 +136,7 @@ export class PrisonerCage {
     };
     // A screen's slats, crossed between the bands from (ax, az) to (bx, bz).
     const slats = (g: THREE.Group, a: { x: number; z: number }, b: { x: number; z: number }) => {
-      if (!screen) return;
+      if (!make.slats) return;
       const len = Math.hypot(b.x - a.x, b.z - a.z);
       const tall = height / 4;
       const n = Math.max(1, Math.round(len / tall));
@@ -204,6 +208,22 @@ export class PrisonerCage {
     // One mesh for the cage and one for its door, not one a bar.
     for (const g of [this.root, this.door]) this.merge(g, iron);
     this.root.add(this.door);
+    if (make.iced) {
+      // Icicles along its top, all round but over the door.
+      const parts: THREE.BufferGeometry[] = [];
+      for (let k = 0; k < 4; k++) {
+        const [a, b] = [corners[k]!, corners[(k + 1) % 4]!];
+        for (let i = 0; i < 9; i++) {
+          const t = (i + 0.5) / 9;
+          const [x, z] = [a.x + (b.x - a.x) * t, a.z + (b.z - a.z) * t];
+          const long = 0.18 + 0.3 * Math.abs(Math.sin(7 * i + 3 * k));
+          if (!doorAt(x, z) || Math.hypot((a.x + b.x) / 2 - front.x, (a.z + b.z) / 2 - front.z) > 0.01) parts.push(new THREE.ConeGeometry(0.05, long, 4).rotateX(Math.PI).translate(x, y0 + height - long / 2, z));
+        }
+      }
+      const merged = this.own(mergeGeometries(parts));
+      for (const p of parts) p.dispose();
+      this.root.add(new THREE.Mesh(merged, this.own(new THREE.MeshLambertMaterial({ color: 0xc4dcec, flatShading: true }))));
+    }
     // The cage's floor.
     const stone = this.own(new THREE.MeshLambertMaterial({ color: FLOOR_COLOR, flatShading: true }));
     const plane = this.own(new THREE.PlaneGeometry(x1 - x0, z1 - z0));

@@ -1,0 +1,16 @@
+{
+  "name": "killyard",
+  "half": [12, 12],
+  "doorways": {"n": 0, "e": 1, "s": 0, "w": 1},
+  "centre": [0, 0],
+  "material": "wardstone",
+  "theme": "frostkeep",
+  "brushes": [
+    {"kind":"platform","id":"floor-2-1","rect":{"x0":-12,"z0":-6,"x1":-8,"z1":12},"top":2,"material":"wardstone"},
+    {"kind":"platform","id":"floor-2-2","rect":{"x0":8,"z0":-12,"x1":12,"z1":6},"top":2,"material":"wardstone"},
+    {"kind":"ramp","id":"stair-1","rect":{"x0":-12,"z0":-10,"x1":-8,"z1":-6},"lo":0,"hi":2,"up":"n","material":"wardstone"},
+    {"kind":"ramp","id":"stair-2","rect":{"x0":8,"z0":6,"x1":12,"z1":10},"lo":0,"hi":2,"up":"s","material":"wardstone"},
+    {"kind":"block","id":"pier-1","rect":{"x0":-6,"z0":4,"x1":-4,"z1":6},"top":8},
+    {"kind":"block","id":"pier-2","rect":{"x0":4,"z0":-6,"x1":6,"z1":-4},"top":8}
+  ]
+}

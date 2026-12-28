@@ -6,13 +6,14 @@
  * (`delverTorches`, `delverGlow`). Pure: the same plan gives the same braziers. Never in the compiled map, the Tuning Data hash or the Simulation.
  */
 import * as THREE from 'three';
-import { MATERIAL_LOOKS, PROP_LOOKS } from '../mapEditor/look';
+import { MATERIAL_LOOKS, PROP_LOOKS, type MaterialLook } from '../mapEditor/look';
 import type { Rect, Side } from '../map/source';
 import { surfaceHeight, surfacesAt } from '../sim';
 import { onPiece } from '../sim/delver/geometry';
 import type { DelverHall, DelverHallKind, FloorPlan } from '../sim/delver/plan';
 import type { ArenaGeometry } from '../tuning';
-import { BRASS, FLAME_COLOUR, FLAME_HEIGHT, FLAME_LOOK, FLAME_OUT, type Flame, type Sconce } from './delverTorches';
+import { BLACK_IRON, BRASS, FLAME_COLOUR, FLAME_HEIGHT, FLAME_LOOK, FLAME_OUT, type Flame, type Sconce } from './delverTorches';
+import type { Fittings } from './fittings';
 import { MeshBuckets } from './meshBuckets';
 
 /** A brazier: its flame, and the floor it stands on (m). */
@@ -172,26 +173,54 @@ export function pillarSconcesOf(plan: FloorPlan, arena: ArenaGeometry, colours: 
   });
 }
 
-/** The braziers' meshes: three legs, a bowl, its coals and a flame each, one mesh per material. */
-export function brazierMeshes(braziers: readonly Brazier[], palace = false): THREE.Mesh[] {
+/** The braziers' meshes, one per material, made as `fittings` says. */
+export function brazierMeshes(braziers: readonly Brazier[], fittings: Fittings = 'iron'): THREE.Mesh[] {
   const buckets = new MeshBuckets();
-  if (palace) {
-    // A palace's: a wide brass bowl on a turned stem.
-    const turned = [[0.24, 0.0], [0.24, 0.06], [0.07, 0.14], [0.05, 0.34], [0.1, 0.42], [0.05, 0.5], [0.12, 0.66], [0.34, 0.8], [0.38, 0.93], [0.3, 0.9]].map(([x, y]) => new THREE.Vector2(x, y));
-    const stand = new THREE.LatheGeometry(turned, 8);
-    const tongue = new THREE.OctahedronGeometry(1);
-    for (const b of braziers) {
-      buckets.geometry(BRASS, stand, new THREE.Matrix4().makeTranslation(b.x, b.floor, b.z));
-      const look = FLAME_LOOK[b.colour] ?? PROP_LOOKS.fire;
-      const place = (x: number, y: number, z: number, sx: number, sy: number) => new THREE.Matrix4().makeTranslation(b.x + x, b.floor + y, b.z + z).multiply(new THREE.Matrix4().makeScale(sx, sy, sx));
-      buckets.geometry(MATERIAL_LOOKS.glow, tongue, place(0, 0.9, 0, 0.3, 0.05));
-      buckets.geometry(look, tongue, place(0, 1.1, 0, 0.12, 0.3));
-      buckets.geometry(look, tongue, place(0.13, 1.0, -0.07, 0.07, 0.17));
-    }
-    stand.dispose();
-    tongue.dispose();
-    return buckets.meshes();
+  BOWLS[fittings](buckets, braziers);
+  return buckets.meshes();
+}
+
+const BOWLS: Readonly<Record<Fittings, (buckets: MeshBuckets, braziers: readonly Brazier[]) => void>> = { iron: ironTripods, palace: brassBowls, frost: stoneBowls };
+
+/** A square bowl of black stone, bound in iron, with a cold flame in it. */
+function stoneBowls(buckets: MeshBuckets, braziers: readonly Brazier[]): void {
+  const box = new THREE.BoxGeometry(1, 1, 1);
+  const bowl = new THREE.CylinderGeometry(0.42, 0.24, 0.4, 4, 1).rotateY(Math.PI / 4);
+  const tongue = new THREE.OctahedronGeometry(1);
+  for (const b of braziers) {
+    const place = (x: number, y: number, z: number, sx: number, sy: number, sz = sx) => new THREE.Matrix4().makeTranslation(b.x + x, b.floor + y, b.z + z).multiply(new THREE.Matrix4().makeScale(sx, sy, sz));
+    buckets.geometry(BLACK_STONE, box, place(0, 0.08, 0, 0.46, 0.16));
+    buckets.geometry(BLACK_STONE, box, place(0, 0.32, 0, 0.26, 0.34));
+    buckets.geometry(BLACK_STONE, bowl, place(0, 0.68, 0, 1, 1));
+    buckets.geometry(BLACK_IRON, box, place(0, 0.86, 0, 0.62, 0.05));
+    const look = FLAME_LOOK[b.colour] ?? PROP_LOOKS.fire;
+    buckets.geometry(look, tongue, place(0, 0.9, 0, 0.24, 0.04));
+    buckets.geometry(look, tongue, place(0, 1.12, 0, 0.13, 0.3));
+    buckets.geometry(look, tongue, place(0.12, 1.02, -0.08, 0.07, 0.17));
   }
+  for (const g of [box, bowl, tongue]) g.dispose();
+}
+const BLACK_STONE: MaterialLook = { name: 'Map_CrystalBlack', colour: 0x4a5260 };
+
+/** A wide brass bowl on a turned stem. */
+function brassBowls(buckets: MeshBuckets, braziers: readonly Brazier[]): void {
+  const turned = [[0.24, 0.0], [0.24, 0.06], [0.07, 0.14], [0.05, 0.34], [0.1, 0.42], [0.05, 0.5], [0.12, 0.66], [0.34, 0.8], [0.38, 0.93], [0.3, 0.9]].map(([x, y]) => new THREE.Vector2(x, y));
+  const stand = new THREE.LatheGeometry(turned, 8);
+  const tongue = new THREE.OctahedronGeometry(1);
+  for (const b of braziers) {
+    buckets.geometry(BRASS, stand, new THREE.Matrix4().makeTranslation(b.x, b.floor, b.z));
+    const look = FLAME_LOOK[b.colour] ?? PROP_LOOKS.fire;
+    const place = (x: number, y: number, z: number, sx: number, sy: number) => new THREE.Matrix4().makeTranslation(b.x + x, b.floor + y, b.z + z).multiply(new THREE.Matrix4().makeScale(sx, sy, sx));
+    buckets.geometry(MATERIAL_LOOKS.glow, tongue, place(0, 0.9, 0, 0.3, 0.05));
+    buckets.geometry(look, tongue, place(0, 1.1, 0, 0.12, 0.3));
+    buckets.geometry(look, tongue, place(0.13, 1.0, -0.07, 0.07, 0.17));
+  }
+  stand.dispose();
+  tongue.dispose();
+}
+
+/** Three legs, a bowl, its coals and a flame. */
+function ironTripods(buckets: MeshBuckets, braziers: readonly Brazier[]): void {
   const leg = new THREE.CylinderGeometry(0.03, 0.04, 0.86, 4);
   const bowl = new THREE.CylinderGeometry(0.32, 0.14, 0.24, 8);
   const flame = new THREE.OctahedronGeometry(1);
@@ -216,5 +245,4 @@ export function brazierMeshes(braziers: readonly Brazier[], palace = false): THR
   leg.dispose();
   bowl.dispose();
   flame.dispose();
-  return buckets.meshes();
 }

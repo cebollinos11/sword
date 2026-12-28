@@ -1,0 +1,19 @@
+{
+  "name": "lastsupper",
+  "half": [10, 13],
+  "doorways": {"e": 0, "s": 0, "w": 0},
+  "centre": [0, -4],
+  "material": "wardstone",
+  "theme": "frostkeep",
+  "brushes": [
+    {"kind":"platform","id":"floor-1-1","rect":{"x0":-10,"z0":9,"x1":10,"z1":13},"top":1,"material":"wardstone"},
+    {"kind":"platform","id":"floor-1-2","rect":{"x0":-10,"z0":7,"x1":-8,"z1":9},"top":1,"material":"wardstone"},
+    {"kind":"platform","id":"floor-1-3","rect":{"x0":-4,"z0":7,"x1":4,"z1":9},"top":1,"material":"wardstone"},
+    {"kind":"platform","id":"floor-1-4","rect":{"x0":8,"z0":7,"x1":10,"z1":9},"top":1,"material":"wardstone"},
+    {"kind":"ramp","id":"stair-1","rect":{"x0":-8,"z0":7,"x1":-4,"z1":9},"lo":0,"hi":1,"up":"n","material":"wardstone"},
+    {"kind":"ramp","id":"stair-2","rect":{"x0":4,"z0":7,"x1":8,"z1":9},"lo":0,"hi":1,"up":"n","material":"wardstone"},
+    {"kind":"rail","id":"low-1","a":{"x":-4,"z":-11},"b":{"x":-4,"z":-5},"y":0,"height":1},
+    {"kind":"rail","id":"low-2","a":{"x":4,"z":-11},"b":{"x":4,"z":-5},"y":0,"height":1},
+    {"kind":"rail","id":"high","a":{"x":-4,"z":11},"b":{"x":4,"z":11},"y":1,"height":1}
+  ]
+}
