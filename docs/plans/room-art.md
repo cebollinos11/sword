@@ -57,7 +57,7 @@ The user asked for custom rooms modelled in Blender for the Delver, for more var
 | Hell | **maw** | 26 × 26 | Inside a dead titan: its ribs, its spine, its skull drooling lava into a pool. |
 | Hell | **brimstone** | 26 × 26 | Spires, lavafalls into two pools, caged bones and a burning seal. |
 
-How they look: `delver-rooms/themed-rooms.jpg`.
+How they look: `delver-rooms/themed-rooms.jpg`, and for the frozen keep `delver-rooms/keep-rooms.jpg`.
 
 ## Design
 

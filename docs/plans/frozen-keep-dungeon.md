@@ -1,6 +1,6 @@
 # Frozen keep: the tier 3 Floors as a prison swallowed by ice
 
-> Status: approved 2026-12-28, being built.
+> Status: done (2026-12-28). "What was built" says what differs from the Design, and why. Pictures: `delver-rooms/keep-halls.jpg`, `delver-rooms/keep-rooms.jpg`.
 
 A third theme for the Delver, for Floors 7 to 9: the stronghold of an order that kept the Wraith Lord in ice, until he broke out and his cold took the place. It needs a complete kit for every generated Hall and Passage, and 23 rooms modelled in Blender. Tiers 1 and 2 must not change.
 
@@ -583,3 +583,34 @@ What it takes: two new art scripts and one layout of about the palace's size (80
 - Tiers 1 and 2 are shown unchanged: plans, maps, kit pieces, lights and pictures.
 - Typecheck, the fast suite, every slow suite that plays the Delver, and the build pass, or a failure is shown to be older than this work. Known before it starts: one 62 s way home (60 allowed) in `warbandSoak.slow`, and `delverGen.slow`'s build times, run alone and compared with the code before.
 - The final report has screenshots of Halls, Passages and every room, what differs from this plan and why, the assumptions, and anything not met.
+
+## What was built
+
+**The files.** The kit: `art/build_frostkeep_kit.py` → `public/models/kits/frostkeep.glb`, `data/delver/frostkeepKit.json`, laid by `src/render/frostkeepKit.ts`. The rooms: `data/delver/rooms/`, `art/frostkeep_rooms.py` → `public/models/rooms/`, their shells by `ROOM_STYLES` in the kit's layout. The water: `lavaMaterial.ts`. The air: `keepAir.ts`. What a theme looks like: `themeLook.ts`; no file asks for a theme by name any more.
+
+**What differs from the Design**
+
+- **Rooms' layouts.** The sketches above are drawn from the room files as they are now. The tablet racks and ward stones stand at 45° as thin tall walls; the watch post's eight cell walls are bent slabs, not bars (thin bars vanished in the dark); the ice fall's middle is a tongue of its ledge; the shores of the water rooms are jagged. The last supper and the high ward each got one more low wall: the table and the altar.
+- **High ward's side stairs** had a strip 2 m wide behind them that a Fighter could drop into and not leave. The AI walk found it. It is a ledge now, level with the altar.
+- **The water stands 0.28 m under the floor**, not 0.5 m: in narrow troughs the deeper water was hidden from 6 m by its own rim.
+- **Two palettes for ice.** An Empty Hall's lamps are dead. The two rooms all of ice (`icefall`, `floes`) have an Empty Hall's colours but lamps that burn (`lake`).
+- **A keep room's low and tall walls are all drawn by its model** (`ownRails`); the kit's dressing of them stood inside the model's.
+- **Two rules of `roomArt.test.ts` were made truer.** A stair's drawn step counts as the floor, and a Rail or a Wall at any angle counts as solid, measured by distance. The limits (0.45 m, 0.06 m) are as they were.
+
+**Measured**
+
+| | Before (castle) | After (keep) | Allowed |
+|---|---|---|---|
+| Most triangles in view | 175,188 | 147,325 | 150,000 |
+| Most draw calls in view | 95 | 111 | 120 |
+| Middle view | 100,000 / 38 | 92,000 to 97,000 / 51 | |
+| Start of a Floor (seed 1, middle of Floors 7 to 9) | 1.69 to 1.77 s | 1.31 to 1.33 s | |
+| Frame, Floor 9, four places (software renderer) | 200 to 232 ms | 210 to 260 ms | |
+
+Ten seeds of each of Floors 7 to 9, 3,788 views, Doors and cage drawn. In 30 Runs all 23 rooms were met, 14 to 16 a Run, and a Run repeated 0.37 rooms on average; no weight had to be moved. A Boss room was dealt on 28 of 30 Floor 9s.
+
+**What the session learned**
+
+- Triplanar textures go by a material's name (`triplanar.ts`): `Beam`, `Metal`, `Cloth`, `Glow` and others stay plain. A stone called `WardBeam` was drawn untextured until it became `WardJoist`.
+- Test the AI walk on Floors, not only the room check: the check says each leg arrived, the walk also says where one can fall in and not get out.
+- Water is seen by its rim. The glowing line is kept for it alone.
