@@ -350,6 +350,8 @@ export class InventoryScreen {
     // An item moved, or the Fighter was hit: what the pop-up asks no longer stands.
     if (this.choice && this.choice.key !== this.choiceKey()) this.endChoice();
     const upgrades = upgradesView(fighter, tuning, delver);
+    // No Upgrades tab (outside a Run): the Items, whichever was open in the last Run.
+    if (!upgrades) this.tab = 'items';
     const view = this.tabShown === 'items' ? inventoryView(fighter, tuning, delver) : null;
     const sheet = characterSheet(fighter, tuning);
     const key = `${this.tabShown}\n${upgrades?.balance ?? ''}\n${characterSheetKey(sheet)}\n${this.tabShown === 'items' ? `${inventoryViewKey(view)}\n${this.combineKey()}` : upgradesViewKey(upgrades)}`;
@@ -367,7 +369,7 @@ export class InventoryScreen {
 
   /**
    * `content` (a tab) with the character sheet on its left, on either tab: one number a row, its name and its value apart, each showing how it was
-   * reached on hover. `content` alone when there is no sheet (outside a Run).
+   * reached on hover. `content` alone when there is no sheet (no inventory).
    */
   private withSheet(sheet: readonly StatView[], content: HTMLElement[]): HTMLElement[] {
     this.stats = new Map();
@@ -413,7 +415,7 @@ export class InventoryScreen {
 
   /** The Upgrades tab: the balance, why every Buy is greyed (when one reason greys them all), and a row per Upgrade. */
   private buildUpgrades(view: UpgradesView | null): HTMLElement[] {
-    if (!view) return [...this.head(null), el('p', 'inv-status', 'No Upgrades outside a Run')];
+    if (!view) return this.head(null);
     const list = el('div', 'inv-upgrades');
     list.append(...view.rows.map((r) => this.upgradeRow(r, view.lock)));
     const help = el('p', 'inv-help', 'XP is earned by every kill, shared by the party; each Player spends their own at a Rest fire. I close');
@@ -442,7 +444,7 @@ export class InventoryScreen {
   private build(view: InventoryView | null, upgrades: UpgradesView | null): HTMLElement[] {
     const head = this.head(upgrades);
     this.items = new Map();
-    if (!view) return [...head, el('p', 'inv-status', 'No inventory outside a Run')];
+    if (!view) return [...head, el('p', 'inv-status', 'No inventory')];
     const status = el('p', 'inv-status', view.lock ?? '');
     const equipped = el('div', 'inv-equipped');
     equipped.append(
@@ -453,15 +455,19 @@ export class InventoryScreen {
     const carried = el('div', 'inv-carried');
     const bag = el('div', 'inv-bag');
     bag.append(...view.bag.map((s) => this.slot(s)));
-    const bins = el('div', 'inv-bins');
-    bins.append(this.bin('drop', 'Drop', 'onto the floor'), this.bin('destroy', 'Destroy', `for ${view.destroyXp[0]}+ XP`));
-    carried.append(el('h3', 'inv-section', `Bag · ${view.bag.filter((s) => s.item).length} / ${view.bag.length}`), bag, bins, this.combineBox());
+    carried.append(el('h3', 'inv-section', `Bag · ${view.bag.filter((s) => s.item).length} / ${view.bag.length}`), bag);
+    // Outside a Run (a plain inventory) nothing is dropped, destroyed or combined.
+    if (!view.plain) {
+      const bins = el('div', 'inv-bins');
+      bins.append(this.bin('drop', 'Drop', 'onto the floor'), this.bin('destroy', 'Destroy', `for ${view.destroyXp[0]}+ XP`));
+      carried.append(bins, this.combineBox());
+    }
     const body = el('div', 'inv-body');
     body.append(equipped, carried);
     // An item put in a Combine slot stays in its own slot, marked.
     for (const ref of this.staged) if (ref) body.querySelector(`.inv-slot[data-kind="${ref.kind}"][data-slot="${ref.slot}"]`)?.classList.add('staged');
     this.fresh = null;
-    const help = el('p', 'inv-help', 'Drag items between slots · drag two identical items, or a Weapon and a Relic, equipped or not, to Combine · right-click a potion, map or stone to use it · 1 / 2 wield main / secondary · 3 / 4 / 5 use the belt · I close');
+    const help = el('p', 'inv-help', view.plain ? 'Drag items between slots · drag your Weapon to the bag to fight with your fists · 1 / 2 wield main / secondary · I close' : 'Drag items between slots · drag two identical items, or a Weapon and a Relic, equipped or not, to Combine · right-click a potion, map or stone to use it · 1 / 2 wield main / secondary · 3 / 4 / 5 use the belt · I close');
     return [...head, status, body, help];
   }
 

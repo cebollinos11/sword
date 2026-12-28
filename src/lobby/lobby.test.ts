@@ -7,6 +7,7 @@ import {
   formatProblem,
   isBattle,
   join,
+  FORMAT_LABELS,
   lobbyFormats,
   leave,
   lobbyLineup,
@@ -182,7 +183,9 @@ describe('The Arena of each Match', () => {
 
 describe('A Battle in the Lobby', () => {
   it("is offered offline and online, beside the wire's Duels and Gauntlet", () => {
-    expect(lobbyFormats()).toEqual([...MATCH_FORMATS, 'Battle']);
+    expect(lobbyFormats()).toEqual(['Gauntlet', 'Duels', 'Battle']);
+    expect([...lobbyFormats()].sort()).toEqual([...MATCH_FORMATS, 'Battle'].sort());
+    expect(lobbyFormats().map((f) => FORMAT_LABELS[f])).toEqual(['Delver', 'Duels', 'Battle']);
     expect(MATCH_FORMATS).not.toContain('Battle');
   });
 

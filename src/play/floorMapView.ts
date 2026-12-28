@@ -1,6 +1,6 @@
 /**
  * The Floor Map screen (docs/plans/delver.md, Stage 5), drawn in the DOM from `delverMapLayout`: one pixel-art canvas of the revealed Halls and
- * Passages inked on parchment (issue #162), the special Halls' names and the party's arrows. Render only; it reads the Match and changes nothing in it.
+ * Passages inked on parchment (issue #162), the special Halls' names and the party's arrows. In a Battle the same screen shows the Battlefield. Render only; it reads the Match and changes nothing in it.
  */
 import type { MatchState } from '../sim';
 import { TROOP_RARITIES, type TroopRarity, type TuningData } from '../tuning';
@@ -12,6 +12,8 @@ import type { ThemeName } from '../sim/delver/theme';
 import { markLabel } from '../render/delverMapMarks';
 import { paintKeyGlyph } from '../render/keyGlyph';
 import { ALLY, fillPolygon, INK, INK_FADED, ME, paintArrow, paintPlan, paintSlantStub, paintStub, paintText, paperSheet } from '../render/parchment';
+import { paintBattleMap } from '../render/minimap';
+import { battleSites } from './battleHud';
 import { cursor } from './cursors';
 
 export const FLOOR_MAP_CSS = `
@@ -59,6 +61,8 @@ export class FloorMapView {
   private soldiers: MapSoldier[] = [];
   private readonly soldierLayer = document.createElement('canvas');
   private soldiersDrawn = '';
+  /** A Battle's field, painted anew each Tick it is open. */
+  private readonly field = document.createElement('canvas');
   /** The Soldier the pointer is over on the board (its line replaces the hint); -1: none. */
   private hovered = -1;
   /** The Soldier last clicked, until the Match holds it (so it shows chosen at once); undefined: none pending. */
@@ -149,10 +153,11 @@ export class FloorMapView {
     );
   }
 
-  /** Redraw from the Match if it is open and what it shows changed. Outside a Run there is no map. */
+  /** Redraw from the Match if it is open and what it shows changed. A Match of Duels has no map. */
   update(match: MatchState, tuning: TuningData): void {
     if (this.el.hidden) return;
     if (match.delver) this.updateDelver(match, tuning);
+    else if (match.config.format === 'Battle') this.updateBattle(match, tuning);
     this.updateSoldiers(match, tuning);
   }
 
@@ -193,6 +198,18 @@ export class FloorMapView {
     if (s < 0) return;
     this.clicked = s;
     this.onSoldier(s);
+  }
+
+  /** A Battle's map: the whole Battlefield as the corner minimap shows it (`paintBattleMap`), bigger. */
+  private updateBattle(match: MatchState, tuning: TuningData): void {
+    const key = `battle ${match.arena} ${match.tick}`;
+    if (key === this.built) return;
+    this.built = key;
+    this.title.replaceChildren('Battlefield');
+    this.board.classList.add('delver');
+    this.field.width = this.field.height = DELVER_MAP_PIXELS;
+    paintBattleMap(this.field.getContext('2d')!, tuning.battle, match.duel, this.me, battleSites(tuning.battle, match.arena));
+    if (this.field.parentElement !== this.board) this.board.replaceChildren(this.field);
   }
 
   /** A Delver Run's Floor Map: the revealed Halls and Passages, the markers of the revealed Halls and the party. */

@@ -15,8 +15,24 @@
  */
 import type { Intent } from '../sim';
 import type { Controller } from '../controllers';
-import type { Ping, RefuseReason, RollbackSession, SessionEvent, SessionStats } from '../net';
+import type { Lobby, LobbyState } from '../lobby';
+import { createRollbackSession, mainThreadLag, type Ping, type RefuseReason, type RollbackSession, type RollbackSessionOptions, type SessionEvent, type SessionStats } from '../net';
 import type { MatchDriver } from './driver';
+
+/**
+ * The Rollback session of the Match `s.generation` of Lobby `l` between its Players `members` (their ids, the host's first): the host's links to every
+ * guest (a guest who left between the start and now gets an AI in their place from the first Tick), or a guest's to the host. Null if a guest
+ * has no link to it.
+ */
+export function matchSession(l: Lobby, s: LobbyState, members: readonly number[], options: Omit<RollbackSessionOptions, 'role' | 'guests' | 'transport' | 'lag'>): RollbackSession | null {
+  // How long a message waits on this page's main thread, for the session's pongs (the CPU part of the ping).
+  const lag = () => mainThreadLag.estimate;
+  if (l.isHost) return createRollbackSession({ role: 'host', guests: members.slice(1).map((id) => l.matchTransport(s.generation, id)), ...options, lag });
+  const transport = l.matchTransport(s.generation, 0);
+  // (The host's Match and Lineup reach a guest as it connects.)
+  const { match: _match, lineup: _lineup, ...own } = options;
+  return transport && createRollbackSession({ role: 'guest', transport, ...own, lag });
+}
 
 export interface PlayerVsPlayerDriver extends MatchDriver {
   /** The Remote Controller driving the other Players' Fighters (allies or enemies). */

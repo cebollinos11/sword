@@ -1,24 +1,22 @@
 /**
- * The Battle's minimap (docs/plans/big-battle.md, Stage 5): a top-down map of the Battlefield in a corner, render only.
- * Each living Soldier is a dot in its army's colour (a full Fighter at its Fighter's place), a routed army's dimmed, and
- * the Player is an arrow pointing the way their Fighter faces. The map is turned so the Player's army stands at the
- * bottom and the enemy at the top, as the Player first sees them: for Team 0, up is +z and +x is to the left (the way the
- * third-person camera shows it, looking along +z); for Team 1, turned half a turn (the camera looks along -z).
+ * The top-down maps of a Match in play, render only: a Delver Run's corner minimap (`Minimap.drawDelver`) and a Battle's (`paintBattleMap`, for
+ * the corner and for the big map). Both are the same pixel art, inked on parchment (`parchment.ts`), the local Player a big red arrow.
  *
- * Stage 2b of docs/plans/battle-objectives.md adds the Objectives (a ring in the Owner's colour, filled toward whoever is
- * winning it, with its letter) and each living Squad as a small arrow at its anchor, pointing the way it faces; the Player's own
- * army's Squads also draw a thin line to the Objective they are ordered to.
- *
- * Online (Stage 7), every other Player in the Battle has an arrow too, in their army's colour with a white outline
+ * A Battle's map shows the whole Battlefield (docs/plans/big-battle.md, Stage 5): each living Soldier a dot in its army's ink (a full Fighter at
+ * its Fighter's place), a routed army's dimmed. It is turned so the Player's army stands at the bottom and the enemy at the top, as the Player
+ * first sees them: for Team 0, up is +z and +x is to the left (the way the third-person camera shows it, looking along +z); for Team 1, turned
+ * half a turn (the camera looks along -z). Over the Soldiers, the Objectives (Stage 2b of docs/plans/battle-objectives.md: a ring in the Owner's
+ * ink, a second one inside it filled toward whoever is winning it, and its letter) and each living Squad as a small arrow at its anchor, pointing the way
+ * it faces, the Player's own army's with a dotted line to the Objective they are ordered to. Online (Stage 7), every other Player has an arrow too
  * (`playerMarkers`): a Player who took over a Soldier looks like every other Soldier on the field, and not on the map.
  */
-import { ATTACK, companionSlot, inDuel, presentPlayers, RESPAWN, traitorOf, type MapObjective, type MatchConfig, type SimState } from '../sim';
+import { companionSlot, inDuel, presentPlayers, RESPAWN, traitorOf, type MapObjective, type MatchConfig, type SimState } from '../sim';
 import type { BattleTuning } from '../tuning';
 import { objectiveLetter } from './objectiveMarks';
 import { pitMapColour } from './themeLook';
 import { delverDoorStubs, delverMapMarks, markLabel, type DelverMapStatus } from './delverMapMarks';
 import { paintKeyGlyph } from './keyGlyph';
-import { ALLY, ENEMY, fillPolygon, INK, INK_FADED, ME, paintArrow, paintPlan, paintSlantStub, paintStub, paintText, paperSheet, type PixelRect } from './parchment';
+import { ALLY, ENEMY, fillPolygon, INK, INK_FADED, ME, PAPER, paintArrow, paintPlan, paintSlantStub, paintStub, paintText, paperSheet, type PixelRect } from './parchment';
 import { isRevealed } from '../sim/delver/reveal';
 import { lavaShapesOf, type FloorPlan } from '../sim/delver/plan';
 import { isFree } from '../map/source';
@@ -26,8 +24,8 @@ import type { FighterState } from '../sim';
 
 /** How many metres a Delver minimap shows from its centre (the local Fighter) to its edge. */
 export const DELVER_MINIMAP_RADIUS = 24;
-/** How many CSS pixels a Delver minimap's pixel is drawn as: the game's own pixel (`--px`). */
-export const DELVER_MINIMAP_PIXEL = 2;
+/** How many CSS pixels a minimap's pixel is drawn as: the game's own pixel (`--px`). */
+export const MINIMAP_PIXEL = 2;
 /** The minimap's edge a world side lands on (up is +z, +x to the left): the edge a doorway's stub fades away from. */
 const STUB_EDGE = { n: 'top', s: 'bottom', e: 'left', w: 'right' } as const;
 
@@ -90,54 +88,104 @@ export function partyMarkers(config: Pick<MatchConfig, 'format' | 'teams' | 'hum
 
 const css = (colour: number): string => `#${colour.toString(16).padStart(6, '0')}`;
 
-/** The minimap: a canvas the caller places, redrawn from a Battle's state each frame. */
+/** `colour` as an ink that reads on parchment: an army's own colour, darkened. */
+export function armyInk(colour: number): string {
+  return css([16, 8, 0].reduce((ink, shift) => ink | (Math.round(((colour >> shift) & 0xff) * 0.62) << shift), 0));
+}
+
+/** The pixels of a ring round (cx, cy), `r` pixels out, over the first `share` of a turn (from the top, clockwise), in the current fill style. */
+function paintRing(g: CanvasRenderingContext2D, cx: number, cy: number, r: number, width: number, share = 1): void {
+  const steps = Math.max(8, Math.ceil(r * 8));
+  for (let k = 0; k < Math.round(steps * share); k++) {
+    const a = (k / steps) * Math.PI * 2;
+    g.fillRect(Math.round(cx + Math.sin(a) * r - width / 2), Math.round(cy - Math.cos(a) * r - width / 2), width, width);
+  }
+}
+
+/** A dotted line, a dot every `gap` pixels, in the current fill style. */
+function paintDots(g: CanvasRenderingContext2D, a: { x: number; y: number }, b: { x: number; y: number }, gap: number): void {
+  const length = Math.hypot(b.x - a.x, b.y - a.y);
+  for (let d = gap; d < length; d += gap) g.fillRect(Math.round(a.x + ((b.x - a.x) * d) / length), Math.round(a.y + ((b.y - a.y) * d) / length), 1, 1);
+}
+
+/** Paint the whole canvas of `g` (square pixel art) as a Battle's map (see the top of this file): `state`'s armies and Players over the map's `sites`, for Fighter `me`. */
+export function paintBattleMap(g: CanvasRenderingContext2D, battle: BattleTuning, state: SimState, me: number, sites: readonly MapObjective[]): void {
+  const n = g.canvas.width;
+  // One pixel of the corner minimap: what is drawn on a bigger map grows with it.
+  const unit = n / CORNER_PIXELS;
+  g.imageSmoothingEnabled = false;
+  g.drawImage(paperSheet(n), 0, 0);
+  const crowd = state.crowd;
+  if (!crowd) return;
+  const mine = state.fighters[me]?.team ?? 0;
+  const turned = mine === 1;
+  const at = (x: number, z: number) => minimapPoint(x, z, battle.field.size, n, turned);
+  const ink = battle.soldier.colours.map(armyInk);
+  const arrow = (p: { readonly position: { readonly x: number; readonly z: number }; readonly facing: number }, r: number, fill: string, outline = INK) => {
+    const { x, y } = at(p.position.x, p.position.z);
+    const d = minimapHeading(p.facing, turned);
+    paintArrow(g, x, y, d.x, d.y, r * Math.sqrt(unit), fill, outline);
+  };
+  // The orders of the Player's own army's Squads, under everything.
+  const s = crowd.squads;
+  g.fillStyle = INK_FADED;
+  for (let q = 0; q < s.team.length; q++) {
+    const site = sites[s.target[q]!];
+    if (s.team[q] === mine && s.living[q] !== 0 && !s.fall[q] && s.order[q] !== RESPAWN && site && crowd.rout?.team !== mine) paintDots(g, at(s.x[q]!, s.z[q]!), at(site.x, site.z), 3);
+  }
+  const dot = Math.max(1, Math.round(n / 110));
+  for (const team of [0, 1]) {
+    g.fillStyle = ink[team]!;
+    g.globalAlpha = crowd.rout?.team === team ? 0.45 : 1;
+    for (let k = 0; k < crowd.x.length; k++) {
+      if (!crowd.alive[k] || crowd.team[k] !== team) continue;
+      const f = crowd.slot[k]! >= 0 ? state.fighters[crowd.slot[k]!] : undefined;
+      const p = at(f ? f.position.x : crowd.x[k]!, f ? f.position.z : crowd.z[k]!);
+      g.fillRect(Math.round(p.x - dot / 2), Math.round(p.y - dot / 2), dot, dot);
+    }
+  }
+  g.globalAlpha = 1;
+  sites.forEach((site, k) => {
+    const p = at(site.x, site.z);
+    const r = (site.radius / battle.field.size) * n;
+    const owner = crowd.objectives.owner[k]!;
+    const progress = crowd.objectives.progress[k]!;
+    g.fillStyle = owner >= 0 ? ink[owner]! : INK_FADED;
+    paintRing(g, p.x, p.y, r, Math.round(unit));
+    if (progress !== 0) {
+      g.fillStyle = ink[progress > 0 ? 0 : 1]!;
+      paintRing(g, p.x, p.y, r - 2 * unit, Math.round(unit), Math.min(1, Math.abs(progress)));
+    }
+    paintText(g, objectiveLetter(site), p.x, p.y, Math.max(1, Math.floor(unit)), INK, true);
+  });
+  for (let q = 0; q < s.team.length; q++) {
+    if (s.living[q] === 0 || crowd.rout?.team === s.team[q]) continue;
+    arrow({ position: { x: s.x[q]!, z: s.z[q]! }, facing: s.heading[q]! }, 2.5, s.fall[q] ? PAPER : ink[s.team[q]!]!);
+  }
+  for (const m of playerMarkers(state, me)) arrow(m, 4.5, m.team === mine ? ALLY : ENEMY);
+  const f = state.fighters[me];
+  if (f && inDuel(f)) arrow(f, 6, ME);
+}
+
+/** A corner minimap's side in CSS pixels, and in its own (each drawn as `MINIMAP_PIXEL` CSS pixels). */
+const CORNER = 150;
+const CORNER_PIXELS = CORNER / MINIMAP_PIXEL;
+
+/** The minimap: a canvas the caller places (pixel art: a small one, shown scaled up unsmoothed), redrawn from the Match's state each frame. */
 export class Minimap {
   readonly canvas = document.createElement('canvas');
   private readonly ctx: CanvasRenderingContext2D;
 
-  /** `px`: the map's side in CSS pixels. */
-  constructor(
-    private readonly battle: BattleTuning,
-    private readonly px = 180,
-  ) {
-    const ratio = Math.min(2, window.devicePixelRatio || 1);
-    this.canvas.width = this.canvas.height = Math.round(px * ratio);
-    this.canvas.style.width = this.canvas.style.height = `${px}px`;
+  constructor() {
+    this.canvas.width = this.canvas.height = CORNER_PIXELS;
+    this.canvas.style.width = this.canvas.style.height = `${CORNER}px`;
+    this.canvas.style.imageRendering = 'pixelated';
     this.ctx = this.canvas.getContext('2d')!;
-    this.ctx.scale(ratio, ratio);
   }
 
-  /** Draw the map's `sites` (its Objectives), `state`'s armies and Squads, the other Players' arrows and Fighter `me` (the Player's slot) as a white arrow while it stands. */
-  draw(state: SimState, me: number, sites: readonly MapObjective[] = []): void {
-    const { ctx, px } = this;
-    const crowd = state.crowd;
-    const size = this.battle.field.size;
-    ctx.clearRect(0, 0, px, px);
-    ctx.fillStyle = 'rgba(28, 40, 22, 0.78)';
-    ctx.fillRect(0, 0, px, px);
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.35)';
-    ctx.strokeRect(0.5, 0.5, px - 1, px - 1);
-    if (!crowd) return;
-    const turned = state.fighters[me]?.team === 1;
-    const dot = Math.max(1.5, px / 110);
-    for (let k = 0; k < sites.length; k++) this.objective(sites[k]!, crowd.objectives.owner[k]!, crowd.objectives.progress[k]!, size, turned);
-    for (const team of [0, 1]) {
-      ctx.fillStyle = css(this.battle.soldier.colours[team]!);
-      ctx.globalAlpha = crowd.rout?.team === team ? 0.45 : 1;
-      for (let s = 0; s < crowd.x.length; s++) {
-        if (!crowd.alive[s] || crowd.team[s] !== team) continue;
-        const k = crowd.slot[s]!;
-        const f = k >= 0 ? state.fighters[k] : undefined;
-        const at = minimapPoint(f ? f.position.x : crowd.x[s]!, f ? f.position.z : crowd.z[s]!, size, px, turned);
-        ctx.fillRect(at.x - dot / 2, at.y - dot / 2, dot, dot);
-      }
-    }
-    ctx.globalAlpha = 1;
-    this.squads(state, me, sites, size, turned);
-    for (const m of playerMarkers(state, me)) this.arrow(minimapPoint(m.position.x, m.position.z, size, px, turned), minimapHeading(m.facing, turned), css(this.battle.soldier.colours[m.team]!), '#fff', 0.8);
-    const f = state.fighters[me];
-    if (!f || !inDuel(f)) return;
-    this.arrow(minimapPoint(f.position.x, f.position.z, size, px, turned), minimapHeading(f.facing, turned), '#fff', '#000', 1);
+  /** Draw a Battle's map: `paintBattleMap`. */
+  drawBattle(battle: BattleTuning, state: SimState, me: number, sites: readonly MapObjective[]): void {
+    paintBattleMap(this.ctx, battle, state, me, sites);
   }
 
   /**
@@ -145,17 +193,11 @@ export class Minimap {
    * (each as its `rects`, so no solid or pillar is drawn, or as its `outline`, washed by its kind) and Passages of `plan` as floor shapes (an unexplored doorway of a
    * revealed Hall as a stub dithering away, `delverDoorStubs`) in a window of DELVER_MINIMAP_RADIUS metres round Fighter `me` (turned as the
    * Battle's: up is +z, +x to the left), then the promoted enemies in the window, the revealed Halls' markers written as names (`markLabel`), the
-   * party's arrows and `me`'s, big and red. Unrevealed space is bare paper. It is painted at one map pixel to `DELVER_MINIMAP_PIXEL` CSS pixels.
+   * party's arrows and `me`'s, big and red. Unrevealed space is bare paper. It is painted at one map pixel to `MINIMAP_PIXEL` CSS pixels.
    */
   drawDelver(plan: FloorPlan, revealed: readonly number[], fighters: readonly FighterState[], me: number, status: DelverMapStatus): void {
-    const n = Math.round(this.px / DELVER_MINIMAP_PIXEL);
-    if (this.canvas.width !== n) {
-      // A Delver minimap is pixel art: a small canvas shown scaled up, unsmoothed.
-      this.canvas.width = this.canvas.height = n;
-      this.canvas.style.imageRendering = 'pixelated';
-    }
-    const ctx = this.ctx;
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    const { ctx } = this;
+    const n = this.canvas.width;
     ctx.imageSmoothingEnabled = false;
     ctx.drawImage(paperSheet(n), 0, 0);
     const f = fighters[me];
@@ -236,73 +278,4 @@ export class Minimap {
     }
     ctx.restore();
   }
-
-  /** An Objective: a faint disc, a ring in the Owner's colour (grey for none), an arc inside it filled toward the Team winning it, and its letter. */
-  private objective(site: MapObjective, owner: number, progress: number, size: number, turned: boolean): void {
-    const { ctx, px } = this;
-    const at = minimapPoint(site.x, site.z, size, px, turned);
-    const r = (site.radius / size) * px;
-    const colour = (team: number) => (team >= 0 ? css(this.battle.soldier.colours[team]!) : '#d8d2c4');
-    ctx.beginPath();
-    ctx.arc(at.x, at.y, r, 0, Math.PI * 2);
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.08)';
-    ctx.fill();
-    ctx.lineWidth = 1.5;
-    ctx.strokeStyle = colour(owner);
-    ctx.stroke();
-    if (progress !== 0) {
-      ctx.beginPath();
-      ctx.arc(at.x, at.y, r * 0.7, -Math.PI / 2, -Math.PI / 2 + Math.min(1, Math.abs(progress)) * Math.PI * 2);
-      ctx.lineWidth = 2;
-      ctx.strokeStyle = colour(progress > 0 ? 0 : 1);
-      ctx.stroke();
-    }
-    ctx.font = `bold ${Math.max(8, px / 16)}px sans-serif`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillStyle = '#fff';
-    ctx.fillText(objectiveLetter(site), at.x, at.y + 0.5);
-  }
-
-  /** Each living Squad as an arrow at its anchor, in its army's colour; its own army's with a line to the Objective it is sent to. */
-  private squads(state: SimState, me: number, sites: readonly MapObjective[], size: number, turned: boolean): void {
-    const { ctx, px } = this;
-    const s = state.crowd!.squads;
-    const mine = state.fighters[me]?.team ?? 0;
-    const routed = state.crowd!.rout?.team;
-    for (let q = 0; q < s.team.length; q++) {
-      if (s.living[q] === 0 || routed === s.team[q]) continue;
-      const at = minimapPoint(s.x[q]!, s.z[q]!, size, px, turned);
-      const colour = css(this.battle.soldier.colours[s.team[q]!]!);
-      const target = s.target[q]!;
-      if (s.team[q] === mine && !s.fall[q] && s.order[q]! !== RESPAWN && target < sites.length) {
-        const to = minimapPoint(sites[target]!.x, sites[target]!.z, size, px, turned);
-        ctx.beginPath();
-        ctx.moveTo(at.x, at.y);
-        ctx.lineTo(to.x, to.y);
-        ctx.lineWidth = 0.75;
-        ctx.strokeStyle = s.order[q] === ATTACK ? 'rgba(255, 90, 70, 0.45)' : 'rgba(110, 230, 120, 0.45)';
-        ctx.stroke();
-      }
-      this.arrow(at, minimapHeading(s.heading[q]!, turned), s.fall[q] ? 'rgba(255, 255, 255, 0.5)' : colour, 'rgba(0, 0, 0, 0.8)', 0.5);
-    }
-  }
-
-  /** An arrow at `at` pointing along `d`, `scale` of the Player's own size. */
-  private arrow(at: { x: number; y: number }, d: { x: number; y: number }, fill: string, outline: string, scale: number): void {
-    const { ctx, px } = this;
-    const r = Math.max(5, px / 28) * scale;
-    ctx.beginPath();
-    ctx.moveTo(at.x + d.x * r, at.y + d.y * r);
-    ctx.lineTo(at.x - d.x * r * 0.6 - d.y * r * 0.55, at.y - d.y * r * 0.6 + d.x * r * 0.55);
-    ctx.lineTo(at.x - d.x * r * 0.25, at.y - d.y * r * 0.25);
-    ctx.lineTo(at.x - d.x * r * 0.6 + d.y * r * 0.55, at.y - d.y * r * 0.6 - d.x * r * 0.55);
-    ctx.closePath();
-    ctx.fillStyle = fill;
-    ctx.strokeStyle = outline;
-    ctx.lineWidth = 1.5;
-    ctx.fill();
-    ctx.stroke();
-  }
 }
-

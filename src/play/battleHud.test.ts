@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { loadTuningData } from '../tuning';
 import { createMatch, TICK_RATE, type CrowdState, type MatchState } from '../sim';
-import { armyPlan, armyStrengths, battleResult, battleResultLine, objectiveName, playersBySlot, playerStatus, takeoverCountdown, troopCards, troopKey } from './battleHud';
+import { hudBarFighters } from './hud';
+import { armyPlan, armyStrengths, battleResult, battleResultLine, battleResultRows, battleSites, battleStatusLine, objectiveName, playersBySlot, playerStatus, takeoverCountdown, troopCards, troopKey } from './battleHud';
 import { battlefieldOf, RESPAWN } from '../sim';
 import { startingTickets } from '../tuning';
 import { join, lobbyLineup, moveMember, newLobby, setFormat, startMatch } from '../lobby/lobby';
 import { battleBodies } from './battleScreen';
-import { minimapHeading, minimapPoint, playerMarkers } from '../render/minimap';
+import { armyInk, minimapHeading, minimapPoint, playerMarkers } from '../render/minimap';
 import * as THREE from 'three';
 import { ObjectiveMarks, objectiveLetter } from '../render/objectiveMarks';
 
@@ -86,6 +87,26 @@ describe("The Battle's HUD", () => {
     expect(playerStatus(withCrowd(fallen(battle()), (c) => ({ ...c, alive: killed(c.alive, 0, army) })).duel, 0)).toBe('Out');
   });
 
+  it('says under the HP bar who the Player fights as and their kills, or that they are down', () => {
+    const line = (m: MatchState) => battleStatusLine(m.duel, 0, tuning.battle);
+    expect(line(battle())).toBe('0 kills');
+    expect(line(withPlayers(battle(), [{ soldier: 7, taken: 1, kills: 1, corpse: 3 }]))).toBe('Fighting as a soldier · 1 kill');
+    expect(line(fallen(battle()))).toMatch(/^Fallen: back in the fight in \d+ s$/);
+    expect(line(withCrowd(fallen(battle()), (c) => ({ ...c, alive: killed(c.alive, 0, army) })))).toMatch(/^Out/);
+  });
+
+  it("gives an HP bar to the local Player alone, standing or fallen: the others carry name tags", () => {
+    expect(hudBarFighters(four(), 2)).toEqual([2]);
+    expect(hudBarFighters(fallen(battle()), 0)).toEqual([0]);
+  });
+
+  it("knows a Battlefield's Objectives, and another's once it is played", () => {
+    const open = battle().arena;
+    expect(battleSites(tuning.battle, open)).toEqual(battlefieldOf(tuning.battle, open)!.objectives);
+    const fort = `battle:${Object.keys(tuning.battle.maps)[0]}`;
+    expect(battleSites(tuning.battle, fort)).toEqual(battlefieldOf(tuning.battle, fort)?.objectives ?? []);
+  });
+
   it("tells the result from the Player's side, with their kills and takeovers", () => {
     const m = battle();
     expect(battleResult(m, 0)).toBeNull();
@@ -94,6 +115,8 @@ describe("The Battle's HUD", () => {
     const start = startingTickets(tuning.battle);
     expect(r).toEqual({ victory: true, winner: 0, kills: 5, taken: 2, left: [army, army], tickets: [start, start], held: [1, 1], seconds: 50 });
     expect(battleResultLine(r)).toBe(`Victory: the yellow army won · ${start} v ${start} Tickets · 5 kills · 2 soldiers taken over`);
+    expect(battleResultRows(r)).toContainEqual(['Your kills', '5']);
+    expect(battleResultRows(r).at(-1)).toEqual(['Battle time', '0:50']);
     expect(battleResult({ ...over, status: { status: 'Over', winner: 1, tick: 3000 } }, 0)!.victory).toBe(false);
   });
 
@@ -211,6 +234,11 @@ describe('The minimap', () => {
     expect(minimapPoint(0, -100, 200, 180)).toEqual({ x: 90, y: 180 });
     expect(minimapPoint(0, 100, 200, 180)).toEqual({ x: 90, y: 0 });
     expect(minimapPoint(100, 0, 200, 180)).toEqual({ x: 0, y: 90 });
+  });
+
+  it("inks an army on the parchment in its own colour, darkened", () => {
+    expect(armyInk(0xffffff)).toBe('#9e9e9e');
+    expect(armyInk(0x640000)).toBe('#3e0000');
   });
 
   it('points the way a Fighter faces', () => {

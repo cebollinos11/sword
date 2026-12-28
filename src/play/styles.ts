@@ -15,9 +15,9 @@ const CSS = `
 .hud, .menu { position: fixed; inset: 0; color: #fff; }
 .hud { pointer-events: none; }
 .hud[hidden], .menu[hidden] { display: none; }
-.hud-delver-map { position: absolute; right: 0.6rem; top: 3rem; overflow: hidden; border: calc(var(--px) * 2) solid #000; box-shadow: 0 0 0 var(--px) #c09c64; pointer-events: none; }
-.hud-delver-map[hidden] { display: none; }
-@media (max-width: 640px) { .hud-delver-map canvas { width: 100px !important; height: 100px !important; } }
+.hud-minimap { position: absolute; right: 0.6rem; top: 3rem; overflow: hidden; border: calc(var(--px) * 2) solid #000; box-shadow: 0 0 0 var(--px) #c09c64; pointer-events: none; }
+.hud-minimap[hidden] { display: none; }
+@media (max-width: 640px) { .hud-minimap canvas { width: 100px !important; height: 100px !important; } }
 .hud-belt { position: absolute; left: max(0.6rem, env(safe-area-inset-left)); bottom: max(0.8rem, env(safe-area-inset-bottom)); display: flex; gap: 0.35rem; pointer-events: none; }
 .hud-belt[hidden] { display: none; }
 .hud-belt-slot { position: relative; width: 2.6rem; height: 2.6rem; box-sizing: border-box; display: flex; align-items: center; justify-content: center; background: rgba(0, 0, 0, 0.5); border: calc(var(--px) * 2) solid #000; box-shadow: 0 0 0 var(--px) #c09c64; }

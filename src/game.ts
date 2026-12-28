@@ -211,14 +211,14 @@ export function startGame(container: HTMLElement, given: TuningData): void {
     partyTags.root.hidden = true;
   }
 
-  /** The Floor map (`M`, or its touch button) over a live Run, which keeps simulating; the mouse is freed while it is open and taken again on close, as the menu does. */
+  /** The big map (`M`, or its touch button) over a live Run (its Floor) or Battle (its field), which keeps simulating; the mouse is freed while it is open and taken again on close, as the menu does. */
   function toggleMap(): void {
     if (!match() || menu.visible) return;
     if (hud.map.open) {
       hud.setMapOpen(false);
       if (!touchInput) resume();
-    } else if (curr.delver) {
-      // (A Run's map shows only what the party has revealed.)
+    } else if (curr.delver || curr.config.format === 'Battle') {
+      // (A Run's map shows only what the party has revealed; a Match of Duels has none.)
       if (inventoryScreen.open) toggleInventory();
       hud.setMapOpen(true);
       if (document.pointerLockElement) document.exitPointerLock();

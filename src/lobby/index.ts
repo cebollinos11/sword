@@ -12,6 +12,7 @@ export {
   humanSeats,
   isBattle,
   isGauntlet,
+  FORMAT_LABELS,
   lobbyFormats,
   lobbyLineup,
   MAX_PLAYERS,

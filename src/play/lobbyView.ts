@@ -22,6 +22,7 @@ import {
   formatProblem,
   isBattle,
   isGauntlet,
+  FORMAT_LABELS,
   lobbyFormats,
   MAX_PLAYERS,
   member,
@@ -193,8 +194,8 @@ export function formatTabs(ctx: LobbyViewContext): HTMLElement {
   tabs.setAttribute('role', 'radiogroup');
   tabs.setAttribute('aria-label', 'Format');
   for (const f of lobbyFormats()) {
-    const b = button('', f, () => {
-      if (f !== picked) ctx.lobby.edit((s) => setFormat(s, f, randomMap(ctx.tuning, pickSeed())));
+    const b = button('', FORMAT_LABELS[f], () => {
+      if (f !== picked) ctx.lobby.edit((s) => setFormat(s, f, f === 'Gauntlet' ? randomMap(ctx.tuning, pickSeed()) : ctx.tuning.arena.match));
     });
     b.setAttribute('role', 'radio');
     b.setAttribute('aria-checked', String(f === picked));

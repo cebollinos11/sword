@@ -1,16 +1,16 @@
 /**
  * A Battle on the game route (docs/plans/big-battle.md; docs/plans/refactor.md, Stage 5): starting it from the Lobby (`beginBattle`), and the
  * screen the loop hands its Ticks and frames to. Its `BattleScreen` (loaded on demand) bakes the soldiers' impostors before the first Tick,
- * then draws it and its HUD, banners and results.
+ * then draws it, its banners and its results.
  */
 import { ARENA_SEED_RANGE, battleNameFor, TICK_SECONDS, type MatchState } from '../sim';
 import type { TuningData } from '../tuning';
 import { createBattlePilot } from '../controllers';
 import { lobbyLineup, runTuning, type Lobby, type LobbyState } from '../lobby';
-import { BATTLE_INPUT_DELAY, BATTLE_MAX_INPUT_DELAY, createRollbackSession, mainThreadLag } from '../net';
+import { BATTLE_INPUT_DELAY, BATTLE_MAX_INPUT_DELAY } from '../net';
 import { devBattlePilot } from '../devMode';
 import { playerInBattle, type MatchDriver } from './driver';
-import { playerVsPlayer } from './online';
+import { matchSession, playerVsPlayer } from './online';
 import { playersBySlot } from './battleHud';
 import type { BattleScreen } from './battleScreen';
 import type { LoadingBar } from './loadingBar';
@@ -18,9 +18,6 @@ import { tickEffects, type Frame, type LobbyView, type MatchScreen, type Shell }
 
 /** How long a Battle's results screen stays up before the Lobby returns (seconds, cosmetic). */
 const BATTLE_RESULT_SECONDS = 8;
-
-/** How long a message waits on this page's main thread, for the online sessions' pongs (the CPU part of the ping). */
-const lag = () => mainThreadLag.estimate;
 
 /**
  * Start Battle `s.generation` of Lobby `l`: each Player's Fighter in their Team's army on a fresh Battlefield, with their Weapon and Body. A
@@ -42,20 +39,12 @@ export function beginBattle(shell: Shell, flow: LobbyView, l: Lobby, s: LobbySta
   if (members.length <= 1) {
     d = playerInBattle(battleTuning, { weapon: picks[0]!, seed, arena, team: lineup[0]!.team === 1 ? 1 : 0, ...(lineup[0]!.size ? { size: lineup[0]!.size } : {}), ...(pilot ? { pilot: createBattlePilot(battleTuning, pilot) } : {}) });
   } else {
-    const me = members.indexOf(l.me!);
-    let session;
-    if (l.isHost) {
-      const guests = members.slice(1).map((id) => l.matchTransport(s.generation, id));
-      // A Battle's Tick costs many times a Duel's, and so does every Tick a Rollback re-simulates: the Input Delay lets the other Players'
-      // Intents arrive before the Tick they are for (ADR 0025), and it adapts to the link above that (ADR 0030).
-      session = createRollbackSession({ role: 'host', guests, tuning: battleTuning, weapon: picks[me]!, match: { bestOf: 1, format: 'Battle', seed, arena }, lineup, inputDelay: BATTLE_INPUT_DELAY, maxInputDelay: BATTLE_MAX_INPUT_DELAY, lag });
-    } else {
-      const transport = l.matchTransport(s.generation, 0);
-      if (!transport) {
-        bar.dispose();
-        return null;
-      }
-      session = createRollbackSession({ role: 'guest', transport, tuning: battleTuning, weapon: picks[me]!, inputDelay: BATTLE_INPUT_DELAY, maxInputDelay: BATTLE_MAX_INPUT_DELAY, lag });
+    // A Battle's Tick costs many times a Duel's, and so does every Tick a Rollback re-simulates: the Input Delay lets the other Players'
+    // Intents arrive before the Tick they are for (ADR 0025), and it adapts to the link above that (ADR 0030).
+    const session = matchSession(l, s, members, { tuning: battleTuning, weapon: picks[members.indexOf(l.me!)]!, match: { bestOf: 1, format: 'Battle', seed, arena }, lineup, inputDelay: BATTLE_INPUT_DELAY, maxInputDelay: BATTLE_MAX_INPUT_DELAY });
+    if (!session) {
+      bar.dispose();
+      return null;
     }
     // Dev mode only: this peer's Fighter on a Battle autopilot (`?dev=1&battlePilot=Hard`), for the browser check.
     const battlePilot = pilot ? createBattlePilot(battleTuning, pilot) : null;
@@ -96,13 +85,12 @@ export class BattleMatch implements MatchScreen {
     // Face the way the local Fighter does.
     const f = state?.duel.fighters[this.driver.localFighter];
     if (f) shell.local.setYaw(f.facing);
-    shell.hud.hide();
     void import('./battleScreen').then(({ BattleScreen }) => {
       if (this.left) {
         this.bar.dispose();
         return;
       }
-      this.battle = new BattleScreen(shell.container, shell.renderer, this.tuning, shell.local, this.chosen, this.tagged, this.bar, (cue) => shell.audio.playCue(cue), shell.firstPerson);
+      this.battle = new BattleScreen(shell, this.tuning, this.driver, this.chosen, this.tagged, this.bar);
     });
   }
 
@@ -135,7 +123,7 @@ export class BattleMatch implements MatchScreen {
   settle(): void {}
 
   draw({ prev, curr, accumulator, elapsed, frozen }: Frame): void {
-    this.battle?.draw(prev, curr, this.driver.localFighter, Math.min(1, accumulator / TICK_SECONDS), frozen ? 0 : elapsed, this.driver.ping ?? null);
+    this.battle?.draw(prev, curr, this.driver.localFighter, Math.min(1, accumulator / TICK_SECONDS), frozen ? 0 : elapsed);
   }
 
   leave(): void {
