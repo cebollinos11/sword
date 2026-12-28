@@ -514,6 +514,8 @@
   ] },
   "watchwheel": { "lights": [
     {"node": "base", "at": [0, 6.2, 2], "colour": "#7cb8ff"},
+    {"node": "base", "at": [0, 3.6, 7.5], "colour": "#7cb8ff"},
+    {"node": "base", "at": [0, 3.2, -4.5], "colour": "#7cb8ff"},
     {"node": "base", "at": [-9.5, 4.9, 10], "colour": "#7cb8ff"},
     {"node": "base", "at": [9.5, 4.9, 10], "colour": "#7cb8ff"},
     {"node": "base", "at": [9.5, 4.9, -10], "colour": "#7cb8ff"},

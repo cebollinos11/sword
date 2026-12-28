@@ -157,6 +157,29 @@ class KeepRoom(Room):
         if not any(b['rect']['x0'] < m[0] < b['rect']['x1'] and b['rect']['z0'] < m[1] < b['rect']['z1'] for b in ramps):
             self.poly(mat, [(px, self.floor(*m) + y, pz) for px, pz in pts])
 
+    def chain(self, p, q, r=0.05):
+        """As the other rooms', its links in proportion; a thick one's are open."""
+        open_ = r >= 0.1
+        l = math.dist(p, q)
+        n = max(2, round(l / (r * 3.6 if open_ else max(0.24, r * 5.5))))
+        u = [(q[k] - p[k]) / l for k in range(3)]
+        a = (1, 0, 0) if abs(u[0]) < 0.8 else (0, 0, 1)
+        dot = sum(a[k] * u[k] for k in range(3))
+        a = [a[k] - dot * u[k] for k in range(3)]
+        m = math.sqrt(sum(c * c for c in a))
+        a = [c / m for c in a]
+        b = [u[1] * a[2] - u[2] * a[1], u[2] * a[0] - u[0] * a[2], u[0] * a[1] - u[1] * a[0]]
+        h, e = l / n * 0.66, r * 0.3
+        for k in range(n):
+            c = [lerp(p[j], q[j], (k + 0.5) / n) for j in range(3)]
+            w, v = (a, b) if k % 2 else (b, a)
+            at = lambda x, y, z: tuple(c[j] + w[j] * x + u[j] * y + v[j] * z for j in range(3))
+            if not open_:
+                self.hexa('MetalIron', [at(x, y, z) for y in (-h, h) for x, z in ((-r, -r / 2), (r, -r / 2), (r, r / 2), (-r, r / 2))])
+                continue
+            for x0, x1, y0, y1 in ((-r, -r + 2 * e, -h, h), (r - 2 * e, r, -h, h), (-r + 2 * e, r - 2 * e, -h, -h + 2 * e), (-r + 2 * e, r - 2 * e, h - 2 * e, h)):
+                self.hexa('MetalIron', [at(x, y, z) for y in (y0, y1) for x, z in ((x0, -e), (x1, -e), (x1, e), (x0, e))])
+
     def lantern(self, x, y, z, colour=BLUE, s=1.0):
         """One of the kit's lanterns, its flame at `y`, on its chain."""
         # Its foot, and the ice on that, over a Fighter's head.
@@ -705,33 +728,30 @@ def maskhall():
 
 
 # ============================================================================================================================== the prison
-def bars(r, bid, high=4.0):
-    """A Wall as a cell's bars: iron uprights along its line, straps across them, a stone post at each end."""
+def partition(r, bid, n, high=4.0):
+    """A Wall between two cells: slabs strapped with iron, a stone post at each bend, irons and a count of days on its sides."""
     b = r.brushes[bid]
     line = [(q['x'], q['z']) for q in (b['a'], *b.get('via', []), b['b'])]
     for j, ((x0, z0), (x1, z1)) in enumerate(zip(line, line[1:])):
         l, a = math.hypot(x1 - x0, z1 - z0), math.atan2(z1 - z0, x1 - x0)
-        fr = r.at(x0, 0, z0, a)
-        n = round(l / 0.32)
-
-        def shapes(k):
-            for q in range(1, n):
-                u = l * q / n
-                k.tube('MetalEdge' if q % 4 == 0 else 'MetalIron', [(u, 0, 0), (u, high, 0)], 0.055, 4)
-                if q % 3 == 1:
-                    kit.icicle(u, 2.62, 0.07, 0.05, 0.3 + 0.12 * (q % 4), n=4)
-            for y in (0.16, 1.35, 2.7, high - 0.14):
-                k.box('MetalIron', 0, y - 0.07, -0.09, l, y + 0.07, 0.09, kit.ident)
-            k.box('WardDark', 0, 0, -0.2, l, 0.12, 0.2, kit.ident)
-        r.draw(fr, shapes)
+        for s in (0, 1):
+            fr = r.at(x1, 0, z1, a + math.pi) if s else r.at(x0, 0, z0, a)
+            r.draw(fr, lambda k: (
+                k.poly('WardSlab', [(0, 0, 0.36), (l, 0, 0.36), (l, 3.3, 0.2), (0, 3.3, 0.2)]), k.poly('WardJoist', [(0, 3.3, 0.2), (l, 3.3, 0.2), (l, high, 0.18), (0, high, 0.18)]),
+                [k.hexa('MetalIron', [(0, y - 0.1, 0.1), (l, y - 0.1, 0.1), (l, y - 0.1, d), (0, y - 0.1, d), (0, y + 0.1, 0.1), (l, y + 0.1, 0.1), (l, y + 0.1, d - 0.01), (0, y + 0.1, d - 0.01)]) for y, d in ((0.6, 0.38), (2.95, 0.27))],
+                [k.box('MetalEdge', l * u - 0.05, y - 0.05, 0.2, l * u + 0.05, y + 0.05, d, kit.ident) for u in (0.2, 0.4, 0.6, 0.8) for y, d in ((0.6, 0.4), (2.95, 0.29))]))
+            r.put(('shackles', 'tally', 'shackles')[(n + j + s) % 3], 0, 0, 0, 0.9, 1, 0.9, fr=lambda u, y, d, fr=fr: fr(l / 2 + u, y - 0.1, d + lerp(0.36, 0.2, y / 3.3)))
+            if (n + j + 2 * s) % 4 == 0:
+                r.put('glaze_b', 0, 0, 0, 0.95, 1.1, 1, fr=lambda u, y, d, fr=fr: fr(l / 2 + u, y, max(d, lerp(0.37, 0.24, y / 3.5) + 0.03 * math.sin(9 * u) ** 2)))
+        r.draw(r.at(x0, 0, z0, a), lambda k: k.box('WardLip', 0, high - 0.02, -0.3, l, high + 0.2, 0.3, kit.ident))
     for x, z in line:
-        r.lathe('WardSlab', x, z, [(0.34, 0), (0.27, high + 0.1)], 4, turn=0.4), r.lathe('WardLip', x, z, [(0.38, high + 0.08), (0.38, high + 0.24), (0, high + 0.6)], 4, turn=0.4)
+        r.lathe('WardSlab', x, z, [(0.42, 0), (0.36, high + 0.1)], 6), r.lathe('WardLip', x, z, [(0.42, high + 0.08), (0.42, high + 0.26), (0.12, high + 0.8), (0, high + 0.8)], 6)
 
 
 def watchwheel():
     r = KeepRoom('watchwheel', 'cell')
     for k in range(8):
-        bars(r, f'bars-{k + 1}')
+        partition(r, f'bars-{k + 1}', k)
     # The wheel over the post: eight spokes, a cell's chain wound on each, a lamp at its hub to see them all by.
     cx, cz = 0, 2
     y = 6.9
@@ -760,6 +780,7 @@ def watchwheel():
         a = TAU * (j + 0.5) / 8
         c, s = math.cos(a), math.sin(a)
         r.poly('MetalSilver', [(cx + q * c - e * s, 2.024, cz + q * s + e * c) for q, e in ((2.2, -0.05), (2.95, -0.16), (2.95, 0.16), (2.2, 0.05))])
+    r.light((0, 3.6, 7.5), BLUE), r.light((0, 3.2, -4.5), BLUE)
     for x, z in ((-9.5, 10), (9.5, 10), (9.5, -10), (-9.5, -10)):
         r.lantern(x, 4.9, z, s=0.8)
     r.lantern(0, 4.6, -8.5)
@@ -879,7 +900,7 @@ def chainbridge():
             r.flat('IceSnow', o, 0.014), r.flat('IcePale', [(lerp(x, a, 0.86), lerp(z, b, 0.86)) for a, b in o], 0.024)
     # What it hangs from: four stone heads in the walls' tops, and chains as thick as a man down to its edges, over the water.
     for s in (-1, 1):
-        for z, low in ((-9.0, -4.2), (11.0, 6.0)):
+        for z, low in ((-3.9, -4.1), (5.8, 6.0)):
             r.box('WardSlab', s * 9.2 - 0.8, r.top - 1.5, z - 0.8, s * 9.2 + 0.8, r.top, z + 0.8), r.box('MetalIron', s * 8.7 - 0.45, r.top - 1.2, z - 0.4, s * 8.7 + 0.45, r.top - 0.5, z + 0.4)
             r.chain((s * 8.6, r.top - 0.9, z), (s * 2.6, 0.1 if r.pool(s * 2.6, low) else 0.05, low), 0.19) if r.pool(s * 2.6, low) else None
         for k, z in enumerate((-4.4, 6.2)):
@@ -898,7 +919,7 @@ def chainbridge():
 def bell(r, x, y, z, s):
     """A bell hung with its lip at `y`, `s` across at it."""
     q = s / 2
-    r.lathe('MetalIron', x, z, [(q, y), (q * 1.0, y + 0.08 * s), (q * 0.78, y + 0.3 * s), (q * 0.66, y + 0.72 * s), (q * 0.5, y + 0.95 * s), (q * 0.16, y + 1.04 * s)], 12)
+    r.lathe('MetalWorn', x, z, [(q, y), (q * 1.0, y + 0.08 * s), (q * 0.78, y + 0.3 * s), (q * 0.66, y + 0.72 * s), (q * 0.5, y + 0.95 * s), (q * 0.16, y + 1.04 * s)], 12)
     r.lathe('MetalSilver', x, z, [(q * 1.02, y + 0.02 * s), (q * 0.98, y + 0.1 * s)], 12, caps=False), r.lathe('MetalSilver', x, z, [(q * 0.71, y + 0.58 * s), (q * 0.69, y + 0.66 * s)], 12, caps=False)
     r.lathe('MetalEdge', x, z, [(0.1 * s, y - 0.1 * s), (0.1 * s, y + 0.06 * s)], 6)
     r.draw(r.at(x, 0, z), lambda k: [kit.icicle(q * 0.9 * math.cos(a), y + 0.04, q * 0.9 * math.sin(a), 0.05, 0.16 + 0.1 * (j % 3), n=4) for j, a in enumerate((0.4, 1.9, 2.8, 4.4, 5.5))])

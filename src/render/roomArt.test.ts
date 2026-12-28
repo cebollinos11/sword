@@ -90,6 +90,14 @@ function outOf(room: DrawnRoom, p: THREE.Vector3, floor: number): number {
     const d = Math.hypot(Math.max(0, b.rect.x0 - p.x, p.x - b.rect.x1), Math.max(0, b.rect.z0 - p.z, p.z - b.rect.z1));
     if (d <= OUT) return d;
   }
+  // So is how far it stands from a Rail or a Wall: measured, not looked for, or a post at the end of one would be missed.
+  for (const b of room.brushes) {
+    if (b.kind !== 'rail' && b.kind !== 'wall') continue;
+    const [bottom, top] = b.kind === 'rail' ? [b.y, b.y + b.height] : [b.bottom, b.top];
+    if (p.y <= bottom - 0.1 || p.y > top + 1) continue;
+    const d = Math.min(...wayOf(b).flatMap((q, k, way) => (k > 0 ? [offRail(way[k - 1]!, q, p.x, p.z)] : [])));
+    if (d <= OUT) return d;
+  }
   for (let d = 0; d < 2; d += 0.05)
     for (let k = 0; k < (d === 0 ? 1 : 16); k++) if (solidAt(room, p.x + (d + 0.001) * Math.cos((k * Math.PI) / 8), p.z + (d + 0.001) * Math.sin((k * Math.PI) / 8), p.y, floor)) return d;
   return 2;
