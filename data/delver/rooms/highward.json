@@ -1,0 +1,18 @@
+{
+  "name": "highward",
+  "half": [12, 12],
+  "doorways": {"e": 0, "s": 0, "w": 0},
+  "centre": [0, -8],
+  "boss": true,
+  "weight": 20,
+  "material": "wardseal",
+  "theme": "frostkeep",
+  "brushes": [
+    {"kind":"platform","id":"floor-4-1","rect":{"x0":-4,"z0":4,"x1":4,"z1":12},"top":4,"material":"wardstone"},
+    {"kind":"platform","id":"floor-2-1","rect":{"x0":-10,"z0":0,"x1":-4,"z1":4},"top":2,"material":"wardstone"},
+    {"kind":"platform","id":"floor-2-2","rect":{"x0":4,"z0":0,"x1":10,"z1":4},"top":2,"material":"wardstone"},
+    {"kind":"ramp","id":"stair-1","rect":{"x0":-4,"z0":-4,"x1":4,"z1":4},"lo":0,"hi":4,"up":"n","material":"wardstone"},
+    {"kind":"ramp","id":"stair-2","rect":{"x0":4,"z0":6,"x1":12,"z1":10},"lo":0,"hi":4,"up":"w","material":"wardstone"},
+    {"kind":"ramp","id":"stair-3","rect":{"x0":-12,"z0":6,"x1":-4,"z1":10},"lo":0,"hi":4,"up":"e","material":"wardstone"}
+  ]
+}

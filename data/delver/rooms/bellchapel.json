@@ -1,0 +1,16 @@
+{
+  "name": "bellchapel",
+  "half": [10, 13],
+  "doorways": {"e": 0, "s": 0, "w": 0},
+  "centre": [0, -3],
+  "material": "wardstone",
+  "theme": "frostkeep",
+  "brushes": [
+    {"kind":"platform","id":"floor-2-1","rect":{"x0":-10,"z0":9,"x1":10,"z1":13},"top":2,"material":"wardstone"},
+    {"kind":"ramp","id":"stair-1","rect":{"x0":-4,"z0":5,"x1":4,"z1":9},"lo":0,"hi":2,"up":"n","material":"wardstone"},
+    {"kind":"rail","id":"low-1","a":{"x":-8,"z":-3},"b":{"x":-4,"z":-3},"y":0,"height":1},
+    {"kind":"rail","id":"low-2","a":{"x":4,"z":-3},"b":{"x":8,"z":-3},"y":0,"height":1},
+    {"kind":"rail","id":"low-3","a":{"x":-8,"z":-7},"b":{"x":-4,"z":-7},"y":0,"height":1},
+    {"kind":"rail","id":"low-4","a":{"x":4,"z":-7},"b":{"x":8,"z":-7},"y":0,"height":1}
+  ]
+}

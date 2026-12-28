@@ -1,0 +1,22 @@
+{
+  "name": "frozenbath",
+  "half": [12, 12],
+  "doorways": {"n": 1, "e": 1, "s": 0, "w": 1},
+  "centre": [0, -4],
+  "material": "wardstone",
+  "theme": "frostkeep",
+  "brushes": [
+    {"kind":"platform","id":"floor-2-1","rect":{"x0":-12,"z0":8,"x1":12,"z1":12},"top":2,"material":"wardstone"},
+    {"kind":"platform","id":"floor-2-2","rect":{"x0":-12,"z0":-8,"x1":-8,"z1":8},"top":2,"material":"wardstone"},
+    {"kind":"platform","id":"floor-2-3","rect":{"x0":8,"z0":-8,"x1":12,"z1":8},"top":2,"material":"wardstone"},
+    {"kind":"platform","id":"floor-1-1","rect":{"x0":-8,"z0":-6,"x1":-6,"z1":8},"top":1,"material":"wardstone"},
+    {"kind":"platform","id":"floor-1-2","rect":{"x0":-6,"z0":6,"x1":-2,"z1":8},"top":1,"material":"wardstone"},
+    {"kind":"platform","id":"floor-1-3","rect":{"x0":2,"z0":6,"x1":6,"z1":8},"top":1,"material":"wardstone"},
+    {"kind":"platform","id":"floor-1-4","rect":{"x0":6,"z0":-6,"x1":8,"z1":8},"top":1,"material":"wardstone"},
+    {"kind":"ramp","id":"stair-1","rect":{"x0":-2,"z0":4,"x1":2,"z1":8},"lo":0,"hi":2,"up":"n","material":"wardstone"},
+    {"kind":"ramp","id":"stair-2","rect":{"x0":-8,"z0":-8,"x1":-6,"z1":-6},"lo":0,"hi":1,"up":"n","material":"wardstone"},
+    {"kind":"ramp","id":"stair-3","rect":{"x0":6,"z0":-8,"x1":8,"z1":-6},"lo":0,"hi":1,"up":"n","material":"wardstone"},
+    {"kind":"ramp","id":"stair-4","rect":{"x0":-12,"z0":-12,"x1":-8,"z1":-8},"lo":0,"hi":2,"up":"n","material":"wardstone"},
+    {"kind":"ramp","id":"stair-5","rect":{"x0":8,"z0":-12,"x1":12,"z1":-8},"lo":0,"hi":2,"up":"n","material":"wardstone"}
+  ]
+}

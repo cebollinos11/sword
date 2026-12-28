@@ -21,18 +21,19 @@ describe('which rooms a theme deals', () => {
   const allowed = (name: string, theme: ThemeName) => byName.get(name)!.theme === theme || !!byName.get(name)!.alsoIn?.includes(theme);
 
   it('a Floor holds only rooms of its own theme, or lent to it', () => {
-    let palace = 0;
+    const dealt = { castle: 0, palace: 0, frostkeep: 0 };
     for (let seed = 1; seed <= 12; seed++)
-      for (const floor of [1, 4, 5, 6, 8]) {
+      for (const floor of [1, 4, 5, 6, 8, 9]) {
         const p = planOn(tuning, seed, floor);
-        expect(p.theme).toBe(floor >= 4 && floor <= 6 ? 'palace' : 'castle');
+        expect(p.theme).toBe(floor >= 7 ? 'frostkeep' : floor >= 4 ? 'palace' : 'castle');
         for (const name of roomsOf(p)) expect(allowed(name, p.theme!), `${name} on ${seed}/${floor}`).toBe(true);
-        if (p.theme === 'palace') palace += roomsOf(p).length;
+        dealt[p.theme as keyof typeof dealt] += roomsOf(p).length;
       }
-    expect(palace).toBeGreaterThan(36);
+    expect(dealt.palace).toBeGreaterThan(36);
+    expect(dealt.frostkeep).toBeGreaterThan(80);
   });
 
-  it('a new room of the palace\'s moves no castle Floor', () => {
+  it('a new room of the palace\'s moves no Floor of another theme', () => {
     const { floor } = tuning.delver;
     const more = [...floor.drawnRooms, { ...FIXTURE_ROOM, name: 'aaa', theme: 'palace' as const, alsoIn: undefined }].sort((a, b) => (a.name < b.name ? -1 : 1));
     const t = { ...tuning, delver: { ...tuning.delver, floor: { ...floor, drawnRooms: more } } };

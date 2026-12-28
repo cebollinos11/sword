@@ -9,7 +9,7 @@ import type { MapMaterial } from '../../map/source';
 import type { DelverHallKind } from './plan';
 
 /** Every theme a room may name. Only those with a row in `FLOOR_THEMES` may be a tier's. */
-export const THEMES = ['castle', 'palace', 'cave', 'hell'] as const;
+export const THEMES = ['castle', 'palace', 'cave', 'hell', 'frostkeep'] as const;
 export type ThemeName = (typeof THEMES)[number];
 
 export interface FloorTheme {
@@ -50,6 +50,15 @@ export const FLOOR_THEMES: Readonly<Partial<Record<ThemeName, FloorTheme>>> = {
     halls: { Entrance: 'palace', Stairs: 'nightpalace', Boss: 'redpalace', Rest: 'restpalace', Treasure: 'whitepalace', Prisoner: 'barepalace', Fight: 'palace', Empty: 'nightpalace' },
     passage: 'nightpalace',
     stone: 'marble',
+    caverns: false,
+    diamonds: false,
+    dealt: 3,
+  },
+  // A wardens' prison swallowed by ice (docs/plans/frozen-keep-dungeon.md): black slab where it is fought in, rimed where nobody has been. It too holds one tier.
+  frostkeep: {
+    halls: { Entrance: 'wardstone', Stairs: 'wardstone', Boss: 'wardseal', Rest: 'wardrest', Treasure: 'wardhoard', Prisoner: 'wardcell', Fight: 'wardstone', Empty: 'wardrime' },
+    passage: 'wardstone',
+    stone: 'wardstone',
     caverns: false,
     diamonds: false,
     dealt: 3,

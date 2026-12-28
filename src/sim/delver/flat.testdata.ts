@@ -180,7 +180,7 @@ export function noThemes(tuning: TuningData): TuningData {
   const { themes: _, ...floor } = tuning.delver.floor;
   const old = new Set(['gaol', 'crypt', 'divan', 'alcazar', 'geode', 'grotto', 'maw', 'brimstone']);
   const weights: Readonly<Record<string, number>> = { bastion: 2, crypt: 8, gaol: 1, rafters: 2 };
-  const drawnRooms = floor.drawnRooms.filter((r) => old.has(r.name) || !(r.name in roomArt)).map((r) => (r.name in weights ? { ...r, weight: weights[r.name]! } : r));
+  const drawnRooms = floor.drawnRooms.filter((r) => r.theme !== 'frostkeep' && (old.has(r.name) || !(r.name in roomArt))).map((r) => (r.name in weights ? { ...r, weight: weights[r.name]! } : r));
   return { ...tuning, delver: { ...tuning.delver, floor: { ...floor, drawnRooms } } };
 }
 
