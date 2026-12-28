@@ -221,7 +221,7 @@ export const BATTLE_HUD_CSS = `
 .battle-army-label { position: absolute; inset: 0; padding: 0 0.4rem; font-size: 1.1rem; line-height: 1.2rem; white-space: nowrap; text-shadow: var(--px) var(--px) 0 #000; display: flex; justify-content: space-between; font-variant-numeric: tabular-nums; }
 .battle-plan { font-size: 1.1rem; }
 .hud-status { flex: 0 0 100%; box-sizing: border-box; padding-left: 5rem; margin-top: calc(var(--px) * 2); font-size: 1.05rem; line-height: 1.1; text-shadow: var(--px) var(--px) 0 #000; }
-@media (max-width: 640px) { .battle-armies { width: 100%; } .battle-army-count i { display: none; } .hud-status { padding-left: 0; } }
+@media (max-width: 640px) { .battle-armies { width: 100%; } .battle-army-label { padding: 0 0.2rem; font-size: 1rem; } .battle-army-count i { display: none; } .hud-status { padding-left: 0; } }
 `;
 
 /** Each army's Tickets and Soldiers, and what the Player's army is doing: the HUD's top centre in a Battle. */
@@ -272,8 +272,9 @@ export class BattlePanel {
       row.men.style.width = `${(a.share * 100).toFixed(1)}%`;
       row.bar.classList.toggle('routed', a.routed);
       row.label.textContent = `${team === myTeam ? 'Your army' : 'Enemy'}${a.routed ? ' · routed' : a.tickets <= 0 ? ' · last men' : ''}`;
-      row.tickets.textContent = `${a.tickets} ${a.tickets === 1 ? 'Ticket' : 'Tickets'}`;
-      row.soldiers.textContent = ` · ${a.alive} soldiers`;
+      row.tickets.textContent = String(a.tickets);
+      // (Left out on a narrow screen.)
+      row.soldiers.textContent = ` ${a.tickets === 1 ? 'Ticket' : 'Tickets'} · ${a.alive} soldiers`;
     });
     this.plan.textContent = crowd.rout ? '' : `Your army is ${armyPlan(crowd, battleSites(battle, match.arena), myTeam)}`;
   }

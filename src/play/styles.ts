@@ -158,7 +158,7 @@ const CSS = `
 .hud-menu { pointer-events: auto; position: absolute; left: 50%; bottom: max(0.8rem, env(safe-area-inset-bottom)); transform: translateX(-50%);
   width: 2.4rem; height: 2.4rem; font-size: 1.4rem; color: #fff; background: var(--panel-2); border: calc(var(--px) * 2) solid #000; box-shadow: inset var(--px) var(--px) 0 var(--line-2); ${cursor('click')} opacity: 0.85; }
 .hud-menu:hover { opacity: 1; }
-@media (pointer: fine) { .hud-menu { top: 0.6rem; bottom: auto; left: auto; right: 0.6rem; transform: none; width: 2rem; height: 2rem; font-size: 1.23rem; } .hud-stats, .hud-dev { right: 3rem; } }
+@media (pointer: fine) { .hud-menu { top: 0.6rem; bottom: auto; left: auto; right: 0.6rem; transform: none; width: 2rem; height: 2rem; font-size: 1.23rem; } .hud-stats, .hud-dev { right: 3rem; } /* The enemies' bars keep clear of the button and the counter. */ .hud-side-1 { margin-top: 1rem; padding-right: 2.4rem; box-sizing: border-box; } }
 .hud-crosshair { position: absolute; top: 50%; left: 50%; width: var(--px); height: var(--px); margin: calc(var(--px) * -0.5) 0 0 calc(var(--px) * -0.5); background: #fff; box-shadow: 0 0 0 var(--px) #000; }
 .hud-crosshair i { display: none; position: absolute; background: #fff; box-shadow: 0 0 0 var(--px) #000; --gap: calc(var(--px) * 3); --arm: calc(var(--px) * 5); }
 .hud-crosshair.aiming { background: transparent; box-shadow: none; }
