@@ -211,7 +211,7 @@ import { chooseFocus, narrowLine, teamView, turnOf } from './ai/team';
 import { kites, throwAim, toss } from './ai/throwing';
 import { aim, footwork, idleLife, keepClear, pincerOf, unpinch, waitAtRing } from './ai/footwork';
 import { beatOf, chooseSwing, goesFor, kicks, playFeint, pressOn, startAttack } from './ai/attack';
-import { approach, escapeLink, flying, holdForLanding, holdingJump, hopStep, jumpFirst, leapAttack, leapRange, meetLanding, newJumpRun, routesOnNavMesh, takeJump } from './ai/jumping';
+import { approach, escapeLink, flying, holdForLanding, holdingJump, hopStep, jumpFirst, leapAttack, leapRange, meetLanding, newJumpRun, routesOnNavMesh, takeJump, walledOff } from './ai/jumping';
 import { cartwheelAttack, cartwheelPull, cartwheelSwing, cartwheelTurn } from './ai/cartwheel';
 import { answerWhirlwind, ownWhirlwind } from './ai/whirlwind';
 import { beginSpecial, flurry, keepRest, leaping, ownCast, ownEffect, shrugsOff, switchOn, ownCharge } from './ai/special';
@@ -651,7 +651,7 @@ function fromIdleUnarmed(ctx: AiContext, m: Moment): Intent {
   return boxing(ctx, m, turn);
 }
 
-/** Its target elsewhere (in the air, on another level, or a Jump on the way): meet its Landing, hold, leap down at it, or find the way there. */
+/** Its target elsewhere (in the air, on another level, behind a Wall, or a Jump on the way): meet its Landing, hold, leap down at it, or find the way there. */
 function getThere(ctx: AiContext, m: Moment): Intent | null {
   const { state, self, target, targetIndex, dist, level, base, toward } = m;
   // An enemy in the air coming down on its level: meet the Landing.
@@ -669,8 +669,8 @@ function getThere(ctx: AiContext, m: Moment): Intent | null {
     if (leap) return leap;
   }
 
-  if (!level || ctx.memory.jumpRun || jumpFirst(ctx, state, self, target)) {
-    // Another level, or a Jump on the way: find the way there, looking where it walks (and starting nothing on the way).
+  if (!level || ctx.memory.jumpRun || jumpFirst(ctx, state, self, target) || walledOff(ctx, state, self, target)) {
+    // Another level, a Wall between them, or a Jump on the way: find the way there, looking where it walks (and starting nothing on the way).
     const way = approach(ctx, state, self, target);
     const { move } = way;
     return { ...IDLE_INTENT, ...way, face: move.x === 0 && move.z === 0 ? base.face : Math.atan2(move.x, move.z) };

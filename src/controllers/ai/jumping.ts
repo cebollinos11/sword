@@ -2,7 +2,7 @@
  * Routes and Jumps: following the navmesh and its jump Links (`routeTo`, `approach`, `takeJump`, `flying`), escaping
  * by one (`escapeLink`), meeting a Landing (`meetLanding`), jumping Attacks (`leapAttack`) and hops (`hopStep`).
  */
-import { battlefieldOf, type Direction, type FighterState, findPath, inDuel, type Intent, JITTER_POS, JUMP_HOLDS, jumpArc, jumpArcFrom, jumpIsSafe, type JumpLink, JUMP_RUNUP, levelJump, mirrorDirection, navMesh, navPolygon, type PathOptions, type SimState, steer, TICK_SECONDS, type Vec2 } from '../../sim';
+import { battlefieldOf, type Direction, type FighterState, findPath, inDuel, type Intent, JITTER_POS, JUMP_HOLDS, jumpArc, jumpArcFrom, jumpIsSafe, type JumpLink, JUMP_RUNUP, levelJump, mirrorDirection, navMesh, navPolygon, type PathOptions, seesBody, type SightBody, type SimState, steer, TICK_SECONDS, type Vec2 } from '../../sim';
 import { arenaTuning } from '../../sim/delver';
 import { atan2Angle } from '../../math';
 import type { TuningData } from '../../tuning';
@@ -127,6 +127,16 @@ export function jumpFirst(ctx: AiContext, state: SimState, self: FighterState, t
   if (first === undefined) return false;
   const { tuning: tn, arena } = world(ctx, state);
   return navMesh(arena, tn).links[first]!.kind === 'jump';
+}
+
+/**
+ * Whether a Wall stands between it and `target` and its route leads round: they fight on the two sides of a thin Wall (a Hall's inner ring), where
+ * no blade reaches. A low Wall it sees over does not count, nor one with no way round. Without its route's Links there is none to look for.
+ */
+export function walledOff(ctx: AiContext, state: SimState, self: FighterState, target: Sighting): boolean {
+  if (!routeTo(ctx, state, self, target)?.length) return false;
+  const body = (f: Pick<Sighting, 'position' | 'y' | 'size' | 'crouch'>): SightBody => ({ x: f.position.x, y: f.y, z: f.position.z, tall: f.size?.height ?? 1, low: f.crouch * ctx.tuning.fighter.crouchDepth });
+  return !seesBody(world(ctx, state).arena, [], body(self), body(target));
 }
 
 /**
