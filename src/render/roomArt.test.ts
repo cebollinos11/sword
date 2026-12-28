@@ -131,10 +131,10 @@ const all = ART_NODES.filter((n) => n === 'base' || doors.some((s) => n.endsWith
     }
   });
 
-  it('are nine of a castle, twelve of a palace, and two each of a cave and hell', () => {
+  it('are twenty-three of a frozen keep, twelve of a palace, nine of a castle, and two each of a cave and hell', () => {
     const count: Record<string, number> = {};
     for (const name of Object.keys(art)) count[drawnRoom(name).theme!] = (count[drawnRoom(name).theme!] ?? 0) + 1;
-    expect(count).toEqual({ castle: 9, cave: 2, hell: 2, palace: 12 });
+    expect(count).toEqual({ castle: 9, cave: 2, frostkeep: 23, hell: 2, palace: 12 });
   });
 
   it('are textured by name, but for what is meant to be plain', () => {

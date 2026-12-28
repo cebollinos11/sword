@@ -25,8 +25,10 @@ export const TONES: Readonly<Record<string, Readonly<Record<string, number>>>> =
   cell: { WardSlab: 0x4c5452, WardDark: 0x2c3230, WardLip: 0x7a8480, WardJoist: 0x363c3a, MetalSilver: 0x646e6c, GlowSeal: 0x2c4858, IcePale: 0xb4c4c8, IceDeep: 0x5c7880 },
   seal: { WardSlab: 0x4e4a62, WardDark: 0x2c2a3a, WardLip: 0x9a96b4, WardJoist: 0x3a3850, MetalSilver: 0xc4c0e0, GlowSeal: 0xa890ff, GlowFlame: 0xe0d4ff, IcePale: 0xdcd6f2, IceDeep: 0x7a74bc },
   rime: { WardSlab: 0x8a9cae, WardDark: 0x566678, WardLip: 0xe6f0f8, WardJoist: 0x64768a, MetalSilver: 0xc8d8e4, GlowSeal: 0x2c6460, GlowFlame: 0x10141c, IceDeep: 0x84acbc },
+  /** All ice, as an Empty Hall, but its lamps burn. */
+  lake: { WardSlab: 0x8a9cae, WardDark: 0x566678, WardLip: 0xe6f0f8, WardJoist: 0x64768a, MetalSilver: 0xc8d8e4, GlowSeal: 0x4c9c98, GlowFlame: 0xc4f4ff, IceDeep: 0x84acbc },
 };
-type Tone = 'slab' | 'rest' | 'hoard' | 'cell' | 'seal' | 'rime';
+type Tone = 'slab' | 'rest' | 'hoard' | 'cell' | 'seal' | 'rime' | 'lake';
 
 /** What a Hall is dressed as. */
 interface Style {
@@ -94,8 +96,8 @@ export const ROOM_STYLES: Readonly<Record<string, Style>> = {
   bellchapel: { ...FIGHT_STYLES.chapel, ...ROOM },
   procession: { ...PLAIN, ...ROOM, stand: ['warden_a', 'warden_c', 'warden_b'], hang: ['bells', 'seal'] },
   sealstair: { ...STYLES.Stairs, ...ROOM },
-  icefall: { ...STYLES.Empty, ...ROOM, stand: ['drift', 'toppled'] },
-  floes: { ...STYLES.Empty, ...ROOM, stand: ['drift', 'inmate'] },
+  icefall: { ...STYLES.Empty, ...ROOM, tone: 'lake', stand: ['drift', 'toppled'] },
+  floes: { ...STYLES.Empty, ...ROOM, tone: 'lake', stand: ['drift', 'inmate'] },
   colossus: { ...FIGHT_STYLES.wards, ...ROOM, stand: ['warden_a', 'sealstone', 'warden_c'] },
   splithall: { ...FIGHT_STYLES.wards, ...ROOM, hang: ['crackinlay', 'wallchain'] },
   brokenseal: { ...STYLES.Boss, ...ROOM },

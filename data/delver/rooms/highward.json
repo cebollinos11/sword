@@ -13,6 +13,7 @@
     {"kind":"platform","id":"floor-2-2","rect":{"x0":4,"z0":0,"x1":10,"z1":4},"top":2,"material":"wardstone"},
     {"kind":"ramp","id":"stair-1","rect":{"x0":-4,"z0":-4,"x1":4,"z1":4},"lo":0,"hi":4,"up":"n","material":"wardstone"},
     {"kind":"ramp","id":"stair-2","rect":{"x0":4,"z0":6,"x1":12,"z1":10},"lo":0,"hi":4,"up":"w","material":"wardstone"},
-    {"kind":"ramp","id":"stair-3","rect":{"x0":-12,"z0":6,"x1":-4,"z1":10},"lo":0,"hi":4,"up":"e","material":"wardstone"}
+    {"kind":"ramp","id":"stair-3","rect":{"x0":-12,"z0":6,"x1":-4,"z1":10},"lo":0,"hi":4,"up":"e","material":"wardstone"},
+    {"kind":"rail","id":"altar","a":{"x":-2,"z":10},"b":{"x":2,"z":10},"y":4,"height":1}
   ]
 }

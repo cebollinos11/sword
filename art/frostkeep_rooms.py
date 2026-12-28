@@ -680,6 +680,9 @@ def visage(r, fr, w, h, look, mat='MetalWorn'):
             # The eye and the mouth: dark, and a cold light far in.
             k.poly('GlowVoid', [(s * 0.2 * w, 0.60 * h, 0.05), (s * 0.8 * w, 0.64 * h, 0.05), (s * 0.5 * w, 0.53 * h, 0.05)]), k.poly('GlowVoid', [(0, 0.28 * h, 0.05), (s * 0.32 * w, 0.24 * h, 0.05), (s * 0.28 * w, 0.16 * h, 0.05), (0, 0.14 * h, 0.05)])
             if not (look == 'broken' and s > 0):
+                # Its lips, all but shut.
+                m = 'WardLip' if mat == 'WardLip' else 'MetalSilver'
+                k.poly(m, [(0, 0.28 * h, 0.27), (s * 0.31 * w, 0.24 * h, 0.24), (s * 0.27 * w, 0.225 * h, 0.2), (0, 0.232 * h, 0.23)]), k.poly(m, [(0, 0.2 * h, 0.23), (s * 0.27 * w, 0.205 * h, 0.2), (s * 0.27 * w, 0.165 * h, 0.2), (0, 0.14 * h, 0.23)])
                 k.poly('GlowSeal', [(s * 0.38 * w, 0.598 * h, 0.07), (s * 0.6 * w, 0.608 * h, 0.07), (s * 0.5 * w, 0.565 * h, 0.07)])
             for a, b in (('crown', 'temple'), ('temple', 'ear'), ('ear', 'jaw'), ('jaw', 'chin'), ('chin', 'foot')):
                 k.poly('WardDark', [(*at(a)[:2], 0), (*at(b)[:2], 0), at(b), at(a)])
@@ -966,4 +969,477 @@ def bellchapel():
     return r
 
 
-ROOMS = [gatefall, killyard, snowcourt, bellfall, lastsupper, frozenbath, tablets, maskhall, watchwheel, oubliettes, wardstones, chainbridge, bellchapel]
+
+# ================================================================================================================================ the ice
+def held(r, fr, w, y1, who, seed=1, foot=0.0):
+    """A face of ice, `w` half as wide and to `y1`, with `who` in it, each (u, height, what they carry): a dark shape on a blue pane, pale ribs of ice between."""
+    g = kit.rnd(seed)
+    ribs = [-w] + [(a[0] + b[0]) / 2 for a, b in zip(who, who[1:])] + [w]
+    tall = max(h for _, h, _ in who) + 0.5
+
+    def shapes(k):
+        k.poly('IceDeep', [(-w, foot, 0.3), (w, foot, 0.3), (w, foot + tall, 0.26), (-w, foot + tall, 0.26)])
+        for u, h, what in who:
+            kit.figure('ClothShade', u, foot + 0.06, h, h * 0.36, 0.315)
+            if what == 'staff':
+                kit.strip('MetalEdge', (u + h * 0.24, foot + 0.1), (u + h * 0.21, foot + h * 1.08), 0.06, 0.345), kit.ring('MetalEdge', u + h * 0.21, foot + h * 1.12, 0.07, 0.13, 0.345, 8)
+            elif what == 'lamp':
+                kit.strip('ClothShade', (u + h * 0.12, foot + h * 0.6), (u + h * 0.27, foot + h * 0.52), 0.12, 0.33), kit.flat('GlowSeal', [(u + h * 0.27 + a, foot + h * 0.42 + b) for a, b in ((0, -0.14), (0.08, 0), (0, 0.14), (-0.08, 0))], 0.35)
+            elif what == 'bell':
+                kit.strip('ClothShade', (u - h * 0.1, foot + h * 0.62), (u - h * 0.26, foot + h * 0.74), 0.12, 0.33), kit.flat('MetalSilver', [(u - h * 0.26 + a, foot + h * 0.66 + b) for a, b in ((-0.13, -0.16), (0.13, -0.16), (0.07, 0.1), (-0.07, 0.1))], 0.35)
+            elif what == 'chain':
+                kit.strip('MetalIron', (u - h * 0.22, foot + h * 0.46), (u + h * 0.22, foot + h * 0.42), 0.09, 0.345), kit.strip('MetalIron', (u - h * 0.26, foot + h * 0.3), (u + h * 0.2, foot + h * 0.62), 0.08, 0.345)
+        for n, u in enumerate(ribs):
+            lo, hi = g(0.16, 0.3), g(0.1, 0.2)
+            y = [foot, foot + tall * 0.4, foot + tall * 0.75, foot + tall]
+            q = [lo + 0.08, lo * 0.6, hi, lo + 0.22]
+            for (y0, q0), (y1_, q1) in zip(zip(y, q), zip(y[1:], q[1:])):
+                a = lambda s, v: max(-w, min(w, u + s * v))
+                k.poly('IcePale', [(a(-1, q0), y0, 0.32), (u, y0, 0.42), (u, y1_, 0.41), (a(-1, q1), y1_, 0.3)]), k.poly('IceMid', [(u, y0, 0.42), (a(1, q0), y0, 0.32), (a(1, q1), y1_, 0.3), (u, y1_, 0.41)])
+    r.draw(fr, shapes)
+    if y1 > foot + tall + 0.1:
+        r.ice(fr, -w, w, foot + tall - 0.35, y1, lambda u, y: 0.44, seed + 5)
+
+
+def procession():
+    r = KeepRoom('procession')
+    g = kit.rnd(4)
+    # They walked in line, and the wall of ice took them so: along both faces of it, going the one way.
+    for n, bid in enumerate(('pier-1', 'pier-2')):
+        for side, (fr, w) in r.sides(bid).items():
+            if side in 'ew':
+                m = 5
+                carry = ('staff', 'lamp', None, 'bell', 'staff', None, 'lamp')
+                who = [(lerp(-w, w, (j + 0.5) / m) + g(-0.1, 0.1), g(2.15, 2.6), carry[(j * 2 + n + (side == 'e')) % 7]) for j in range(m)]
+                held(r, fr, w + 0.1, r.top, who, 21 + 3 * n + (side == 'e'))
+            else:
+                r.ice(fr, -w - 0.35, w + 0.35, 0, r.top, lambda u, y: 0.42 - 0.12 * abs(u), 31 + n, 0.45)
+        x, z = r.block(bid)
+        r.icicles(x - 1.5, z - 2.8, x - 1.5, z + 2.8, r.top, 7, 1.6), r.icicles(x + 1.5, z - 2.8, x + 1.5, z + 2.8, r.top, 7, 1.6)
+        r.light((x - 1.6, 2.2, z), BLUE), r.light((x + 1.6, 2.2, z), BLUE)
+    # Their way, worn pale in the floor, a seal where each stood to pray.
+    for k in range(10):
+        z = -12 + 2.45 * k
+        r.flat('WardEdge', [(-0.9, z), (0.7, z), (0.7, z + 2.3), (-0.9, z + 2.3)], 0.014)
+        if k % 3 == 1:
+            r.draw(r.at(-0.1, 0.026, z + 1.15), lambda p: kit.seal('MetalSilver', 0, 0, 0.62, 0.0, True, 12, 3))
+    # Lamps they carried, set down in the snow; a banner pole over the way.
+    for x, z in ((4.6, -6), (5.6, 5.5)):
+        r.snow(x, z, 1.7, int(z) + 40)
+    for z in (-8.5, 0, 8.5):
+        r.beam((-9.8, r.top - 0.3, z), (9.8, r.top - 0.3, z), 0.3, 0.3, 'MetalIron')
+        for x in (1.0, 4.4, 7.4):
+            r.draw(r.at(x, 0, z), lambda k: (k.poly('ClothBlue', [(-0.55, r.top - 0.45, 0), (0.55, r.top - 0.45, 0), (0.5, 4.35, 0.05), (0.15, 4.6, 0.05), (-0.1, 4.2, 0.05), (-0.5, 4.5, 0.05)]), kit.seal('MetalSilver', 0, 5.0, 0.32, 0.055, n=10), kit.seal('MetalSilver', 0, 5.0, 0.32, -0.02, n=10)))
+    r.lantern(5.5, 4.7, -3.5), r.lantern(5.5, 4.7, 4), r.lantern(-7, 4.7, 0)
+    return r
+
+
+def sealstair():
+    r = KeepRoom('sealstair')
+    # The fall the stair goes round: the shaft's water, frozen from its mouth in the roof to the floor, and the great chain that ran down it.
+    for n, (side, (fr, w)) in enumerate(r.sides('pier-1').items()):
+        r.ice(fr, -w - 0.3, w + 0.3, 0, 8.1, lambda u, y: 0.42, 51 + n, 0.62)
+        r.ice(fr, -w - 0.3, w + 0.3, 8.1, r.top, lambda u, y: 0.42 + 0.9 * max(0, (y - 8.1) / 1.9) ** 1.4, 51 + n, 0.62)
+    s, w = r.sides('pier-1')['s']
+    held(r, s, 1.5, 3.1, [(-0.7, 2.3, 'chain'), (0.75, 2.45, 'staff')], 77)
+    r.draw(s, lambda k: (kit.seal('MetalSilver', 0, 5.6, 1.9, 0.44, n=26, spokes=6), kit.ring('GlowSeal', 0, 5.6, 0.4, 0.68, 0.45, 14)))
+    for side in 'ew':
+        fr, w = r.sides('pier-1')[side]
+        r.draw(fr, lambda k: kit.seal('MetalWorn', 0.6 if side == 'e' else -0.6, 6.6, 1.2, 0.44, n=20, spokes=5))
+    for side, u in (('s', -2.3), ('s', 2.3), ('e', 2.6), ('w', -2.6)):
+        fr, w = r.sides('pier-1')[side]
+        r.chain(fr(u, 0.2, 0.36), fr(u, 9.4, 0.36), 0.12)
+    # A floor of rings under it, a way down that was filled.
+    n = 36
+    for k in range(n):
+        a, b = TAU * k / n, TAU * (k + 1) / n
+        for q0, q1, m in ((5.9, 6.2, 'MetalSilver'), (6.6, 6.72, 'MetalWorn')):
+            c = [(q * math.cos(t), 3 + q * math.sin(t)) for q, t in ((q0, a), (q1, a), (q1, b), (q0, b))]
+            if all(z < -1.3 and abs(x) < 6.6 for x, z in c):
+                r.flat(m, c, 0.02)
+    # Windlasses in the roof, their chains run off to the walls.
+    for x, z in ((-9.6, 2), (9.6, 0), (4, 11), (-4, 11)):
+        r.beam((x - 1.5, 9.3, z), (x + 1.5, 9.3, z), 0.5, 0.5, 'ClothOldwood')
+        for u in (-0.7, 0, 0.7):
+            r.chain((x + u, 9.3, z), (x + u, r.floor(x, z) + 4.3 + 0.4 * abs(u), z), 0.07)
+    r.light((0, 3.2, -2.4), '#58b8ff'), r.light((0, 6.0, -2.4), BLUE), r.lantern(-5, 4.8, -9), r.lantern(5, 4.8, -9), r.lantern(-9.6, 6.4, 5), r.lantern(9.6, 8.4, 5), r.lantern(-2, 7.6, 10)
+    return r
+
+
+def curtain(r, p, q, y0, y1, seed):
+    """Ice run over a ledge's edge from `p` to `q` (its open side on the right of the way there), `y1` to `y0`, and out on the ledge behind it."""
+    l, a = math.dist(p, q), math.atan2(q[1] - p[1], q[0] - p[0])
+    fr = lambda u, y, d: (p[0] + u * math.cos(a) + d * math.sin(a), y, p[1] + u * math.sin(a) - d * math.cos(a))
+    g = kit.rnd(seed)
+    r.ice(fr, 0, l, y0, y1 + 0.02, lambda u, y: 0.42 - 0.12 * (y - y0) / (y1 - y0) if y < y1 else 0.24, seed, 0.42)
+    n = max(2, round(l / 0.7))
+    back = [g(0.35, 1.3) if 0 < k < n else 0.1 for k in range(n + 1)]
+    for k in range(n):
+        u0, u1 = l * k / n, l * (k + 1) / n
+        r.poly('IcePale' if k % 2 else 'IceSnow', [fr(u0, y1 + 0.045, 0.24), fr(u1, y1 + 0.045, 0.24), fr(u1, y1 + 0.03, -back[k + 1]), fr(u0, y1 + 0.03, -back[k])])
+
+
+def icefall():
+    r = KeepRoom('icefall', 'lake')
+    # Down from one terrace to the next, over every edge that has no stair.
+    for n, (p, q, y0, y1) in enumerate((((-12, 6), (-10, 6), 2, 4), ((-6, 6), (-2, 6), 2, 4), ((-2, 6), (-2, 2), 2, 4), ((-2, 2), (2, 2), 2, 4), ((2, 2), (2, 6), 2, 4), ((2, 6), (12, 6), 2, 4), ((-12, -4), (4, -4), 0, 2), ((8, -4), (12, -4), 0, 2))):
+        curtain(r, p, q, y0, y1, 90 + n)
+    # Whom it met on the way: one in the tongue, two under the lower edge.
+    held(r, r.at(0, 2, 2, math.pi), 0.62, 1.9, [(0, 1.45, 'staff')], 6)
+    held(r, r.at(-7, 0, -4, math.pi), 1.25, 1.9, [(-0.6, 1.4, 'lamp'), (0.6, 1.5, None)], 7)
+    # Where it came in: two mouths high in the wall, the water still standing in them.
+    n = r.wall('n')
+    for x in (-7, 7):
+        r.draw(n, lambda k: (k.box('WardSlab', x - 2.6, 9.1, 0, x + 2.6, 10, 1.9, kit.ident), k.box('WardLip', x - 2.8, 9.0, 0, x + 2.8, 9.22, 2.0, kit.ident)))
+        r.ice(lambda u, y, d: n(x + u, y, d), -2.2, 2.2, 7.95, 9.05, lambda u, y: 0.45 + 1.5 * max(0, (y - 7.95) / 1.1) ** 0.8 * (1 - (u / 2.6) ** 2), 14, 0.5)
+        r.icicles(-x - 1.9, 10.4, -x + 1.9, 10.4, 9.0, 9, 1.0)
+        r.light((-x, 8.2, 9.6), '#58b8ff')
+    # The pool it made: ice, ring in ring, on the lowest floor.
+    for q, m in ((3.6, 'IceMid'), (2.8, 'IcePale'), (1.7, 'IceMid')):
+        r.flat(m, [(q * 1.6 * math.cos(TAU * k / 14) * (1 + 0.08 * math.sin(3 * k)), -8 + q * math.sin(TAU * k / 14)) for k in range(14)], 0.012 + 0.004 * (4 - q))
+    r.lantern(-7, 6.4, 0, GREEN), r.lantern(6, 6.4, 3, GREEN), r.lantern(0, 4.9, -8.5), r.light((-5, 2.6, -6.2), BLUE)
+    return r
+
+
+def drowned(r, x, z, h, turn, tip, seed):
+    """A stone warden standing in black water, sunk to `h` over it, off the upright."""
+    fr = r.at(x, -0.5, z, turn, tip)
+
+    def shapes(k):
+        k.lathe('WardSlab', 0, 0, [(1.15, 0), (0.95, h * 0.5), (1.05, h * 0.72), (0.5, h * 0.84)], 6, squash=(1, 0.75))
+        k.lathe('WardDark', 0, 0.05, [(0.55, h * 0.78), (0.62, h * 0.9), (0.42, h * 1.03), (0, h * 1.1)], 6)
+        kit.flat('GlowVoid', [(-0.3, h * 0.84), (0.3, h * 0.84), (0.26, h * 0.96), (0, h * 1.0), (-0.26, h * 0.96)], 0.62)
+        kit.mask(0, h * 0.91, 0.9, 0.64, 'WardLip')
+        k.lathe('IceSnow', 0, 0, [(1.4, 0.3), (1.2, 0.62), (0.98, 0.75)], 8, caps=False)
+        for j in range(4):
+            kit.icicle(-0.7 + 0.45 * j, h * 0.72, 0.78, 0.07, 0.5 + 0.25 * (j % 2))
+    r.draw(fr, shapes)
+
+
+def floes():
+    r = KeepRoom('floes', 'lake')
+    g = kit.rnd(18)
+    # The first wardens, waist deep in the four corners of the lake.
+    for n, (x, z, h) in enumerate(((11.2, -9.9, 4.4), (-11.2, 9.9, 4.4), (9.6, 11.2, 4.0), (-9.6, -11.2, 4.0))):
+        drowned(r, x, z, h, math.atan2(x, -z), 0.1 * (-1) ** n, n)
+        r.light((x * 0.86, 2.6, z * 0.86), GREEN if n > 1 else BLUE)
+    # Each floe a plate: ridges of snow where two met, cracks, one of them still under the ice.
+    n = 0
+    for k in range(400):
+        x, z, q = g(-11.5, 11.5), g(-11.5, 11.5), g(0.5, 1.5)
+        o = [(x + q * g(0.75, 1) * math.cos(TAU * j / 9), z + q * g(0.75, 1) * math.sin(TAU * j / 9)) for j in range(9)]
+        if n < 34 and not any(r.pool(x + (a - x) * 1.35, z + (b - z) * 1.35) for a, b in o):
+            r.flat('IceSnow' if n % 3 else 'IceMid', o, 0.012 + 0.0009 * n)
+            n += 1
+    for x, z, t in ((1.6, 0.4, 0.7), (-2.4, -1.4, 3.6)):
+        c, s = math.cos(t), math.sin(t)
+        r.flat('IceDeep', [(x + 1.7 * math.cos(a) * c - 0.95 * math.sin(a) * s, z + 1.7 * math.cos(a) * s + 0.95 * math.sin(a) * c) for a in [TAU * k / 12 for k in range(12)]], 0.045)
+        lie = lambda u, h, d: (x + (h - 1.2) * c - u * s, 0.048 + max(0, d) * 0.03, z + (h - 1.2) * s + u * c)
+        r.draw(lie, lambda k: (kit.figure('ClothShade', 0, 0, 2.3, 0.85, 0.0), None))
+    # The roof come low with ice.
+    for k in range(26):
+        a, q = k * 2.4, 11.5 * math.sqrt((k + 0.5) / 26)
+        x, z = q * math.cos(a), q * math.sin(a)
+        over = all(r.pool(x + 0.75 * math.cos(j), z + 0.75 * math.sin(j)) for j in range(7))
+        h = (3.4 if over else 1.95) * g(0.5, 1)
+        for j in range(3):
+            r.draw(r.at(x + 0.45 * math.cos(j * 2.1 + k), r.top, z + 0.45 * math.sin(j * 2.1 + k)), lambda p: kit.icicle(0, 0, 0, 0.26 - 0.05 * j, h * (1 - 0.25 * j), 'IcePale' if (k + j) % 3 else 'IceMid', 6))
+    r.lantern(0, 4.7, 0), r.lantern(-6.5, 4.7, -2.6), r.lantern(6.5, 4.7, 2.6)
+    return r
+
+
+# ============================================================================================================================== the stones
+def colossus():
+    r = KeepRoom('colossus')
+    # The head: a face on each side that looks on the hall, a hood of stone over and behind it.
+    f = r.sides('pier-1')
+    for side, (fr, w) in f.items():
+        if side in 'nw':
+            r.stone(fr, w + 0.2, 3.5, 0.36, 0.3, 'WardDark', top=0.02)
+        else:
+            r.draw(fr, lambda k: kit.flat('WardDark', [(-w, 0), (w, 0), (w, 5), (-w, 5)], 0.03))
+            visage(r, lambda u, y, d, fr=fr: fr(u, y + 0.12, d), 1.55, 4.6, 'calm' if side == 's' else 'broken', 'WardLip')
+        r.draw(fr, lambda k: [kit.slant('WardSlab', s * (w - 0.1) - 0.3, s * (w - 0.1) + 0.3, 0, 4.6, 0.39, 0.4, 0.05, 0.04) for s in (-1, 1)])
+    x, z = r.block('pier-1')
+    r.lathe('WardSlab', x, z, [(3.3, 4.3), (3.45, 5.0), (2.7, 6.0), (1.2, 6.7), (0, 6.8)], 8), r.lathe('IceSnow', x, z, [(2.75, 6.02), (1.3, 6.78), (0, 6.95)], 8, caps=False)
+    r.chain((x + 1, 6.5, z + 1), (x + 2.6, r.top, z + 2.6), 0.13)
+    # The hand, up out of the floor as if the rest were under it: the heel of it, four fingers and a thumb, a warden's ring.
+    x, z = r.block('pier-2')
+    for side, (fr, w) in r.sides('pier-2').items():
+        r.stone(fr, w + 0.18, 3.5, 0.34, 0.24, 'WardLip', top=0.05)
+        r.draw(fr, lambda k: [kit.strip('WardDark', (a, 0.2), (b, 3.3), 0.09, lambda y: lerp(0.355, 0.255, y / 3.5)) for a, b in ((-0.9, -1.05), (0.1, 0.0), (1.05, 1.15))])
+    for k in range(4):
+        u = x - 1.62 + 1.08 * k
+        l = (1.35, 1.75, 1.85, 1.4)[k]
+        r.beam((u, 3.4, z + 1.0), (u, 3.4 + l, z + 1.25), 1.0, 1.0, 'WardLip'), r.beam((u, 3.4 + l - 0.1, z + 1.3), (u + 0.03, 3.4 + l + 1.05, z + 0.5), 0.92, 0.9, 'WardLip')
+        if k == 2:
+            r.lathe('MetalSilver', u, z + 1.1, [(0.74, 4.0), (0.74, 4.35)], 8)
+        r.poly('IceSnow', [(u - 0.4, 3.4 + l + 1.32, z + 0.9), (u + 0.4, 3.4 + l + 1.32, z + 0.9), (u + 0.4, 3.4 + l + 1.42, z + 0.2), (u - 0.4, 3.4 + l + 1.42, z + 0.2)])
+    r.beam((x - 1.6, 3.0, z - 1.4), (x - 1.0, 5.0, z - 1.6), 1.1, 1.0, 'WardLip')
+    r.box('WardLip', x - 2.1, 3.3, z - 2.1, x + 2.1, 3.65, z + 2.1)
+    # The arm: a low wall from cuff to break.
+    fr, w = r.rail('low-1')
+    r.draw(fr, lambda k: (
+        [k.hexa('WardLip', [(a, 0, -0.4), (b, 0, -0.4), (b, 0, 0.4), (a, 0, 0.4), (a, h0, -0.3), (b, h1, -0.3), (b, h1, 0.3), (a, h0, 0.3)]) for a, b, h0, h1 in ((-w, -w + 1.9, 0.86, 0.92), (-w + 2.0, w - 1.3, 0.93, 0.99))],
+        k.box('WardSlab', w - 1.25, 0, -0.42, w, 1.06, 0.42, kit.ident), k.box('MetalSilver', w - 1.32, 0, -0.43, w - 1.12, 1.08, 0.43, kit.ident), k.box('MetalSilver', w - 0.25, 0, -0.43, w - 0.1, 1.08, 0.43, kit.ident)))
+    for s in (-1, 1):
+        r.draw(fr, lambda k: [kit.strip('WardDark', (-w + 2.1, 0.25 + 0.22 * j), (w - 1.4, 0.3 + 0.24 * j), 0.05, s * (0.4 - 0.1 * (0.25 + 0.22 * j)) * 1.0 + s * 0.012) for j in range(3)])
+    # The chest: a clasp on its top as wide as a cart, folds of the robe down its open sides.
+    r.draw(r.at(-9, 2.025, -9), lambda k: (kit.ring('WardLip', 0, 0, 0, 2.3, -0.006, 22, True), kit.seal('MetalSilver', 0, 0, 2.1, 0.0, True, 22, 5), kit.ring('GlowSeal', 0, 0, 0.3, 0.55, 0.004, 12, True)))
+    for p, q in (((-6, -8), (-6, -6)), ((-6, -6), (-12, -6)), ((-6, -12), (-6, -10))):
+        l, a = math.dist(p, q), math.atan2(q[1] - p[1], q[0] - p[0])
+        r.draw(lambda u, y, d: (p[0] + u * math.cos(a) + d * math.sin(a), y, p[1] + u * math.sin(a) - d * math.cos(a)), lambda k: k.sheet(lambda u, y: 'WardSlab' if int(u / 0.4) % 2 else 'WardEdge', kit.ident, [l * j / max(4, round(l / 0.4)) for j in range(max(4, round(l / 0.4)) + 1)], [0, 1.0, 1.96], lambda u, y: 0.3 + 0.1 * math.cos(u / 0.4 * math.pi) - 0.04 * y))
+    # What else came down: chips lying flat, and the stumps in the roof it was held by.
+    g = r.rng
+    for k in range(16):
+        x, z, q, t = g.uniform(-10, 10), g.uniform(-10, 10), g.uniform(0.2, 0.6), g.random() * TAU
+        if r.floor(x, z) == 0 and all(not (b['kind'] == 'block' and b['rect']['x0'] - 1 < x < b['rect']['x1'] + 1 and b['rect']['z0'] - 1 < z < b['rect']['z1'] + 1) for b in r.raw['brushes']) and abs(z - 4) > 1.2 and not (-6.8 < x < -1 and -11 < z < -7):
+            r.flat('WardLip', [(x + q * math.cos(t + a) * c, z + q * math.sin(t + a) * c) for a, c in ((0, 1), (1.3, 0.7), (2.6, 0.9), (4.0, 0.6), (5.1, 0.95))], 0.03)
+    for x, z in ((0, 2), (-3, -2), (3, 1)):
+        r.lathe('MetalIron', x, z, [(0.5, r.top - 0.5), (0.5, r.top)], 8), r.chain((x, r.top - 0.4, z), (x + 0.15, 5.2 + 0.3 * abs(x), z), 0.14)
+    r.light((-6, 3.2, 2.2), BLUE), r.lantern(-1.6, 5.0, -4), r.lantern(8, 5.0, 8), r.light((3.0, 3.0, -3.0), BLUE), r.lantern(-9, 6.4, -9)
+    return r
+
+
+def splithall():
+    r = KeepRoom('splithall')
+    g = kit.rnd(27)
+    # Three ways over: a slab laid by the wardens, a pillar that fell across, a tongue of the lake's own ice.
+    def over(mat, pts, y):
+        if not any(r.pool(*p) for p in pts):
+            r.flat(mat, pts, y)
+    for k in range(5):
+        z = 1.7 + 1.65 * k
+        over('WardLip', [(-1.15, z), (1.0, z), (1.0, z + 1.58), (-1.15, z + 1.58)], 0.02)
+        over('MetalSilver', [(-1.0, z), (-0.88, z), (-0.88, z + 1.58), (-1.0, z + 1.58)], 0.03), over('MetalSilver', [(0.73, z), (0.85, z), (0.85, z + 1.58), (0.73, z + 1.58)], 0.03)
+    for k in range(6):
+        z = 2.0 + 1.35 * k
+        over('WardEdge' if k % 2 else 'WardSlab', [(6.15, z), (7.9, z), (7.9, z + 1.27), (6.15, z + 1.27)], 0.03)
+        over('MetalWorn', [(6.15, z + 0.5), (7.9, z + 0.5), (7.9, z + 0.72), (6.15, z + 0.72)], 0.042)
+    for k in range(16):
+        x, z, q = g(-7.6, -6.2), g(1.4, 9.2), g(0.4, 0.8)
+        over('IcePale' if k % 3 else 'IceSnow', [(x + q * math.cos(TAU * j / 8), z + q * g(0.8, 1.2) * math.sin(TAU * j / 8)) for j in range(8)], 0.012 + 0.002 * k)
+    # The split goes up: a black rent across the roof over the water, ice coming through it, its beams' ends hanging.
+    y = r.top - 0.03
+    way = [(-12, 5.6), (-9, 6.0), (-6.4, 5.2), (-3.6, 5.4), (-0.6, 6.2), (2.4, 5.2), (5.4, 6.6), (8.6, 5.8), (12, 6.2)]
+    wide = [0.7, 1.3, 0.8, 1.6, 1.0, 1.7, 1.2, 1.5, 0.6]
+    for (x0, z0), (x1, z1), a, b in zip(way, way[1:], wide, wide[1:]):
+        r.poly('GlowVoid', [(x0, y - 0.62, z0 - a), (x1, y - 0.62, z1 - b), (x1, y - 0.62, z1 + b), (x0, y - 0.62, z0 + a)]), r.poly('GlowAuroraFar', [(x0, y - 0.64, z0 - a * 0.12), (x1, y - 0.64, z1 - b * 0.12), (x1, y - 0.64, z1 + b * 0.12), (x0, y - 0.64, z0 + a * 0.12)])
+        for s in (-1, 1):
+            r.hexa('WardJoist', [(x0, y - 0.8, z0 + s * a), (x1, y - 0.75, z1 + s * b), (x1, y - 0.75, z1 + s * (b + 0.5)), (x0, y - 0.8, z0 + s * (a + 0.4)), (x0, y, z0 + s * a), (x1, y, z1 + s * b), (x1, y, z1 + s * (b + 0.9)), (x0, y, z0 + s * (a + 0.8))])
+            for j in range(3):
+                t = (j + g(0.2, 0.8)) / 3
+                x, z = lerp(x0, x1, t), lerp(z0, z1, t) + s * lerp(a, b, t)
+                h = g(0.5, 3.2) if r.pool(x, z) else g(0.4, 1.15)
+                r.draw(r.at(x, y - 0.7, z), lambda k: kit.icicle(0, 0, 0, 0.1 + 0.04 * h, h, 'IcePale' if j else 'IceMid'))
+    # The stump the pillar broke from, still in the roof, and its foot, worn to the floor.
+    r.lathe('WardSlab', 7, 0.4, [(0.7, r.top - 1.5), (1.05, r.top - 1.2), (1.0, r.top)], 8), r.lathe('MetalSilver', 7, 0.4, [(1.08, r.top - 0.9), (1.08, r.top - 0.6)], 8, caps=False)
+    r.draw(r.at(7, 0.02, 0.4), lambda k: (kit.ring('WardLip', 0, 0, 0, 1.15, 0, 8, True), kit.ring('MetalWorn', 0, 0, 0.8, 0.95, 0.006, 8, True)))
+    for x in (-3, 4.2):
+        r.light((x, 0.9, 5.4), '#58b8ff')
+    r.lantern(-7, 4.7, -4), r.lantern(7, 4.7, -4), r.lantern(0, 4.7, -8), r.lantern(-1, 4.7, 10.6), r.lantern(10, 4.7, 10.6, s=0.8)
+    return r
+
+
+
+# =================================================================================================================================== his
+def arc(r, mat, x, z, q0, q1, a0, a1, y, n):
+    """Part of a ring flat in the floor, left out where there is water."""
+    for k in range(n):
+        a, b = lerp(a0, a1, k / n), lerp(a0, a1, (k + 1) / n)
+        c = [(x + q * math.cos(t), z + q * math.sin(t)) for q, t in ((q0, a), (q1, a), (q1, b), (q0, b))]
+        if not any(r.pool(*p) for p in c) and all(abs(px) < 11.6 and abs(pz) < 11.6 for px, pz in c):
+            r.flat(mat, c, y)
+
+
+def brokenseal():
+    r = KeepRoom('brokenseal', 'seal')
+    g = kit.rnd(41)
+    # The lock he broke, as wide as the hall: ring in ring, twelve bolts, a word of silver on each wedge outside.
+    for q0, q1, m, y in ((6.75, 7.05, 'MetalSilver', 0.02), (6.2, 6.3, 'MetalWorn', 0.02), (4.1, 4.4, 'MetalSilver', 0.02), (2.0, 2.2, 'MetalSilver', 0.02), (8.5, 8.9, 'MetalSilver', 0.02), (10.6, 10.8, 'MetalWorn', 0.02), (0.75, 1.15, 'GlowSeal', 0.024)):
+        arc(r, m, 0, 0, q0, q1, 0, TAU, y, 48)
+    for k in range(12):
+        a = TAU * (k + 0.5) / 12
+        c, s = math.cos(a), math.sin(a)
+        o = lambda q, e: (q * c - e * s, q * s + e * c)
+        r.flat('MetalSilver', [o(2.3, -0.07), o(4.0, -0.12), o(4.0, 0.12), o(2.3, 0.07)], 0.022)
+        r.flat('WardLip', [o(4.55, -0.5), o(6.05, -0.72), o(6.05, 0.72), o(4.55, 0.5)], 0.016)
+        r.flat('MetalWorn', [o(4.8, -0.12), o(5.8, -0.3), o(5.8, 0.3), o(4.8, 0.12)], 0.024)
+    for x, z in ((0, 9.75), (0, -9.75), (9.75, 0), (-9.75, 0)):
+        r.draw(r.at(x, 0.024, z), lambda k: (kit.seal('MetalSilver', 0, 0, 0.8, 0.0, True, 16, 5), kit.ring('GlowSeal', 0, 0, 0.12, 0.28, 0.003, 8, True)))
+    # Cracks through the middle, his light in them.
+    for k in range(4):
+        a = TAU * (k + 0.5) / 4
+        q, p = 1.3, []
+        while q < 7.0:
+            p.append((q * math.cos(a), q * math.sin(a)))
+            a, q = a + g(-0.13, 0.13), q + 0.95
+        p.append((7.1 * math.cos(TAU * (k + 0.5) / 4), 7.1 * math.sin(TAU * (k + 0.5) / 4)))
+        for j, (u, v) in enumerate(zip(p, p[1:])):
+            l = math.dist(u, v)
+            nx, nz = -(v[1] - u[1]) / l, (v[0] - u[0]) / l
+            for m, w, y in (('GlowVoid', 0.1 + 0.035 * j, 0.034), ('GlowSeal', 0.03 + 0.012 * j, 0.04)):
+                c = [(u[0] + nx * w, u[1] + nz * w), (u[0] - nx * w, u[1] - nz * w), (v[0] - nx * (w + 0.03), v[1] - nz * (w + 0.03)), (v[0] + nx * (w + 0.03), v[1] + nz * (w + 0.03))]
+                if not any(r.pool(*e) for e in c):
+                    r.flat(m, c, y)
+    # The lid that lay on it, burst up into the roof: its pieces hang there on their own chains, tilted, his light on their edges.
+    for k in range(8):
+        a, q = TAU * (k + 0.5) / 8, (4.3, 5.4)[k % 2]
+        fr = r.at(q * math.cos(a), 5.15 + 0.12 * (k % 3), q * math.sin(a), a - math.pi / 2, 0.16 * (-1) ** k)
+        o = [(-1.2, -0.9), (1.0, -1.1), (1.45, 0.5), (0.2, 1.15), (-1.35, 0.7)]
+        r.draw(fr, lambda p: (p.poly('WardLip', [(u, 0, d) for u, d in o]), p.poly('WardDark', [(u, 0.26, d) for u, d in o]), [p.poly('WardEdge', [(u0, 0, d0), (u1, 0, d1), (u1, 0.26, d1), (u0, 0.26, d0)]) for (u0, d0), (u1, d1) in zip(o, o[1:] + o[:1])],
+                              p.poly('MetalSilver', [(-1.1, -0.015, -0.35), (1.1, -0.015, -0.5), (1.2, -0.015, -0.25), (-1.15, -0.015, -0.1)]), p.poly('GlowSeal', [(-0.5, -0.015, 0.25), (0.6, -0.015, 0.2), (0.5, -0.015, 0.42), (-0.4, -0.015, 0.45)])))
+        r.chain((q * math.cos(a), 5.4, q * math.sin(a)), (q * 1.08 * math.cos(a), r.top, q * 1.08 * math.sin(a)), 0.1)
+    # The hole it went up through.
+    r.draw(r.at(0, r.top - 0.06, 0), lambda k: (kit.ring('GlowVoid', 0, 0, 0, 2.1, -0.02, 14, True), kit.ring('GlowSeal', 0, 0, 0.2, 0.7, -0.04, 10, True)))
+    for k in range(18):
+        a = k * 2.4
+        q = 1.9 + 0.5 * (k % 3)
+        r.draw(r.at(q * math.cos(a), r.top, q * math.sin(a)), lambda p: kit.icicle(0, 0, 0, 0.18, 0.7 + 0.35 * (k % 4), 'IcePale' if k % 3 else 'IceMid'))
+    for s in (-1, 1):
+        for u in (-1, 1):
+            r.light((s * 5.6, 0.9, u * 5.6), VIOLET)
+    r.light((0, 3.4, 0), VIOLET), r.lantern(-9.3, 4.7, 0, VIOLET), r.lantern(9.3, 4.7, 0, VIOLET), r.lantern(0, 4.7, 9.6, VIOLET)
+    return r
+
+
+def emptyprison():
+    r = KeepRoom('emptyprison', 'seal')
+    g = kit.rnd(52)
+    # What is left of the block he was in: its back and its two cheeks, broken off ragged, higher at the back.
+    for n, bid in enumerate(('pier-1', 'pier-2', 'pier-3')):
+        for j, (side, (fr, w)) in enumerate(r.sides(bid).items()):
+            if bid == 'pier-1' and side == 'n':
+                continue
+            r.ice(fr, -w - 0.35, w + 0.35, 0, r.top, lambda u, y: 0.44 - 0.03 * y, 60 + 5 * n + j, 0.6)
+    # The shape of him in the back of it, hollow, twice a man's height, and the cracks that ran from it.
+    s, w = r.sides('pier-1')['s']
+    up = lambda u, y, d: s(u, y + 2, d)
+    o = [(-0.95, 0.05), (0.95, 0.05), (0.8, 1.7), (1.25, 2.6), (1.7, 3.6), (1.45, 3.75), (0.95, 3.1), (0.6, 3.55), (0.48, 4.15), (0.62, 4.75), (0.3, 4.5), (0, 5.0), (-0.3, 4.5), (-0.62, 4.75), (-0.48, 4.15), (-0.6, 3.55), (-0.95, 3.1), (-1.45, 3.75), (-1.7, 3.6), (-1.25, 2.6), (-0.8, 1.7)]
+    mid = (0, 2.4)
+    for a, b in zip(o, o[1:] + o[:1]):
+        big = lambda p, q: (mid[0] + (p[0] - mid[0]) * q, max(0.03, mid[1] + (p[1] - mid[1]) * q))
+        r.draw(up, lambda k: (k.poly('GlowSeal', [(*big(a, 1.12), 0.435), (*big(b, 1.12), 0.435), (*b, 0.44), (*a, 0.44)]), k.poly('GlowVoid', [(*mid, 0.44), (*a, 0.44), (*b, 0.44)])))
+    for k in range(9):
+        a = TAU * (k + 0.5) / 9
+        u, y = 1.5 * math.cos(a), 2.6 + 2.3 * math.sin(a)
+        for j in range(3):
+            v, z = u + g(0.5, 1.0) * math.cos(a) + g(-0.3, 0.3), y + g(0.4, 0.8) * math.sin(a) + g(-0.3, 0.3)
+            if 0.1 < z < 5.7 and abs(v) < 5.6 and 0.1 < y < 5.7:
+                r.draw(up, lambda q: kit.strip('GlowSeal' if j < 2 else 'IceSnow', (u, y), (v, z), 0.1 - 0.028 * j, 0.442))
+            u, y = v, z
+    # The front of it went outward: great splinters still in the roof, pointing the way he left.
+    for k in range(15):
+        x = lerp(-5.4, 5.4, k / 14)
+        z = 5.0 - 1.4 * (1 - (x / 5.6) ** 2) + g(-0.3, 0.3)
+        fr = r.at(x, r.top + 0.1, z, 0, 0.0)
+        h = g(1.0, 1.9)
+        r.draw(fr, lambda q: q.hexa('IcePale' if k % 3 else 'IceDeep', [(-0.35, 0, -0.3), (0.35, 0, -0.3), (0.35, 0, 0.7), (-0.35, 0, 0.7), (-0.05, -h, -0.9), (0.05, -h, -0.9), (0.05, -h, -0.82), (-0.05, -h, -0.82)]))
+    # And out over the floor: shards lying flat, thrown from it.
+    for k in range(26):
+        a, q = g(-1.2, 1.2) - math.pi / 2, 3.2 + 9.5 * g(0, 1)
+        x, z, l, w = q * math.cos(a), 5 + q * math.sin(a), g(0.5, 1.3), g(0.14, 0.4)
+        if abs(x) < 7.4 and -11 < z < 1.4:
+            c, s_ = math.cos(a), math.sin(a)
+            r.flat('IcePale' if k % 3 else 'IceDeep', [(x + u * c - v * s_, z + u * s_ + v * c) for u, v in ((-l * 0.4, -w), (l, 0), (-l * 0.3, w), (-l * 0.6, 0))], 0.03 + 0.0008 * k)
+    # Four stones he was chained to; two of the chains held.
+    for n, bid in enumerate(('pier-4', 'pier-5', 'pier-6', 'pier-7')):
+        r.monolith(bid, seals='s' if n < 2 else 'n')
+        x, z = r.block(bid)
+        for y in (4.6, 5.0):
+            r.lathe('MetalIron', x, z, [(1.52, y), (1.52, y + 0.22)], 8, turn=TAU / 16)
+        sx = 1 if x < 0 else -1
+        if n in (0, 3):
+            r.chain((x + sx * 1.5, 4.9, z + 0.4), (sx * -4.6, 6.6, 5.2 if n == 0 else 4.4), 0.17)
+        else:
+            r.chain((x + sx * 1.6, 4.9, z), (x + sx * 1.75, 3.6 + r.floor(x + sx * 1.75, z), z), 0.17)
+        r.light((x + sx * 1.9, 2.6, z - 0.4), VIOLET)
+    r.draw(r.at(0, 0.02, -4), lambda k: kit.seal('MetalSilver', 0, 0, 2.6, 0.0, True, 24, 6))
+    r.light((0, 4.4, 8.6), VIOLET), r.lantern(0, 5.0, -8.4, VIOLET), r.light((0, 1.6, 0.4), VIOLET)
+    return r
+
+
+def highward():
+    r = KeepRoom('highward', 'seal')
+    # The altar he was bound on: a slab of ice in silver, straps burst off it.
+    fr0, w = r.rail('altar')
+    fr = lambda u, y, d: fr0(u, y + 4, d)
+    r.draw(fr, lambda k: (k.hexa('WardSlab', [(-w, 0, -0.42), (w, 0, -0.42), (w, 0, 0.42), (-w, 0, 0.42), (-w + 0.12, 0.72, -0.3), (w - 0.12, 0.72, -0.3), (w - 0.12, 0.72, 0.3), (-w + 0.12, 0.72, 0.3)]), k.box('IcePale', -w, 0.72, -0.4, w, 0.92, 0.4, kit.ident), k.box('MetalSilver', -w, 0.92, -0.42, w, 1.0, 0.42, kit.ident),
+                          k.poly('GlowSeal', [(-w + 0.25, 1.012, -0.22), (w - 0.25, 1.012, -0.22), (w - 0.25, 1.012, 0.22), (-w + 0.25, 1.012, 0.22)]),
+                          [k.box('MetalIron', u - 0.07, 0.1, -0.43, u + 0.07, 1.04, 0.43, kit.ident) for u in (-1.35, 1.35)], kit.seal('MetalSilver', 0, 0.38, 0.3, lambda y: lerp(0.42, 0.3, y / 0.72) + 0.012, n=12), kit.seal('MetalSilver', 0, 0.38, 0.3, lambda y: -lerp(0.42, 0.3, y / 0.72) - 0.012, n=12)))
+    # Over it the crown of the ward: three iron rings on eight chains, blades of silver down from the lowest.
+    for y, q, h in ((8.3, 2.7, 0.3), (8.9, 1.9, 0.24), (9.4, 1.1, 0.2)):
+        r.draw(r.at(0, y, 8), lambda k: (k.lathe('MetalIron', 0, 0, [(q, 0), (q, h)], n=16, caps=False), k.lathe('MetalIron', 0, 0, [(q - 0.2, 0), (q - 0.2, h)], n=16, caps=False), kit.ring('MetalEdge', 0, 0, q - 0.2, q, 0.0, 16, True)))
+    for k in range(8):
+        a = TAU * (k + 0.5) / 8
+        c, s = math.cos(a), math.sin(a)
+        r.chain((2.6 * c, 8.4, 8 + 2.6 * s), (3.3 * c, r.top, 8 + 3.3 * s), 0.1)
+        r.draw(r.at(2.6 * c, 8.3, 8 + 2.6 * s, a - math.pi / 2), lambda p: (p.poly('MetalSilver', [(-0.16, 0.1, 0.02), (0.16, 0.1, 0.02), (0.1, -0.5, 0.02), (0, -0.85, 0.02), (-0.1, -0.5, 0.02)]), p.poly('MetalSilver', [(-0.16, 0.1, -0.02), (0.16, 0.1, -0.02), (0.1, -0.5, -0.02), (0, -0.85, -0.02), (-0.1, -0.5, -0.02)])))
+    r.lathe('GlowSeal', 0, 8, [(0, 8.0), (0.34, 8.5), (0.22, 9.0), (0, 9.4)], 6), r.light((0, 7.9, 8), VIOLET)
+    # The great seal on the wall behind, split from top to bottom.
+    n = r.wall('n')
+    r.draw(n, lambda k: (kit.ring('WardDark', 0, 7.1, 0, 2.4, 0.26, 28), kit.seal('MetalSilver', 0, 7.1, 2.3, 0.3, n=30, spokes=8), kit.ring('GlowSeal', 0, 7.1, 0.4, 0.75, 0.31, 14), kit.ring('MetalEdge', 0, 7.1, 2.4, 2.65, 0.28, 30),
+                         [k.poly(m, [(-q, 9.7, d), (q, 9.7, d), (0.25 + q, 8.0, d), (-0.1 + q, 7.0, d), (0.2 + q * 0.6, 5.8, d), (0.05, 4.7, d), (0.2 - q * 0.6, 5.8, d), (-0.1 - q, 7.0, d), (0.25 - q, 8.0, d)]) for m, q, d in (('GlowVoid', 0.16, 0.33), ('GlowSeal', 0.05, 0.335))]))
+    # Ice down the mound's bare sides, one of the wardens in each shoulder of it.
+    for j, (p, q, y0, y1) in enumerate((((-10, 0), (-4, 0), 0, 2), ((4, 0), (10, 0), 0, 2), ((-10, 4), (-10, 0), 0, 2), ((10, 0), (10, 4), 0, 2))):
+        curtain(r, p, q, y0, y1, 140 + j)
+    for s in (-1, 1):
+        held(r, r.at(s * 7, 0, 0, math.pi), 1.3, 1.9, [(-0.6, 1.5, 'staff' if s < 0 else 'bell'), (0.65, 1.42, 'chain')], 30 + s)
+    # A runner of pale stone up the great stair, silver at its edges; the ring where it starts.
+    for x0, x1, m, y in ((-1.3, 1.3, 'WardLip', 0.012), (-1.6, -1.42, 'MetalSilver', 0.014), (1.42, 1.6, 'MetalSilver', 0.014)):
+        r.flat(m, [(x0, -4), (x1, -4), (x1, 4), (x0, 4)], y), r.flat(m, [(x0, -6.2), (x1, -6.2), (x1, -4), (x0, -4)], y)
+    r.draw(r.at(0, 0.02, -8.6), lambda k: (kit.seal('MetalSilver', 0, 0, 2.2, 0.0, True, 24, 8), kit.ring('GlowSeal', 0, 0, 0.3, 0.6, 0.004, 12, True)))
+    r.light((-7, 3.6, 2), VIOLET), r.light((7, 3.6, 2), VIOLET), r.lantern(-7, 5.4, -6, VIOLET), r.lantern(7, 5.4, -6, VIOLET), r.light((0, 2.4, -5.0), VIOLET)
+    return r
+
+
+def councilring():
+    r = KeepRoom('councilring', 'seal')
+    # Twelve judges in twelve seats, each in the ice that came over him where he sat.
+    carry = ('staff', 'bell', None, 'lamp')
+    for n in range(12):
+        bid = f'pier-{n + 1}'
+        x, z = r.block(bid)
+        inner = ('w' if x > 0 else 'e') if abs(x) > 10.5 else ('s' if z > 0 else 'n')
+        for side, (fr, w) in r.sides(bid).items():
+            if side != inner:
+                r.stone(fr, w + 0.2, 5.3, 0.34, 0.2, y0=2, top=0.04), r.stone(fr, w + 0.06, r.top, 0.14, 0.05, y0=5.3, top=0.02)
+                continue
+            h = 2.25 + 0.12 * (n % 3)
+            held(r, fr, 0.74, 2, [(0, h, carry[n % 4])], 200 + n, 2.0)
+            r.draw(fr, lambda k: (
+                # The seat: its cheeks, its lap of stone, its tall head with his mask of office on it.
+                [k.box('WardLip', s * 0.98 - 0.22, 2, 0, s * 0.98 + 0.22, 3.0, 0.44, kit.ident) for s in (-1, 1)], [k.box('WardSlab', s * 0.98 - 0.18, 3.0, 0, s * 0.98 + 0.18, 5.0, 0.34, kit.ident) for s in (-1, 1)],
+                k.box('WardLip', -0.76, 2, 0.3, 0.76, 2.5, 0.445, kit.ident), k.box('MetalSilver', -0.76, 2.5, 0.3, 0.76, 2.56, 0.448, kit.ident),
+                k.poly('WardSlab', [(-1.16, 4.95, 0.34), (1.16, 4.95, 0.34), (0.95, 6.4, 0.3), (0, 7.3, 0.28), (-0.95, 6.4, 0.3)]), [k.poly('WardDark', [(a[0], a[1], 0.0), (b[0], b[1], 0.0), b, a]) for a, b in zip([(1.16, 4.95, 0.34), (0.95, 6.4, 0.3), (0, 7.3, 0.28), (-0.95, 6.4, 0.3)], [(0.95, 6.4, 0.3), (0, 7.3, 0.28), (-0.95, 6.4, 0.3), (-1.16, 4.95, 0.34)])],
+                kit.flat('WardDark', [(-w, 5), (w, 5), (w, r.top), (-w, r.top)], 0.02), kit.mask(0, 5.75, 1.5, 0.36, 'MetalSilver')))
+    # The ring they judged in: twelve marks, a bar of silver to each, the place of the judged in the middle.
+    for q0, q1, m in ((3.55, 3.75, 'MetalSilver'), (1.5, 1.6, 'MetalWorn'), (2.9, 2.98, 'MetalWorn')):
+        arc(r, m, 0, 0, q0, q1, 0, TAU, 0.02, 36)
+    for k in range(12):
+        x, z = r.block(f'pier-{k + 1}')
+        a = math.atan2(z, x)
+        c, s = math.cos(a), math.sin(a)
+        r.flat('MetalSilver', [(q * c - e * s, q * s + e * c) for q, e in ((1.65, -0.03), (2.85, -0.07), (2.85, 0.07), (1.65, 0.03))], 0.022)
+    r.draw(r.at(0, 0.024, 0), lambda k: (kit.seal('MetalSilver', 0, 0, 1.2, 0.0, True, 18, 3), kit.ring('GlowSeal', 0, 0, 0.18, 0.4, 0.004, 10, True)))
+    for k in range(7):
+        a = 0.6 + 0.09 * k
+        r.flat('GlowVoid', [((0.4 + 0.5 * k) * math.cos(a), (0.4 + 0.5 * k) * math.sin(a)), ((0.95 + 0.5 * k) * math.cos(a + 0.09), (0.95 + 0.5 * k) * math.sin(a + 0.09)), ((0.95 + 0.5 * k) * math.cos(a + 0.13), (0.95 + 0.5 * k) * math.sin(a + 0.13)), ((0.4 + 0.5 * k) * math.cos(a + 0.14), (0.4 + 0.5 * k) * math.sin(a + 0.14))], 0.032)
+    # A wheel of twelve lamps over it, one for each; most are out.
+    y = 5.9
+    r.draw(r.at(0, y, 0), lambda k: (k.lathe('MetalIron', 0, 0, [(3.3, 0), (3.3, 0.24)], n=24, caps=False), k.lathe('MetalIron', 0, 0, [(3.05, 0), (3.05, 0.24)], n=24, caps=False), kit.ring('MetalEdge', 0, 0, 3.05, 3.3, 0.0, 24, True)))
+    for k in range(12):
+        a = TAU * k / 12
+        c, s = math.cos(a), math.sin(a)
+        r.put('lantern_small', 3.18 * c, y - 0.75, 3.18 * s)
+        if k % 3 == 0:
+            r.chain((3.18 * c, y + 0.2, 3.18 * s), (1.4 * c, r.top, 1.4 * s), 0.1), r.light((3.18 * c, y - 0.5, 3.18 * s), VIOLET)
+        else:
+            r.draw(r.at(3.18 * c, y, 3.18 * s), lambda p: kit.icicle(0.3, 0, 0, 0.07, 0.5 + 0.2 * (k % 3)))
+    r.light((0, 2.6, 0), VIOLET)
+    for x, z in ((-7.6, 0), (7.6, 0)):
+        r.lantern(x, 6.4, z, VIOLET, 0.8)
+    return r
+
+
+ROOMS = [gatefall, killyard, snowcourt, bellfall, lastsupper, frozenbath, tablets, maskhall, watchwheel, oubliettes, wardstones, chainbridge, bellchapel, procession, sealstair, icefall, floes, colossus, splithall, brokenseal, emptyprison, highward, councilring]
