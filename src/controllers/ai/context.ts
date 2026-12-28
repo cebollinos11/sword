@@ -8,7 +8,7 @@ import { type Action, arenaOf, createRng, type Direction, DIRECTIONS, type Fight
 import { arenaTuning } from '../../sim/delver';
 import { atan2Angle } from '../../math';
 import { type ArenaGeometry, defaultWeaponName, type Size, type TuningData, weaponByName } from '../../tuning';
-import type { AttackPlan, Beat, DefencePlan, FailedJump, FeintPlan, Focus, Jitter, JumpRun, KickBrace, KickRead, LandingRoll, Observation, OpeningRoll, Pinch, Route, Sighting, Skill, SpecialPlan, SpecialRead, Strafe, Tactic, TeamView, ThrowPlan, WheelPlan, WhirlRead } from './types';
+import type { AttackPlan, Beat, DefencePlan, FailedJump, FeintPlan, Focus, Jitter, JumpRun, KickBrace, KickRead, LandingRoll, Observation, OpeningRoll, Pinch, Route, Sighting, Skill, SpecialPlan, SpecialRead, StompRoll, Strafe, Tactic, TeamView, ThrowPlan, WheelPlan, WhirlRead } from './types';
 import type { Answer } from './specialTable';
 import { ZERO } from './constants';
 
@@ -43,6 +43,8 @@ export interface Memory {
   kickRead: KickRead | null;
   /** Its `kickBrace` roll for the Kick coming at it, or null. */
   kickBrace: KickBrace | null;
+  /** Its `stompRate` roll for the enemy lying down, or null. */
+  stomp: StompRoll | null;
   /** The Cartwheel Attack it is about (only with `cartwheelAttackRate`), or null. */
   wheelPlan: WheelPlan | null;
 }

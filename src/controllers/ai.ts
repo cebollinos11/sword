@@ -86,7 +86,8 @@
  *    (a Kick knocks down anyone who gives movement input, ADR 0007), at
  *    `kickRate` per Tick, far more readily with a drop, Lava or Water behind
  *    them; `mistakeRate` makes it lose the chance, or Kick from just out of
- *    reach. It never Kicks an opponent lying in a Knockdown.
+ *    reach. One lying in a Knockdown it never Kicks so, but Stomps at
+ *    `stompRate` (once per Knockdown, `ai/stomp.ts`), walking up to the body.
  *  - Throws: an Idle AI with daggers left throws one (at `throwRate`; `mistakeRate` makes it lose the
  *    chance and spoils its aim) at an enemy on its level beyond its reach, within `throwRange`, in line of
  *    sight and last seen walking away (or, at `throwStanding`, not). Kiting (`kite`: rolled as it picks its tactic, with
@@ -218,6 +219,7 @@ import { answerSpecial, shoves } from './ai/specialAnswer';
 import { dodgeWave } from './ai/wave';
 import { answerTo, committedFor, keepsBack, readSpecials, worthFighting } from './ai/specialSeen';
 import { ownHold } from './ai/hold';
+import { stompDowned } from './ai/stomp';
 import { answersKick, bracesForKick, defend, dodgeThrow, kicksAt, swingsAt } from './ai/defence';
 import { FETCH_STOP, fetchWeapon } from './ai/fetch';
 import { boxing, fleeWhirlwind, kickAt, pressFists, slip } from './ai/unarmed';
@@ -592,6 +594,12 @@ function fromIdle(ctx: AiContext, m: Moment): Intent {
   const special = beginSpecial(ctx, m);
   if (special) return special;
   if (keepsBack(ctx, target) && !open(ctx, target)) return standOff(ctx, m);
+
+  const stomp = stompDowned(ctx, state, self, target, m.targetIndex, m.seen.tick, m.enemies);
+  if (stomp) {
+    ctx.memory.attackPlan = null;
+    return stomp;
+  }
   if (weaponless(self)) return fromIdleUnarmed(ctx, m);
 
   // A Chain it held through Recovery: the next Attack starts now.
@@ -888,6 +896,7 @@ function newMemory(): Memory {
     special: null,
     kickRead: null,
     kickBrace: null,
+    stomp: null,
     wheelPlan: null,
   };
 }
@@ -907,8 +916,8 @@ class RuleAi implements AiController {
 
   /** All of the Controller's memory, as plain data (observations and plans are immutable, so a shallow array copy is enough). */
   save(): AiMemory {
-    const { seen, lastTick, defencePlan, feintPlan, attackPlan, throwPlan, aimError, route, jumpRun, failedJumps, landing, tactic, strafe, opening, lastHp, focus, turn, lineHold, beat, jitter, shaken, whirlReads, specialReads, special, kickRead, kickBrace, wheelPlan } = this.ctx.memory;
-    return { seen: [...seen], lastTick, defencePlan, feintPlan, attackPlan, throwPlan, aimError, route, jumpRun, failedJumps, landing, tactic, strafe, opening, lastHp, focus, turn, lineHold, beat, jitter, shaken, ...(whirlReads.length > 0 ? { whirlReads } : {}), ...(specialReads.length > 0 ? { specialReads } : {}), ...(special ? { special } : {}), ...(kickRead ? { kickRead } : {}), ...(kickBrace ? { kickBrace } : {}), ...(wheelPlan ? { wheelPlan } : {}) };
+    const { seen, lastTick, defencePlan, feintPlan, attackPlan, throwPlan, aimError, route, jumpRun, failedJumps, landing, tactic, strafe, opening, lastHp, focus, turn, lineHold, beat, jitter, shaken, whirlReads, specialReads, special, kickRead, kickBrace, stomp, wheelPlan } = this.ctx.memory;
+    return { seen: [...seen], lastTick, defencePlan, feintPlan, attackPlan, throwPlan, aimError, route, jumpRun, failedJumps, landing, tactic, strafe, opening, lastHp, focus, turn, lineHold, beat, jitter, shaken, ...(whirlReads.length > 0 ? { whirlReads } : {}), ...(specialReads.length > 0 ? { specialReads } : {}), ...(special ? { special } : {}), ...(kickRead ? { kickRead } : {}), ...(kickBrace ? { kickBrace } : {}), ...(stomp ? { stomp } : {}), ...(wheelPlan ? { wheelPlan } : {}) };
   }
 
   load(saved: unknown): void {
@@ -940,6 +949,7 @@ class RuleAi implements AiController {
     mem.special = m.special ?? null;
     mem.kickRead = m.kickRead ?? null;
     mem.kickBrace = m.kickBrace ?? null;
+    mem.stomp = m.stomp ?? null;
     mem.wheelPlan = m.wheelPlan ?? null;
   }
 
