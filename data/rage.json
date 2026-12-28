@@ -1,12 +1,12 @@
 {
   "max": 100,
   "gains": {
-    "kill": 4,
-    "chamber": 2,
-    "hit": 1,
-    "block": 1,
-    "light": 0.5,
-    "damageTaken": 0.2
+    "kill": 6,
+    "chamber": 3,
+    "hit": 1.5,
+    "block": 1.5,
+    "light": 0.75,
+    "damageTaken": 0.3
   },
   "floorKeeps": 0.5
 }

@@ -25,14 +25,14 @@ the **Special** of the Weapon it wields. Which Weapon has which: docs/plans/spec
 
 | Gain (`data/rage.json`) | Rage |
 |---|---|
-| Kill of a full Fighter (a Crowd Soldier gives nothing) | 4 |
-| Chamber | 2 |
-| Weapon Hit | 1 |
-| Block (a Block Break gives nothing) | 1 |
-| Kick, Punch or Throwable Hit | 0.5 |
-| Damage taken from an enemy, per HP | 0.2 |
+| Kill of a full Fighter (a Crowd Soldier gives nothing) | 6 |
+| Chamber | 3 |
+| Weapon Hit | 1.5 |
+| Block (a Block Break gives nothing) | 1.5 |
+| Kick, Punch or Throwable Hit | 0.75 |
+| Damage taken from an enemy, per HP | 0.3 |
 
-About 10 to 12 an enemy, so a Whirlwind every 4 or 5; losing 100 HP alone gives 20. Nothing counts between teammates, a fall gives nothing, and the
+About 15 to 18 an enemy, so a Whirlwind every 3 or 4; losing 100 HP alone gives 30. Nothing counts between teammates, a fall gives nothing, and the
 Whirlwind's and a cast's own Hits and kills give nothing.
 
 A Relic, the **Wreath of Wrath**, multiplies every gain (`rageGain`: ×1.4 at Grade 1, ×1.6 at 2, ×1.8 at 3; two multiply). It does not change
