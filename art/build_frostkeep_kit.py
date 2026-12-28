@@ -20,13 +20,13 @@ import room_kit  # noqa: E402
 from room_kit import TAU, Kit, lerp  # noqa: E402
 
 KEEP_MATERIALS = {
-    'WardSlab': (0x59626f,), 'WardDark': (0x343a44,), 'WardLip': (0x9aa6b4,), 'WardEdge': (0x7c8896,), 'WardBeam': (0x434a55,), 'WardRelic': (0x7a8490,),
+    'WardSlab': (0x59626f,), 'WardDark': (0x343a44,), 'WardLip': (0x9aa6b4,), 'WardEdge': (0x7c8896,), 'WardJoist': (0x434a55,), 'WardRelic': (0x7a8490,),
     'IcePale': (0xd6e6f4,), 'IceDeep': (0x6c94ba,), 'IceMid': (0xa2c0da,), 'IceSnow': (0xccdaea,), 'IceDirt': (0x74849a,), 'IceRim': (0xe6f2fa,), 'SealBand': (0xd0d8e4,),
     'MetalSilver': (0xb4c2d2,), 'MetalWorn': (0x8494a6,), 'MetalIron': (0x525c6a,), 'MetalEdge': (0x9ca8b6,), 'GoldRelic': (0xd8a840,),
     'GlowSeal': (0x8cc8ff, 0x3c84e0, 0.75), 'GlowRim': (0x9ae0ff, 0x46b4ff, 1.5), 'GlowFlame': (0xb4e0ff, 0x4a9cff, 2.4), 'GlowEmber': (0xffb060, 0xff7a24, 1.8),
-    'GlowAurora': (0x4ce0a0, 0x249860, 0.5), 'GlowVoid': (0x0a0c14, 0x080a12, 1),
+    'GlowAurora': (0x3f9c78, 0x1c6a4c, 0.5), 'GlowAuroraMid': (0x205c4c, 0x103c30, 0.5), 'GlowAuroraFar': (0x123430, 0x0a2220, 0.5), 'GlowStar': (0xb0c4d8, 0x8098b0, 1), 'GlowVoid': (0x0a0c14, 0x080a12, 1),
     'ClothShade': (0x141c28,), 'ClothRobe': (0x263446,), 'ClothFur': (0x7a6450,), 'ClothFurPale': (0xb8a890,), 'ClothRust': (0x7c3c24,), 'ClothBlue': (0x2c4868,), 'ClothFlesh': (0x8c5450,),
-    'ClothTimber': (0x5c5044,), 'ClothPlank': (0x6e675e,), 'Bone': (0xb4ac9c,),
+    'ClothOldwood': (0x3a342e,), 'ClothTimber': (0x5c5044,), 'ClothPlank': (0x6e675e,), 'Bone': (0xb4ac9c,),
 }
 room_kit.MATERIALS.update(KEEP_MATERIALS)
 
@@ -168,9 +168,9 @@ K.poly('MetalSilver', [(0, 0.94, 0.115), (1, 0.94, 0.115), (1, 1.05, 0.115), (0,
 K.poly('MetalSilver', [(0, 1.05, 0.115), (1, 1.05, 0.115), (1, 1.05, 0.05), (0, 1.05, 0.05)])
 
 K.part('cornice', BACK, (1, 0.0))
-profile(['WardBeam', 'WardLip', 'WardBeam', 'WardBeam'], [(0, 0), (0, 0.44), (-0.5, 0.38), (-0.56, 0.3), (-0.56, 0)])
+profile(['WardJoist', 'WardLip', 'WardJoist', 'WardJoist'], [(0, 0), (0, 0.44), (-0.5, 0.38), (-0.56, 0.3), (-0.56, 0)])
 K.part('cornice_low', BACK, (1, 0.0))
-profile('WardBeam', [(0, 0), (0, 0.24), (-0.24, 0.2), (-0.24, 0)])
+profile('WardJoist', [(0, 0), (0, 0.24), (-0.24, 0.2), (-0.24, 0)])
 
 # A seal cut in a stone, its middle at 2.05 m.
 K.part('seal')
@@ -186,7 +186,7 @@ K.poly('WardSlab', [(-0.36, 0, 0.0), (-0.12, 0, 0.32), (-0.12, 1, 0.32), (-0.36,
 K.poly('WardSlab', [(-0.12, 0, 0.32), (0.12, 0, 0.32), (0.12, 1, 0.32), (-0.12, 1, 0.32)])
 K.poly('WardSlab', [(0.12, 0, 0.32), (0.36, 0, 0.0), (0.36, 1, 0.0), (0.12, 1, 0.32)])
 K.part('corner_head')
-K.hexa('WardBeam', [(-0.36, -0.8, 0), (0.36, -0.8, 0), (0.14, -0.8, 0.32), (-0.14, -0.8, 0.32), (-0.5, 0, 0), (0.5, 0, 0), (0.34, 0, 0.52), (-0.34, 0, 0.52)])
+K.hexa('WardJoist', [(-0.36, -0.8, 0), (0.36, -0.8, 0), (0.14, -0.8, 0.32), (-0.14, -0.8, 0.32), (-0.5, 0, 0), (0.5, 0, 0), (0.34, 0, 0.52), (-0.34, 0, 0.52)])
 K.part('quoin', FOOT, (1, 1.0))
 K.hexa('WardSlab', [(-0.3, 0, -0.02), (0.07, 0, -0.02), (0.07, 0, 0.07), (-0.3, 0, 0.07), (-0.3, 1, -0.02), (0.07, 1, -0.02), (0.07, 1, 0.07), (-0.3, 1, 0.07)])
 K.hexa('WardSlab', [(-0.02, 0, -0.3), (0.07, 0, -0.3), (0.07, 0, 0.0), (-0.02, 0, 0.0), (-0.02, 1, -0.3), (0.07, 1, -0.3), (0.07, 1, 0.0), (-0.02, 1, 0.0)])
@@ -236,8 +236,8 @@ for a in range(4):
             pts = [(r0 * math.cos(p), r0 * math.sin(p)), (r1 * math.cos(p), r1 * math.sin(p)), (r1 * math.cos(q), r1 * math.sin(q)), (r0 * math.cos(q), r0 * math.sin(q))]
             K.poly('MetalSilver', [(c * 1.0 - s * u, y, s * 1.0 + c * u) for u, y in pts])
 K.part('pier_head', (1, 0.0))
-loft('WardBeam', eight(0.84, 0.13), -0.7, eight(1.25, 0.14), -0.28)
-loft('WardBeam', eight(1.25, 0.14), -0.28, eight(1.25, 0.14), 0)
+loft('WardJoist', eight(0.84, 0.13), -0.7, eight(1.25, 0.14), -0.28)
+loft('WardJoist', eight(1.25, 0.14), -0.28, eight(1.25, 0.14), 0)
 K.part('octagon_foot', FOOT)
 o8 = lambda r: [(r * math.cos(TAU * (k + 0.5) / 8), r * math.sin(TAU * (k + 0.5) / 8)) for k in range(8)]
 loft('WardDark', o8(1.24), 0, o8(1.2), 0.4)
@@ -256,8 +256,8 @@ for k in range(8):
     pts = [(1.2 * math.cos(lerp(a0, a1, t)), -0.32 * math.sin(math.pi * t), 1.2 * math.sin(lerp(a0, a1, t))) for t in (0, 0.33, 0.67, 1)]
     K.tube('MetalIron', pts, 0.035, n=3)
 K.part('octagon_head', (1, 0.0))
-loft('WardBeam', o8(1.1), -0.5, o8(1.3), -0.2)
-loft('WardBeam', o8(1.3), -0.2, o8(1.3), 0)
+loft('WardJoist', o8(1.1), -0.5, o8(1.3), -0.2)
+loft('WardJoist', o8(1.3), -0.2, o8(1.3), 0)
 # A fall of ice down one side of a pier (its middle at the pier's), 1 high.
 K.part('pier_fall', FOOT, (1, 1.0))
 r = rnd(31)
@@ -267,11 +267,11 @@ ice(us, vs, lambda u, y: (0.8 if abs(u) > 0.9 else lerp(1.4, 1.2, y) + jag[us.in
 
 # --- the ceiling ------------------------------------------------------------------------------------------------------------------------
 K.part('beam', (1, 0.0))
-K.poly('WardBeam', [(0, 0, -0.32), (1, 0, -0.32), (1, -0.62, -0.26), (0, -0.62, -0.26)])
-K.poly('WardBeam', [(0, 0, 0.32), (1, 0, 0.32), (1, -0.62, 0.26), (0, -0.62, 0.26)])
+K.poly('WardJoist', [(0, 0, -0.32), (1, 0, -0.32), (1, -0.62, -0.26), (0, -0.62, -0.26)])
+K.poly('WardJoist', [(0, 0, 0.32), (1, 0, 0.32), (1, -0.62, 0.26), (0, -0.62, 0.26)])
 K.poly('WardDark', [(0, -0.62, -0.26), (1, -0.62, -0.26), (1, -0.62, 0.26), (0, -0.62, 0.26)])
 K.part('beam_low', (1, 0.0))
-K.box('WardBeam', 0, -0.24, -0.2, 1, 0, 0.2)
+K.box('WardJoist', 0, -0.24, -0.2, 1, 0, 0.2)
 K.part('boss')
 K.box('WardDark', -0.44, -0.7, -0.44, 0.44, 0, 0.44)
 seal('MetalSilver', 0, 0, 0.34, -0.712, lie=True, n=10)
@@ -296,13 +296,24 @@ for name, glow in (('broken', 'GlowVoid'), ('aurora', 'GlowAurora')):
     K.poly('GlowVoid', [(x, -0.02, z) for x, z in pts])
     if glow == 'GlowAurora':
         for t in range(3):
-            band = [(-0.72 + 0.29 * k, (t - 1) * 0.42 + 0.16 * math.sin(k * 1.3 + t)) for k in range(6)]
-            for (x0, z0), (x1, z1) in zip(band, band[1:]):
-                K.poly(glow, [(x0, -0.03, z0 - 0.09), (x1, -0.03, z1 - 0.09), (x1, -0.03, z1 + 0.09), (x0, -0.03, z0 + 0.09)])
+            # A curtain of light: a bright hem, and its rays going out behind it.
+            band = [(-0.74 + 0.124 * k, (t - 1) * 0.46 + 0.1 * math.sin(k * 0.62 + 1.7 * t)) for k in range(13)]
+            for k, ((x0, z0), (x1, z1)) in enumerate(zip(band, band[1:])):
+                end = math.sin(math.pi * (k + 0.5) / 12)
+                a, b = 0, 0.05 * end
+                for m, w in (('GlowAurora', 0.035), ('GlowAuroraMid', 0.1), ('GlowAuroraFar', 0.13 + 0.07 * (k % 3))):
+                    c = b + w * end
+                    if z0 + c < 0.78:
+                        K.poly(m, [(x0, -0.03, z0 + b), (x1, -0.03, z1 + b), (x1, -0.03, z1 + c), (x0, -0.03, z0 + c)])
+                    b = c
+        for k in range(26):
+            a, q = k * 2.4, 0.76 * math.sqrt((k + 0.5) / 26)
+            x, z, w = q * math.cos(a), q * math.sin(a), 0.004 + 0.003 * (k % 3)
+            K.poly('GlowStar', [(x - w, -0.026, z), (x, -0.026, z - w), (x + w, -0.026, z), (x, -0.026, z + w)])
     for k in range(n):
         (a, b), (c, d) = pts[k], pts[(k + 1) % n]
         o, dip = r(1.12, 1.3), r(0.1, 0.34)
-        K.hexa('WardBeam', [(a, -0.0, b), (c, -0.0, d), (c * o, 0, d * o), (a * o, 0, b * o), (a * 0.96, -dip, b * 0.96), (c * 0.96, -dip * 0.7, d * 0.96), (c * o, -0.08, d * o), (a * o, -0.08, b * o)])
+        K.hexa('WardJoist', [(a, -0.0, b), (c, -0.0, d), (c * o, 0, d * o), (a * o, 0, b * o), (a * 0.96, -dip, b * 0.96), (c * 0.96, -dip * 0.7, d * 0.96), (c * o, -0.08, d * o), (a * o, -0.08, b * o)])
 
 # --- ledges, stairs, galleries, rails ---------------------------------------------------------------------------------------------------
 K.part('nosing', *ENDS)
@@ -324,7 +335,7 @@ K.part('treadfrost')
 for s in (-1, 1):
     K.poly('IceSnow', [(s * 0.5, 0, 0), (s * 0.22, 0, 0.5), (s * 0.3, 0, 1), (s * 0.5, 0, 1)])
 K.part('deckbeam')
-K.hexa('WardBeam', [(0, -0.62, -0.2), (1, -0.62, -0.2), (1, -0.62, 0.08), (0, -0.62, 0.08), (0, -0.04, -0.2), (1, -0.04, -0.2), (1, -0.04, 0.12), (0, -0.04, 0.12)])
+K.hexa('WardJoist', [(0, -0.62, -0.2), (1, -0.62, -0.2), (1, -0.62, 0.08), (0, -0.62, 0.08), (0, -0.04, -0.2), (1, -0.04, -0.2), (1, -0.04, 0.12), (0, -0.04, 0.12)])
 K.poly('WardLip', [(0, 0.02, -0.2), (1, 0.02, -0.2), (1, 0.02, 0.13), (0, 0.02, 0.13)])
 K.poly('WardLip', [(0, 0.02, 0.13), (1, 0.02, 0.13), (1, -0.06, 0.13), (0, -0.06, 0.13)])
 K.part('deckbracket')
@@ -829,8 +840,8 @@ for u, l, s in ((-0.5, 1.5, 0.12), (0.45, 1.9, -0.1)):
     K.tube('MetalIron', [(u, 3.0, 0.16), (u + s, 3.0 - l * 0.5, 0.2), (u, 3.0 - l, 0.16)], 0.07, n=4)
     K.hexa('MetalEdge', [(u - 0.1, 2.9 - l, 0.12), (u + 0.1, 2.9 - l, 0.12), (u + 0.1, 2.9 - l, 0.2), (u - 0.1, 2.9 - l, 0.2), (u - 0.1, 3.05 - l, 0.12), (u + 0.02, 3.0 - l, 0.12), (u + 0.02, 3.0 - l, 0.2), (u - 0.1, 3.05 - l, 0.2)])
 K.part('toppled', BACK, FOOT)
-K.hexa('WardBeam', [(-1.0, 0, 0.05), (-0.62, 0, 0.05), (-0.62, 0, 0.42), (-1.0, 0, 0.42), (0.35, 2.7, 0.0), (0.7, 2.55, 0.0), (0.7, 2.55, 0.2), (0.35, 2.7, 0.2)])
-box('WardBeam', -0.4, 0, 0.04, 1.0, 0.36, 0.43)
+K.hexa('WardJoist', [(-1.0, 0, 0.05), (-0.62, 0, 0.05), (-0.62, 0, 0.42), (-1.0, 0, 0.42), (0.35, 2.7, 0.0), (0.7, 2.55, 0.0), (0.7, 2.55, 0.2), (0.35, 2.7, 0.2)])
+box('WardJoist', -0.4, 0, 0.04, 1.0, 0.36, 0.43)
 K.poly('IceSnow', [(-0.4, 0.38, 0.03), (1.0, 0.38, 0.03), (1.0, 0.36, 0.45), (-0.4, 0.36, 0.45)])
 K.part('drift', BACK)
 prev = None

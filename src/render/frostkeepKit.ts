@@ -20,11 +20,11 @@ export const ICE_SHARE = [0.25, 0.5, 0.7] as const;
 /** A palette: what a part's materials are drawn in instead of their own colours, by name (`Room_<name>`). A material that glows is unlit: its colour is all of its light. */
 export const TONES: Readonly<Record<string, Readonly<Record<string, number>>>> = {
   /** The wardens' hearth: stone warmed by the one orange fire. */
-  rest: { WardSlab: 0x7c6e62, WardDark: 0x483e38, WardLip: 0xb8a692, WardBeam: 0x5a4a3c, MetalSilver: 0xc8b8a0, GlowSeal: 0xb06a30, GlowFlame: 0xffa24a },
-  hoard: { WardSlab: 0x7c828e, WardDark: 0x4a4e58, WardLip: 0xd4d2cc, WardBeam: 0x5c6068, MetalSilver: 0xdcc890, GlowSeal: 0xc8a860, GlowFlame: 0xffe0a0, IceDeep: 0x8cacc4 },
-  cell: { WardSlab: 0x4c5452, WardDark: 0x2c3230, WardLip: 0x7a8480, WardBeam: 0x363c3a, MetalSilver: 0x646e6c, GlowSeal: 0x2c4858, IcePale: 0xb4c4c8, IceDeep: 0x5c7880 },
-  seal: { WardSlab: 0x4e4a62, WardDark: 0x2c2a3a, WardLip: 0x9a96b4, WardBeam: 0x3a3850, MetalSilver: 0xc4c0e0, GlowSeal: 0xa890ff, GlowFlame: 0xe0d4ff, IcePale: 0xdcd6f2, IceDeep: 0x7a74bc },
-  rime: { WardSlab: 0x8a9cae, WardDark: 0x566678, WardLip: 0xe6f0f8, WardBeam: 0x64768a, MetalSilver: 0xc8d8e4, GlowSeal: 0x2c6460, GlowFlame: 0x10141c, IceDeep: 0x84acbc },
+  rest: { WardSlab: 0x7c6e62, WardDark: 0x483e38, WardLip: 0xb8a692, WardJoist: 0x5a4a3c, MetalSilver: 0xc8b8a0, GlowSeal: 0xb06a30, GlowFlame: 0xffa24a },
+  hoard: { WardSlab: 0x7c828e, WardDark: 0x4a4e58, WardLip: 0xd4d2cc, WardJoist: 0x5c6068, MetalSilver: 0xdcc890, GlowSeal: 0xc8a860, GlowFlame: 0xffe0a0, IceDeep: 0x8cacc4 },
+  cell: { WardSlab: 0x4c5452, WardDark: 0x2c3230, WardLip: 0x7a8480, WardJoist: 0x363c3a, MetalSilver: 0x646e6c, GlowSeal: 0x2c4858, IcePale: 0xb4c4c8, IceDeep: 0x5c7880 },
+  seal: { WardSlab: 0x4e4a62, WardDark: 0x2c2a3a, WardLip: 0x9a96b4, WardJoist: 0x3a3850, MetalSilver: 0xc4c0e0, GlowSeal: 0xa890ff, GlowFlame: 0xe0d4ff, IcePale: 0xdcd6f2, IceDeep: 0x7a74bc },
+  rime: { WardSlab: 0x8a9cae, WardDark: 0x566678, WardLip: 0xe6f0f8, WardJoist: 0x64768a, MetalSilver: 0xc8d8e4, GlowSeal: 0x2c6460, GlowFlame: 0x10141c, IceDeep: 0x84acbc },
 };
 type Tone = 'slab' | 'rest' | 'hoard' | 'cell' | 'seal' | 'rime';
 
@@ -41,12 +41,16 @@ interface Style {
   readonly lamps: boolean;
   /** The night sky's light is in the break over it. */
   readonly aurora?: true;
+  /** Its roof is gone over the middle of it, so far (m) each way. */
+  readonly open?: number;
   /** Its ceiling is whole: something of its model's is there. */
   readonly whole?: true;
   /** Its bays are wide enough for a gate's round door. */
   readonly wide?: true;
   /** Its rails and low walls are its model's to draw. */
   readonly ownRails?: true;
+  /** So are its stairs' treads. */
+  readonly ownTreads?: true;
 }
 
 const PLAIN = { tone: 'slab', ice: 1, lamps: true } as const;
@@ -73,11 +77,11 @@ const STYLES: Readonly<Record<Exclude<DelverHallKind, 'Fight'>, Style>> = {
   Empty: { ...PLAIN, tone: 'rime', ice: 1.3, stand: ['toppled', 'drift', 'drift'], hang: ['tornchain', 'wallchain'], lamps: false, aurora: true },
 };
 /** The shells of the rooms a Blender model stands in (art/frostkeep_rooms.py): what is on their walls and overhead, round what the model brings. Every such room has a row. */
-const ROOM = { whole: true, floor: undefined, lamps: false } as const;
+const ROOM = { whole: true, ownRails: true, floor: undefined, lamps: false } as const;
 export const ROOM_STYLES: Readonly<Record<string, Style>> = {
-  gatefall: { ...STYLES.Entrance, ...ROOM },
+  gatefall: { ...STYLES.Entrance, ...ROOM, ownTreads: true },
   killyard: { ...FIGHT_STYLES.armoury, ...ROOM },
-  snowcourt: { ...STYLES.Empty, ...ROOM },
+  snowcourt: { ...STYLES.Empty, ...ROOM, open: 7, ownTreads: true },
   bellfall: { ...FIGHT_STYLES.chapel, ...ROOM },
   lastsupper: { ...FIGHT_STYLES.stores, ...ROOM, stand: ['barrels', 'bench', 'crates'] },
   frozenbath: { ...FIGHT_STYLES.bathhouse, ...ROOM },
@@ -442,7 +446,7 @@ export function layHall(read: Reader, h: KitHall): KitPiece[] {
     }
   }
   edges(out, read, walls, share, rand);
-  stairs(out, read, h, share);
+  if (!style.ownTreads) stairs(out, read, h, share);
   ceiling(out, read, h, style, walls, sources, share, low, rand);
   ground(out, read, h, style, low, bare, share, toSource, rand);
   return out.pieces;
@@ -518,6 +522,11 @@ function ceiling(out: Layer, read: Reader, h: KitHall, style: Style, walls: Hall
   const open = (x: number, z: number) => inside(x, z) && !read.blocked(x, z);
   const over = (p: Vec2, r: number) => Math.max(highestUnder(read, { x: p.x - r, z: p.z }, { x: p.x + r, z: p.z }, low, top), highestUnder(read, { x: p.x, z: p.z - r }, { x: p.x, z: p.z + r }, low, top));
   const breaks: { p: Vec2; r: number }[] = [];
+  if (style.open !== undefined) {
+    const p = { x: (x0 + x1) / 2, z: (z0 + z1) / 2 };
+    out.at('aurora', p.x, top, p.z, u, n, style.open, 1.4, style.open);
+    breaks.push({ p, r: style.open * 1.3 });
+  }
   if (!style.whole && share > 0.08)
     for (const p of sources) {
       let r = 1.5 + 1.1 * share;
