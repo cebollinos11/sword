@@ -23,6 +23,8 @@ A Throwable on a rope: hook an enemy and drag it to your feet. Rules in `src/sim
 
 It throws at standing targets too (as the Spear), from within 13.5 m, down a line clear of its mates, and never with a second enemy within 4 m. A thrower with its rope out is an opening to every AI that sees it.
 
+Against one it raises its Block at the Wind-up, as against a dagger; that Block is too old to stop the hook, and it raises a fresh one only once it has seen the hook leave the hand, its Reaction Time later. So a hook from close beats the Block (within about 6 m of a Skilled AI, 4 m of an Expert), and one from further off is Blocked.
+
 ## Try it
 
 Editor, Duel sandbox: "yellow throws" Grappling Hook, script "Throw".

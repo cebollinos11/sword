@@ -136,7 +136,7 @@ export function kicksAt(ctx: AiContext, self: FighterState, o: Sighting): boolea
  * An enemy Throw aimed at it, or its Throwable still on its way: turn to the thrower and Block, or, against one only a shield Blocks (a
  * Spear or a Fuma: `shieldOnly`) and no shield of its own, sidestep out of its path (`sidestep`): it never Blocks one of those without a
  * shield. At `cartwheelRate` (rolled once per throw it answers) it Cartwheels off the path of either kind instead (`wheelAway`). Whether it answers at all is rolled once per throw (`defendRate`; `mistakeRate` says no). A Block already up from before the
- * Throwable left the hand does not stop it, so once it is out it lets that go for a Tick and raises it again. Null when there is nothing to answer. With `humanMistakes` it sees a Throw only from a thrower within `ai.sight` of where it faces
+ * Throwable left the hand does not stop it, so once it is out it lets that go for a Tick and raises it again. (A hook on its rope it must first see out, Reaction Time after it left.) Null when there is nothing to answer. With `humanMistakes` it sees a Throw only from a thrower within `ai.sight` of where it faces
  * (`inSight`): one from behind it lets be, as a person would, unless it turns and sees the Wind-up while it is still aimed at it.
  */
 export function dodgeThrow(ctx: AiContext, state: SimState, self: FighterState, enemies: readonly Enemy[], aimAt: (o: Sighting, flat: number) => Intent): Intent | null {
@@ -175,7 +175,11 @@ export function dodgeThrow(ctx: AiContext, state: SimState, self: FighterState, 
     if (wheel !== undefined) return wheel;
   }
   if (plan.side !== undefined) return sidestep(ctx, state, self, thrower, plan.side, coming, base);
-  if (own.kind === 'Block' && coming && state.tick - own.age < coming.thrownAt) return base;
+  if (own.kind === 'Block' && coming && state.tick - own.age < coming.thrownAt) {
+    // One on a rope it sees leave the hand only Reaction Time later, and holds the Block it has until then: from close enough, the hook is there first.
+    const unseen = coming.kind !== undefined && coming.kind === thrower.o.throwable && throwableTuning(ctx.tuning, coming.kind).tether !== undefined && state.tick - coming.thrownAt < ctx.reactionTicks;
+    if (!unseen) return base;
+  }
   return { ...base, block: true, direction: own.kind === 'Block' ? own.direction : 'Overhead' };
 }
 

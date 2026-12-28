@@ -174,6 +174,20 @@ describe('AI: the Grappling Hook', () => {
     expect(dumb.hit / dumb.thrown).toBeGreaterThan(0.7);
     expect(expert.hit / expert.thrown).toBeLessThan(0.4);
   });
+
+  it('from close it beats the Block of one that sees it out only Reaction Time later; from further off it is Blocked, as a dagger is from either', () => {
+    // Thrown by a script from `dist`, at an AI that always defends and keeps its place.
+    const thrown = (tier: string, kind: string | null, dist: number) => {
+      const guard = createAiController(repo, calm(tier, { mistakeRate: 0, cartwheelRate: 0, footwork: 0 }));
+      const planted: Controller = { ...guard, intent: (s, i) => ({ ...guard.intent(s, i), move: { x: 0, z: 0 } }) };
+      const run = duel(1, [{ x: 0, z: 0 }, { x: -0.2, z: dist }], [0, 1], [], [null, kind], [planted, scriptedController([...wait(30), ...hold(1, { throw: true }), ...wait(200)])], 160);
+      return ofType(run, 'DaggerHit').length > 0 ? 'hit' : ofType(run, 'DaggerBlocked').length > 0 ? 'blocked' : 'missed';
+    };
+    for (const [tier, near, far] of [['Skilled', 5, 9], ['Expert', 3.5, 7]] as const) {
+      expect([thrown(tier, HOOK, near), thrown(tier, HOOK, far)], tier).toEqual(['hit', 'blocked']);
+      expect([thrown(tier, null, near), thrown(tier, null, far)], tier).toEqual(['blocked', 'blocked']);
+    }
+  });
 });
 
 describe('AI: Cartwheeling off the path of a throw', () => {
