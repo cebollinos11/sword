@@ -17,6 +17,7 @@ import { framePoint, frameSide } from '../tuning/delverRooms';
 import type { GlowUniforms } from './delverGlow';
 import type { Flame } from './delverTorches';
 import { applyLava, isLava } from './lavaMaterial';
+import type { DressedBlocks } from './mapModel';
 import { MeshBuckets } from './meshBuckets';
 import { applyTriplanar, surfaceOf } from './triplanar';
 
@@ -72,8 +73,9 @@ export function dressedRoom(name: string, rect: Rect, brushes: readonly Brush[])
   return { name, frame: 0, x: (rect.x0 + rect.x1) / 2, y: 0, z: (rect.z0 + rect.z1) / 2, shift: [0, 0], doors: new Set(), blocks: blocksOf(brushes) };
 }
 
-/** The Brush ids of the rooms' Blocks: their models draw them (`mapModel`'s `dressed`). */
-export const dressedBlocks = (rooms: Iterable<DressedRoom>): Set<string> => new Set([...rooms].flatMap((r) => r.blocks.map((b) => b.id)));
+/** What `mapModel` leaves to others to draw (its `dressed`): the rooms' Blocks, their models', and a kit's `pillars`. */
+export const dressedBlocks = (rooms: Iterable<DressedRoom>, pillars: readonly { readonly id: string }[] = []): DressedBlocks =>
+  new Map([...pillars.map((b) => [b.id, 'pillar'] as const), ...[...rooms].flatMap((r) => r.blocks.map((b) => [b.id, 'room'] as const))]);
 
 /** Where node `node` of `r`'s model stands in the world, or null when it is not drawn: a doorway's frame on a wall with none in use, or the other way about. */
 export function nodeMatrix(r: DressedRoom, node: string): THREE.Matrix4 | null {

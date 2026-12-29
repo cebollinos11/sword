@@ -194,7 +194,7 @@ export function addChecks(editor: EditorUi, host: ChecksHost): EditorChecks {
     const sconces = [...sconcesOf(bare, draft.arena, doors, flameColours(theme)), ...pillarSconcesOf(plan, draft.arena)];
     const kit = hasKit(theme) ? kitFloorOf(plan, source.brushes, draft, doors, [...sconces, ...braziersOf(plan, draft.arena, sconces)], halls) : null;
     const pillars = kit ? kitPillars(kit.halls, source.brushes) : [];
-    const model = mapModel(madeOver(source, theme, plan), draft, new Set(), new Set([...dressedBlocks(rooms), ...pillars.map((b) => b.id)]), deadlyLook(theme), pitSurface(source, theme));
+    const model = mapModel(madeOver(source, theme, plan), draft, new Set(), dressedBlocks(rooms, pillars), deadlyLook(theme), pitSurface(source, theme));
     const { group, loaded } = roomArt(rooms, undefined);
     model.add(group);
     const kitted = kit ? layTheme(model, kit, pillars, undefined) : undefined;

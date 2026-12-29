@@ -228,7 +228,7 @@ describe('a model laid in a Hall', () => {
         }
         // Its Blocks are the model's to draw, not the map model's.
         const ids = dressedBlocks(dressed.values());
-        for (const id of ids) expect(source.brushes.find((b) => b.id === id)?.kind).toBe('block');
+        for (const id of ids.keys()) expect(source.brushes.find((b) => b.id === id)?.kind).toBe('block');
       }
     expect(met.size).toBeGreaterThanOrEqual(4);
   }, 120_000);

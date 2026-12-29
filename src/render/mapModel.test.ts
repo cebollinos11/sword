@@ -507,3 +507,35 @@ describe('free Ramps (docs/plans/free-brushes.md, Stage 4)', () => {
     });
   });
 });
+
+describe('under a Block something else draws', () => {
+  // A room floored at 0 with a Platform at 4 along its east half, and a 4 x 4 m Block that stands half way into neither: its east side is against the Platform.
+  const source: MapSource = {
+    ...sampleSource(),
+    levels: [0, 4],
+    brushes: [
+      { kind: 'floor', id: 'ground', rect: { x0: -100, z0: -100, x1: 100, z1: 100 }, y: 0 },
+      { kind: 'platform', id: 'rim', rect: { x0: 4, z0: -20, x1: 20, z1: 20 }, top: 4 },
+      { kind: 'block', id: 'b', rect: { x0: 0, z0: -2, x1: 4, z1: 2 }, top: 12 },
+    ],
+  };
+  const draft = compileDraft(source, battle);
+  const hit = (kind: 'room' | 'pillar', from: [number, number, number], way: [number, number, number]) => {
+    const root = mapModel(source, draft, new Set(), new Map([['b', kind]]));
+    root.updateMatrixWorld(true);
+    for (const m of meshes(root)) (m.material as THREE.Material).side = THREE.DoubleSide;
+    return new THREE.Raycaster(new THREE.Vector3(...from), new THREE.Vector3(...way)).intersectObjects(meshes(root))[0]?.point;
+  };
+
+  it('carries the lower floor on under a room model\'s, up to the side of the higher one', () => {
+    for (const [x, z] of [[0.3, -1.7], [2, 0], [3.7, 1.7]] as const) expect(hit('room', [x, 3, z], [0, -1, 0])?.y).toBeCloseTo(0, 5);
+    const side = hit('room', [2, 2, 0.1], [1, 0, 0])!.x;
+    expect(side).toBeGreaterThan(3.5);
+    expect(side).toBeLessThan(4.01);
+  });
+
+  it('stands a kit\'s pillar on a base from the lower floor to the higher', () => {
+    expect(hit('pillar', [2, 8, 0.1], [0, -1, 0])?.y).toBeCloseTo(4, 5);
+    for (const y of [0.1, 2, 3.9]) expect(hit('pillar', [-3, y, 0.1], [1, 0, 0])?.x).toBeCloseTo(0, 5);
+  });
+});
