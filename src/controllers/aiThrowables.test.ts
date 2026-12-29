@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { loadTuningData, type AiDifficulty } from '../tuning';
+import { loadTuningData, parseArena, type AiDifficulty } from '../tuning';
 import { swordWhirls } from '../sim/whirlwindWeapons.testdata';
 import { createInitialState, hold, wait, withThrowable, type Intent, type SimEvent, type SimState } from '../sim';
 import { aiDifficulty, createAiController, runControllers, scriptedController, type Controller } from './index';
@@ -336,6 +336,24 @@ describe('AI: the Fireworks Cannon', () => {
 
   it('never from so near that it might catch itself', () => {
     expect(shots([{ x: 0, z: 5 }], [1]).thrown).toBe(0);
+  });
+
+  it('never with a drop behind it that the kickback would throw it off', () => {
+    /** How many of 3 it fires at a target 9 m off, standing `room` m from the edge behind it. */
+    const fired = (room: number) => {
+      const floor = parseArena({ name: 'edge', spawns: [], walls: [], walk: [{ id: 'WALK_floor', points: [[-20, 0, -room], [20, 0, -room], [20, 0, 20], [-20, 0, 20]] }] }, 'edge');
+      const t = { ...repo, arenas: { ...repo.arenas, edge: floor } };
+      let n = 0;
+      for (let seed = 1; seed <= 3; seed++) {
+        const s = createInitialState(t, seed, [{ position: { x: 0, z: 0 }, facing: 0 }, { position: { x: 0, z: 9 }, facing: Math.PI }], ['Arming Sword', 'Arming Sword'], [0, 1], 'edge');
+        const armed = { ...s, fighters: s.fighters.map((f, i) => (i === 0 ? withThrowable(f, CANNON, t) : f)) };
+        // (Its first Ticks only: it walks on, away from the edge.)
+        n += runControllers(t, armed, [createAiController(t, thrower({ defendRate: 0 })), still()], 25).states.some((x) => x.fighters[0]!.action.kind === 'Throw') ? 1 : 0;
+      }
+      return n;
+    };
+    expect(fired(1.2)).toBe(0);
+    expect(fired(6)).toBe(3);
   });
 
   it('never with an ally by its target or in the way; with the ally well aside, yes', () => {

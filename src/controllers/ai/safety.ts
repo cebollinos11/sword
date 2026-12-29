@@ -195,7 +195,7 @@ export function edgeKeep(ctx: AiContext, state: SimState, self: FighterState, in
 /** Room (m) it wants past the end of a dash or a lunge. */
 const CARRY_ROOM = 0.4;
 
-/** Whether being carried `distance` m along `dir` (a dash, a lunge) ends on safe ground: all the way, or as far as the Wall that stops it. */
+/** Whether being carried `distance` m along `dir` (a dash, a lunge, a cannon's kickback) ends on safe ground: all the way, or as far as the Wall that stops it. */
 export function carryIsSafe(ctx: AiContext, state: SimState, self: FighterState, dir: Vec2, distance: number): boolean {
   const { tuning, arena } = world(ctx, state);
   const chest = { x: self.position.x, y: self.y + tuning.fighter.height / 2, z: self.position.z };

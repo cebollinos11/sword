@@ -198,7 +198,7 @@ const CANNON_SHOULDER = [0.15, 0.6] as const;
 /** From when (s) its fuse burns. */
 export const CANNON_LIT = 0.5;
 /** Its recoil: how far (radians) its muzzle is thrown up, and how fast (a second) it settles. Over the last this much (s) of the Throw it is put away. */
-const CANNON_KICK = 0.38;
+const CANNON_KICK = 0.75;
 const CANNON_SETTLE = 5;
 const CANNON_AWAY = 0.3;
 

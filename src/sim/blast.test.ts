@@ -61,6 +61,40 @@ const idle = (s: SimState, ticks: number, t = tuning): SimState => {
 };
 const of = <T extends SimEvent['type']>(events: readonly SimEvent[], type: T) => events.filter((e): e is Extract<SimEvent, { type: T }> => e.type === type);
 
+describe("the Fireworks Cannon's kickback", () => {
+  const { distance, ticks } = kind.kickback!;
+  /** The state as the cannon has just gone off. */
+  const shot = (s: SimState, t = tuning, jumpAt = -1): SimState => {
+    for (let n = 0; n < 200; n++) {
+      s = step(s, s.fighters.map((_, i) => (i === 0 ? { ...IDLE_INTENT, throw: n === 0, jump: n === jumpAt } : IDLE_INTENT)), t);
+      if (of(s.events, 'DaggerThrown').length) return s;
+    }
+    throw new Error('it never fired');
+  };
+
+  it('throws its shooter back, still on its feet, and leaves the rocket its way', () => {
+    const fired = shot(lineup([{ x: 40, z: 0, team: 1 }]));
+    expect(of(fired.events, 'DaggerThrown')[0]).toMatchObject({ thrower: 0, kickback: true });
+    const after = idle(fired, ticks);
+    expect(after.fighters[0]!.position.z).toBeCloseTo(fired.fighters[0]!.position.z - distance, 6);
+    expect(after.fighters[0]!.position.x).toBeCloseTo(0, 6);
+    expect(after.fighters[0]!.action.kind).toBe('Throw');
+    expect(after.fighters[0]!.slide).toBeUndefined();
+  });
+
+  it('stops at a Wall behind it', () => {
+    const walled = on(field([wallOf('back', { x: -5, z: -0.8 }, { x: 5, z: -0.8 })]));
+    const after = idle(shot(lineup([{ x: 40, z: 0, team: 1 }], walled), walled), ticks, walled);
+    expect(after.fighters[0]!.position.z).toBeGreaterThan(-0.8);
+    expect(after.fighters[0]!.position.z).toBeLessThan(0);
+  });
+
+  it('adds to its flight in the air', () => {
+    const fired = shot(lineup([{ x: 40, z: 0, team: 1 }]), tuning, WIND_UP - 10);
+    expect(fired.fighters[0]!.air?.vz).toBeCloseTo((-distance * 60) / ticks, 6);
+  });
+});
+
 describe("the Fireworks Cannon's rocket", () => {
   it('flies dead straight at one speed, and blows up in mid-air when its Ticks run out', () => {
     const { events, path } = fire(lineup([{ x: 40, z: 0, team: 1 }]));

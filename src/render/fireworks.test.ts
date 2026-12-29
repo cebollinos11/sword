@@ -119,6 +119,9 @@ describe('the sound and the shake of it', () => {
   });
 
   it('shakes the camera the more the nearer it is', () => {
+    const shot = [{ type: 'DaggerThrown' as const, kind: CANNON, thrower: 0, kickback: true as const }];
+    expect(shakeFor(shot, 0)[0]).toBeGreaterThan(0.5);
+    expect(shakeFor(shot, 1)).toEqual([]);
     const at = (x: number) => shakeFor([{ type: 'Blast', kind: CANNON, thrower: 0, point: { x: 0, y: 1, z: 0 } }], 0, { x, z: 0 })[0] ?? 0;
     expect(at(1)).toBeGreaterThan(at(8));
     expect(at(8)).toBeGreaterThan(0);
