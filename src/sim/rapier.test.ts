@@ -94,6 +94,19 @@ describe("the Rapier's two thrusts", () => {
   });
 });
 
+describe("the Rapier's light Block", () => {
+  it('is broken by the Sledge Hammer, and opens no Riposte then', () => {
+    const run = scene({ weapons: ['Rapier', 'Sledge Hammer'], others: [at(0, 1.5)], tracks: [block('Right', 90), attack('Left')], ticks: 90 });
+    expect(of(run, 'Block').map((e) => e.broken !== undefined)).toEqual([true]);
+    expect(run.states.every((s) => s.fighters[0]!.riposte === undefined)).toBe(true);
+  });
+
+  it('holds against a sword', () => {
+    const run = scene({ others: [at(0, 1.5)], tracks: [block('Right', 90), attack('Left')], ticks: 90 });
+    expect(of(run, 'Block').map((e) => e.broken)).toEqual([undefined]);
+  });
+});
+
 describe('a Riposte', () => {
   const FEET = 1.7;
   /** Fighter 0 Blocks an Overhead, lets go `later` Ticks after it met, and thrusts. */

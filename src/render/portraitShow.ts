@@ -22,12 +22,14 @@ const BACK_FROM = 15;
 
 /**
  * The Intent `seconds` into the show, for a Fighter whose Weapon attacks in `directions`, facing `yaw` all the while.
- * `backward`: how fast it walks backwards against forwards (0..1).
+ * `backward`: how fast it walks backwards against forwards (0..1). `lunge`: how far (m) its Thrust carries it, which it walks back too, at `walkSpeed` (m/s).
  */
-export function showIntent(seconds: number, directions: readonly Direction[], yaw: number, backward: number): Intent {
+export function showIntent(seconds: number, directions: readonly Direction[], yaw: number, backward: number, lunge = 0, walkSpeed = 1): Intent {
   const round = Math.floor(seconds / SHOW_SECONDS);
   const t = seconds - round * SHOW_SECONDS;
-  const backTo = BACK_FROM + (FORWARD.to - FORWARD.from) / backward;
+  const directionOf = (swing: number): Direction => directions[(round * SWINGS.length + swing) % directions.length]!;
+  const lunged = (SWINGS.filter((_, i) => directionOf(i) === 'Thrust').length * lunge) / (walkSpeed * STROLL);
+  const backTo = BACK_FROM + (FORWARD.to - FORWARD.from + lunged) / backward;
   const stroll = t >= FORWARD.from && t < FORWARD.to ? STROLL : t >= BACK_FROM && t < backTo ? -STROLL : 0;
   const swing = SWINGS.findIndex((s) => t >= s.at && t < s.at + s.hold);
   // Between swings the Direction stays the last one's, so letting go never reads as a Feint.
@@ -36,7 +38,7 @@ export function showIntent(seconds: number, directions: readonly Direction[], ya
     ...IDLE_INTENT,
     face: yaw,
     move: { x: Math.sin(yaw) * stroll, z: Math.cos(yaw) * stroll },
-    direction: directions[(round * SWINGS.length + last) % directions.length]!,
+    direction: directionOf(last),
     attack: swing >= 0,
   };
 }

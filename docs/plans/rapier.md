@@ -35,6 +35,7 @@ It cannot Chamber a side swing (a Chamber needs the mirrored Direction), only Bl
 ## The AI
 
 - It counts most of a lunge as reach, its own and an enemy's (`thrustReach`), and thrusts low from beyond a poke's reach.
+- It never lunges off safe ground (`lungeKeep`, `safety.ts`): there it makes the high thrust instead.
 - It needs no rule for the Riposte: it already attacks at the opening of one it has just Blocked (`punish`), and a Riposte makes that blow land in time.
 - It dashes (`dashMoment`) at two or more in line, or one busy or in a Block, only where the dash ends on safe ground.
 - It answers a Flèche it reads (`specialRead`) by striking first if it can, else by a Cartwheel to the side late in the Wind-up, or a step aside where there is no
@@ -43,4 +44,4 @@ It cannot Chamber a side swing (a Chamber needs the mirrored Direction), only Bl
 ## Balance
 
 AI against AI on Hard, 12 Duels against each other Weapon: the Rapier wins 75 %, the Dagger 87 %, the Longsword 77 %, the Arming Sword 61 %. It beats the slow heavy Weapons and
-loses to the Dagger. On Expert it wins 44 %, Ripostes after 6 Blocks in 10 and is Cartwheeled off about half its Flèches. A Riposte made at once always lands (the Blocked attacker recoils for 29 Ticks); on the poke that costs little HP.
+loses to the Dagger. On Expert it wins 45 %, Ripostes after 6 Blocks in 10 and is Cartwheeled off about half its Flèches. A Riposte made at once always lands (the Blocked attacker recoils for 29 Ticks); on the poke that costs little HP.

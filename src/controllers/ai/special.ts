@@ -3,14 +3,14 @@
  * the moment is right), how long it rests in between (`keepRest`), and how it fights on under an effect of its own (`flurry`, `pressesOn`). A Whirlwind's hold and
  * Spin are `whirlwind.ts`'s, a caught enemy `hold.ts`'s.
  */
-import { castOf, castTimings, DASH_HEIGHT, effectOn, type FighterState, grabbable, hasRageFor, holdReach, holdTimings, type Intent, jumpArc, jumpIsSafe, roundIn, secondsToTicks, shockReaches, type SimState, specialOf, TICK_SECONDS, type Vec2, type Vec3, wallHit, weaponless } from '../../sim';
+import { castOf, castTimings, DASH_HEIGHT, effectOn, type FighterState, grabbable, hasRageFor, holdReach, holdTimings, type Intent, jumpArc, jumpIsSafe, roundIn, secondsToTicks, shockReaches, type SimState, specialOf, TICK_SECONDS, type Vec2, type Vec3, weaponless } from '../../sim';
 import { atan2Angle } from '../../math';
 import { type CastDash, type CastSpecial, type EffectSpecial, type HoldSpecial, projectileTuning, type SpecialTuning, spinUpChargeTicks, type WaveSpecial, weaponByName } from '../../tuning';
 import type { Ally, Enemy, Sighting, TeamView } from './types';
 import { DEG, SWING_IN, ZERO } from './constants';
 import { type AiContext, aimedAt, chance, isThreat, random, swingReach, world } from './context';
 import { leapHolds, leapRange } from './jumping';
-import { pathIsSafe, safeMove } from './safety';
+import { carryIsSafe, safeMove } from './safety';
 import { clearLine, narrowLine, turnOf } from './team';
 import { chooseDirection } from './attack';
 import { spinMoment, primeMoment } from './whirlwind';
@@ -35,8 +35,6 @@ const SHOCK_INSIDE = 0.4;
 
 /** A dash is worth no more than what is this far (m) short of its end. */
 const DASH_INSIDE = 0.6;
-/** It wants this much (m) of safe ground beyond the end of its dash. */
-const DASH_ROOM = 0.4;
 
 /** Where a slam out of a Jump would fell no more than one from where it stands, it Jumps for it at this share of its chance. */
 const LEAP_SHARE = 0.4;
@@ -143,14 +141,8 @@ function castWorth(ctx: AiContext, f: Fight, special: CastSpecial): number {
   return worth;
 }
 
-/** Whether a dash along `dir` ends on safe ground: all the way, or as far as the Wall that stops it. */
-function dashIsSafe(ctx: AiContext, state: SimState, self: FighterState, dir: Vec2, dash: CastDash): boolean {
-  const { tuning, arena } = world(ctx, state);
-  const chest = { x: self.position.x, y: self.y + tuning.fighter.height / 2, z: self.position.z };
-  const wall = wallHit(chest, { x: chest.x + dir.x * (dash.distance + DASH_ROOM), y: chest.y, z: chest.z + dir.z * (dash.distance + DASH_ROOM) }, arena);
-  const length = wall === null ? dash.distance + DASH_ROOM : wall.t * (dash.distance + DASH_ROOM) - 2 * tuning.fighter.radius;
-  return length <= 0 || pathIsSafe(arena, tuning, self.position, self.y, dir, length);
-}
+/** Whether a dash along `dir` ends on safe ground (`carryIsSafe`). */
+const dashIsSafe = (ctx: AiContext, state: SimState, self: FighterState, dir: Vec2, dash: CastDash): boolean => carryIsSafe(ctx, state, self, dir, dash.distance);
 
 /** How right the moment is for a dash at its focus: by whom it would run through, each going on as it was seen to until it sets off, if it ends on safe ground. */
 function dashMoment(ctx: AiContext, f: Fight, special: CastSpecial, dash: CastDash): number {

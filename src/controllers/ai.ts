@@ -206,7 +206,7 @@ import { DEFEND_LEVEL, HOVER_MARGIN, LEVEL, SWING_IN, THREAT_REACH, ZERO } from 
 import { aiDifficulty, aiQuirk, aiStyle, controllerSkill } from './ai/skill';
 import { type AiContext, chance, aimedAt, defenceless, inSight, isKickThreat, isPunchThreat, isThreat, type Memory, random, swingReach, tickRng, unit, world } from './ai/context';
 import { forget, landsInTime, NEUTRAL, NO_STRAFE, observe, sight } from './ai/sight';
-import { edgeKeep, pathIsSafe, retreat, safeMove, sidestep } from './ai/safety';
+import { edgeKeep, lungeKeep, pathIsSafe, retreat, safeMove, sidestep } from './ai/safety';
 import { chooseFocus, narrowLine, teamView, turnOf } from './ai/team';
 import { kites, throwAim, toss } from './ai/throwing';
 import { aim, footwork, idleLife, keepClear, pincerOf, unpinch, waitAtRing } from './ai/footwork';
@@ -966,7 +966,7 @@ class RuleAi implements AiController {
     ctx.pinch = null;
     observe(ctx, state);
     const self = state.fighters[fighter]!;
-    return drawFirst(self, edgeKeep(ctx, state, self, flying(ctx, state, self, holdingJump(ctx, state.tick, self, keepClear(ctx, state.tick, self, decide(ctx, state, fighter)))), true));
+    return drawFirst(self, lungeKeep(ctx, state, self, edgeKeep(ctx, state, self, flying(ctx, state, self, holdingJump(ctx, state.tick, self, keepClear(ctx, state.tick, self, decide(ctx, state, fighter)))), true)));
   }
 
   /** Instead of `intent` (a Soldier of a guard that stands on its ground): keep its place, on guard. A Recovery Roll keeps its own way; nothing else moves it off. */
@@ -981,7 +981,7 @@ class RuleAi implements AiController {
     const { jump: _, jumpHeld: _h, cartwheel: _c, backflip: _b, ...kept } = did;
     ctx.memory.jumpRun = null;
     ctx.memory.route = null;
-    return edgeKeep(ctx, state, self, did.roll ? did : { ...kept, move: { x: step.x, z: step.z }, face: did.face ?? step.face }, true);
+    return lungeKeep(ctx, state, self, edgeKeep(ctx, state, self, did.roll ? did : { ...kept, move: { x: step.x, z: step.z }, face: did.face ?? step.face }, true));
   }
 
   /**

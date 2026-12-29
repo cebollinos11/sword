@@ -18,6 +18,14 @@
       "rightFoot": "idle"
     },
     {
+      "time": 0.08,
+      "ease": "linear",
+      "leftFoot": {
+        "x": -0.13,
+        "z": 0.35
+      }
+    },
+    {
       "time": 0.28,
       "ease": "easeOut",
       "rightHand": {
@@ -109,6 +117,19 @@
         "twist": -15,
         "lean": 16
       }
+    },
+    {
+      "time": 0.44,
+      "ease": "linear",
+      "leftFoot": {
+        "x": -0.13,
+        "z": 0.35
+      }
+    },
+    {
+      "time": 0.56,
+      "ease": "linear",
+      "leftFoot": "idle"
     },
     {
       "time": 0.66,

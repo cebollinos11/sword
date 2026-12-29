@@ -132,7 +132,8 @@ function rapier(): WeaponModel {
     ),
     length: 1.05,
     strikes: { on: 'steel', from: 0.1, to: 1.05 },
-    rest: { back: 0.034, front: 0.014 },
+    // On its cup and its point.
+    rest: { back: 0.084, front: 0.01 },
   };
 }
 

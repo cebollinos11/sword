@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { loadTuningData } from '../tuning';
-import { attack, attackTimings, bindPoint, bindTicks, createMatch, fighterPose, hashValue, IDLE_INTENT, mirrorDirection, runDuel, step, stepMatch, wait, type BindAction, type Direction, type FighterState, type Intent, type MatchState, type SimEvent, type SimState } from './index';
+import { attack, attackTimings, bindPoint, bindTicks, createMatch, DIRECTIONS, fighterPose, hashValue, IDLE_INTENT, mirrorDirection, runDuel, step, stepMatch, wait, type BindAction, type Direction, type FighterState, type Intent, type MatchState, type SimEvent, type SimState } from './index';
 import { resolveBinds } from './bind';
 import { arenaOf } from './index';
 import { bindBlocked } from './primed';
@@ -49,8 +49,8 @@ describe('the Bind of a Primed Blade', () => {
     for (const direction of ['Left', 'Right', 'Overhead', 'Thrust'] as const)
       it(`keeps both blades on one point all through the circle: ${weapon}, ${direction}`, () => {
         const run = [1.2, 1.5, 1.9].map((d) => bind(weapon, direction, d)).filter((r) => eventsOf(r, 'Bind').length > 0);
-        // A Flail has no Thrust, so what comes may not be what the guard is for.
-        if (weapon === 'Flail' && direction === 'Thrust') return;
+        // A Flail has no Thrust and a Rapier no side swings, so what comes may not be what the guard is for.
+        if (!(tuning.weapons[weapon]!.attacks ?? DIRECTIONS).includes(direction)) return;
         expect(run.length).toBeGreaterThan(0);
         for (const { duel } of run.flat()) {
           const [w, c] = duel.fighters as [FighterState, FighterState];
@@ -63,7 +63,8 @@ describe('the Bind of a Primed Blade', () => {
   // A shield-bearer Chambers nothing (`src/sim/chamber.ts`).
   for (const weapon of Object.keys(tuning.weapons).filter((w) => !tuning.weapons[w]!.shield))
     it(`an early Chamber with any Weapon wrenches just the same: ${weapon}`, () => {
-      for (const direction of ['Left', 'Overhead'] as const) {
+      // (A Rapier has no side swing to Chamber one with.)
+      for (const direction of (['Left', 'Overhead'] as const).filter((d) => (tuning.weapons[weapon]!.attacks ?? DIRECTIONS).includes(mirrorDirection(d)))) {
         const press = attackTimings(tuning, 'Longsword', direction).windUpEnd + 1;
         const run = runDuel(tuning, { distance: 1.5, weapons: ['Longsword', weapon], a: attack(direction), b: [...wait(press), ...attack(mirrorDirection(direction)), ...wait(60)] });
         expect(run.events.filter((e) => e.type === 'Disarmed')).toEqual([expect.objectContaining({ fighter: 0, by: 1, wrenched: true })]);

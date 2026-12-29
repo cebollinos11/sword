@@ -3,12 +3,12 @@
  * `pathIsSafe`), a move turned aside onto safe ground (`safeMove`), keeping off Lava's edge (`edgeKeep`), and stepping
  * round a Fighter in its way (`sidestep`).
  */
-import { type Airborne, blockedAt, deadlyGround, type FighterState, groundBelow, inDuel, type Intent, jumpArcFrom, navMesh, navPolygon, type SimState, type Vec2, type Vec3, wallCrossing } from '../../sim';
+import { type Airborne, blockedAt, deadlyGround, type FighterState, groundBelow, inDuel, type Intent, jumpArcFrom, navMesh, navPolygon, type SimState, type Vec2, type Vec3, wallCrossing, wallHit } from '../../sim';
 import { parseFloorArena } from '../../sim/delver';
-import type { ArenaGeometry, TuningData } from '../../tuning';
+import { type ArenaGeometry, type TuningData, weaponByName } from '../../tuning';
 import type { Sighting } from './types';
 import { LEVEL, ZERO } from './constants';
-import { type AiContext, unit, world } from './context';
+import { type AiContext, attacksOf, unit, world } from './context';
 
 /** Moving while it fights, it looks this far (m) ahead of its step for a ledge, Lava or Water. */
 const SAFETY_PROBE = 0.8;
@@ -105,6 +105,7 @@ export function safe(ctx: AiContext, state: SimState, self: FighterState, dir: V
  * its target, a route's corner, the waiting ring) and against what moves a body that gives no move at all (the other Fighters'
  * capsules push it apart): on the ground, within EDGE_KEEP of Lava its move loses the part that goes toward it, and
  * within EDGE_NEAR it steps inboard. In the air (`airKeep`) it steers its flight off a deadly landing. Not in a jump Link's run-up or flight.
+ * It never Kicks toward Lava its own step in would carry it into.
  * Elsewhere (a Battle, a Duel, a Floor with no Lava) the intent is returned as it is: a Duel's edges are the fight.
  */
 export function edgeKeep(ctx: AiContext, state: SimState, self: FighterState, intent: Intent, fighting = false): Intent {
@@ -119,6 +120,12 @@ export function edgeKeep(ctx: AiContext, state: SimState, self: FighterState, in
     const g = groundBelow(arena, x, z, self.y + stepUp);
     return g !== null && deadlyGround(arena, x, z, g.y) === 'Lava';
   };
+  // A Kick steps in as the leg goes out (`kick.lungeDistance`): never toward Lava.
+  if (intent.kick) {
+    const yaw = intent.face ?? self.facing;
+    const far = tn.kick.lungeDistance + EDGE_KEEP;
+    for (let d = EDGE_KEEP / 2; d < far + 1e-9; d += EDGE_KEEP / 2) if (deadlyAt(self.position.x + Math.sin(yaw) * d, self.position.z + Math.cos(yaw) * d)) intent = { ...intent, kick: false };
+  }
   const ring = (r: number): Vec2 | null => {
     let hx = 0;
     let hz = 0;
@@ -174,6 +181,36 @@ export function edgeKeep(ctx: AiContext, state: SimState, self: FighterState, in
     if (!deadlyAt(self.position.x + step.x * PINCH_KEEP, self.position.z + step.z * PINCH_KEEP)) return intent;
   }
   return { ...intent, move: { x, z } };
+}
+
+/** Room (m) it wants past the end of a dash or a lunge. */
+const CARRY_ROOM = 0.4;
+
+/** Whether being carried `distance` m along `dir` (a dash, a lunge) ends on safe ground: all the way, or as far as the Wall that stops it. */
+export function carryIsSafe(ctx: AiContext, state: SimState, self: FighterState, dir: Vec2, distance: number): boolean {
+  const { tuning, arena } = world(ctx, state);
+  const chest = { x: self.position.x, y: self.y + tuning.fighter.height / 2, z: self.position.z };
+  const far = distance + CARRY_ROOM;
+  const wall = wallHit(chest, { x: chest.x + dir.x * far, y: chest.y, z: chest.z + dir.z * far }, arena);
+  const length = wall === null ? far : wall.t * far - 2 * tuning.fighter.radius;
+  return length <= 0 || pathIsSafe(arena, tuning, self.position, self.y, dir, length);
+}
+
+/**
+ * `intent` without a lunge (`WeaponTuning.lunge`) off safe ground, whatever asked for the Thrust: pressed toward Lava, Water or a drop it is another
+ * of its Weapon's Attacks, and one winding up is Feinted into that. Any other intent is returned as it is.
+ */
+export function lungeKeep(ctx: AiContext, state: SimState, self: FighterState, intent: Intent): Intent {
+  if (self.air || self.sheathed) return intent;
+  const { lunge } = weaponByName(ctx.tuning, self.weapon);
+  if (!lunge) return intent;
+  const winding = self.action.kind === 'Attack' && self.action.phase === 'Wind-up';
+  const thrusts = winding && !intent.attack ? self.action.kind === 'Attack' && self.action.direction === 'Thrust' && !intent.block : intent.attack && intent.direction === 'Thrust';
+  if (!thrusts) return intent;
+  const yaw = intent.face ?? self.facing;
+  if (carryIsSafe(ctx, state, self, { x: Math.sin(yaw), z: Math.cos(yaw) }, lunge.distance)) return intent;
+  const other = attacksOf(ctx, self).find((d) => d !== 'Thrust');
+  return other ? { ...intent, attack: true, direction: other } : { ...intent, attack: false, block: winding };
 }
 
 /**

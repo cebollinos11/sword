@@ -75,9 +75,12 @@ describe('A swing of the whole body', () => {
       const step = Math.max(...swing.map((s) => fighterPose(me(s), tuning).joints.leftAnkle.z - guard.leftAnkle.z));
       expect(step, `${weapon} ${direction}`).toBeGreaterThan(0.15);
       const end = fighterPose(me(run.states.at(-1)!), tuning).joints;
-      for (const joint of ['leftAnkle', 'rightAnkle'] as const) expect(dist(end[joint], guard[joint]), `${weapon} ${direction} ${joint}`).toBeLessThan(0.01);
+      // A lunge has carried it on: as it stands there.
+      const carried = me(run.states.at(-1)!).position.z - me(run.states[START]!).position.z;
+      const off = (joint: 'leftAnkle' | 'rightAnkle' | 'leftHip' | 'rightHip' | 'head') => dist({ ...end[joint], z: end[joint].z - carried }, guard[joint]);
+      for (const joint of ['leftAnkle', 'rightAnkle'] as const) expect(off(joint), `${weapon} ${direction} ${joint}`).toBeLessThan(0.01);
       // The Idle breathes by up to 2 cm.
-      for (const joint of ['leftHip', 'rightHip', 'head'] as const) expect(dist(end[joint], guard[joint]), `${weapon} ${direction} ${joint}`).toBeLessThan(0.03);
+      for (const joint of ['leftHip', 'rightHip', 'head'] as const) expect(off(joint), `${weapon} ${direction} ${joint}`).toBeLessThan(0.03);
     });
   });
 });

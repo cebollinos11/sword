@@ -595,3 +595,23 @@ describe('the Flèche (docs/plans/rapier.md)', () => {
     expect(met(calm({ cartwheelRate: 1, specialRate: 0 }), 3.5, 'lane').wheels).toBe(0);
   });
 });
+
+describe("the Rapier's lunge (docs/plans/rapier.md)", () => {
+  it('is never thrust toward Lava, but the high thrust is; away from it, it lunges', () => {
+    /** The Directions it Attacked in from 1 m off the Lava on the east, at one on that side (`x` > 0) or inboard, and whether it died. */
+    const fights = (x: number) => {
+      const released = new Set<string>();
+      let fell = false;
+      for (let seed = 1; seed <= 6; seed++) {
+        const start = scene(tuning, [{ x, z: 0, f: { hp: 1e6, maxHp: 1e6 } }], { arena: 'shore', weapon: 'Rapier', seed });
+        const moved = { ...start, fighters: start.fighters.map((f) => ({ ...f, position: { x: f.position.x + 1.4, z: f.position.z } })) };
+        const run = runControllers(tuning, moved, [createAiController(tuning, calm({ aggression: 1, specialRate: 0 })), idle], 400);
+        for (const e of run.events) if (e.type === 'AttackPhase' && e.fighter === 0 && e.phase === 'Release') released.add(e.direction);
+        fell ||= run.final.fighters[0]!.hp <= 0;
+      }
+      return { released, fell };
+    };
+    expect(fights(1.5)).toEqual({ released: new Set(['Overhead']), fell: false });
+    expect(fights(-1.5)).toEqual({ released: new Set(['Overhead', 'Thrust']), fell: false });
+  });
+});

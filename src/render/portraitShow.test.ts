@@ -15,7 +15,7 @@ describe("the portrait's show", () => {
     let swings = 0;
     let swinging = false;
     for (let tick = 0; tick * TICK_SECONDS < SHOW_SECONDS; tick++) {
-      match = stepMatch(match, [showIntent(tick * TICK_SECONDS, directions, yaw, tuning.fighter.backwardWalkFactor), IDLE_INTENT], tuning);
+      match = stepMatch(match, [showIntent(tick * TICK_SECONDS, directions, yaw, tuning.fighter.backwardWalkFactor, tuning.weapons[weapon]!.lunge?.distance, tuning.fighter.walkSpeed), IDLE_INTENT], tuning);
       const f = match.duel.fighters[0]!;
       far = Math.max(far, f.position.x - start.position.x);
       const now = f.action.kind === 'Attack' && f.action.phase === 'Release';

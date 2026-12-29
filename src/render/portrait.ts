@@ -214,7 +214,7 @@ export class PortraitView {
       this.prev = this.match;
       const seconds = Math.max(0, this.match.duel.tick - TURN_TICKS) * TICK_SECONDS;
       const directions = this.tuning.weapons[weapon]!.attacks ?? DIRECTIONS;
-      const intent = this.still.matches ? { ...IDLE_INTENT, face: YAW } : showIntent(seconds, directions, YAW, this.tuning.fighter.backwardWalkFactor);
+      const intent = this.still.matches ? { ...IDLE_INTENT, face: YAW } : showIntent(seconds, directions, YAW, this.tuning.fighter.backwardWalkFactor, this.tuning.weapons[weapon]!.lunge?.distance, this.tuning.fighter.walkSpeed);
       this.walking = intent.move.x !== 0;
       this.match = stepMatch(this.match, [intent, IDLE_INTENT], this.tuning);
       this.carry -= TICK_SECONDS;
