@@ -1,6 +1,6 @@
 /**
  * Camera Shake: the third-person camera jolts when the player's Fighter is hit, lands a Hit,
- * Chambers or is Chambered, is kicked down or lands hard; a Whirlwind's Hits shake too (heavily for its victim, lightly for the spinner). Like impact effects, it lives outside the Simulation and only
+ * Chambers or is Chambered, is kicked down, lands hard or fires a cannon; a Whirlwind's Hits shake too (heavily for its victim, lightly for the spinner). Like impact effects, it lives outside the Simulation and only
  * listens to its events (ADR 0001). Which events shake is pure, and the shake's wobble is a
  * fixed sum of sines rather than random, so the same events always shake the same way.
  */
@@ -41,6 +41,8 @@ const QUAKE_NEAR = 14;
 /** ...for an explosion (a Fireworks Cannon's), at its middle, fading to nothing over this far (m). */
 const BLAST_FELT = 0.95;
 const BLAST_NEAR = 16;
+/** ...and for the kickback of one's own cannon going off. */
+const KICKBACK = 0.9;
 /** How fast the shake dies away: per second, so a full shake lasts this many times less than a second. */
 const DECAY = 1.6;
 /** At full shake (and strength 1): the camera's sway sideways and up (m) and its roll (radians). */
@@ -85,6 +87,7 @@ export function shakeFor(events: readonly SimEvent[], me: number, at?: { readonl
       if (e.defender === me) impulses.push(e.absorbed ? BLOCKING : QUAKE_TAKEN);
       else if (near > 0) impulses.push(QUAKE_FELT * near);
     } else if (e.type === 'Grab' && (e.fighter === me || e.caught === me)) impulses.push(BLOCKING);
+    else if (e.type === 'DaggerThrown' && e.kickback && e.thrower === me) impulses.push(KICKBACK);
     else if (e.type === 'ShockHit' && e.defender === me) impulses.push(e.absorbed ? BLOCKING : QUAKE_TAKEN);
     else if (e.type === 'KickLanded' && e.defender === me && e.outcome === 'Knockdown') impulses.push(KNOCKED_DOWN);
     else if (e.type === 'KickLanded' && e.defender === me && (e.outcome === 'Resisted' || e.outcome === 'Stomp')) impulses.push(HIT_TAKEN);
