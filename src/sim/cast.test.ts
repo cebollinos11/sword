@@ -378,20 +378,18 @@ describe('shots', () => {
     for (const s of run.states.slice(LEAVES, LEAVES + 14)) expect(middle(s).velocity.x).toBeCloseTo(0);
   });
 
-  it('wound and Slow by their own data; at point blank two at most find one Fighter, the rest stop at its body', () => {
+  it('wound and Slow by their own data; at point blank only one finds the same Fighter, the rest stop at its body', () => {
     const near = fan({ others: [at(0, 1.2)] });
-    expect(of(near, 'DaggerHit')).toHaveLength(2);
-    expect(near.final.fighters[1]!.hp).toBe(tuning.fighter.maxHp - 2 * knife.damage);
-    const hit = near.states[of(near, 'DaggerHit')[1]!.tick]!.fighters[1]!;
+    expect(of(near, 'DaggerHit')).toHaveLength(1);
+    expect(near.final.fighters[1]!.hp).toBe(tuning.fighter.maxHp - knife.damage);
+    const hit = near.states[of(near, 'DaggerHit')[0]!.tick]!.fighters[1]!;
     expect(hit.slow).toEqual({ ticks: knife.slow!.ticks, factor: knife.slow!.factor });
     // Far off they have spread: only the middle one finds it.
     expect(of(fan({ others: [at(0, 6)] }), 'DaggerHit')).toHaveLength(1);
     // Two standing side by side each take theirs.
     const pair = fan({ others: [at(-0.45, 1.3), at(0.45, 1.3)], teams: [0, 1, 1] });
     for (const who of [1, 2]) {
-      const n = of(pair, 'DaggerHit').filter((e) => e.defender === who).length;
-      expect(n).toBeGreaterThan(0);
-      expect(n).toBeLessThanOrEqual(2);
+      expect(of(pair, 'DaggerHit').filter((e) => e.defender === who)).toHaveLength(1);
     }
   });
 
@@ -408,19 +406,19 @@ describe('shots', () => {
   it('are Blocked as a Throwing Dagger is, from the front, whatever the Block\'s Direction', () => {
     for (const direction of ['Left', 'Thrust'] as const) {
       const run = fan({ others: [at(0, 1.5)], tracks: [press, [...wait(LEAVES), ...hold(90, { block: true, direction })]] });
-      expect(of(run, 'DaggerBlocked')).toHaveLength(2);
+      expect(of(run, 'DaggerBlocked')).toHaveLength(1);
       expect(of(run, 'DaggerHit')).toHaveLength(0);
       expect(run.final.fighters[1]!.hp).toBe(tuning.fighter.maxHp);
     }
     // Its back turned, the Block is none.
-    expect(of(fan({ others: [at(0, 1.5, 0)], tracks: [press, [...wait(LEAVES), ...hold(90, { block: true })]] }), 'DaggerHit')).toHaveLength(2);
+    expect(of(fan({ others: [at(0, 1.5, 0)], tracks: [press, [...wait(LEAVES), ...hold(90, { block: true })]] }), 'DaggerHit')).toHaveLength(1);
   });
 
   it('fly through teammates, and do an Aegis nothing', () => {
     const run = fan({ others: [at(0, 1.5), at(0, 5)], teams: [0, 0, 1] });
     expect(of(run, 'DaggerHit').map((e) => e.defender)).toEqual([2]);
     const aegis = fan({ others: [at(0, 1.5)], change: (f, i) => (i === 1 ? { ...f, special: { name: 'Aegis', until: 999, weapon: f.weapon } } : f) });
-    expect(of(aegis, 'DaggerHit').map((e) => [e.damage, e.absorbed])).toEqual([[0, true], [0, true]]);
+    expect(of(aegis, 'DaggerHit').map((e) => [e.damage, e.absorbed])).toEqual([[0, true]]);
     expect(aegis.final.fighters[1]!.slow).toBeUndefined();
   });
 
@@ -451,7 +449,7 @@ describe('shots', () => {
       const run = volley({ others: [at(0, 20)] });
       expect(of(run, 'DaggerThrown').map((e) => [e.tick, e.shots])).toEqual(Array.from({ length: rounds }, (_, k) => [LEAVES + k * roundTicks, shots.count]));
       const near = volley({ others: [at(0, 1.2)] });
-      expect(of(near, 'DaggerHit')).toHaveLength(2 * rounds);
+      expect(of(near, 'DaggerHit')).toHaveLength(rounds);
     });
 
     it('follow the sight, or the facing, from round to round', () => {
@@ -472,7 +470,7 @@ describe('shots', () => {
     it('are all stopped by one Block, raised as the first leaves; not by one from before', () => {
       const blocked = (from: number) => volley({ others: [at(0, 1.5)], tracks: [press, [...wait(from), ...hold(200, { block: true, direction: 'Left' })]] });
       expect(of(blocked(LEAVES), 'DaggerHit')).toHaveLength(0);
-      expect(of(blocked(LEAVES), 'DaggerBlocked')).toHaveLength(2 * rounds);
+      expect(of(blocked(LEAVES), 'DaggerBlocked')).toHaveLength(rounds);
       expect(of(blocked(5), 'DaggerHit').length).toBeGreaterThan(0);
     });
   });

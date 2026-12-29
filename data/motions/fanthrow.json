@@ -1,6 +1,6 @@
 {
   "name": "FanThrow",
-  "duration": 1.45,
+  "duration": 1.717,
   "loop": false,
   "markers": {
     "windUpEnd": 0.34,
@@ -95,7 +95,7 @@
       }
     },
     {
-      "time": 0.62,
+      "time": 0.723,
       "ease": "easeInOut",
       "leftHand": {
         "position": {
@@ -116,7 +116,7 @@
       "path": "arc"
     },
     {
-      "time": 0.7,
+      "time": 0.833,
       "ease": "easeIn",
       "path": "arc",
       "leftHand": {
@@ -137,7 +137,7 @@
       }
     },
     {
-      "time": 0.77,
+      "time": 0.903,
       "ease": "easeOut",
       "path": "arc",
       "leftHand": {
@@ -158,7 +158,7 @@
       }
     },
     {
-      "time": 0.87,
+      "time": 1.107,
       "ease": "easeInOut",
       "leftHand": {
         "position": {
@@ -179,7 +179,7 @@
       "path": "arc"
     },
     {
-      "time": 0.95,
+      "time": 1.217,
       "ease": "easeIn",
       "path": "arc",
       "leftHand": {
@@ -200,7 +200,7 @@
       }
     },
     {
-      "time": 1.06,
+      "time": 1.327,
       "ease": "easeOut",
       "path": "arc",
       "leftHand": {
@@ -221,7 +221,7 @@
       }
     },
     {
-      "time": 1.45,
+      "time": 1.717,
       "ease": "easeInOut",
       "leftHand": "idle",
       "torso": "idle",

@@ -25,7 +25,7 @@ function cast(weapon: string, ticks: number, near = 2): readonly SimState[] {
   return runScript(tuning, s, [[...press, ...wait(1)]], ticks).states;
 }
 const slam = cast('Sledge Hammer', MOMENT + 40);
-const fan = cast('Longsword', LEAVES + 30, 7);
+const fan = cast('Longsword', LEAVES + 60, 7);
 const corner = (x: number, z: number) => ({ x, y: 0, z });
 const walled: ArenaGeometry = {
   name: 'walled',

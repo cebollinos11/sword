@@ -12,7 +12,7 @@
     "blockImpact": 0.3,
     "onHit": "slow",
     "slow": { "factor": 0.6, "ticks": 90 },
-    "perVictim": 2,
+    "perVictim": 1,
     "shieldOnly": false,
     "pierces": false,
     "friendlyFire": false,
