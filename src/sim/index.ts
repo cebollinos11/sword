@@ -63,7 +63,7 @@ export type { AttackPhaseEvent, BindEvent, BlockEvent, ChainKnockdownEvent, Cast
 export type { Foot, FootState, GaitState } from './gait';
 export { armoured, poiseLeft } from './poise';
 export { hasRageFor, NO_RAGE, owedRage } from './rage';
-export { effectOn, isSwitch, specialOf, specialOn, switchedOn, withoutSpecial, withWeaponSpecial } from './special';
+export { effectOn, effectSeconds, isSwitch, specialOf, specialOn, switchedOn, withoutSpecial, withWeaponSpecial } from './special';
 export { waveLineCount, waveOffset } from './wave';
 export { canBeStruck } from './duel';
 export { catchable, grabbable, gripOf, holdPoint, holdReach, throwDistance } from './hold';

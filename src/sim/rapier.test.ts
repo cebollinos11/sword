@@ -8,8 +8,9 @@ import {
   attack, attackTimings, castTimings, createInitialState, hashState, hold, restore, runDuel, runScript, secondsToTicks, snapshot, wait,
   type Direction, type FighterState, type Placement, type ScriptRun, type SimEvent, type Track,
 } from './index';
+import { wholeSpecials } from './wholeSpecials.testdata';
 
-const base = loadTuningData();
+const base = wholeSpecials(loadTuningData());
 const corner = (x: number, z: number, y = 0) => ({ x, y, z });
 const square = (id: string, x0: number, z0: number, x1: number, z1: number, y = 0) => ({ id, points: [corner(x0, z0, y), corner(x0, z1, y), corner(x1, z1, y), corner(x1, z0, y)] });
 const place = (name: string, more: Partial<ArenaGeometry>): ArenaGeometry => ({ name, walk: [square('floor', -30, -30, 30, 30)], walls: [], spawns: [], ...more });

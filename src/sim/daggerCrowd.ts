@@ -197,7 +197,7 @@ export function resolveSoldierHits(
     } else if (kind.pierces) cut.set(c.sweep, [...(cut.get(c.sweep) ?? []), i]);
     else spent.add(c.sweep);
     const taken = troopMods(tuning, troopOf(tuning.battle, crowd, i)).damageTaken;
-    const damage = (c.blown ? (kind.blast?.damage ?? 0) * modsOf(thrower).daggerDamage : flightDamage(kind, c.zone, modsOf(thrower), tuning)) * taken;
+    const damage = (c.blown ? (kind.blast?.damage ?? 0) * modsOf(thrower).daggerDamage : flightDamage(d.kind, c.zone, thrower, tuning)) * taken;
     const before = hp[i]!;
     hp[i] = Math.max(0, before - damage);
     const killed = before > 0 && hp[i] === 0;

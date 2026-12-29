@@ -1,5 +1,7 @@
 # Specials: one for every Weapon, any for any Weapon
 
+> Since 2026-12-29 the Specials that strike are meant to kill an average enemy (60 damage). An AI's (any Fighter without Rage) does `aiDamage` (0.5) of the numbers below: an AI's Special is free, and a Player should survive it. The effects last a Player twice as long as below (Flurry 10 s, Life Link 16, Aegis 8, Hellfire 16), and an AI as long as before (`aiSeconds` 0.5).
+
 Every Weapon gets its own Special (Q / R1, paid for with Rage: docs/plans/rage.md). Which Weapon has which is Tuning Data only, so the design can change
 without code.
 
@@ -240,7 +242,7 @@ Result:
   blade, which passes Walls.) A blow on the wielder on the same Tick Trades with it. Whom it throws can start Chain Knockdowns, the wielder's.
 - **Jumping it:** 42 Ticks (0.7 s) from the press to the moment. A Jump pressed 11 to 34 Ticks after the press clears it, tapped or held, with every Weapon; the last safe one is 8 Ticks before the moment. Someone who takes
   15 Ticks to react has 19 left. A panic jump in the first 10 lands too soon.
-- **The knives:** at most `perVictim` (2) of a round meet one Fighter, Hit or Blocked, so point blank a round is 16 HP, not 40; the rest stop at its body. 8 HP, and a Slow of its own (0.6 for 1.5 s, `SlowState.factor`) that never weakens a stronger one.
+- **The knives:** at most `perVictim` (2) of a round meet one Fighter, Hit or Blocked, so point blank a round is 24 HP, not 60; the rest stop at its body. 12 HP (8 until 2026-12-29), and a Slow of its own (0.6 for 1.5 s, `SlowState.factor`) that never weakens a stronger one.
   Blocked as Throwing Daggers are. (No Homing at first, and one round; since then three that home a little.) No pickups, none of the Fighter's Throwables spent. Soldiers in the Crowd are hit too, with no cap.
 - **Rage earned:** none, by either's Hits or kills.
 - **Motions:** `Earthshaker` and `FanThrow` with variants per Grip, from `tools/cast-motions/gen.mjs` (the shield's from `tools/shield-motions/gen.mjs`, run after it). All nine Weapons play both; the Flail's ball is on the
@@ -269,10 +271,10 @@ Result (the why is in ADR 0039):
 - **What keeps its feet:** Poise left (spent as by a Heavy Blow; one that this breaks is lifted), a Buckler Rim by its chance, an Aegis always. Each is a miss for the Holder: Recovery, and no more Rage than its start cost.
 - **The Holder:** turns and walks at `walk` while it reaches and carries, stands for the rest. The Suplex walks at 0.35 of a bare-handed run, a bit under a drawn walk (0.6 would have outrun a Fighter with its Weapon out). Q again, or
   attack, throws at once. Nothing else does anything.
-- **The Held:** no struggling free, no being struck, no cover for its Holder. In a Duel it is up to 3 s of waiting and 20 HP, which half a Rage bar and a miss's risk are the price of.
+- **The Held:** no struggling free, no being struck, no cover for its Holder. In a Duel it is up to 3 s of waiting and 60 HP, which half a Rage bar and a miss's risk are the price of.
 - **It is dropped**, upright and unhurt, by any wound of the Holder (one its armour soaked the Stagger of too), its Knockdown, Disarm, Death, or a walk off a ledge. A blow its Aegis absorbs does not, nor a Shove. The Special it began as
   runs to its end whatever effect ends meanwhile.
-- **The throw:** 25 (hook) or 20 (Suplex) HP on level ground, no more: the fall counts from the ground the thrower stands on, so only a drop below it adds fall damage (at most 10). Lava, water and an Abyss kill, for the thrower.
+- **The throw:** 60 HP (25 for the hook and 20 for the Suplex until 2026-12-29) on level ground, no more: the fall counts from the ground the thrower stands on, so only a drop below it adds fall damage (at most 10). Lava, water and an Abyss kill, for the thrower.
   A Wall, a shut Door and an Arena's edge stop the flight. The thrower's own body lets it pass. Its Chain Knockdowns are the thrower's; neither the Landing nor whom it bowls over
   in the air earns Rage.
 - **Deviation:** `throwUp` of the hook is 2, not 4: it lets go at 2 m up, and with 4 the body hung in the air. It lands about 3.5 m behind.
@@ -348,7 +350,7 @@ right (`chargeOn`), or at once with a blow on its way. What follows is as it is 
 - **A kind of its own, `wave`** (`src/sim/wave.ts`): `{ "kind": "wave", "cost": 50, "chargeSeconds": 1, "projectile": "Crescent" }`. Any Weapon can charge it, and a projectile of `data/projectiles.json` with an `arc`
   (`width`, `bow`, `tilt`, `high`, `low`) is what flies. All nine Weapons send it, the Flail too. In flight it is a `DaggerState` with a `wave` (its swing, and the `span` still flying); nothing of it is in the state
   unused.
-- **Numbers:** 11 m/s for 240 Ticks (44 m), 2.4 m wide, 20 damage wherever it lands (no Hit Zone counts; the `damage` Mod does, `daggerDamage` does not), a Stagger half as long as a blade's.
+- **Numbers:** 11 m/s for 240 Ticks (44 m), 2.4 m wide, 60 damage (20 until 2026-12-29) wherever it lands (no Hit Zone counts; the `damage` Mod does, `daggerDamage` does not), a Stagger half as long as a blade's.
 - **When it leaves:** the first Tick of the charged swing's Release. Low if its Fighter is crouched past half then, else high. It costs its Rage then and there; without the Rage the charge does not begin.
 
 | Case | The wave |
@@ -356,7 +358,7 @@ right (`chargeOn`), or at once with a blow on its way. What follows is as it is 
 | Let go too soon, or the charge broken off (a Hit, a Kick) | none; nothing spent |
 | Attack, block, kick or a Feint while it charges | nothing: the charge goes on |
 | A swing Blocked, Chambered or Traded | has left already, and flies on. Whatever becomes of its sender does not matter |
-| Swing and wave cut the same one | 48 at the torso, 62 at the head: never a kill from full health, by any Weapon |
+| Swing and wave cut the same one | 88 at the torso, 102 at the head with the Longsword: a kill from full health |
 | Holding on | for as long as you like |
 | Walls, shut Doors, the ground (a slope or a step too) | end it at its middle, and shear off a side that meets one, the rest flying on. A low Wall stops only a low one |
 | A shield held up to it | Blocks it, and all of it ends there |
