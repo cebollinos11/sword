@@ -68,7 +68,8 @@
         "jester": { "pack": "linoleum", "pitch": 1.2, "volume": 0.8 },
         "seer": { "pack": "rubber", "pitch": 1.08, "volume": 0.8 },
         "pirate": { "pack": "boots", "pitch": 1.08 },
-        "dancer": { "pack": "rubber", "pitch": 1.15, "volume": 0.75 }
+        "dancer": { "pack": "rubber", "pitch": 1.15, "volume": 0.75 },
+        "guard": { "pack": "rubber", "pitch": 0.82, "volume": 1.2 }
       },
       "rate": { "crouch": 0.94, "walk": 1, "run": 1.06 },
       "muffle": { "crouch": 1800, "walk": 0, "run": 0 },
@@ -153,7 +154,8 @@
       "jester": { "pack": "monster", "pitch": 1.35 },
       "seer": { "pack": "female", "pitch": 0.84 },
       "pirate": { "pack": "female", "pitch": 0.97 },
-      "dancer": { "pack": "female", "pitch": 1.08 }
+      "dancer": { "pack": "female", "pitch": 1.08 },
+      "guard": { "pack": "male", "pitch": 0.84 }
     }
   },
   "music": {
