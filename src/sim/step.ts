@@ -16,7 +16,7 @@ import { resolveWallSlams } from './wallSlam';
 import { placeHeld, resolveGrabs, resolveHolds, resolveSlams } from './hold';
 import { deadlyGround, groundBelow, outOfArena, sweepOutOfWalls, withDoors } from './ground';
 import { propAgainstWall } from './knockdownWall';
-import { findContacts, findDaggerContacts, resolveChainKnockdowns, resolveContacts, resolveDaggers, slowShare, staggerFighter } from './combat';
+import { findContacts, findDaggerContacts, pushInAir, resolveChainKnockdowns, resolveContacts, resolveDaggers, slowShare, staggerFighter } from './combat';
 import { secondsToTicks, TICK_SECONDS } from './constants';
 import { bindChambered, holdBinds, resolveBinds } from './bind';
 import { launchWave, waveSent } from './wave';
@@ -445,7 +445,8 @@ function stepFighter(was: FighterState, index: number, tick: number, intent: Int
   const sheathed = update.sheathed ?? f.sheathed;
   // The dagger leaves the hand on the first Tick of Release: one fewer to throw.
   const released = update.action.kind === 'Throw' && update.action.phase === 'Release' && !(f.action.kind === 'Throw' && f.action.phase === 'Release');
-  if (released) emit({ type: 'DaggerThrown', thrower: index, ...(f.throwable === undefined ? {} : { kind: f.throwable }) });
+  const kickback = released ? throwableTuning(tuning, f.throwable).kickback : undefined;
+  if (released) emit({ type: 'DaggerThrown', thrower: index, ...(f.throwable === undefined ? {} : { kind: f.throwable }), ...(kickback && { kickback: true }) });
   // A round of a cast's shots leaves it at the cast's moment, all at once, and any others after it; they cost it no Throwable.
   const { shots } = update.action.kind === 'Cast' && roundIn({ ...f, action: update.action, motion: update.motion }, tuning) === 0 ? castOf(update.action, tuning) : {};
   if (shots) emit({ type: 'DaggerThrown', thrower: index, kind: shots.projectile, shots: shots.count });
@@ -483,21 +484,25 @@ function stepFighter(was: FighterState, index: number, tick: number, intent: Int
   const carried = sliding?.next ? undefined : kickCarrySlide(f, update.action, walked, tuning);
   // As the leg extends, a grounded Kick steps forward, taking over from whatever Slide is left (its carry, which is over by then at the default tuning).
   const lunge = air ? undefined : (kickLungeSlide(f, update.action, intent.face ?? f.facing, others, tuning) ?? grabLungeSlide(f, update.action, tuning) ?? thrustLungeSlide(f, update.action, tuning));
+  // A cannon going off throws its thrower back, away from where it faces (in the air, `pushInAir` below), over any push it was still under.
+  const back = { x: -Math.sin(next.facing), z: -Math.cos(next.facing) };
+  const recoiled = kickback && !air ? startSlide(back.x, back.z, kickback.distance, kickback.ticks) : undefined;
   // A Knockdown's chain (`knockedBy`) lasts while the Fighter is down and its push still moved it this Tick (a Slide, or its flight), or a hook's rope has it.
   const chain = knockedBy !== undefined && update.action.kind === 'Knockdown' && (f.slide !== undefined || f.air !== undefined || f.hookedBy !== undefined);
   const lowered = shieldLowered(f, update.action, tick, tuning);
   const punched = advancePunchSlow(punchSlow, update.action, tuning);
   // The Slow counts down every Tick, in Stagger and in the air too; it is stripped, never stored, at zero.
-  return {
+  const after: FighterState = {
     ...next,
     ...(impact ? { blockImpact: impact } : {}),
-    ...(rolled ? { slide: rolled } : lunge ? { slide: lunge } : carried ? { slide: carried } : sliding?.next ? { slide: sliding.next } : {}),
+    ...(recoiled ? { slide: recoiled } : rolled ? { slide: rolled } : lunge ? { slide: lunge } : carried ? { slide: carried } : sliding?.next ? { slide: sliding.next } : {}),
     ...(slow && slow.ticks > 1 ? { slow: { ...slow, ticks: slow.ticks - 1 } } : {}),
     ...(punched ? { punchSlow: punched } : {}),
     ...(chain ? { knockedBy, ...(bowled && { bowled }) } : {}),
     ...(lowered !== undefined ? { shieldLoweredAt: lowered } : {}),
     ...(riposte !== undefined && tick < riposte && update.action.kind !== 'Attack' && !sheathed ? { riposte } : {}),
   };
+  return kickback && air ? pushInAir(after, back.x, back.z, kickback.distance, kickback.ticks) : after;
 }
 
 /**

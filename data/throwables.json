@@ -93,6 +93,10 @@
     "blast": {
       "radius": 2.5,
       "damage": 18
+    },
+    "kickback": {
+      "distance": 1.6,
+      "ticks": 20
     }
   }
 }

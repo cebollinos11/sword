@@ -12,6 +12,7 @@ import { AIM_HEIGHT, DEG, DISENGAGE_MARGIN } from './constants';
 import { aimedAt, type AiContext, chance, random, swingReach } from './context';
 import { clearLine } from './team';
 import { shieldOf } from './shield';
+import { carryIsSafe } from './safety';
 
 /**
  * Where each look leaves the hand at Release (the left hand, as its Throw Motion poses it: docs/plans/throwables.md, Stage 2): this far (m)
@@ -80,6 +81,7 @@ export const ownThrowable = (ctx: AiContext, f: Pick<FighterState, 'throwable'>)
  * only down a line no ally stands near (`fumaLine`; a hook too, and only with no other enemy near: it hauls defenceless), FUMA_LINE_BONUS times as readily with another enemy along it. At `throwRate`
  * per Tick, lost at `mistakeRate`. Rolls the aim error for the throw. Draws from the generator only when a throw is possible.
  * What explodes: only where `blastSafe`, BLAST_BONUS times as readily with another enemy near the target; a shield facing it does not put it off (it takes the blow, not the explosion).
+ * One with a `kickback`: only with safe ground behind it to be thrown back over.
  * `posted`: it keeps its place on its Warband's ground, and throws at a coming target too (POSTED_STANDING).
  * `enemies` and `mates` (as seen) matter only to a Throwable that cuts on through Fighters (`pierces`).
  */
@@ -109,6 +111,8 @@ export function toss(ctx: AiContext, state: SimState, self: FighterState, target
     const { radius } = kind.blast;
     if (enemies.some(({ o }) => o !== target && !o.fallen && Math.hypot(o.position.x - target.position.x, o.position.z - target.position.z) <= radius)) rate = Math.min(1, rate * BLAST_BONUS);
   }
+  // One that kicks back (a cannon) it never fires with a drop, Lava or Water within its kickback behind it.
+  if (kind.kickback && !carryIsSafe(ctx, state, self, { x: -toward.x, z: -toward.z }, kind.kickback.distance)) return false;
   if (kind.pierces) {
     const line = fumaLine(ctx, self, kind, target, dist, enemies, mates);
     if (!line.clear) return false;

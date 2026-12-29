@@ -234,6 +234,8 @@ export interface DaggerThrownEvent {
   readonly kind?: string;
   /** Present for a cast's shots: how many left the hand at once. They are `projectiles`, so no count dropped. */
   readonly shots?: number;
+  /** Present when it threw its thrower back as it left (`ThrowableTuning.kickback`: the Fireworks Cannon's). */
+  readonly kickback?: true;
 }
 
 /** A Fighter began to charge a wave's swing, has held it long enough to send one (`Armed`), or let go too soon (`src/sim/wave.ts`). */

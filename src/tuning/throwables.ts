@@ -69,6 +69,13 @@ export interface BlastTuning {
   readonly damage: number;
 }
 
+/** The kickback of a Throwable that throws its thrower back as it leaves (the Fireworks Cannon): a Slide on the ground; in the air, as much speed added to its flight. */
+export interface KickbackTuning {
+  /** How far (m) it drives its thrower back, straight away from where it faces, and over how many Ticks. */
+  readonly distance: number;
+  readonly ticks: number;
+}
+
 /**
  * One kind of thing in flight: how it flies and what it does when it reaches a Fighter. Every Throwable is one (`ThrowableTuning`); what is thrown but
  * never carried, a cast's (docs/plans/specials.md), is one of data/projectiles.json's (`projectiles`), which may set the optional rules too.
@@ -130,6 +137,8 @@ export interface ThrowableTuning extends ProjectileTuning {
   readonly look: ThrowableLook;
   /** `onHit` hook, and only that: the rope it is thrown on. */
   readonly tether?: TetherTuning;
+  /** Absent: throwing it does not move its thrower. */
+  readonly kickback?: KickbackTuning;
 }
 
 /** The Throwing Daggers' fixed rules (data/dagger.json holds only their numbers). */
@@ -212,6 +221,11 @@ function parseBlast(raw: unknown, where: string, { onHit, pierces, bounces, frie
   return { radius: positiveNumber(b, 'radius', where), damage: nonNegativeNumber(b, 'damage', where) };
 }
 
+function parseKickback(raw: unknown, where: string): KickbackTuning {
+  const k = record(raw, where);
+  return { distance: positiveNumber(k, 'distance', where), ticks: wholeCount(k, 'ticks', where) };
+}
+
 /** One Throwable of data/throwables.json. `motions` are the default Motions' names: its Throw Motion must be one of them. */
 function parseThrowable(raw: unknown, where: string, motions: readonly string[]): ThrowableTuning {
   const t = record(raw, where);
@@ -229,6 +243,7 @@ function parseThrowable(raw: unknown, where: string, motions: readonly string[])
     motion,
     ...(t.tether === undefined ? {} : { tether: parseTether(t.tether, `${where}.tether`, flight) }),
     ...(t.blast === undefined ? {} : { blast: parseBlast(t.blast, `${where}.blast`, flight) }),
+    ...(t.kickback === undefined ? {} : { kickback: parseKickback(t.kickback, `${where}.kickback`) }),
   };
 }
 

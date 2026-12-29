@@ -673,7 +673,7 @@ export function resists(f: FighterState, index: number, seed: number): boolean {
 }
 
 /** An airborne Fighter pushed along (dx, dz) (any length; none at all pushes nothing): its velocity gains `distance` spread over `ticks`, as the mean speed of that Slide. */
-function pushInAir(f: FighterState, dx: number, dz: number, distance: number, ticks: number): FighterState {
+export function pushInAir(f: FighterState, dx: number, dz: number, distance: number, ticks: number): FighterState {
   const d = Math.hypot(dx, dz);
   if (!f.air || d === 0) return f;
   const speed = distance / (ticks * TICK_SECONDS);

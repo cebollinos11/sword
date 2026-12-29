@@ -231,7 +231,7 @@ Not the Dagger Weapon (`data/weapons/dagger.json`). The default Throwable: a sma
 _Avoid_: Knife, projectile
 
 **Fireworks Cannon**:
-The Throwable that explodes (`docs/plans/fireworks-cannon.md`, `src/sim/blast.ts`), 1 per Duel: a cannon swung onto the left shoulder that shoots a firework rocket dead straight. The rocket blows up on whatever it meets (event `Blast`), or in mid-air as its Ticks run out. Whom it strikes takes its full damage (40); everyone else its explosion reaches (`blast.radius`, 2.5 m, with no Wall between) takes `blast.damage` (18), the thrower and its teammates too, and all are knocked down away from it. Only a shield Blocks it, and only the direct hit: its holder still takes the explosion. Poise does not soak it; a Buckler Rim may resist the Knockdown. A Crowd Soldier takes the damage only.
+The Throwable that explodes (`docs/plans/fireworks-cannon.md`, `src/sim/blast.ts`), 1 per Duel: a cannon swung onto the left shoulder that shoots a firework rocket dead straight, and throws its shooter 1.6 m back as it fires (`kickback`). The rocket blows up on whatever it meets (event `Blast`), or in mid-air as its Ticks run out. Whom it strikes takes its full damage (40); everyone else its explosion reaches (`blast.radius`, 2.5 m, with no Wall between) takes `blast.damage` (18), the thrower and its teammates too, and all are knocked down away from it. Only a shield Blocks it, and only the direct hit: its holder still takes the explosion. Poise does not soak it; a Buckler Rim may resist the Knockdown. A Crowd Soldier takes the damage only.
 _Avoid_: rocket launcher, bazooka
 
 **Grappling Hook**:
