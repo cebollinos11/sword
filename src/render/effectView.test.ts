@@ -9,7 +9,9 @@ import { impactBursts } from './impacts';
 import { shakeFor } from './cameraShake';
 import { SWING_STYLE } from './swingTrail';
 
-const tuning = loadTuningData();
+const loaded = loadTuningData();
+// (These Fighters have no Rage meter: an AI's effects at a Player's length.)
+const tuning = { ...loaded, specials: { ...loaded.specials, aiSeconds: 1 } };
 const OWN = { Flurry: 'Twin Swords', 'Life Link': 'Dagger', Aegis: 'Sword and Shield', Hellfire: 'Flail' } as const;
 const NAMES = Object.keys(OWN) as (keyof typeof OWN)[];
 
@@ -87,7 +89,7 @@ describe('how an effect sounds', () => {
 describe('the Rage bar', () => {
   it('shows the time an effect has left, and no denied press while it runs', () => {
     const f = { ...under('Flurry')[1]!.fighters[0]!, rage: { points: 10, held: true as const } };
-    expect(rageGauge(f, tuning, 150)).toMatchObject({ denied: false, running: { name: 'Flurry', seconds: 2.5, left: 0.5 } });
+    expect(rageGauge(f, tuning, 300)).toMatchObject({ denied: false, running: { name: 'Flurry', seconds: 5, left: 0.5 } });
     // Any Weapon, any effect.
     expect(rageGauge({ ...f, special: undefined }, withWeapon(tuning, { special: 'Flurry' }, 'Halberd'), 150)!.running).toBeUndefined();
   });

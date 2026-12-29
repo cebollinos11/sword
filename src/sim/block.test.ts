@@ -277,8 +277,9 @@ describe('Shield Block (ADR 0031)', () => {
   });
 
   it('the blow lands on the shield (the Blade Sweep stops at the shield capsule), in every Direction', () => {
+    // From 1.1 m: from some distances farther off, a Left cut meets the sword held behind the shield before the disc.
     for (const d of DIRECTIONS) {
-      const run = runDuel(tuning, { placements: placements(1.3), weapons, a: attack(d), b: block('Overhead', 120) });
+      const run = runDuel(tuning, { placements: placements(1.1), weapons, a: attack(d), b: block('Overhead', 120) });
       const event = eventsOf(run, 'Block')[0]! as { point: Vec3; tick: number };
       const frame = shieldFrame(fighterPose(run.states[event.tick]!.fighters[1]!, tuning).joints, shield);
       const off = sub(event.point, frame.centre);

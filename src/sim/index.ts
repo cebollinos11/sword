@@ -63,7 +63,7 @@ export type { AttackPhaseEvent, BindEvent, BlockEvent, ChainKnockdownEvent, Cast
 export type { Foot, FootState, GaitState } from './gait';
 export { armoured, poiseLeft } from './poise';
 export { hasRageFor, NO_RAGE, owedRage } from './rage';
-export { effectOn, isSwitch, specialOf, specialOn, switchedOn, withoutSpecial, withWeaponSpecial } from './special';
+export { effectOn, effectSeconds, isSwitch, specialOf, specialOn, switchedOn, withoutSpecial, withWeaponSpecial } from './special';
 export { waveLineCount, waveOffset } from './wave';
 export { canBeStruck } from './duel';
 export { catchable, grabbable, gripOf, holdPoint, holdReach, throwDistance } from './hold';
@@ -206,7 +206,7 @@ export { hashState, hashValue } from './hash';
 export { inDuel } from './duel';
 export type { Vec3 } from './vec';
 export type { BladeTransform, JointName, KickLeg, Placement, SkeletonPose } from './skeleton';
-export { armTrail, BONES, JOINT_NAMES, kickLegOf, TRAILING_POLE } from './skeleton';
+export { armRaise, armTrail, BONES, JOINT_NAMES, kickLegOf, RAISED_POLE, TRAILING_POLE } from './skeleton';
 export { shieldFrame, type ShieldFrame } from './shield';
 export { disarmed, fighterPose, motionPose, playbackPose, swingingBlade } from './pose';
 export { channelValue, ease, motionTime, restTargets, sampleMotion, type PoseTargets } from './motion';

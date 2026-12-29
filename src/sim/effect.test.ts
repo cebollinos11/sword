@@ -8,8 +8,9 @@ import {
   attack, attackTimings, createInitialState, createMatch, disarmFighter, arenaOf, hashState, hashValue, hold, IDLE_INTENT, restore, runScript, secondsToTicks, snapshot, step, stepMatch, wait,
   type AttackAction, type FighterState, type Intent, type MatchState, type ScriptRun, type SimEvent, type SimState, type Track,
 } from './index';
+import { wholeSpecials } from './wholeSpecials.testdata';
 
-const tuning = loadTuningData();
+const tuning = wholeSpecials(loadTuningData());
 const SECONDS = 8;
 const G: Intent = { ...IDLE_INTENT, special: true };
 /** `weapon` with a Special of these flags, called `Test`, over the standard data. */

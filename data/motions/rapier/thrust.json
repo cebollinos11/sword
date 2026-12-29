@@ -30,13 +30,13 @@
       "ease": "easeOut",
       "rightHand": {
         "position": {
-          "x": 0.36,
-          "y": 0.9,
-          "z": -0.22
+          "x": 0.22,
+          "y": 1.0,
+          "z": -0.2
         },
         "rotation": {
-          "x": -9,
-          "y": -10,
+          "x": -6,
+          "y": 0,
           "z": -90
         }
       },
@@ -63,9 +63,9 @@
       "ease": "easeIn",
       "rightHand": {
         "position": {
-          "x": 0.05,
-          "y": 1.1,
-          "z": 0.7
+          "x": 0.1,
+          "y": 1.12,
+          "z": 0.82
         },
         "rotation": {
           "x": -2,
@@ -96,9 +96,9 @@
       "ease": "easeOut",
       "rightHand": {
         "position": {
-          "x": 0.03,
-          "y": 1.06,
-          "z": 0.76
+          "x": 0.09,
+          "y": 1.08,
+          "z": 0.93
         },
         "rotation": {
           "x": -1,
@@ -129,9 +129,9 @@
       "ease": "linear",
       "rightHand": {
         "position": {
-          "x": 0.05,
-          "y": 1.02,
-          "z": 0.72
+          "x": 0.09,
+          "y": 1.04,
+          "z": 0.88
         },
         "rotation": {
           "x": -1,

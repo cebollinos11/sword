@@ -64,7 +64,9 @@ describe('specialOf', () => {
  * kind needs its own here before anything compiles.
  */
 const PLAYS: Readonly<Record<SpecialKind, (t: TuningData, weapon: string, cost: number) => void>> = {
-  whirlwind: (t, weapon, cost) => {
+  whirlwind: (standard, weapon, cost) => {
+    // More HP than a whole Spin takes, so the victim lives to go through its Knockdown.
+    const t = { ...standard, fighter: { ...standard.fighter, maxHp: 1000 } };
     const { armTicks, spinTicks, recoveryTicks } = whirlwindTimings(t);
     const seen: SimEvent[] = [];
     let m = run(t, start(t, weapon, cost, 1.6), armTicks + 2, { ...G, direction: 'Right' }, IDLE_INTENT, seen);
@@ -96,7 +98,9 @@ const PLAYS: Readonly<Record<SpecialKind, (t: TuningData, weapon: string, cost: 
     expect(me(m).action.kind).toBe('Idle');
   },
   // (What each flag does, with which Weapon: effect.test.ts.)
-  effect: (t, weapon, cost) => {
+  effect: (standard, weapon, cost) => {
+    // More HP than a whole Flurry takes, so the Duel outlasts it.
+    const t = { ...standard, fighter: { ...standard.fighter, maxHp: 1000 } };
     const special = specialOf({ weapon, sheathed: false }, t) as EffectSpecial;
     const seen: SimEvent[] = [];
     let m = run(t, start(t, weapon, cost, 1.6), 3, G, IDLE_INTENT, seen);
@@ -178,5 +182,44 @@ describe('every Special with every Weapon, from the press to its end', () => {
   it.each(cases)('$special.name with the $weapon', ({ special, weapon }) => {
     const { kind, name, cost } = special;
     PLAYS[kind](withWeapon(tuning, { special: name }, weapon), weapon, cost);
+  });
+});
+
+describe("an AI's Specials (no Rage meter)", () => {
+  const unmetered = (m: MatchState): MatchState => ({ ...m, duel: { ...m.duel, fighters: m.duel.fighters.map(({ rage: _rage, ...f }) => f) } });
+  /** What Fighter 1 lost to Fighter 0's `name`, a Player's or an AI's. */
+  const lost = (name: string, weapon: string, player: boolean, ticks: number, distance: number, held = 200): number => {
+    const t = withWeapon({ ...tuning, fighter: { ...tuning.fighter, maxHp: 1000 } }, { special: name }, weapon);
+    const s = start(t, weapon, 100, distance);
+    const m = player ? s : unmetered(s);
+    return 1000 - run(t, run(t, m, held, G, IDLE_INTENT, []), ticks, IDLE_INTENT, IDLE_INTENT, []).duel.fighters[1]!.hp;
+  };
+
+  it.each([
+    ['Earthshaker', 'Sledge Hammer', 2.5],
+    ['Fleche', 'Rapier', 2.5],
+    ['Hook and Fling', 'Halberd', 1.5],
+    ['Crescent Wave', 'Longsword', 6],
+  ] as const)('%s does an enemy 60 from a Player and half of it from an AI', (name, weapon, distance) => {
+    expect(lost(name, weapon, true, 200, distance)).toBeCloseTo(60, 5);
+    expect(lost(name, weapon, false, 200, distance)).toBeCloseTo(60 * tuning.specials.aiDamage!, 5);
+  });
+
+  // The Fan of Knives does less than the rest: one knife a round meets the same Fighter (`perVictim`), three in all.
+  it.each([
+    ['Whirlwind', 'Quarterstaff', 1.6, 60],
+    ['Fan of Knives', 'Dagger', 2.5, 20],
+  ] as const)('%s wounds an enemy from a Player (the Whirlwind kills an average one), and does half of it from an AI', (name, weapon, distance, least) => {
+    const whole = lost(name, weapon, true, 200, distance, 90);
+    expect(whole).toBeGreaterThanOrEqual(least);
+    expect(lost(name, weapon, false, 200, distance, 90)).toBeCloseTo(whole * tuning.specials.aiDamage!, 5);
+  });
+
+  it.each([['Flurry', 10], ['Life Link', 16], ['Aegis', 8], ['Hellfire', 16]] as const)('%s lasts a Player %d s and an AI half of it', (name, seconds) => {
+    const t = withWeapon(tuning, { special: name }, 'Longsword');
+    const m = start(t, 'Longsword', 50, 3);
+    const until = (s: typeof m) => me(run(t, s, 1, G, IDLE_INTENT, [])).special!.until;
+    expect(until(m)).toBe(1 + secondsToTicks(seconds));
+    expect(until(unmetered(m))).toBe(1 + secondsToTicks(seconds / 2));
   });
 });

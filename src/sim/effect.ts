@@ -21,7 +21,7 @@ import type { Intent } from './intent';
 import { inDuel } from './duel';
 import { switchPrimed } from './primed';
 import { hasRageFor } from './rage';
-import { effectOn, isSwitch, specialOf, switchedOn, weaponSpecial, withoutSpecial } from './special';
+import { effectOn, effectSeconds, isSwitch, specialOf, switchedOn, weaponSpecial, withoutSpecial } from './special';
 import type { FighterState } from './state';
 
 /** Whether `f`'s running effect still has its Fighter and its Weapon (for one with an inventory to change it from, another of the kind with another Special is not it), and Ticks left after Tick `tick`. */
@@ -44,7 +44,7 @@ export function endEffects(fighters: readonly FighterState[], tick: number, tuni
 function startEffect(f: FighterState, i: number, tick: number, tuning: TuningData, emit: Emit): FighterState {
   const special = specialOf(f, tuning);
   if (special?.kind !== 'effect' || f.action.kind === 'Bind' || f.action.kind === 'Hold' || f.action.kind === 'Stagger' || f.action.kind === 'Knockdown' || ropeOut(f) || !hasRageFor(f, tuning)) return f;
-  const { name, seconds, cost, invulnerable } = special;
+  const { name, cost, invulnerable } = special;
   const was = switchedOn(f, tuning);
   if (was) emit({ type: 'Primed', fighter: i, on: false });
   emit({ type: 'Effect', fighter: i, name, on: true });
@@ -53,7 +53,7 @@ function startEffect(f: FighterState, i: number, tick: number, tuning: TuningDat
     ...rest,
     ...(slow && !invulnerable && { slow }),
     ...(f.rage && { rage: { ...f.rage, points: f.rage.points - cost } }),
-    special: { name, until: tick + secondsToTicks(seconds), ...(tuning.specials.unarmed !== undefined && f.sheathed ? {} : { weapon: f.weapon }) },
+    special: { name, until: tick + secondsToTicks(effectSeconds(f, special, tuning)), ...(tuning.specials.unarmed !== undefined && f.sheathed ? {} : { weapon: f.weapon }) },
   };
 }
 

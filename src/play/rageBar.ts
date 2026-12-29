@@ -5,7 +5,7 @@
  * pay for shakes it, blinks the missing part and says so. While an effect runs, the time it has left drains over it in the effect's colour, with the seconds. Render only: it reads the Match state each frame.
  */
 import { effectColour, WAVE_COLOUR } from '../render/effectColours';
-import { effectOn, inDuel, isSwitch, owedRage, specialOf, specialOn, TICK_SECONDS, waveArmTicks, type FighterState } from '../sim';
+import { effectOn, effectSeconds, inDuel, isSwitch, owedRage, specialOf, specialOn, TICK_SECONDS, waveArmTicks, type FighterState } from '../sim';
 import { specialIcon } from './icons';
 import { RageFire, fireHeat } from './rageFire';
 import type { TuningData } from '../tuning';
@@ -46,7 +46,7 @@ export function rageGauge(f: Pick<FighterState, 'weapon' | 'sheathed' | 'rage' |
   const ready = free >= cost;
   const effect = effectOn(f, tuning);
   const seconds = effect ? Math.max(0, f.special!.until! - tick) * TICK_SECONDS : 0;
-  const running = effect && { name: effect.name, seconds, left: seconds / effect.seconds, colour: effectColour(effect) };
+  const running = effect && { name: effect.name, seconds, left: seconds / effectSeconds(f, effect, tuning), colour: effectColour(effect) };
   const charge = f.action.kind === 'Attack' && f.action.phase === 'Wind-up' ? f.action.wave : undefined;
   // (A Whirlwind, a cast or a hold under way was paid for, and a press while an effect runs does nothing.)
   return { special: name, fill: f.rage.points / max, notch: cost / max, ready, charges: Math.floor(free / cost), ...(isSwitch(kind) && { on: specialOn(f, kind, tuning) }), ...(kind === 'wave' && { on: charge !== undefined, light: WAVE_COLOUR, armed: charge !== undefined && charge.ticks >= waveArmTicks(tuning, f.weapon, charge) }), ...(running && { running }), held: f.rage.held === true, denied: f.rage.held === true && !ready && !effect && f.action.kind !== 'Whirlwind' && f.action.kind !== 'Cast' && f.action.kind !== 'Hold' };

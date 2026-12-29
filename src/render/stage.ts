@@ -752,7 +752,7 @@ function floorModelOf(tuning: TuningData, name: string): THREE.Object3D | null {
     const bareKit = hasKit(theme) ? kitFloorOf(floor.plan, floor.source.brushes, draft, doors, [], dressed) : null;
     const pillars = bareKit ? kitPillars(bareKit.halls, floor.source.brushes).filter((b) => !cages.has(b.id)) : [];
     const surface = pitSurface(floor.source, theme);
-    const drawn = mapModel(madeOver(floor.source, theme, floor.plan), draft, cages, new Set([...dressedBlocks(dressed.values()), ...pillars.map((b) => b.id)]), deadlyLook(theme), surface);
+    const drawn = mapModel(madeOver(floor.source, theme, floor.plan), draft, cages, dressedBlocks(dressed.values(), pillars), deadlyLook(theme), surface);
     // What gives no light (a spiked pit) is left out of what is lit.
     const shown = (h: DelverHall): DelverHall['lava'] => {
       const r = h.lava?.rects[0];
@@ -826,7 +826,7 @@ function roomModelOf(tuning: TuningData, name: string): THREE.Object3D | null {
     const kit: KitFloor | null = shelled && hasKit(theme) ? { theme, seed: 1, depth: 2, halls: [kitHallOf(room, built.room.top, art?.name)], passages: [], brushes: built.source.brushes, draft, keep: [], bare: [], doors: [] } : null;
     const square = kit ? kitPillars(kit.halls, built.source.brushes) : [];
     const surface = pitSurface(built.source, theme);
-    const drawn = mapModel(madeOver(built.source, theme), draft, new Set(), new Set([...dressedBlocks(dressed), ...square.map((b) => b.id)]), deadlyLook(theme), surface);
+    const drawn = mapModel(madeOver(built.source, theme), draft, new Set(), dressedBlocks(dressed, square), deadlyLook(theme), surface);
     const pools = !pitGlows(theme) ? [] : built.source.brushes.flatMap((b) => (b.kind === 'hazard' && b.hazard === 'lava' ? [b] : []));
     const sconces = !shelled ? [] : sconcesOf({ halls: [{ kind: 'Fight', rects: [room.rect], pillars, top: built.room.top }], passages: [] }, built.arena, [], flameColours(theme));
     if (sconces.length > 0) drawn.add(...sconceMeshes(sconces, fittingsOf(theme)));

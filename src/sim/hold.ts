@@ -25,6 +25,7 @@ import { fighterTuning, modsOf } from './mods';
 import { followMotion, playbackTargets, type PoseTargets } from './motion';
 import { poiseLeft, spendPoise } from './poise';
 import { fighterPose, withPose } from './pose';
+import { specialShare } from './special';
 import type { FighterState, HeldAction, HolderAction, MotionPlayback, Vec2 } from './state';
 import { add, cross, lerp, normalize, scale, sub, type Vec3 } from './vec';
 import { absorbs, wound } from './wound';
@@ -265,7 +266,7 @@ function thrown(h: FighterState, by: number, f: FighterState, special: HoldSpeci
     motion: letGoInto(f, KNOCKDOWN_MOTION, lyingTick(own, f.weapon), 90, TUMBLE_TICKS, own),
     knockedBy: by,
     bowled: true,
-    thrown: { by, damage: landDamage * mods.damage, from: h.y },
+    thrown: { by, damage: landDamage * specialShare(h, tuning) * mods.damage, from: h.y },
   };
 }
 
