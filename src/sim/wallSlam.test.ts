@@ -4,8 +4,9 @@ import { loadTuningData, type ArenaGeometry, type HoldSpecial, type TuningData }
 import { knockdown } from './actions';
 import { createInitialState, hold, runScript, wait, type FighterState, type Placement, type ScriptRun, type SimEvent, type Track } from './index';
 import { startSlide } from './slide';
+import { wholeSpecials } from './wholeSpecials.testdata';
 
-const base = loadTuningData();
+const base = wholeSpecials(loadTuningData());
 const R = base.fighter.radius;
 const WALL = 3;
 const MAX = base.fighter.maxHp;

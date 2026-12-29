@@ -12,8 +12,8 @@ type Hit = HitEvent & { readonly type: 'Hit' };
 const hitsOf = (events: readonly { readonly type: string }[], by: (attacker: number) => boolean): Hit[] => events.filter((e): e is Hit => e.type === 'Hit' && by((e as Hit).attacker));
 
 /** The Hits of an Expert with `weapon` on an Expert with an Arming Sword, and the share of them its Head lands. */
-function headShare(weapon: string, extra: Partial<AiDifficulty>): number {
-  const all = [1, 2, 3, 4, 5, 6].flatMap((seed) => {
+function headShare(weapon: string, extra: Partial<AiDifficulty>, seeds = 6): number {
+  const all = Array.from({ length: seeds }, (_, k) => k + 1).flatMap((seed) => {
     const ais = [createAiController(repo, expert(extra)), createAiController(repo, expert())];
     return hitsOf(runControllers(repo, createInitialState(repo, seed, duelPlacements(2.5), [weapon, 'Arming Sword']), ais, 1800).events, (a) => a === 0);
   });
@@ -25,8 +25,9 @@ describe('AI: keeping the distance its Weapon\'s Head lands at (headKeep)', { ti
   it('an Expert lands most of its Hits with the Head, and without the knob most of a Halberd\'s with the shaft', () => {
     expect(headShare('Halberd', {})).toBeGreaterThan(0.6);
     expect(headShare('Halberd', { headKeep: 0 })).toBeLessThan(0.25);
-    expect(headShare('Sledge Hammer', {})).toBeGreaterThan(0.75);
-    expect(headShare('Sledge Hammer', { headKeep: 0 })).toBeLessThan(0.7);
+    // It lands few Hits a Match, so its share takes more of them to settle.
+    expect(headShare('Sledge Hammer', {}, 18)).toBeGreaterThan(0.75);
+    expect(headShare('Sledge Hammer', { headKeep: 0 }, 18)).toBeLessThan(0.7);
   });
 
   it('climbs with the tiers, and is off for Easy, Normal and Hard', () => {

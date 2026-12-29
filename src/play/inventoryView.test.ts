@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { canChangeInventory, gradeOneItem, createMatch, holdInventory, IDLE_INTENT, inDuel, MAX_TEAM_SIZE, stepMatch, type BuyRefusal, type DelverPhase, type FighterState, type Inventory, type Item, type MatchState } from '../sim';
+import { inventoryMods } from '../sim/inventory';
 import { floorOf } from '../sim/delver';
 import { flatFloors } from '../sim/delver/flat.testdata';
 import { loadTuningData, type TuningData } from '../tuning';
@@ -465,13 +466,20 @@ describe('a pickup\'s info (issue #159: see an item before picking it up)', () =
     expect(pickupInfoLines(tuning, 'consumable', 'Health Potion', 3)).toEqual(['Consumable', 'Drink: heals up to 300 HP']);
   });
 
-  it('gives a Weapon\'s base damage, and its Grade\'s extra damage', () => {
+  it('gives a Weapon\'s real damage beside its base, and its Grade\'s extra damage', () => {
     const weapon = tuning.weapons['Arming Sword']!;
     expect(pickupInfoLines(tuning, 'weapon', 'Quarterstaff', 1).slice(0, 2)).toEqual(['Weapon · 20 damage', expect.stringMatching(/^Whirlwind: .* · Leg sweep: a left or right swing to the legs knocks down$/)]);
     const [what, trait, words] = pickupInfoLines(tuning, 'weapon', 'Arming Sword', 2);
     expect(trait).toContain('Primed Blade');
-    expect(what).toBe(`Weapon · ${weapon.damage} damage`);
+    expect(what).toBe(`Weapon · ${Number((weapon.damage * 1.15).toFixed(1))} damage (base ${weapon.damage})`);
     expect(words).toContain('+15% damage (+2)');
+  });
+
+  it("shows the damage the character sheet does, for a Weapon with its own damage effect, a Grade and an enchantment", () => {
+    const item: Item = { name: 'Longsword', grade: 2, enchants: [{ name: 'Whetstone', grade: 2 }] };
+    const f = fighter({ weapons: [item], weapon: 0, relics: [] });
+    const sheet = characterSheet({ ...f, mods: inventoryMods(tuning, f.inventory!) }, tuning).find((s) => s.key === 'damage')!;
+    expect(pickupInfoLines(tuning, 'weapon', 'Longsword', 2, item.enchants)[0]).toBe(`Weapon · ${sheet.value} damage (base ${tuning.weapons.Longsword!.damage})`);
   });
 
   it('names the Special whose icon stands by the special move\'s line: a Weapon\'s own, else its kind\'s, and none for another item', () => {
@@ -652,7 +660,9 @@ describe('inventoryView: the Throwable slot (docs/plans/throwables.md, Stage 5)'
   it("labels a Throwable pickup as a Throwable, with its damage and rules", () => {
     expect(itemInfo(tuning, 'throwable', FUMA, 1)).toMatchObject({ kind: 'Throwable', damage: tuning.throwables[FUMA]!.damage });
     expect(itemInfo(tuning, 'relic', FUMA, 1)).toMatchObject({ kind: 'Throwable' });
-    expect(pickupInfoLines(tuning, 'throwable', SPEAR, 3)[0]).toBe(`Throwable · ${tuning.throwables[SPEAR]!.damage} damage`);
+    expect(pickupInfoLines(tuning, 'throwable', SPEAR, 1)[0]).toBe('Throwable · 20 damage');
+    expect(pickupInfoLines(tuning, 'throwable', SPEAR, 3)[0]).toBe('Throwable · 26 damage (base 20)');
+    expect(pickupInfoLines(tuning, 'throwable', FUMA, 2)[0]).toBe('Throwable · 34.5 damage (base 30)');
   });
 });
 
@@ -702,6 +712,7 @@ describe('a plain inventory, held outside a Run (ADR 0042)', () => {
     const perks = itemInfo(tuning, 'weapon', 'Longsword', 1).words;
     expect(perks).not.toBe('');
     expect(inventoryView(duelist, tuning)!.weapons[0]!.item!.lines).not.toContain(perks);
+    expect(inventoryView(duelist, tuning)!.weapons[0]!.item!.lines[0]).toBe(`Weapon · ${tuning.weapons.Longsword!.damage} damage`);
     const damage = characterSheet(duelist, tuning).find((s) => s.key === 'damage')!;
     expect(damage.value).toBe(String(tuning.weapons.Longsword!.damage));
     expect(damage.lines.join()).not.toMatch(/%/);

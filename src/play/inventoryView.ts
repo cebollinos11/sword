@@ -6,7 +6,7 @@
 import { bagOnly, EXIT_KEY, isKey, fits, buyRefusal, canChangeSlots, canUseConsumable, consumableCapacity, consumableHp, consumableOf, potionPour, combineWindow, combineItems, combineRefusal, enchantParts, enchantsOf, mainSlot, specialChoice, inDuel, isEnchant, itemAt, itemKind, placeItem, slotSizes, upgradeEffects, upgradeRank, wieldedItem, xpSpent, type BuyRefusal, type DelverPhase, type CombineRefusal, type FighterState, type InventoryCombine, type InventoryPlace, type InventoryRef, type Item, type ItemKind, type MatchState, type SlotArea } from '../sim';
 import { floorOf } from '../sim/delver';
 import { fullReveal } from '../sim/delver/reveal';
-import { scaleEffects } from '../sim/mods';
+import { foldMods, scaleEffects } from '../sim/mods';
 import { damageMultiplier, effectMultiplier, enchantCap, RELIC_MULTIPLIERS, throwableTuning, THROWING_DAGGERS, weaponByName, type ConsumableEffect, type Grade, type TuningData, type UpgradeTuning } from '../tuning';
 import { itemIcon, specialIcon, upgradeIcon } from './icons';
 import { consumableWords, relicCount, relicWords, sightWords, specialWords, weaponTrait } from './loot';
@@ -166,8 +166,13 @@ export interface ItemInfo {
   readonly kind: 'Weapon' | 'Relic' | 'Consumable' | 'Throwable' | 'Key';
   /** Its label (`itemLabel`): "Longsword +7", "Longsword +7 · 3/7 Relics", plain "Longsword" at Grade 1. */
   readonly label: string;
-  /** A Weapon's or a Throwable's base damage (`damage`, before its Grade); null for a Relic or Consumable. */
+  /** A Weapon's or a Throwable's base damage (Tuning Data's `damage`, before its Grade); null for a Relic or Consumable. */
   readonly damage: number | null;
+  /**
+   * The damage it really deals by itself: the base times its Grade's and, for a Weapon, its own effects' and enchantments' (as `inventoryMods` folds
+   * them); null as `damage` is. What else its holder has equipped is the character sheet's to count.
+   */
+  readonly realDamage: number | null;
   /** A Weapon's special move in words (`weaponTrait`); absent for any other item, empty for a Weapon without one. */
   readonly trait?: string;
   /** The Special `trait` names: the Weapon's own, or its kind's (`itemSpecial`). */
@@ -194,37 +199,49 @@ export function itemInfo(tuning: ItemTuning, kind: ItemKind, name: string, grade
   const label = itemLabel(name, grade, enchants.length);
   const damage = grade === 1 ? '' : `+${Math.round((damageMultiplier(grades, grade) - 1) * 100)}% damage (+${grade})`;
   // A Key (docs/plans/keys.md): what it unlocks.
-  if (kind === 'key' || isKey(name)) return { kind: 'Key', label, damage: null, words: name === EXIT_KEY ? 'Unlocks the Stairs past a beaten Boss' : "Opens a Prisoner Hall's cage", enchants: [] };
+  if (kind === 'key' || isKey(name)) return { kind: 'Key', label, damage: null, realDamage: null, words: name === EXIT_KEY ? 'Unlocks the Stairs past a beaten Boss' : "Opens a Prisoner Hall's cage", enchants: [] };
   // A Throwable in a Relic slot, on the floor or equipped (docs/plans/throwables.md, Stage 5): its rules, then its Grade damage as a Weapon's.
   if (kind === 'throwable' || (kind !== 'weapon' && name !== THROWING_DAGGERS && Object.hasOwn(tuning.throwables, name))) {
     const t = throwableTuning(tuning, name);
-    return { kind: 'Throwable', label, damage: t.damage, words: [throwableWords(tuning, name), damage].filter(Boolean).join(', '), enchants: [] };
+    return { kind: 'Throwable', label, damage: t.damage, realDamage: t.damage * damageMultiplier(grades, grade), words: [throwableWords(tuning, name), damage].filter(Boolean).join(', '), enchants: [] };
   }
   if (kind === 'weapon') {
     const weapon = weaponByName(tuning, name);
-    const effects = relicWords(scaleEffects(weapon.loot?.effects ?? {}, effectMultiplier(grades, grade)));
+    const own = scaleEffects(weapon.loot?.effects ?? {}, effectMultiplier(grades, grade));
+    const relics = enchants.map((e) => ({ effects: scaleEffects(tuning.relics.find((r) => r.name === e.name)?.effects ?? {}, effectMultiplier(grades, e.grade)) }));
+    const realDamage = weapon.damage * foldMods([{ effects: own }, ...relics, { effects: { damage: damageMultiplier(grades, grade) } }]).damage;
     const room = enchantCap(grade) - enchants.length;
     const lines = [...enchants.map((e) => enchantLine(tuning, e)), ...(room > 0 && enchants.length > 0 ? [`Room for ${room} more enchantment${room === 1 ? '' : 's'}`] : [])];
-    const own = itemSpecial(tuning, kind, name, special);
-    return { kind: 'Weapon', label, damage: weapon.damage, trait: weaponTrait({ ...weapon, special: own }), ...(own !== undefined && { special: own }), words: [effects, damage].filter(Boolean).join(', '), enchants: lines };
+    const move = itemSpecial(tuning, kind, name, special);
+    return { kind: 'Weapon', label, damage: weapon.damage, realDamage, trait: weaponTrait({ ...weapon, special: move }), ...(move !== undefined && { special: move }), words: [relicWords(own), damage].filter(Boolean).join(', '), enchants: lines };
   }
   const consumable = tuning.consumables.find((c) => c.name === name);
-  if (consumable) return { kind: 'Consumable', label, damage: null, words: consumableWords(consumable.effect, consumableCapacity(tuning, { name, grade })), enchants: [] };
+  if (consumable) return { kind: 'Consumable', label, damage: null, realDamage: null, words: consumableWords(consumable.effect, consumableCapacity(tuning, { name, grade })), enchants: [] };
   const relic = tuning.relics.find((r) => r.name === name);
   const words = relic ? [relicWords(scaleEffects(relic.effects, effectMultiplier(grades, grade))), sightWords(relic.sees)].filter(Boolean).join(', ') : '';
-  return { kind: 'Relic', label, damage: null, words, enchants: [] };
+  return { kind: 'Relic', label, damage: null, realDamage: null, words, enchants: [] };
 }
 
 /** Which of `pickupInfoLines` is a Weapon's special move, when it has a Special (`itemSpecial`): its icon stands by that line. */
 export const TRAIT_LINE = 1;
 
+/** A number of damage: at most one decimal, as on the character sheet. */
+const damageNumber = (n: number): string => String(Number(n.toFixed(1)));
+
+/** An item's damage in words: "34.5 damage (base 30)", or plain "30 damage" when nothing of its own (or, `perks` false, nothing that counts) changes it. */
+function damageWords({ damage, realDamage }: ItemInfo, perks: boolean): string {
+  if (damage === null || realDamage === null) return '';
+  const [base, real] = [damageNumber(damage), damageNumber(perks ? realDamage : damage)];
+  return real === base ? `${base} damage` : `${real} damage (base ${base})`;
+}
+
 /**
- * The lines a pickup's floating label shows under its name, so a Player can weigh an item before stepping on it: what it is (its kind, a Weapon's base damage), a Weapon's special move, then what it does, when it does anything.
+ * The lines a pickup's floating label shows under its name, so a Player can weigh an item before stepping on it: what it is (its kind, a Weapon's or Throwable's damage, `damageWords`), a Weapon's special move, then what it does, when it does anything.
  * `perks` false: a Weapon in a plain inventory, whose own effects do not count (ADR 0042), so they are not listed.
  */
 export function pickupInfoLines(tuning: ItemTuning, kind: ItemKind, name: string, grade: Grade, enchants: readonly Item[] = [], special?: string, perks = true): string[] {
   const info = itemInfo(tuning, kind, name, grade, enchants, special);
-  const what = [info.kind, info.damage === null ? '' : `${info.damage} damage`].filter(Boolean).join(' · ');
+  const what = [info.kind, damageWords(info, perks)].filter(Boolean).join(' · ');
   return [what, ...(info.trait ? [info.trait] : []), ...(info.words && (perks || kind !== 'weapon') ? [info.words] : []), ...info.enchants];
 }
 

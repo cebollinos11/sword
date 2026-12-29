@@ -20,4 +20,4 @@ A Run's AI allies and its freed Prisoner had fixed gear all Run, while the Playe
 
 - AI allies start slightly stronger: the Weapon picked for them now gives its Delver effects.
 - XP spent on an ally is recorded on the Player who paid (`Inventory.gifted`), as the ally may be gone.
-- `PROTOCOL_VERSION` 102: an older build cannot join a newer one.
+- `PROTOCOL_VERSION` 103: an older build cannot join a newer one.

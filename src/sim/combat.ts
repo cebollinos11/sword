@@ -16,7 +16,7 @@
  */
 import { wallCrossing } from './ground';
 import { shieldFrame } from './shield';
-import { hasShield, isHeavyBlow, isHeavyHit, sizedTuning, spinUpSpeed, throwableTuning, weaponByName, type ArenaGeometry, type CastDash, type CastShock, type HitZone, type ProjectileTuning, type TuningData, type WeaponTuning } from '../tuning';
+import { hasShield, isHeavyBlow, isHeavyHit, projectileTuning, sizedTuning, spinUpSpeed, throwableTuning, weaponByName, type ArenaGeometry, type CastDash, type CastShock, type HitZone, type ProjectileTuning, type TuningData, type WeaponTuning } from '../tuning';
 import { secondsToTicks, TICK_SECONDS } from './constants';
 import { canBeStruck, inDuel } from './duel';
 import { LODGE_TICKS } from './actions/attack';
@@ -26,13 +26,13 @@ import type { Emit } from './events';
 import { hitZoneCapsules, type HitCapsule } from './hitZones';
 import { IDLE_INTENT, mirrorDirection, type Direction, type Intent } from './intent';
 import { bareMods } from './inventory';
-import { daggerCapacity, fighterTuning, kickPushOf, knockdownTakenOf, modsOf, type Mods, type StoredMods } from './mods';
+import { daggerCapacity, fighterTuning, kickPushOf, knockdownTakenOf, modsOf, type StoredMods } from './mods';
 import { armoured, spendPoise } from './poise';
 import { createRng, nextFloat } from './rng';
 import { followMotion, playbackTargets, upperBody } from './motion';
 import { fighterPose, withPose } from './pose';
 import { startSlide } from './slide';
-import { effectOn } from './special';
+import { effectOn, specialShare } from './special';
 import type { Airborne, AttackAction, DaggerState, FighterState, Hand, Slow, StaggerCause, WhirlwindAction } from './state';
 import type { BladeTransform } from './skeleton';
 import { apart, bladeSamples, boxOf, boxOfCapsules, closestSegmentSegment, sweepContact, type Box, type Capsule } from './sweep';
@@ -413,9 +413,14 @@ function flightAlong(velocity: Vec3, thrower: FighterState, defender: FighterSta
 /**
  * What a Hit of `kind` on a Hit Zone does before its victim's own armour: a Throwable's times the Zone's multiplier and its thrower's `daggerDamage`. A wave is
  * the swing's (its thrower's `damage`), and does the same wherever it lands: which Zone it met is only its victim's height.
+ * What a Special sent (one of `projectiles`) does its thrower's `specialShare` of it.
  */
-export const flightDamage = (kind: ProjectileTuning, zone: HitZone, { damage, daggerDamage }: Pick<Mods, 'damage' | 'daggerDamage'>, tuning: TuningData): number =>
-  kind.damage * (kind.arc ? damage : tuning.hitZones[zone].multiplier * daggerDamage);
+export function flightDamage(name: string | undefined, zone: HitZone, thrower: FighterState, tuning: TuningData): number {
+  const kind = projectileTuning(tuning, name);
+  const { damage, daggerDamage } = modsOf(thrower);
+  const share = name !== undefined && name in tuning.projectiles ? specialShare(thrower, tuning) : 1;
+  return kind.damage * share * (kind.arc ? damage : tuning.hitZones[zone].multiplier * daggerDamage);
+}
 
 /**
  * Apply this Tick's Throwable contacts, all judged against the pre-resolution `fighters` (who was Blocking), each by its kind's rules
@@ -489,7 +494,7 @@ export function resolveDaggers(
       continue;
     }
     const absorbed = absorbs(defender, tuning);
-    const damage = absorbed ? 0 : flightDamage(kind, c.zone, modsOf(thrower), tuning) * modsOf(defender).damageTaken;
+    const damage = absorbed ? 0 : flightDamage(d.kind, c.zone, thrower, tuning) * modsOf(defender).damageTaken;
     emit({ type: 'DaggerHit', ...tagged, thrower: d.owner, defender: c.defender, zone: c.zone, point: c.point, damage, travel: d.velocity, ...(absorbed && { absorbed }) });
     // An invulnerable one stops it as any body does, and feels nothing: no Slow, Stagger or Knockdown.
     if (absorbed) continue;
@@ -549,7 +554,7 @@ export function caughtInBlast(before: readonly FighterState[], out: FighterState
   const [dx, dz] = flat > 1e-3 ? [x / flat, z / flat] : [ax, az];
   const absorbed = absorbs(defender, tuning);
   const mods = modsOf(thrower);
-  const damage = absorbed ? 0 : (zone === null ? kind.blast!.damage * mods.daggerDamage : flightDamage(kind, zone, mods, tuning)) * modsOf(defender).damageTaken;
+  const damage = absorbed ? 0 : (zone === null ? kind.blast!.damage * mods.daggerDamage : flightDamage(d.kind, zone, thrower, tuning)) * modsOf(defender).damageTaken;
   const travel = zone === null ? { x: dx * kind.speed, y: 0, z: dz * kind.speed } : d.velocity;
   emit({ type: 'DaggerHit', ...(d.kind === undefined ? {} : { kind: d.kind }), thrower: d.owner, defender: i, zone: zone ?? 'torso', point, damage, travel, ...(zone === null && { splash: true as const }), ...(absorbed && { absorbed }) });
   if (absorbed) return;
@@ -843,8 +848,8 @@ function dropChain(f: FighterState): FighterState {
 /**
  * A Whirlwind's blade meets a Fighter (ADR 0029). Blocked (the Block rule, as for a swing in the Whirlwind's Direction): no damage, the Block
  * Impact at the Weapon's reference speed (a Block Break as usual), else the defender is pushed back `whirlwind.blockSlide`; the spinner is not
- * Staggered. A teammate: no damage, a Stagger (not in Knockdown) and a push aside, off the heading's line, `whirlwind.allySlide`. An enemy: half
- * a Hit's damage (`whirlwind.damageFactor`, the Hit Zone and the `mods` as ever) and a Knockdown pushed `whirlwind.knockdownSlide` away (a Fighter
+ * Staggered. A teammate: no damage, a Stagger (not in Knockdown) and a push aside, off the heading's line, `whirlwind.allySlide`. An enemy: a
+ * Hit's damage (times `whirlwind.damageFactor`, the Hit Zone and the `mods` as ever) and a Knockdown pushed `whirlwind.knockdownSlide` away (a Fighter
  * already down is pushed again, its Knockdown not restarted); never a Heavy Blow, and the blade is not lodged. Every outcome adds the defender
  * to the spinner's hit set for that turn.
  */
@@ -884,7 +889,7 @@ function resolveWhirlwindContact(before: readonly FighterState[], out: FighterSt
   } else {
     const { zone, onHead: head } = c;
     const m = modsOf(attacker);
-    const damage = absorbed ? 0 : hitDamage(tuning, weapon, zone, bladeSpeed, head) * whirlwind.damageFactor * m.damage * modsOf(defender).damageTaken;
+    const damage = absorbed ? 0 : hitDamage(tuning, weapon, zone, bladeSpeed, head) * whirlwind.damageFactor * specialShare(attacker, tuning) * m.damage * modsOf(defender).damageTaken;
     emit({ type: 'Hit', attacker: a, defender: d, direction, zone, point, bladeSpeed, head, heavy: false, damage, blade, travel, whirlwind: true, ...(absorbed && { absorbed }) });
     const hurt = out[d]!;
     const wounded = wound(hurt, damage, tuning);
@@ -1008,7 +1013,7 @@ export function runThrough(before: readonly FighterState[], out: FighterState[],
   const attacker = before[a]!;
   const defender = before[d]!;
   const absorbed = absorbs(defender, tuning);
-  const damage = absorbed ? 0 : dash.damage * modsOf(attacker).damage * modsOf(defender).damageTaken;
+  const damage = absorbed ? 0 : dash.damage * specialShare(attacker, tuning) * modsOf(attacker).damage * modsOf(defender).damageTaken;
   const travel = { x: Math.sin(attacker.facing), y: 0, z: Math.cos(attacker.facing) };
   emit({ type: 'Hit', attacker: a, defender: d, direction: 'Thrust', zone: 'torso', point, bladeSpeed: speed, head: true, heavy: false, damage, blade: { hilt: attacker.blade.hilt, tip: attacker.blade.tip }, travel, dash: true, ...(absorbed && { absorbed }) });
   if (absorbed) return;
@@ -1032,7 +1037,7 @@ export function felledByShock(before: readonly FighterState[], out: FighterState
   const attacker = before[a]!;
   const defender = before[d]!;
   const absorbed = absorbs(defender, tuning);
-  const damage = absorbed ? 0 : shock.damage * modsOf(attacker).damage * modsOf(defender).damageTaken;
+  const damage = absorbed ? 0 : shock.damage * specialShare(attacker, tuning) * modsOf(attacker).damage * modsOf(defender).damageTaken;
   const point = { x: defender.position.x, y: defender.y, z: defender.position.z };
   emit({ type: 'ShockHit', attacker: a, defender: d, point, damage, ...(absorbed && { absorbed }) });
   if (absorbed) return;

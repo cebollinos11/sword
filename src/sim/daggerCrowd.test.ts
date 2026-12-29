@@ -17,8 +17,9 @@ import { warbandUnaware } from './warbandAware';
 import { flatFloors } from './delver/flat.testdata';
 import { createMatch, stepMatch, type MatchState } from './match';
 import type { SimEvent } from './events';
+import { wholeSpecials } from './wholeSpecials.testdata';
 
-const tuning = flatFloors(loadTuningData());
+const tuning = flatFloors(wholeSpecials(loadTuningData()));
 const TIMEOUT = 120_000;
 
 /** Floor 1 of Run 1 with its Crowd deployed, the party's one Fighter at the Entrance, the rest of the Pool unbound. */

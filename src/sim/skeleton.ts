@@ -323,15 +323,37 @@ export function armTrail(up: number, ahead: number, reach: number): number {
 }
 
 /**
+ * Which way a one-handed Weapon's elbow bends while its hand is raised over the shoulder (torso-local, the off arm's its mirror): forward and
+ * out, so the forearm cocks back over the shoulder. `ONE_HANDED_POLE`, made for a hand below the shoulder, would point the elbow out to the side and back.
+ */
+export const RAISED_POLE: Vec3 = { x: 0.5, y: -0.3, z: 1 };
+
+/** An arm starts to count as raised once its hand is this share of its shoulder-to-hand distance above the shoulder, and wholly does by `RAISE_FULL`. */
+const RAISE_FROM = 0.3;
+const RAISE_FULL = 0.8;
+
+/** 0..1: how far an arm is raised, its hand `up` (m, along the torso) of its shoulder and `reach` from it. Never of an arm that trails (`armTrail`). */
+export function armRaise(up: number, reach: number): number {
+  if (reach < 1e-9) return 0;
+  return Math.min(1, Math.max(0, (up / reach - RAISE_FROM) / (RAISE_FULL - RAISE_FROM)));
+}
+
+/**
  * The Fighter-local pole of an arm reaching by (`dx`, `dy`, `dz`) from its shoulder, on a spine leaned and twisted as `spine` takes it:
- * `pole` (`side` 1 for the sword arm, -1 its mirror), giving way to `TRAILING_POLE` as the arm trails. Left in `out*`.
+ * `pole` (`side` 1 for the sword arm, -1 its mirror), giving way to `TRAILING_POLE` as the arm trails and, for `ONE_HANDED_POLE`, to
+ * `RAISED_POLE` as it is raised. Left in `out*`.
  */
 function armPole(pole: Vec3, side: number, dx: number, dy: number, dz: number, cl: number, sl: number, ct: number, st: number): void {
   // The reach along the torso's own axes: `spine` undone.
   const z1 = dx * st + dz * ct;
-  const trail = armTrail(dy * cl + z1 * sl, z1 * cl - dy * sl, Math.sqrt(dx * dx + dy * dy + dz * dz));
-  if (trail === 0) spine(side * pole.x, pole.y, pole.z, cl, sl, ct, st);
-  else spine(side * (pole.x + (TRAILING_POLE.x - pole.x) * trail), pole.y + (TRAILING_POLE.y - pole.y) * trail, pole.z + (TRAILING_POLE.z - pole.z) * trail, cl, sl, ct, st);
+  const up = dy * cl + z1 * sl;
+  const reach = Math.sqrt(dx * dx + dy * dy + dz * dz);
+  const trail = armTrail(up, z1 * cl - dy * sl, reach);
+  const raise = pole === ONE_HANDED_POLE ? armRaise(up, reach) : 0;
+  const to = trail > 0 ? TRAILING_POLE : RAISED_POLE;
+  const share = trail > 0 ? trail : raise;
+  if (share === 0) spine(side * pole.x, pole.y, pole.z, cl, sl, ct, st);
+  else spine(side * (pole.x + (to.x - pole.x) * share), pole.y + (to.y - pole.y) * share, pole.z + (to.z - pole.z) * share, cl, sl, ct, st);
 }
 
 /** `v` leaned (about x, cosine `cl` and sine `sl`) and then twisted (about y, `ct` and `st`), as the spine turns it: left in `out*`. */

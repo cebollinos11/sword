@@ -14,7 +14,7 @@ import { GLTFExporter } from 'three/examples/jsm/exporters/GLTFExporter.js';
 import type { DraftMap } from '../map/compile';
 import { surfaceHeight, surfacesAt } from '../sim';
 import { brushLook, groundOf, HAZARD_LOOKS, MAP_MODEL_ROOT, MATERIAL_LOOKS, materialOf, type MaterialLook } from '../mapEditor/look';
-import { brushPolygon, enclosureEdges, enclosureTop, inEnclosure, isFree, isFreeRamp, rampHeight, roomPieces, segmentCorners, type Brush, type EnclosureBrush, type MapSource, type RailBrush, type RampBrush, type RectRamp, type WallBrush } from '../map/source';
+import { brushPolygon, enclosureEdges, enclosureTop, inEnclosure, isFree, isFreeRamp, rampHeight, roomPieces, segmentCorners, type BlockBrush, type Brush, type EnclosureBrush, type MapSource, type RailBrush, type RampBrush, type RectRamp, type WallBrush } from '../map/source';
 import type { Vec2 } from '../sim';
 import { stairCount, STEP_RISE, type WallSegment } from '../tuning';
 import { MeshBuckets } from './meshBuckets';
@@ -449,13 +449,69 @@ function wedgeBottom(draft: DraftMap, r: RampBrush, p: THREE.Vector3, q: THREE.V
   return low - BELOW;
 }
 
+/** What draws a Block in place of `mapModel`'s box, by Brush id: a `room`'s Blender model, which may be seen into (a barred cell), or a kit's `pillar`, which stands on the highest floor beside it. */
+export type DressedBlocks = ReadonlyMap<string, 'room' | 'pillar'>;
+
+/**
+ * What lies under a dressed Block. The compiler lays no floor under a Block and stands no face against one, as its box hides both; what draws a dressed one need not.
+ * A room's gets the lowest floor beside it, carried on under it, and the sides of what stands higher or lower round it. A pillar gets a base, from the lowest floor beside it up to the
+ * highest, where its foot stands (`Reader.floorsAround`): a pit's rim. Render only, and not for the camera, which the whole Block stops.
+ */
+function underBlock(buckets: MeshBuckets, draft: DraftMap, b: BlockBrush, kind: 'room' | 'pillar', look: MaterialLook, lookOf: (id: string) => MaterialLook, slab: (id: string, y: number) => boolean): void {
+  const { map, arena } = draft;
+  const { x0, z0, x1, z1 } = b.rect;
+  /** The floors at (x, z) under the Block's top, lowest first. */
+  const floorsAt = (x: number, z: number) =>
+    surfacesAt(arena, x, z)
+      .filter((j) => !map.walk[j]!.roof && !map.walk[j]!.abyss)
+      .map((j) => ({ y: surfaceHeight(arena, j, x, z), id: draft.surfaceBrush[j]!, deadly: !!(map.walk[j]!.lava || map.walk[j]!.water) }))
+      .filter((f) => f.y < b.top - 1)
+      .sort((p, q) => p.y - q.y);
+  const lowest = <T extends { readonly y: number }>(list: readonly T[]): T | undefined => list.reduce<T | undefined>((a, f) => (!a || f.y < a.y ? f : a), undefined);
+  const corners = [{ x: x0, z: z0 }, { x: x1, z: z0 }, { x: x1, z: z1 }, { x: x0, z: z1 }];
+  const lay = (as: MaterialLook, y: number) => buckets.polygon(as, corners.map((c) => ({ x: c.x, y, z: c.z })).reverse());
+  if (kind === 'pillar') {
+    const [cx, cz] = [(x0 + x1) / 2, (z0 + z1) / 2];
+    // As far out as the kit looks for the floor it stands the pillar on.
+    const [rx, rz] = [(x1 - x0) / 2 + 0.3, (z1 - z0) / 2 + 0.3];
+    const beside = [[rx, 0], [-rx, 0], [0, rz], [0, -rz]].flatMap(([dx, dz]) => floorsAt(cx + dx!, cz + dz!));
+    const low = lowest(beside);
+    if (!low) return;
+    const high = beside.reduce((a, f) => (f.y > a.y ? f : a));
+    if (high.y > low.y + LEVEL_EPS) buckets.box(look, x0, low.y - BELOW, z0, x1, high.y, z1);
+    else if (!high.deadly) lay(lookOf(high.id), high.y);
+    return;
+  }
+  // The solid floor along each side, in pieces.
+  const pieces = corners.flatMap((p, k) => {
+    const q = corners[(k + 1) % 4]!;
+    const len = Math.hypot(q.x - p.x, q.z - p.z);
+    const n = Math.max(1, Math.round(len / BANK_PIECE));
+    const [ox, oz] = [((q.z - p.z) / len) * BANK_PROBE, (-(q.x - p.x) / len) * BANK_PROBE];
+    const at = (t: number) => ({ x: p.x + (q.x - p.x) * t, z: p.z + (q.z - p.z) * t });
+    return Array.from({ length: n }, (_, m) => {
+      const c = at((m + 0.5) / n);
+      const floor = floorsAt(c.x + ox, c.z + oz).find((f) => !slab(f.id, f.y));
+      return { a: at(m / n), b: at((m + 1) / n), floor };
+    });
+  });
+  const ground = lowest(pieces.flatMap((p) => (p.floor && !p.floor.deadly ? [p.floor] : [])));
+  if (!ground) return;
+  lay(lookOf(ground.id), ground.y);
+  for (const { a, b: c, floor } of pieces) {
+    if (!floor || Math.abs(floor.y - ground.y) < LEVEL_EPS) continue;
+    const [lo, hi] = floor.y > ground.y ? [ground.y, floor.y] : [floor.y, ground.y];
+    buckets.quad(sideLook(lookOf(floor.y > ground.y ? floor.id : ground.id)), { ...a, y: lo }, { ...c, y: lo }, { ...c, y: hi }, { ...a, y: hi });
+  }
+}
+
 /**
  * The model of `source` as compiled (`draft`, from `compileDraft(source, …)`): a group of one mesh per material, the torches' lights, and its sky.
  * The Blocks named in `hidden` (Brush ids) are not drawn, nor the Walls they stand: something else draws them (a Delver Floor's cage, as bars). Nor are
- * those in `dressed` (a room's Blender model or a theme's kit draws them, `roomArt.ts`, `kitModel.ts`), but they still stop the camera. `deadly`: what lava's floor is drawn as (a castle's pits, `themeLook.ts`);
+ * those in `dressed` (a room's Blender model or a theme's kit draws them, `roomArt.ts`, `kitModel.ts`), but they still stop the camera, and what their boxes would hide is laid (`underBlock`). `deadly`: what lava's floor is drawn as (a castle's pits, `themeLook.ts`);
  * `surface`: the height it is drawn at (burning oil's), which stops no camera.
  */
-export function mapModel(source: MapSource, draft: DraftMap, hidden: ReadonlySet<string> = new Set(), dressed: ReadonlySet<string> = new Set(), deadly: MaterialLook = HAZARD_LOOKS.lava, surface: (x: number, z: number, y: number) => number = (_x, _z, y) => y): THREE.Group {
+export function mapModel(source: MapSource, draft: DraftMap, hidden: ReadonlySet<string> = new Set(), dressed: DressedBlocks = new Map(), deadly: MaterialLook = HAZARD_LOOKS.lava, surface: (x: number, z: number, y: number) => number = (_x, _z, y) => y): THREE.Group {
   const buckets = new MeshBuckets();
   // What the camera stops at (`cameraSolidsOf`), laid beside the meshes.
   const solid = new MeshBuckets();
@@ -620,7 +676,14 @@ export function mapModel(source: MapSource, draft: DraftMap, hidden: ReadonlySet
   });
 
   for (const b of source.brushes) {
-    if (b.kind === 'block' && dressed.has(b.id)) solid.box(MATERIAL_LOOKS.stone, b.rect.x0, Math.min(-BELOW, source.levels[0]! - BELOW), b.rect.z0, b.rect.x1, b.top, b.rect.z1);
+    const by = dressed.get(b.id);
+    if (b.kind === 'block' && by) {
+      solid.box(MATERIAL_LOOKS.stone, b.rect.x0, Math.min(-BELOW, source.levels[0]! - BELOW), b.rect.z0, b.rect.x1, b.top, b.rect.z1);
+      underBlock(buckets, draft, b, by, brushLook(b, source), lookOf, (id, y) => {
+        const o = brushes.get(id);
+        return !!o && isSlab(o, y);
+      });
+    }
     if (!brushes.has(b.id)) continue;
     const look = brushLook(b, source);
     // A Block from its floor (the map's lowest level: a Block stands only on a map of one) or the Simulation's -1 m, whichever is lower, to its top.

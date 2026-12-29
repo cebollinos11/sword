@@ -1,5 +1,7 @@
 # Whirlwind (spinning AOE move): staged implementation plan
 
+> Since 2026-12-29 `damageFactor` is 1, not 0.5 or 0.7: a standing enemy is met three or four times in a Spin, 60 to 80 HP with the Quarterstaff, enough to kill an average one.
+
 > Every stage first reads: this file, `CONTEXT.md` (**Whirlwind**, **Kick**, **Knockdown**, **Block**, **Stagger**), `docs/adr/` (0001, 0002, 0007, 0012, 0026, 0027, **0029**), and the files that stage names.
 > A stage ends only when `npm test` passes and the work is committed. Before finishing, tick the stage's box in **Progress** and add notes for later stages.
 > **Status:** Stages 1-5 done: the Whirlwind is playable, reads, and Skilled/Expert AIs use and answer it. Stage 6 (the Flail) needs its design interview first.

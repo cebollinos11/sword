@@ -31,7 +31,7 @@ A Player manages the inventory and equipment of the friendly AI Fighters of a Ru
 
 ## How it is built
 
-- **Intent**: `InventoryRef.of` names whose slot a `place` or `use` means (absent: one's own); `wieldFor` and `buyFor` name the ally a `wield` or `buy` is for. `PROTOCOL_VERSION` 102.
+- **Intent**: `InventoryRef.of` names whose slot a `place` or `use` means (absent: one's own); `wieldFor` and `buyFor` name the ally a `wield` or `buy` is for. `PROTOCOL_VERSION` 103.
 - **Simulation**: `src/sim/allyItems.ts` (`managesAlly`, `manageAllies`, `dropAll`), called by `delverRun.ts` after each Player's own moves. `handOver` in `inventory.ts` moves one Item between two Fighters. `Inventory.born` holds a Companion's Mods and max HP by birth, folded first by `inventoryMods`.
 - **AI**: `potionAsked` in `src/controllers/allyAi.ts`.
 - **Screen**: `src/play/allyView.ts` (who is listed, and which drags the Simulation would take, with the reason when not) and `InventoryScreen`.

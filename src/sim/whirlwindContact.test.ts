@@ -8,8 +8,9 @@ import { swordWhirls } from './whirlwindWeapons.testdata';
 import { createInitialState, hashState, IDLE_INTENT, step, whirlwindTimings, type BlockEvent, type FighterState, type HitEvent, type Intent, type SimEvent, type SimState } from './index';
 import { hitDamage, resolveContacts, type BladeContact } from './combat';
 import { startBlockImpact } from './actions';
+import { wholeSpecials } from './wholeSpecials.testdata';
 
-const base = swordWhirls(loadTuningData(), 'Longsword', 'Sledge Hammer', 'Halberd');
+const base = swordWhirls(wholeSpecials(loadTuningData()), 'Longsword', 'Sledge Hammer', 'Halberd');
 const t = whirlwindTimings(base);
 const corner = (x: number, z: number) => ({ x, y: 0, z });
 const point3 = (x: number, y: number, z: number) => ({ x, y, z });

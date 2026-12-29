@@ -171,6 +171,30 @@ describe('the Delver pilot', { timeout: 60_000 }, () => {
       expect(pilot().intent(withPickups([{ ...near, taken: true }]), 0)).toEqual(route);
     });
 
+    // Two about as far off, whose ways led opposite ways, had it turn on the spot for ever (the Companion's Run `gen:greybox:17`, Floor 2, 2026-12-29).
+    it('keeps to the pickup it chose though another comes nearer, until that is gone or a fight takes it elsewhere', () => {
+      const [a, b] = [{ ...lying(0, 0, 0), at: { x: self.position.x, y: self.y, z: self.position.z + 6 } }, { ...lying(1, null, 0), at: { x: self.position.x, y: self.y, z: self.position.z - 6.1 } }];
+      // A step toward b, so that b is the nearer now.
+      const nudged = (d: ReturnType<typeof withPickups>) => ({ ...d, fighters: d.fighters.map((f, i) => (i === 0 ? { ...f, position: { x: f.position.x, z: f.position.z - 0.5 } } : f)) });
+      const going = (pilot: Controller) => (pilot.save!() as { loot: number }).loot;
+      const pilot = createDelverPilot(tuning);
+      const first = pilot.intent(withPickups([a, b]), 0);
+      expect(going(pilot)).toBe(0);
+      expect(pilot.intent(nudged(withPickups([a, b])), 0).move.z * first.move.z).toBeGreaterThan(0);
+      expect(going(pilot)).toBe(0);
+      const saved = structuredClone(pilot.save!());
+      pilot.intent(nudged(withPickups([{ ...a, taken: true }, b])), 0);
+      expect(going(pilot)).toBe(1);
+      // Its choice is in its memory, so a Rollback gives the same Intents.
+      pilot.load!(saved);
+      expect(going(pilot)).toBe(0);
+      const near = nudged(withPickups([a, b]));
+      pilot.intent({ ...near, fighters: near.fighters.map((f, i) => (i === 3 ? { ...f, benched: undefined, hp: f.maxHp, position: { x: self.position.x + 3, z: self.position.z }, y: self.y } : f)) }, 0);
+      expect(going(pilot)).toBe(-1);
+      pilot.intent(near, 0);
+      expect(going(pilot)).toBe(1);
+    });
+
     it('ignores another Player\'s pickup and one it has no room for', () => {
       expect(createDelverPilot(tuning).intent(withPickups([lying(0, 1, 0)]), 0)).toEqual(route);
       const { weapons, bag } = tuning.dungeon.inventory;
