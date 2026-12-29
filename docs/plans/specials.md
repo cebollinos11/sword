@@ -1,6 +1,6 @@
 # Specials: one for every Weapon, any for any Weapon
 
-> Since 2026-12-29 the Specials that strike are meant to kill an average enemy (60 damage). An AI's (any Fighter without Rage) does `aiDamage` (0.5) of the numbers below: an AI's Special is free, and a Player should survive it. The effects last a Player twice as long as below (Flurry 10 s, Life Link 16, Aegis 8, Hellfire 16), and an AI as long as before (`aiSeconds` 0.5).
+> Since 2026-12-29 the Specials that strike are meant to kill an average enemy (60 damage), the Fan of Knives only if all three rounds land in full. An AI's (any Fighter without Rage) does `aiDamage` (0.5) of the numbers below: an AI's Special is free, and a Player should survive it. The effects last a Player twice as long as below (Flurry 10 s, Life Link 16, Aegis 8, Hellfire 16), and an AI as long as before (`aiSeconds` 0.5).
 
 Every Weapon gets its own Special (Q / R1, paid for with Rage: docs/plans/rage.md). Which Weapon has which is Tuning Data only, so the design can change
 without code.
@@ -77,7 +77,7 @@ Sketch (numbers are first guesses):
     "Aegis":          { "kind": "effect", "cost": 50, "seconds": 4, "invulnerable": true },
     "Hellfire":       { "kind": "effect", "cost": 50, "seconds": 8, "unblockable": true, "fullSpinUp": true },
     "Earthshaker":    { "kind": "cast", "cost": 50, "motion": "Earthshaker", "shock": { "radius": 4, "damage": 10, "height": 0.5 } },
-    "Fan of Knives":  { "kind": "cast", "cost": 50, "motion": "FanThrow", "shots": { "projectile": "Fan Knife", "count": 5, "spread": 60, "rounds": 3, "roundTicks": 15 } },
+    "Fan of Knives":  { "kind": "cast", "cost": 50, "motion": "FanThrow", "shots": { "projectile": "Fan Knife", "count": 5, "spread": 60, "rounds": 3, "roundTicks": 23 } },
     "Suplex":         { "kind": "hold", "cost": 50, "motion": "Suplex", "by": "hands", "reach": 1.1, "arc": 45, "lunge": 0.5, "walk": 0.35, "carrySeconds": 3, "throwForward": 5, "throwUp": 3, "landDamage": 20 },
     "Hook and Fling": { "kind": "hold", "cost": 50, "motion": "Hook", "by": "weapon", "reach": 2.2, "arc": 35, "lunge": 0, "walk": 0.4, "carrySeconds": 0, "throwForward": -4, "throwUp": 2, "landDamage": 25 }
   }
@@ -130,7 +130,7 @@ the warning is never shorter. An AI begins one standing or in a Jump: it
 leaps at an enemy the slam would not reach from where it stands (or at more of them), and now and then at one it would, and comes down with it (`leapSlam`,
 `src/controllers/ai/special.ts`). It reads where and when a jumper's comes down.
 
-**Fan of Knives.** Three rounds (`rounds`) a quarter of a second apart (`roundTicks`), each five projectiles at even angles across the spread, thrown where its wielder aims by then, like
+**Fan of Knives.** Three rounds (`rounds`) about 0.38 s apart (`roundTicks`, 23), each five projectiles at even angles across the spread, thrown where its wielder aims by then, like
 Throwing Daggers but not taken from the Fighter's own. One Block raised as the first round leaves stops all three; a Stagger, a Knockdown or a Disarm stops the rounds still to come. They are a kind of
 their own ("Fan Knife"), never offered as a Throwable, with their own damage and Slow (a dagger's nearly stops its victim for 3 s, too much for five enemies at once).
 A Player's crosshair on no enemy still says which way the fan flies, but it is thrown at the chest height of the nearest enemy within it, or level (`fanVelocity`, `src/sim/dagger.ts`): on the
@@ -242,7 +242,7 @@ Result:
   blade, which passes Walls.) A blow on the wielder on the same Tick Trades with it. Whom it throws can start Chain Knockdowns, the wielder's.
 - **Jumping it:** 42 Ticks (0.7 s) from the press to the moment. A Jump pressed 11 to 34 Ticks after the press clears it, tapped or held, with every Weapon; the last safe one is 8 Ticks before the moment. Someone who takes
   15 Ticks to react has 19 left. A panic jump in the first 10 lands too soon.
-- **The knives:** at most `perVictim` (2) of a round meet one Fighter, Hit or Blocked, so point blank a round is 24 HP, not 60; the rest stop at its body. 12 HP (8 until 2026-12-29), and a Slow of its own (0.6 for 1.5 s, `SlowState.factor`) that never weakens a stronger one.
+- **The knives:** at most `perVictim` (1) of a round meets one Fighter, Hit or Blocked, so point blank a round is 20 HP, not 100, and all three 60; the rest stop at its body. 20 HP (8 until 2026-12-29), and a Slow of its own (0.6 for 1.5 s, `SlowState.factor`) that never weakens a stronger one.
   Blocked as Throwing Daggers are. (No Homing at first, and one round; since then three that home a little.) No pickups, none of the Fighter's Throwables spent. Soldiers in the Crowd are hit too, with no cap.
 - **Rage earned:** none, by either's Hits or kills.
 - **Motions:** `Earthshaker` and `FanThrow` with variants per Grip, from `tools/cast-motions/gen.mjs` (the shield's from `tools/shield-motions/gen.mjs`, run after it). All nine Weapons play both; the Flail's ball is on the

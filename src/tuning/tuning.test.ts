@@ -218,7 +218,7 @@ describe('Tuning Data', () => {
         Aegis: { name: 'Aegis', kind: 'effect', cost: 50, aiRestSeconds: 16, seconds: 8, invulnerable: true },
         Hellfire: { name: 'Hellfire', kind: 'effect', cost: 50, aiRestSeconds: 20, seconds: 16, unblockable: true, fullSpinUp: true },
         Earthshaker: { name: 'Earthshaker', kind: 'cast', cost: 50, startCost: 10, aiRestSeconds: 12, motion: 'Earthshaker', walk: 0.4, shock: { radius: 4, damage: 60, height: 0.5, slide: 1.5, slideTicks: 24 } },
-        'Fan of Knives': { name: 'Fan of Knives', kind: 'cast', cost: 50, aiRestSeconds: 12, motion: 'FanThrow', walk: 0.6, shots: { projectile: 'Fan Knife', count: 5, spread: 60, rounds: 3, roundTicks: 15 } },
+        'Fan of Knives': { name: 'Fan of Knives', kind: 'cast', cost: 50, aiRestSeconds: 12, motion: 'FanThrow', walk: 0.6, shots: { projectile: 'Fan Knife', count: 5, spread: 60, rounds: 3, roundTicks: 23 } },
         'Hook and Fling': { name: 'Hook and Fling', kind: 'hold', cost: 50, startCost: 10, aiRestSeconds: 12, motion: 'Hook', by: 'weapon', chargeSeconds: 0.2, reach: 2.2, arc: 35, lunge: 0, walk: 0.4, carrySeconds: 0, throwForward: -4, throwUp: 2, landDamage: 60 },
         Suplex: { name: 'Suplex', kind: 'hold', cost: 50, startCost: 10, aiRestSeconds: 12, motion: 'Suplex', by: 'hands', reach: 1.1, arc: 45, lunge: 0.5, walk: 0.35, carrySeconds: 3, throwForward: 5, throwUp: 3, landDamage: 60 },
         Fleche: { name: 'Fleche', kind: 'cast', cost: 50, aiRestSeconds: 12, motion: 'Fleche', walk: 0.3, dash: { distance: 5, damage: 60, halfWidth: 0.6, reach: 1 } },
@@ -293,7 +293,7 @@ describe('Tuning Data', () => {
   it('loads the projectiles of casts, no Throwables among them, and rejects a bad one', () => {
     const t = loadTuningData();
     const knife = t.projectiles['Fan Knife']!;
-    expect(knife).toMatchObject({ damage: 12, homingCone: 12, homingRange: 12, homingTurn: 60, onHit: 'slow', slow: { factor: 0.6, ticks: 90 }, perVictim: 2, look: 'dagger' });
+    expect(knife).toMatchObject({ damage: 20, homingCone: 12, homingRange: 12, homingTurn: 60, onHit: 'slow', slow: { factor: 0.6, ticks: 90 }, perVictim: 1, look: 'dagger' });
     expect(throwableNames(t)).toEqual(['Throwing Daggers', 'Throwing Spear', 'Fuma Shuriken', 'Grappling Hook', 'Fireworks Cannon']);
     const raw = (projectiles: object) => ({ ...t, weapons: Object.values(t.weapons), motions: Object.values(t.motions), motionOverrides: {}, projectiles });
     const crescent = t.projectiles.Crescent!;
