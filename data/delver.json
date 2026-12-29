@@ -46,6 +46,9 @@
     { "name": "Old Bones Guard", "body": "bones", "weapon": "Sword and Shield", "size": [1, 0.8], "rarity": "common", "style": "Defensive", "quirks": ["NoThrow", "Dabbler"], "variants": [
       { "difficulty": "Beginner", "hp": 30 }
     ] },
+    { "name": "Sultan's Guard", "body": "guard", "weapon": "Halberd", "size": [1.15, 1.15], "rarity": "common", "minTier": 2, "maxTier": 2, "style": "Defensive", "quirks": ["Slow", "NoThrow", "Dabbler"], "engageReach": 2.2, "mods": { "damage": 0.5 }, "variants": [
+      { "difficulty": "Beginner", "hp": 38 }
+    ] },
     { "name": "Sellsword", "body": "female", "weapon": "Arming Sword", "rarity": "uncommon", "style": "Balanced", "variants": [
       { "difficulty": "Skilled", "hp": 50 }
     ] },
@@ -78,6 +81,9 @@
     ] },
     { "name": "Pugilist", "body": "brawler", "unarmed": true, "size": [1.1, 1.15], "rarity": "uncommon", "style": "Aggressive", "quirks": ["Armored", "NoThrow"], "mods": { "damage": 0.4 }, "variants": [
       { "difficulty": "Skilled", "hp": 70, "relics": ["Steel Boots"] }
+    ] },
+    { "name": "Palace Dancer", "body": "dancer", "weapon": "Twin Swords", "size": [1, 0.9], "rarity": "uncommon", "minTier": 2, "maxTier": 2, "style": "Showoff", "quirks": ["Quick"], "mods": { "damage": 0.4 }, "variants": [
+      { "difficulty": "Skilled", "hp": 42 }
     ] },
     { "name": "Cinder", "body": "cinder", "weapon": "Sledge Hammer", "special": "Hellfire", "size": [1.15, 1.1], "rarity": "rare", "minTier": 2, "style": "Reckless", "quirks": ["Armored", "NoThrow", "Eager"], "mods": { "damage": 0.65 }, "variants": [
       { "difficulty": "Expert", "hp": 95 }

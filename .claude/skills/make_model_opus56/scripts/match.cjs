@@ -18,7 +18,7 @@ const { open, URL } = require('./lib.cjs');
     await page.goto(`${URL}?dev=1`);
     await page.evaluate((b) => localStorage.setItem('sword.body', b), me);
     await page.reload();
-    await page.getByText('SKIRMISH').first().click();
+    await page.getByText(/^duels$/i).first().click();
     const button = (text) => page.locator('button').filter({ hasText: text });
     await button(/^\s*fight\s*$/i).first().waitFor();
     const add = button(/^\+$/);
