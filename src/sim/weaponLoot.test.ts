@@ -9,7 +9,7 @@ const tuning = loadTuningData();
 
 describe("a Run's Weapon loot", () => {
   it('drops every Weapon of the roster, the Flail, the Quarterstaff and the Dagger too, and each a Grade', () => {
-    const weaponsOnly: TuningData = { ...tuning, dungeon: { ...tuning.dungeon, loot: { ...tuning.dungeon.loot, weights: { Relic: 0, Weapon: 1, Consumable: 0, Throwable: 0 } } } };
+    const weaponsOnly: TuningData = { ...tuning, dungeon: { ...tuning.dungeon, loot: { ...tuning.dungeon.loot, weights: { Relic: 0, Weapon: 1, Consumable: 0, Potion: 0, Throwable: 0 } } } };
     const names = new Set<string>();
     for (let seed = 1; seed <= 4; seed++)
       for (let floor = 1; floor <= 9; floor++)
@@ -27,7 +27,7 @@ describe("a Run's Weapon loot", () => {
 });
 
 describe('enchanted Weapon loot (docs/plans/delver.md, "Enchanting Weapons")', () => {
-  const weaponsOnly: TuningData = { ...tuning, dungeon: { ...tuning.dungeon, loot: { ...tuning.dungeon.loot, weights: { Relic: 0, Weapon: 1, Consumable: 0, Throwable: 0 } } } };
+  const weaponsOnly: TuningData = { ...tuning, dungeon: { ...tuning.dungeon, loot: { ...tuning.dungeon.loot, weights: { Relic: 0, Weapon: 1, Consumable: 0, Potion: 0, Throwable: 0 } } } };
   /** The share of 2000 Weapon drops from `source` that come enchanted, and every enchanted one's enchantments. */
   const enchantedShare = (source: Parameters<typeof pickItemAt>[5]) => {
     const drops = Array.from({ length: 2000 }, (_, slot) => pickItemAt(weaponsOnly, 3, 2, slot, [], source).item);

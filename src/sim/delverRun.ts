@@ -897,6 +897,7 @@ function useItems(s: DelverStep, { plan, t, arena }: ExploredFloor): void {
       const combine = intents[i]?.combine;
       if (!f.inventory || !combine) return f;
       const used = useCombine(f, combine, t);
+      if (used.poured) events.push({ type: 'PotionPoured', fighter: i, item: used.poured.result, hp: used.poured.hp });
       if (!used.combined) return used.fighter;
       const at = { x: f.position.x, y: f.y, z: f.position.z };
       events.push({ type: 'ItemCombined', fighter: i, ...used.combined, at });

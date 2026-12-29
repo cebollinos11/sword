@@ -65,6 +65,8 @@ describe('matchUiCues', () => {
       { type: 'ItemTaken', fighter: 1, id: 2, kind: 'consumable', item },
       { type: 'ItemUsed', fighter: 0, item, effect: 'heal' },
       { type: 'ItemUsed', fighter: 1, item, effect: 'heal' },
+      { type: 'PotionPoured', fighter: 0, item, hp: 5 },
+      { type: 'PotionPoured', fighter: 1, item, hp: 5 },
       { type: 'UpgradeBought', fighter: 0, upgrade: 0, rank: 1, cost: 10 },
       { type: 'UpgradeBought', fighter: 1, upgrade: 0, rank: 1, cost: 10 },
       { type: 'XpGained', amount: 5, total: 5, at: { x: 0, y: 0, z: 0 } },
@@ -73,6 +75,7 @@ describe('matchUiCues', () => {
     expect(matchUiCues(events, 0, tuning)).toEqual([
       ui('take', { item: 'potion' }),
       ui('use', { item: 'potion', effect: 'heal' }),
+      ui('place', { item: 'potion' }),
       ui('buy'),
       ui('xp'),
     ]);

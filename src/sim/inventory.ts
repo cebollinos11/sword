@@ -496,7 +496,7 @@ export function specialChoice(inv: Inventory, combine: InventoryCombine): { read
 /**
  * Why the Items in `combine`'s two slots may not be combined, or null when they may (the Fighter's state aside: `canChangeInventory` is the caller's).
  * `slot`: a slot is no slot or empty, or both name one slot; `different`: the two differ in name (their Grades may differ: any two combine);
- * `consumable`: Consumables have no Grade to raise; `key`: either is a Key (docs/plans/keys.md: Keys never combine). Two enchanted Weapons always combine: the Relics the Grade made cannot hold overflow to the bag or the
+ * `consumable`: Consumables are never forged (two potions are poured before this is asked: `potionPour`); `key`: either is a Key (docs/plans/keys.md: Keys never combine). Two enchanted Weapons always combine: the Relics the Grade made cannot hold overflow to the bag or the
  * floor (`combineItems`). An enchant (a Weapon and a Relic, `isEnchant`) takes the Weapon from the bag or a Weapon slot. An equipped Weapon, the only one or both
  * included, may always be risked: a Fighter left with none fights with its fists;
  * `full`: the Weapon holds all the enchantments its Grade allows and none of the Relic's name (one of its name is raised in its socket, full or not).
@@ -600,15 +600,49 @@ export function combineWindow(inv: Inventory, combine: InventoryCombine, tuning:
   return strikeWindow(strike, combinedGrade(x.grade, y.grade));
 }
 
-/** What `useCombine` did: the Fighter after it, and what the combine did (`Combined`; null when refused). */
+/** One potion poured into another (`potionPour`): the slot filled and the one poured from, what each holds after (`rest` null: emptied, its slot too), and the HP that moved. */
+export interface Pour {
+  readonly to: InventoryRef;
+  readonly from: InventoryRef;
+  readonly result: Item;
+  readonly rest: Item | null;
+  readonly hp: number;
+}
+
+/**
+ * What combining the Items in `combine`'s slots pours, when they are two `heal` Consumables of one name (docs/plans/potion-tiers.md, "Refilling"), at any
+ * Grades; else null. The main one (`mainSlot`: the belt's, else `a`) is filled from the other up to its Grade's capacity, or, when it is full already, the
+ * other from it. No HP is lost and no Grade changes. `hp` is 0 when both are full: there is nothing to pour. Pure.
+ */
+export function potionPour(inv: Inventory, combine: InventoryCombine, tuning: Pick<TuningData, 'consumables'>): Pour | null {
+  const { a, b } = combine;
+  const x = itemAt(inv, a);
+  const y = itemAt(inv, b);
+  if (!x || !y || x.name !== y.name || (a.kind === b.kind && a.slot === b.slot) || consumableOf(tuning, x.name)?.effect !== 'heal') return null;
+  const room = (item: Item): number => consumableCapacity(tuning, item) - consumableHp(tuning, item);
+  const main = mainSlot(combine);
+  const other = main === a ? b : a;
+  const [to, from] = room(itemAt(inv, main)!) > 0 ? [main, other] : [other, main];
+  const [into, source] = [itemAt(inv, to)!, itemAt(inv, from)!];
+  const hp = Math.min(room(into), consumableHp(tuning, source));
+  // A full potion carries no `hp`.
+  const holding = (item: Item, left: number): Item => ({ name: item.name, grade: item.grade, ...(left < consumableCapacity(tuning, item) ? { hp: left } : {}) });
+  const left = consumableHp(tuning, source) - hp;
+  return { to, from, result: holding(into, consumableHp(tuning, into) + hp), rest: left > 0 ? holding(source, left) : null, hp };
+}
+
+/** What `useCombine` did: the Fighter after it, and what the combine did (`Combined`; null when refused, or when it was a pour: `poured`). */
 export interface CombineUse {
   readonly fighter: FighterState;
   readonly combined: Combined | null;
+  /** Two potions: one was poured into the other. Absent otherwise. */
+  readonly poured?: Pour;
 }
 
 /**
  * Act on a Fighter's Intent `combine`, losing both Items when a hammer strike was `missed`: only when the Fighter may change its
  * inventory (`canChangeSlots`: with its Weapon lost, no Weapon slot) and `combineRefusal` has no reason. The Fighter holds the new inventory (`holdInventory`), so an equipped Relic's Mods follow.
+ * Two potions are poured one into the other (`potionPour`) instead: no strikes, so `missed` means nothing and it never fails; refused with both full.
  * Relics that overflowed a two-Weapon combine past the bag (`dropped`) are the caller's to lay down at the Fighter's feet, as for a drop.
  */
 export function useCombine(f: FighterState, combine: InventoryCombine | undefined, tuning: TuningData): CombineUse {
@@ -616,6 +650,11 @@ export function useCombine(f: FighterState, combine: InventoryCombine | undefine
   const inv = f.inventory!;
   const kindOf = (name: string): ItemKind => itemKind(tuning, name);
   const sizes = slotSizes(tuning, inv);
+  const pour = isSlot(combine.a, sizes) && isSlot(combine.b, sizes) ? potionPour(inv, combine, tuning) : null;
+  if (pour) {
+    if (pour.hp === 0) return { fighter: f, combined: null };
+    return { fighter: holdInventory(f, withItem(withItem(inv, pour.to, pour.result), pour.from, pour.rest), tuning), combined: null, poured: pour };
+  }
   if (combineRefusal(inv, combine, sizes, kindOf) !== null) return { fighter: f, combined: null };
   const { inventory, ...combined } = combineItems(inv, combine, combine.missed === true, kindOf, sizes);
   return { fighter: holdInventory(f, inventory, tuning), combined };

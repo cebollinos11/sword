@@ -134,12 +134,13 @@ describe('the Combine slot', () => {
   const bag = (slot: number) => ({ kind: 'bag', slot }) as const;
   const twins = () => fighter({ bag: commons('Whetstone', 'Whetstone', POTION_NAME, POTION_NAME, W0) });
 
-  it('takes a Weapon, Relic or Throwable out of any slot, beside only its twin', () => {
+  it('takes a Weapon, Relic, Throwable or potion out of any slot, beside only its twin', () => {
     const f = twins();
     expect(canStageCombine(f, tuning, bag(0), null)).toBe(true);
     expect(canStageCombine(f, tuning, bag(1), bag(0))).toBe(true);
     expect(canStageCombine(f, tuning, bag(0), bag(0))).toBe(false);
-    expect(canStageCombine(f, tuning, bag(2), null)).toBe(false);
+    expect(canStageCombine(f, tuning, bag(2), null)).toBe(true);
+    expect(canStageCombine(f, tuning, bag(2), bag(0))).toBe(false);
     expect(canStageCombine(f, tuning, bag(4), null)).toBe(true);
     // The wielded Weapon beside its twin from the bag, with the secondary to fall back on.
     expect(canStageCombine(f, tuning, { kind: 'weapon', slot: 0 }, bag(4))).toBe(true);
@@ -171,9 +172,21 @@ describe('the Combine slot', () => {
     expect(combineLock(f, tuning, EXPLORING, { a: bag(0), b: bag(1) })).toBeNull();
     expect(combineLock(f, tuning, DESCENDING, { a: bag(0), b: bag(1) })).toBe('Descending');
     expect(combineLock(f, tuning, EXPLORING, { a: bag(0), b: bag(9) })).toBe('Put two items of the same name, or a Weapon and a Relic, here');
-    expect(combineLock(f, tuning, EXPLORING, { a: bag(2), b: bag(3) })).toBe("Consumables can't be combined");
+    expect(combineLock(f, tuning, EXPLORING, { a: bag(2), b: bag(3) })).toBe('Both potions are full');
+    expect(combineLock(fighter({ bag: commons('Map', 'Map') }), tuning, EXPLORING, { a: bag(0), b: bag(1) })).toMatch(/only potions/);
     expect(combineLock(f, tuning, EXPLORING, { a: bag(0), b: { kind: 'relic', slot: 0 } })).toBe('The two items differ in name');
     expect(combineLock({ ...f, action: { kind: 'Kick' } } as unknown as FighterState, tuning, EXPLORING, { a: bag(0), b: bag(1) })).toBe('Finish your move');
+  });
+
+  it('refills one potion from another: what it holds after, what is left, and no strikes', () => {
+    const f = fighter({ bag: [{ name: POTION_NAME, grade: 1, hp: 70 }, { name: POTION_NAME, grade: 1, hp: 50 }] });
+    const pour = { a: bag(0), b: bag(1) };
+    expect(canStageCombine(f, tuning, bag(1), bag(0))).toBe(true);
+    expect(combineLock(f, tuning, EXPLORING, pour)).toBeNull();
+    expect(combineLock(f, tuning, DESCENDING, pour)).toBe('Descending');
+    const outcome = combineOutcome(f, tuning, pour)!;
+    expect(outcome).toMatchObject({ verb: 'Pour', label: 'Health Potion 100/100 HP', windowMs: 0, to: bag(0), poured: { hp: 30, left: 20 } });
+    expect(combineNote(outcome)).toBe('Moves 30 HP, never fails · 20 HP stays in the other');
   });
 
   it('names what a combine makes and the slot it lands in, the equipped one of the two when there is one (as `combineItems` puts it)', () => {
@@ -649,7 +662,8 @@ describe('refusal messages', () => {
     const f = fighter({ bag: commons('Whetstone', POTION_NAME) });
     expect(stageRefusal(f, tuning, { kind: 'weapon', slot: 0 }, null)).toBeNull();
     expect(stageRefusal(fighter({ weapons: commons(W0) }), tuning, { kind: 'weapon', slot: 0 }, null)).toBeNull();
-    expect(stageRefusal(f, tuning, bag(1), null)).toMatch(/Consumables/);
+    expect(stageRefusal(f, tuning, bag(1), null)).toBeNull();
+    expect(stageRefusal(fighter({ bag: commons('Map') }), tuning, bag(0), null)).toMatch(/only potions/);
     expect(stageRefusal(f, tuning, bag(0), null)).toBeNull();
   });
   it('says why a move is refused', () => {

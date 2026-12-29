@@ -11,7 +11,7 @@
 export { daggerCapacity, withThrowable, fighterTuning, foldMods, isNoMods, kickPushOf, knockdownTakenOf, MODS_KEYS, modsOf, NO_MODS, paceOf, poiseOf, rageGainOf, setMods, storedMods, swingTuning, walkSpeedOf, windUpOf, type Mods, type PaceMod, type SparseMod, type StoredMods } from './mods';
 export { secondsToTicks, TICK_RATE, TICK_SECONDS } from './constants';
 export type { Direction, Intent, InventoryCombine, InventoryPlace, InventoryRef, InventoryTarget, Sight, SlotArea } from './intent';
-export { addItem, CELL_KEY, EXIT_KEY, isKey, KEY_NAMES, keySlot, areaSize, areaSlots, bagOnly, canChangeInventory, canChangeSlots, canUseConsumable, combineWindow, combineItems, combineRefusal, consumableOf, gradeOneItem, enchantsOf, isEnchant, enchantParts, mainSlot, mergedEnchants, raisedSocket, specialChoice, withEnchants, equippedRelics, fits, holdInventory, inventoryMods, inventorySees, isConsumable, isSlot, itemAt, itemKind, placeItem, slotSizes, upgradeEffects, upgradeRank, xpSpent, spendConsumable, startingInventory, STARTING_CONSUMABLE, consumableCapacity, consumableHp, keepConsumable, moveItems, plainInventory, useCombine, useInventory, wieldSlot, withStartingRelics, wieldedItem, wieldedWeapon, type Combined, type CombineRefusal, type CombineUse, type Dropped, type Inventory, type InventoryUse, type Item, type ItemKind, type Slot, type SlotSizes } from './inventory';
+export { addItem, CELL_KEY, EXIT_KEY, isKey, KEY_NAMES, keySlot, areaSize, areaSlots, bagOnly, canChangeInventory, canChangeSlots, canUseConsumable, combineWindow, combineItems, combineRefusal, consumableOf, gradeOneItem, enchantsOf, isEnchant, enchantParts, mainSlot, mergedEnchants, raisedSocket, specialChoice, withEnchants, equippedRelics, fits, holdInventory, inventoryMods, inventorySees, isConsumable, isSlot, itemAt, itemKind, placeItem, slotSizes, upgradeEffects, upgradeRank, xpSpent, spendConsumable, startingInventory, STARTING_CONSUMABLE, consumableCapacity, consumableHp, keepConsumable, potionPour, moveItems, plainInventory, useCombine, useInventory, wieldSlot, withStartingRelics, wieldedItem, wieldedWeapon, type Combined, type CombineRefusal, type CombineUse, type Dropped, type Inventory, type InventoryUse, type Item, type ItemKind, type Pour, type Slot, type SlotSizes } from './inventory';
 export { DIRECTIONS, IDLE_INTENT, mirrorDirection } from './intent';
 export type {
   Action,
@@ -230,6 +230,7 @@ export {
   type ItemCombinedEvent,
   type ItemTakenEvent,
   type ItemUsedEvent,
+  type PotionPouredEvent,
   placeDrop,
   takeOverFighter,
   type MatchConfig,

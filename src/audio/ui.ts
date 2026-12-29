@@ -102,13 +102,14 @@ export function namedItemSound(tuning: Pick<TuningData, 'consumables'>, kind: It
 
 /**
  * The interface sounds a Match Tick's events call for, for the local Player (`me`): an item it took up, a Consumable it used (by the
- * inventory or a belt key), an Upgrade it bought; and the party's XP coming in from a kill.
+ * inventory or a belt key), a potion it poured into another, an Upgrade it bought; and the party's XP coming in from a kill.
  */
 export function matchUiCues(events: readonly MatchEvent[], me: number, tuning: Pick<TuningData, 'consumables'>): UiCue[] {
   const cues: UiCue[] = [];
   for (const e of events) {
     if (e.type === 'ItemTaken' && e.fighter === me) cues.push({ sound: 'Ui', ui: 'take', item: namedItemSound(tuning, e.kind, e.item.name) });
     else if (e.type === 'ItemUsed' && e.fighter === me) cues.push({ sound: 'Ui', ui: 'use', item: namedItemSound(tuning, 'consumable', e.item.name), effect: e.effect });
+    else if (e.type === 'PotionPoured' && e.fighter === me) cues.push({ sound: 'Ui', ui: 'place', item: namedItemSound(tuning, 'consumable', e.item.name) });
     else if (e.type === 'UpgradeBought' && e.fighter === me) cues.push({ sound: 'Ui', ui: 'buy' });
     else if (e.type === 'XpGained' && e.amount > 0) cues.push({ sound: 'Ui', ui: 'xp' });
   }

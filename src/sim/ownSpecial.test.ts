@@ -28,7 +28,7 @@ const inv = (over: Partial<Inventory>): Inventory => ({ ...startingInventory(LS)
 const holding = (i: Inventory): FighterState => holdInventory(createInitialState(tuning, 1).fighters[0]!, i, tuning);
 
 describe('loot', () => {
-  const weaponsOnly: TuningData = { ...tuning, dungeon: { ...tuning.dungeon, loot: { ...tuning.dungeon.loot, weights: { Relic: 0, Weapon: 1, Consumable: 0, Throwable: 0 } } } };
+  const weaponsOnly: TuningData = { ...tuning, dungeon: { ...tuning.dungeon, loot: { ...tuning.dungeon.loot, weights: { Relic: 0, Weapon: 1, Consumable: 0, Potion: 0, Throwable: 0 } } } };
   const drops = (t: TuningData, tier: number, rank: 'Fight' | 'Boss') => Array.from({ length: 2000 }, (_, slot) => pickItemAt(t, 3, 2, slot, [], { tier, rank }).item);
 
   it('has another Special half the time on every tier, any but its kind\'s and the bare hands\'', () => {
