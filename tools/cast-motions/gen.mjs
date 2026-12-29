@@ -6,7 +6,7 @@
  *
  * A slam is an Overhead raised higher, held a moment and brought down until the Weapon's tip meets the ground, the body sinking after it. What is up and
  * what is down differs with every Weapon (its hands, its length), so each gets a file of its own, `data/motions/<Weapon>/earthshaker.json`, and the default is
- * the sword's: the raised pose is the Overhead's at the end of its Wind-up, the slam's is worked out from the Weapon's `length`. Both Twin Swords come down.
+ * made from the default Overhead at the sword's length (the Arming Sword's own from its own): the raised pose is the Overhead's at the end of its Wind-up, the slam's is worked out from the Weapon's `length`. Both Twin Swords come down.
  * The Sword and Shield's is written by tools/shield-motions/gen.mjs, from the default. `FanThrow` is one Motion for every Weapon, authored by hand (data/motions/fanthrow.json).
  *
  * A Flèche is a Thrust cocked for longer, the body coiled lower, let go into the dash and held out through it (its Release), then recovered from. A Weapon with no
@@ -98,17 +98,23 @@ function fleche(thrust) {
 
 const write = (path, motion) => writeFileSync(resolve(DATA, 'motions', path), `${JSON.stringify(motion, null, 2)}\n`);
 const DEFAULT = 'arming-sword';
+const put = (path, motion) => {
+  write(path, motion);
+  console.log(path);
+};
 for (const file of readdirSync(resolve(DATA, 'weapons'))) {
   const stem = file.replace('.json', '');
   const weapon = read(`weapons/${file}`);
   if (weapon.shield) continue;
-  const own = weapon.look !== 'rapier' && existsSync(resolve(DATA, `motions/${stem}/overhead.json`));
-  const motion = earthshaker(read(own ? `motions/${stem}/overhead.json` : 'motions/overhead.json'), weapon.length, weapon.look, weapon.grip === 'dual');
-  write(stem === DEFAULT ? 'earthshaker.json' : `${stem}/earthshaker.json`, motion);
-  console.log(stem === DEFAULT ? 'earthshaker.json' : `${stem}/earthshaker.json`);
-  const thrust = existsSync(resolve(DATA, `motions/${stem}/thrust.json`));
-  if (stem !== DEFAULT && !thrust) continue;
-  const dash = stem === DEFAULT ? 'fleche.json' : `${stem}/fleche.json`;
-  write(dash, fleche(read(thrust ? `motions/${stem}/thrust.json` : 'motions/thrust.json')));
-  console.log(dash);
+  const has = (name) => existsSync(resolve(DATA, `motions/${stem}/${name}.json`));
+  const own = weapon.look !== 'rapier' && has('overhead');
+  const shake = (from) => earthshaker(read(from), weapon.length, weapon.look, weapon.grip === 'dual');
+  // The defaults (which the Dagger and the Sword and Shield build on) come from the default Attacks, at the default Weapon's length;
+  // the Arming Sword's own casts from its own Attacks, as every other Weapon's do.
+  if (stem === DEFAULT) {
+    put('earthshaker.json', shake('motions/overhead.json'));
+    put('fleche.json', fleche(read('motions/thrust.json')));
+  }
+  if (own || stem !== DEFAULT) put(`${stem}/earthshaker.json`, shake(own ? `motions/${stem}/overhead.json` : 'motions/overhead.json'));
+  if (has('thrust')) put(`${stem}/fleche.json`, fleche(read(`motions/${stem}/thrust.json`)));
 }

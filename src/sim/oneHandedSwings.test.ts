@@ -1,5 +1,5 @@
 /**
- * The off hand of a one-handed Attack (the Arming Sword's and the Dagger's, which play the default Motions) leads or counterbalances the
+ * The off hand of a one-handed Attack (the Arming Sword's own, and the Dagger's, which plays the default Motions) leads or counterbalances the
  * cut: it is never sent beyond its arm's reach, and never drawn through the body.
  */
 import { describe, expect, it } from 'vitest';

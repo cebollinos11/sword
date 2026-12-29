@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { armTrail, TRAILING_POLE, type BladeTransform, type JointName, type Vec3 } from '../sim';
+import { armRaise, armTrail, RAISED_POLE, TRAILING_POLE, type BladeTransform, type JointName, type Vec3 } from '../sim';
 import type { Size, SkeletonTuning } from '../tuning';
 import { headRotation, type HeadTurn } from './headLook';
 
@@ -92,6 +92,12 @@ function frame(along: THREE.Vector3, toward: THREE.Vector3): THREE.Quaternion {
 }
 
 /**
+ * How strongly (0..1) the knuckles line up with the Weapon's edge against running on from the forearm. It only tells when the Weapon lies
+ * nearly along the forearm (the middle of a cut): there the forearm alone gives no steady side, and the fist would spin about the grip as they cross.
+ */
+const EDGE_GRIP = 0.35;
+
+/**
  * How a hand holding the Weapon is turned and placed: the Skeleton's hand joint is where the grip passes, so the fist
  * (not the wrist) goes there, its fingers wrapped round the grip square to the Weapon and its thumb toward the tip.
  * Null when the hand is not on the Weapon (a Throw's off hand, a sheathed Weapon) or it runs along the forearm.
@@ -103,7 +109,7 @@ function gripFrame(side: 'L' | 'R', elbow: Vec3, hand: Vec3, blade: BladeTransfo
   const hold = THREE.MathUtils.clamp((GRIP_REACH - offAxis) / (GRIP_REACH - GRIP_FULL), 0, 1);
   if (hold === 0) return null;
   const forearm = between(elbow, hand).normalize();
-  const fingers = forearm.clone().addScaledVector(axis, -forearm.dot(axis));
+  const fingers = forearm.clone().addScaledVector(axis, -forearm.dot(axis)).addScaledVector(vec(blade.edge), EDGE_GRIP);
   if (fingers.lengthSq() < 1e-6) return null;
   fingers.normalize();
   // The models' hands, palm down with arms out (their rest pose), have the thumb along the bone frame's +y on the right
@@ -141,9 +147,10 @@ export function boneFrames(j: Joints, blade?: BladeTransform, offBlade?: BladeTr
     const reach = between(shoulder, hand);
     const pole = shoulderLeft.clone().multiplyScalar(0.6 * out).sub(spineUp).addScaledVector(chestForward, -0.4);
     const trail = armTrail(reach.dot(spineUp), reach.dot(chestForward), reach.length());
-    if (trail > 0) {
-      const t = TRAILING_POLE;
-      pole.lerp(shoulderLeft.clone().multiplyScalar(t.x * out).addScaledVector(spineUp, t.y).addScaledVector(chestForward, t.z), trail);
+    const share = trail > 0 ? trail : armRaise(reach.dot(spineUp), reach.length());
+    if (share > 0) {
+      const t = trail > 0 ? TRAILING_POLE : RAISED_POLE;
+      pole.lerp(shoulderLeft.clone().multiplyScalar(t.x * out).addScaledVector(spineUp, t.y).addScaledVector(chestForward, t.z), share);
     }
     const hinge = new THREE.Vector3().crossVectors(reach, pole);
     const forearm = frame(between(elbow, hand), hinge);
