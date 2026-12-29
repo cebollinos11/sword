@@ -29,13 +29,14 @@ A Run baked 10 atlases at its start. Four of them were Team 0 looks (templar and
 Agreed with the user, who asked for a new roster now that there are more Bodies, Throwables and a Special for every Weapon. It replaces the first roster (below, kept for its history).
 
 - **Troop Rarity decides everything.** A Prefab has one Variant, of its rarity's skill, so a template row names only a rarity and a count (`{ "count": 2, "rarity": "common" }`; a `skill` is still taken) and the tint (`skillTints`) shows the rarity.
-  - **Common** (6): Beginner, dies in seconds, never throws (NoThrow), and hardly ever uses its Weapon's Special (the Dabbler Quirk).
-  - **Uncommon** (12): Skilled, an even fight, with its Weapon's own Special.
+  - **Common** (7): Beginner, dies in seconds, never throws (NoThrow), and hardly ever uses its Weapon's Special (the Dabbler Quirk).
+  - **Uncommon** (13): Skilled, an even fight, with its Weapon's own Special.
   - **Rare** (15): Expert, one hand-picked Weapon that fits its Body, with a Special that is **not** its Weapon's own.
 - **The same enemy with other Weapons** is another Prefab (one Body and one Weapon per atlas): three Goblins, two Old Bones, two of the mercenary, two Orks.
 - **Height and thickness** tell them apart from afar: Goblins 0.7, the Snowman 1.25 × 1.4, the Bosses 1.3 to 1.4.
 - **Warbands stay random by rarity.** Rares lead only elites in tier 1, some Warbands in tier 2 and most in tier 3. A template's first row, which a bigger party adds to, is never the rare one. `rarityMix` is 2 common, 3 uncommon, 3 rare.
 - **The palace's own** (2026-12-29): the Sultan's Guard (common) and the Palace Dancer (uncommon) have `minTier` and `maxTier` 2, the tier whose Floors are the sultan's palace. They are dealt like the others, so a palace Floor may have both, one or neither.
+- **The frozen keep's own** (2026-12-29): the Keep Warden (common) and the Gaoler (uncommon) have `minTier` 3, the tier whose Floors are the frozen keep. They are dealt the same way.
 - **A freed Prisoner is always a rare** (`prisonerTroop`).
 
 ### Common
@@ -47,6 +48,7 @@ Agreed with the user, who asked for a new roster now that there are more Bodies,
 | Old Bones | bones 1 × 0.8 | Arming Sword | Aggressive + Dumb | no | 30 | ×0.5 |  |
 | Old Bones Guard | bones 1 × 0.8 | Sword and Shield | Defensive | no (its hands are full) | 30 | ×0.5 |  |
 | Sultan's Guard | guard 1.15 × 1.15 | Halberd | Defensive + Slow | no | 38 | ×0.5 | only tier 2 (the palace) |
+| Keep Warden | warden 1 × 1 | Quarterstaff | Defensive | no | 35 | ×0.5 | only tier 3 (the frozen keep) |
 
 ### Uncommon
 | Troop | Body, height × thickness | Weapon + Special | Style + Quirks | Throws | HP | Damage | Relics, tiers |
@@ -63,6 +65,7 @@ Agreed with the user, who asked for a new roster now that there are more Bodies,
 | Ranger | ranger 1.05 × 0.9 | Twin Swords | Skirmisher + Watchful | no (its hands are full) | 50 | ×0.5 |  |
 | Pugilist | brawler 1.1 × 1.15 | none (unarmed) | Aggressive + Armored | no | 70 | ×0.4 | Steel Boots |
 | Palace Dancer | dancer 1 × 0.9 | Twin Swords | Showoff + Quick | no (its hands are full) | 42 | ×0.4 | only tier 2 (the palace) |
+| Gaoler | gaoler 1.15 × 1.2 | Sledge Hammer | Aggressive + Slow, Armored | no | 75 | ×0.53 | only tier 3 (the frozen keep) |
 
 ### Rare
 | Troop | Body, height × thickness | Weapon + Special | Style + Quirks | Throws | HP | Damage | Relics, tiers |

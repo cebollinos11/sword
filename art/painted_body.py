@@ -240,6 +240,28 @@ def knot(s, t):
     return np.where(over, a | (b & ~halo), b | (a & ~halo)) & (np.abs(y) < 0.9)
 
 
+def seals(s, t):
+    """A band of the frozen keep's seals (`s`, `t` as `runes`), as on its doors: a ring in a ring, barred across, a line on to the next. A mask."""
+    x, y = (s - np.floor(s)) * 2 - 1, t * 2 - 1
+    r = np.hypot(x, y * 0.76)
+    return (np.abs(r - 0.60) < 0.085) | (np.abs(r - 0.20) < 0.085) | ((np.abs(y) < 0.10) & (r > 0.20))
+
+
+def rime(p, P, mask, colour=0xd7e4ec, shade=0x86a3b8, alpha=0.9):
+    """Hoarfrost where `mask` (0..1) is high: a blue-grey bloom that thickens to a ragged white crust."""
+    k = mask + 0.22 * noise(P, 26) + 0.20 * noise(P, 85)
+    p.put(sm(0.22, 0.55, k), shade, 0.55 * alpha)
+    p.put(sm(0.48, 0.66, k), colour, alpha)
+    return p.put((k > 0.5) & (noise(P, 260) > 0.75), 0xffffff, 0.7 * alpha)
+
+
+def ice(p, P, N):
+    """Clear old ice, on any base colour: blue in its depth, pale on its edges, a hard glint."""
+    p.put(1.0, 0x8fb3c8).put(sm(0.1, 0.9, noise(P * np.array([1, 1, 0.25]), 60)), 0xc6dbe6, 0.8)
+    p.put(sm(-0.1, -0.9, noise(P * np.array([1, 1, 0.3]), 38)), 0x56809c, 0.6)
+    return p.put(sm(0.86, 0.97, np.clip(N @ np.array([0.22, -0.62, 0.75]), 0, 1)), 0xffffff, 0.8)
+
+
 def stitches(s, off, width, fill=0.55):
     """A line of stitches: `s` counts them along it, `off` is the distance from the line. A mask."""
     return (np.abs(off) < width) & ((s - np.floor(s)) < fill)
