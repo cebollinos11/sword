@@ -7,8 +7,8 @@ import { type Action, BACKFLIP_MAX_CROUCH, chamberWindowTicks, type DaggerState,
 import { attackDirection, throwableTuning, weaponByName } from '../../tuning';
 import { atan2Angle } from '../../math';
 import type { DefencePlan, Enemy, Sighting, TeamView, ThrowPlan } from './types';
-import { CHAMBER_AT, CROWD, DEG, HOVER_MARGIN, LEVEL, THRUST_REACH, ZERO } from './constants';
-import { type AiContext, aimedAt, blend, chance, circling, closeStep, inSight, isKickThreat, pick, random, randomDirection, swingReach, unit } from './context';
+import { CHAMBER_AT, CROWD, DEG, HOVER_MARGIN, LEVEL, ZERO } from './constants';
+import { type AiContext, aimedAt, blend, chance, circling, closeStep, inSight, isKickThreat, pick, random, randomDirection, swingReach, unit, thrustReach } from './context';
 import { ownTimings, seenTimings } from './sight';
 import { retreat, safeMove } from './safety';
 import { allyInLine, LINE_CLOSE, LINE_MARGIN, LINE_NARROW, LINE_WIDE, teamRoll } from './team';
@@ -117,7 +117,7 @@ export function swingsAt(ctx: AiContext, self: FighterState, o: Sighting, flat: 
   if (ctx.skill.humanMistakes <= 0 || aimedAt(o, self)) return true;
   if (o.action.kind !== 'Attack') return false;
   const direction = o.action.direction;
-  if (flat > swingReach(ctx, o) + (direction === 'Thrust' ? THRUST_REACH : 0) + LINE_MARGIN) return false;
+  if (flat > swingReach(ctx, o) + (direction === 'Thrust' ? thrustReach(ctx, o) : 0) + LINE_MARGIN) return false;
   const sweeps = direction === 'Left' || direction === 'Right';
   const wide = flat < CROWD ? (sweeps ? LINE_CLOSE : LINE_WIDE) : sweeps ? LINE_WIDE : LINE_NARROW;
   const off = Math.atan2(self.position.x - o.position.x, self.position.z - o.position.z) - o.facing;
@@ -429,7 +429,7 @@ function breakHold(ctx: AiContext, state: SimState, self: FighterState, seen: Si
   if (ctx.skill.holdBreak <= 0 || self.air) return null;
   const atk = seen.action as Extract<Action, { kind: 'Attack' }>;
   let plan = ctx.memory.defencePlan!;
-  const theirReach = swingReach(ctx, seen) + (atk.direction === 'Thrust' ? THRUST_REACH : 0);
+  const theirReach = swingReach(ctx, seen) + (atk.direction === 'Thrust' ? thrustReach(ctx, seen) : 0);
   if (atk.phase === 'Release') return plan.holdBreak?.go && flat > theirReach + 0.1 ? base : null;
   const { windUpEnd } = seenTimings(ctx, seen, atk.direction);
   const held = state.tick - ctx.reactionTicks - plan.attackStart - windUpEnd;

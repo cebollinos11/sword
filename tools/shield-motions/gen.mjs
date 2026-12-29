@@ -110,6 +110,8 @@ const CARRY_SHIELD = {
   Earthshaker: [[0, GUARD], [0.42, v(-0.08, 1.16, 0.32)], [0.55, v(-0.1, 1.16, 0.32)], [0.64, v(-0.24, 1.13, 0.3)], [0.7, v(-0.3, 1.16, 0.34)], [0.92, v(-0.3, 1.16, 0.34)], [1.3, GUARD]],
   // Flinging a Fan of Knives from the hand behind the shield: drawn in across the chest, then the whole shield arm swings open to the left, three times.
   FanThrow: [[0, GUARD], [0.08, v(-0.14, 1.13, 0.28)], [0.34, v(-0.20, 1.11, 0.28)], [0.45, v(-0.31, 1.22, 0.36)], [0.52, v(-0.36, 1.23, 0.3)], [0.62, v(-0.22, 1.13, 0.28)], [0.7, v(-0.31, 1.22, 0.36)], [0.77, v(-0.36, 1.23, 0.3)], [0.87, v(-0.22, 1.13, 0.28)], [0.95, v(-0.31, 1.22, 0.36)], [1.06, v(-0.38, 1.24, 0.26)], [1.45, GUARD]],
+  // Running someone through (a Flèche): the shield leads as the sword is cocked, then steps aside left so the arm drives past its rim, as in a Thrust.
+  Fleche: [[0, GUARD], [0.4, v(-0.08, 1.15, 0.33)], [0.55, v(-0.08, 1.15, 0.33)], [0.63, v(-0.24, 1.13, 0.28)], [1.15, v(-0.24, 1.14, 0.28)], [1.55, GUARD]],
   // Hooking and flinging: out to the left of the sword arm, which works before the chest and then over the head.
   HookReach: [[0, GUARD], [0.1, v(-0.3, 1.16, 0.32)], [1.1, v(-0.3, 1.16, 0.32)], [1.4, GUARD]],
   HookLift: [[0, v(-0.3, 1.16, 0.32)]],
@@ -125,7 +127,7 @@ const BLOCKS = { BlockOverhead: 'blockoverhead', BlockLeft: 'blockleft', BlockRi
 /** Motions carried whole. */
 const CARRIED = {
   BindWrench: 'bindwrench', BindCaught: 'bindcaught',
-  Earthshaker: 'earthshaker',
+  Earthshaker: 'earthshaker', Fleche: 'fleche',
   HookReach: 'hookreach', HookLift: 'hooklift', HookThrow: 'hookthrow', HookHeldLift: 'hookheldlift', HookHeldThrow: 'hookheldthrow',
   SuplexHeldLift: 'suplexheldlift', SuplexHeldCarry: 'suplexheldcarry', SuplexHeldThrow: 'suplexheldthrow',
   Kick: 'kick', Stomp: 'stomp', Recoil: 'recoil', Stagger: 'stagger', StaggerLeft: 'staggerleft', StaggerRight: 'staggerright', StaggerOverhead: 'staggeroverhead',

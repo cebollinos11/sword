@@ -3,13 +3,14 @@
  * Kick it gives one no blow hurts (`shoves`). A Whirlwind is `whirlwind.ts`'s, a running effect answered wherever it swings, Blocks and steps (`specialSeen.ts`).
  * It counts on what anyone who knows the game does (how long a Wind-up it sees still takes), never on more than it sees.
  */
-import { castOf, castTimings, type FighterState, groundBelow, holdOf, holdReach, holdTimings, type Intent, nextRound, shockReaches, type SimState, TICK_SECONDS, ticksToLand, type Vec2, weaponless } from '../../sim';
+import { BACKFLIP_MAX_CROUCH, castOf, castTimings, DASH_HEIGHT, type FighterState, groundBelow, holdOf, holdReach, holdTimings, type Intent, nextRound, rightOf, shockReaches, type SimState, TICK_SECONDS, ticksToLand, type Vec2, weaponless } from '../../sim';
 import { atan2Angle } from '../../math';
-import type { CastSpecial, HoldSpecial } from '../../tuning';
+import type { CastDash, CastSpecial, HoldSpecial } from '../../tuning';
 import type { Enemy, Sighting, TeamView } from './types';
 import { DEG, LEVEL, ZERO } from './constants';
 import { type AiContext, blend, chance, swingReach, unit, world } from './context';
 import { hazardBehind, retreat, safeMove } from './safety';
+import { wheelIsClear } from './cartwheel';
 import { narrowLine, turnOf } from './team';
 import { ownTimings } from './sight';
 import { chooseDirection, startAttack } from './attack';
@@ -21,6 +22,19 @@ const JUMP_EARLY = 22;
 const JUMP_LATE = 9;
 /** ...at this chance per Tick, so its timing is a person's: a little different each time, and now and then too late. */
 const JUMP_RATE = 0.2;
+
+/**
+ * It Cartwheels off a dash's line from this many Ticks before the dash sets off, and until this many after, at this chance per Tick. Any sooner and the one winding it
+ * up turns after it; and now and then it is too late, as a person is.
+ */
+const WHEEL_EARLY = 14;
+const WHEEL_LATE = -6;
+const WHEEL_RATE = 0.22;
+/** One winding up a dash more than this (degrees) off it is not coming its way. */
+const DASH_AIMED = 25;
+
+/** This far (m) off the dash's line it goes on to that side; nearer it, to the side it circles. */
+const ASIDE = 0.2;
 
 /** It Ducks a hold from this many Ticks before it reaches out, at this chance per Tick: now and then too late, as a person is. */
 const DUCK_EARLY = 12;
@@ -57,7 +71,7 @@ interface Threat {
 
 /**
  * A cast or a hold that it reads coming at it, met Idle or in a Block, or in a Wind-up it breaks off: it hits first if its own blow lands in time (`strikesFirst`), and
- * else a shock it walks out of or Jumps, a fan it Blocks (raised as the knives leave the hand, or none counts), a hold it steps back from or Ducks, for no
+ * else a shock it walks out of or Jumps, a dash it Cartwheels off the line of, a fan it Blocks (raised as the knives leave the hand, or none counts), a hold it steps back from or Ducks, for no
  * Block stops one. Null: nothing to answer. The nearest is answered.
  */
 export function answerSpecial(ctx: AiContext, state: SimState, self: FighterState, enemies: readonly Enemy[], aimAt: (o: Sighting, flat: number) => Intent, team: TeamView | null): Intent | null {
@@ -76,7 +90,7 @@ export function answerSpecial(ctx: AiContext, state: SimState, self: FighterStat
       const special = castOf(a, ctx.tuning);
       const left = castTimings(ctx.tuning, o.weapon, special).releaseEnd - o.motionTick - ctx.reactionTicks;
       const slam = special.shock ? slamOf(ctx, t, left) : null;
-      met = (slam && slam.left > 0 ? fromShock(ctx, slam.t, special, slam.left, slam.ground) : null) ?? (special.shots ? fromShots(ctx, t, special, i, left, nextRound(special, castTimings(ctx.tuning, o.weapon, special), o.motionTick + ctx.reactionTicks) !== null) : null);
+      met = (slam && slam.left > 0 ? fromShock(ctx, slam.t, special, slam.left, slam.ground) : null) ?? (special.shots ? fromShots(ctx, t, special, i, left, nextRound(special, castTimings(ctx.tuning, o.weapon, special), o.motionTick + ctx.reactionTicks) !== null) : null) ?? (special.dash ? fromDash(ctx, t, special, special.dash) : null);
     } else if (reaching(a) && a.phase !== 'Recovery') met = fromHold(ctx, t, holdOf(a, ctx.tuning));
     if (!met) continue;
     ctx.memory.feintPlan = null;
@@ -158,6 +172,35 @@ function fromShots(ctx: AiContext, t: Threat, special: CastSpecial, thrower: num
   if (left > 0) return own.kind === 'Block' ? base : backOff(ctx, t);
   if (own.kind === 'Block' && state.tick - own.age < (flown?.castAt ?? flown?.thrownAt ?? state.tick + left)) return base;
   return { ...base, block: true, direction: own.kind === 'Block' ? own.direction : 'Overhead' };
+}
+
+/** A dash about to run it through, or on its way: off its line by a Cartwheel, to the side it already leans to, or on foot where there is no room (or it never Cartwheels). No Block helps. */
+function fromDash(ctx: AiContext, t: Threat, special: CastSpecial, dash: CastDash): Intent | null {
+  const { state, self, o, flat, toward, base } = t;
+  if (Math.abs(o.y - self.y) >= DASH_HEIGHT) return null;
+  const { windUpEnd, releaseEnd } = castTimings(ctx.tuning, o.weapon, special);
+  const left = windUpEnd - o.motionTick - ctx.reactionTicks;
+  if (releaseEnd - o.motionTick - ctx.reactionTicks < 0 || flat > dash.distance + dash.reach + CLEAR) return null;
+  const off = atan2Angle(Math.atan2(-toward.x, -toward.z) - o.facing);
+  if (Math.abs(off) > DASH_AIMED * DEG) return null;
+  // Once it runs it runs straight: off its line already, it goes by.
+  const aside = flat * Math.sin(off);
+  if (o.action.kind === 'Cast' && o.action.phase === 'Release' && Math.abs(aside) > dash.halfWidth + CLEAR) return null;
+  const strike = left > 0 ? strikesFirst(ctx, t, left) : null;
+  if (strike) return strike;
+  // (A larger angle is to the dasher's left, which is to the right of one facing it.)
+  const right = rightOf(Math.atan2(toward.x, toward.z));
+  const side = Math.abs(aside) > ASIDE ? Math.sign(aside) : ctx.memory.strafe.sign >= 0 ? 1 : -1;
+  const ways = [side, -side].map((k) => ({ x: right.x * k, z: right.z * k }));
+  const walk = { ...base, move: safeMove(ctx, state, self, ways[0]!) };
+  if (ctx.skill.cartwheelRate <= 0) return walk;
+  // Let go of a Block, stand up, and hold the ground until it is time: going too soon only shows it where to aim.
+  if (self.action.kind !== 'Idle' || self.crouch > BACKFLIP_MAX_CROUCH) return base;
+  const way = ways.find((d) => wheelIsClear(ctx, state, self, d));
+  if (!way) return walk;
+  if (left > WHEEL_EARLY) return backOff(ctx, t);
+  if (left < WHEEL_LATE) return walk;
+  return chance(ctx, WHEEL_RATE) ? { ...base, move: way, jump: true, cartwheel: true } : backOff(ctx, t);
 }
 
 /** A hold reaching out for it. */

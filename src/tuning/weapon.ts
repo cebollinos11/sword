@@ -23,7 +23,7 @@ export const WEAPON_GRIPS = ['oneHanded', 'twoHanded', 'dual'] as const;
  */
 export type WeaponGrip = (typeof WEAPON_GRIPS)[number];
 
-export const WEAPON_LOOKS = ['sword', 'polearm', 'hammer', 'flail', 'staff', 'dagger', 'scimitar'] as const;
+export const WEAPON_LOOKS = ['sword', 'polearm', 'hammer', 'flail', 'staff', 'dagger', 'scimitar', 'rapier'] as const;
 /** How the Renderer draws the Weapon. */
 export type WeaponLook = (typeof WEAPON_LOOKS)[number];
 
@@ -92,6 +92,24 @@ export interface WeaponSpinUp {
   readonly seconds: number;
   readonly from: number;
   readonly to: number;
+}
+
+/**
+ * A Weapon's lunge (the Rapier's; docs/plans/rapier.md): its Thrust, on the ground, carries its wielder forward along its facing as its Release begins,
+ * a Slide of `distance` metres over `ticks` Ticks, however long the Wind-up was held. It ends on whoever it meets, Hit or Blocked.
+ */
+export interface WeaponLunge {
+  readonly distance: number;
+  readonly ticks: number;
+}
+
+/**
+ * A Weapon's Riposte (the Rapier's): for `seconds` after its Block stops a blade, the next Attack begun has a Wind-up `windUp` times as long
+ * (`FighterState.riposte`, `AttackAction.riposte`).
+ */
+export interface WeaponRiposte {
+  readonly seconds: number;
+  readonly windUp: number;
 }
 
 export const SHEATHE_SLOTS = ['hip', 'back'] as const;
@@ -186,6 +204,10 @@ export interface WeaponTuning {
   readonly tempo: WeaponTempo;
   /** Its Spin-up, if it has one (only the Flail): absent, an Attack carries no charge and its Blade Speed is as swung. */
   readonly spinUp?: WeaponSpinUp;
+  /** How far its Thrust carries its wielder, if it does (only the Rapier's). */
+  readonly lunge?: WeaponLunge;
+  /** What a Block with it earns its next Attack, if anything (only the Rapier's). */
+  readonly riposte?: WeaponRiposte;
   /** Where it rides while Sheathed. */
   readonly sheathe: WeaponSheathe;
   /** Its shield, if it has one (only the Sword and Shield; one-handed only): the off hand carries it instead of following an empty guard. */
@@ -366,6 +388,21 @@ export function parseWeapon(raw: unknown, where = 'weapon'): WeaponTuning {
     spinUp = { seconds: positiveNumber(sp, 'seconds', where), from, to };
   }
 
+  let lunge: WeaponLunge | undefined;
+  if (o.lunge !== undefined) {
+    const where = `${at}.lunge`;
+    const l = record(o.lunge, where);
+    const ticks = positiveNumber(l, 'ticks', where);
+    if (!Number.isInteger(ticks)) throw new TuningDataError(`${where}.ticks must be a whole number of Ticks, got ${ticks}`);
+    lunge = { distance: positiveNumber(l, 'distance', where), ticks };
+  }
+  let riposte: WeaponRiposte | undefined;
+  if (o.riposte !== undefined) {
+    const where = `${at}.riposte`;
+    const r = record(o.riposte, where);
+    riposte = { seconds: positiveNumber(r, 'seconds', where), windUp: positiveNumber(r, 'windUp', where) };
+  }
+
   const sheatheAt = `${at}.sheathe`;
   if (o.sheathe === undefined) throw new TuningDataError(`${sheatheAt} is required`);
   const sh = record(o.sheathe, sheatheAt);
@@ -441,6 +478,8 @@ export function parseWeapon(raw: unknown, where = 'weapon'): WeaponTuning {
     heavyBlow,
     tempo,
     ...(spinUp ? { spinUp } : {}),
+    ...(lunge ? { lunge } : {}),
+    ...(riposte ? { riposte } : {}),
     sheathe,
     ...(shield ? { shield } : {}),
     ...(attacks ? { attacks } : {}),
@@ -473,6 +512,9 @@ export function serializeWeapon(w: WeaponTuning): string {
   out.tempo = { windUp: w.tempo.windUp, release: w.tempo.release, recovery: w.tempo.recovery };
   // Written only for a Weapon that has one (the Flail), so the other Weapon files stay as they are.
   if (w.spinUp) out.spinUp = { seconds: w.spinUp.seconds, from: w.spinUp.from, to: w.spinUp.to };
+  // Written only for a Weapon that has them (the Rapier), so the other Weapon files stay as they are.
+  if (w.lunge) out.lunge = { distance: w.lunge.distance, ticks: w.lunge.ticks };
+  if (w.riposte) out.riposte = { seconds: w.riposte.seconds, windUp: w.riposte.windUp };
   out.sheathe = { slot: w.sheathe.slot, offset: { ...w.sheathe.offset }, rotation: { ...w.sheathe.rotation } };
   // Written only for a Weapon that has one (the Sword and Shield), so the other Weapon files stay as they are.
   if (w.shield) out.shield = { radius: w.shield.radius, thickness: w.shield.thickness, along: w.shield.along, standoff: w.shield.standoff, raiseSeconds: w.shield.raiseSeconds, lowerSeconds: w.shield.lowerSeconds, blockWalkFactor: w.shield.blockWalkFactor, heavyBlockSlide: w.shield.heavyBlockSlide };

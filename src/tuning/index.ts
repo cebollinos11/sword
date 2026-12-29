@@ -46,7 +46,7 @@ import { parseBattle, type BattleTuning } from './battle';
 import { parseRage, type RageTuning } from './rage';
 import { holdMotions, parseSpecials, specialMotions, weaponSpecialNames, type SpecialsTuning, type SpecialTuning } from './specials';
 export { type RageGains, type RageTuning } from './rage';
-export { holdMotions, specialMotions, weaponSpecialNames, type CastShock, type CastShots, type CastSpecial, type EffectFlags, type EffectSpecial, type HoldMotions, type HoldSpecial, type PrimedSpecial, type SpecialKind, type SpecialsTuning, type SpecialTuning, type WaveSpecial, type WhirlwindSpecial } from './specials';
+export { holdMotions, specialMotions, weaponSpecialNames, type CastDash, type CastShock, type CastShots, type CastSpecial, type EffectFlags, type EffectSpecial, type HoldMotions, type HoldSpecial, type PrimedSpecial, type SpecialKind, type SpecialsTuning, type SpecialTuning, type WaveSpecial, type WhirlwindSpecial } from './specials';
 import { parseGait, type GaitTuning } from './gait';
 import { parseSway, type SwayTuning } from './sway';
 import { parseVoices, type VoiceTuning } from './voices';

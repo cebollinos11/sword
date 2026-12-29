@@ -7,8 +7,8 @@ import { arenaTuning } from '../../sim/delver';
 import { atan2Angle } from '../../math';
 import type { TuningData } from '../../tuning';
 import type { Enemy, JumpRun, Sighting, TeamView, Waypoint } from './types';
-import { DEFEND_LEVEL, DEG, LEVEL, SWING_IN_HOLD, THRUST_REACH, ZERO } from './constants';
-import { type AiContext, attacksOf, chance, guardOf, isKickThreat, isThreat, pick, swingReach, unit, world } from './context';
+import { DEFEND_LEVEL, DEG, LEVEL, SWING_IN_HOLD, ZERO } from './constants';
+import { type AiContext, attacksOf, chance, guardOf, isKickThreat, isThreat, pick, swingReach, unit, world, thrustReach } from './context';
 import { ownTimings } from './sight';
 import { safe, safeMove } from './safety';
 import { narrowLine } from './team';
@@ -383,7 +383,7 @@ function leapDirection(ctx: AiContext, self: FighterState, target: Sighting): Di
 export function hopStep(ctx: AiContext, state: SimState, self: FighterState, enemies: readonly Enemy[], focused: Enemy, team: TeamView | null, base: Intent): Intent | null {
   if (!ctx.memory.strafe.hop || self.air || self.slow || ctx.memory.jumpRun || self.action.kind !== 'Idle') return null;
   // The longest it could reach: Thrusting, if its Weapon has a Thrust.
-  const reachOf = (o: Sighting) => swingReach(ctx, o) + (attacksOf(ctx, o).includes('Thrust') ? THRUST_REACH : 0);
+  const reachOf = (o: Sighting) => swingReach(ctx, o) + (attacksOf(ctx, o).includes('Thrust') ? thrustReach(ctx, o) : 0);
   // As seen Reaction Time ago, even an Attack it has yet to notice (`reactionJitter`): in the air it could not Block it.
   const fresh = ctx.memory.seen.find((o) => o.tick === state.tick - ctx.reactionTicks)!;
   const coming = enemies.some(({ i }) => {

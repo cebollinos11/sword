@@ -5,8 +5,8 @@
 import { bubblePlayer, type FighterState, IDLE_INTENT, inDuel, type Intent, type SimState, TICK_SECONDS, type Vec2 } from '../../sim';
 import { atan2Angle } from '../../math';
 import type { Enemy, Pinch, Sighting, Strafe, TeamView } from './types';
-import { AIM_HEIGHT, CROWD, DISENGAGE_MARGIN, HOVER_MARGIN, THRUST_REACH, ZERO } from './constants';
-import { type AiContext, attacksOf, chance, random, swingReach, unit, world } from './context';
+import { AIM_HEIGHT, CROWD, DISENGAGE_MARGIN, HOVER_MARGIN, ZERO } from './constants';
+import { type AiContext, attacksOf, chance, random, swingReach, unit, world, thrustReach } from './context';
 import { hasLava, safe, safeMove } from './safety';
 import { allyInLine } from './team';
 import { ballBand, spinAim } from './spin';
@@ -64,7 +64,7 @@ export function keepClear(ctx: AiContext, tick: number, self: FighterState, inte
   const v = ctx.view;
   if (!v || self.air || intent.block || !(ctx.memory.attackPlan?.team ?? ctx.memory.turn)) return intent;
   const holding = ctx.memory.lineHold >= 0;
-  const reach = swingReach(ctx, self) + (a.direction === 'Thrust' ? THRUST_REACH : 0) + (holding ? LINE_SLACK : 0);
+  const reach = swingReach(ctx, self) + (a.direction === 'Thrust' ? thrustReach(ctx, self) : 0) + (holding ? LINE_SLACK : 0);
   // An ally Kicking its target reaches its leg to it, where this blade comes down, and the Kick may send the target out from under it.
   const kicking = v.team.allies.some(({ o, i }) => o.action.kind === 'Kick' && v.team.on.includes(i));
   if (!kicking && !allyInLine(ctx, self, v.team, v.toward, reach, a.direction)) return intent;

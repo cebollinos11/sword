@@ -12,8 +12,7 @@
 import { type FighterState, type Intent, secondsToTicks, type Vec2, weaponless } from '../../sim';
 import { hasShield, type WeaponShield } from '../../tuning';
 import type { Sighting } from './types';
-import { THRUST_REACH } from './constants';
-import { type AiContext, chance, guardOf, swingReach } from './context';
+import { type AiContext, chance, guardOf, swingReach, thrustReach } from './context';
 
 /**
  * It keeps its shield up while its focus stands within the focus's reach (a Thrust's) and this far (m) beyond: as near as a step in and
@@ -57,7 +56,7 @@ export function shieldBlock(ctx: AiContext, o: Sighting): boolean {
  */
 export function guardUp(ctx: AiContext, self: FighterState, target: Sighting, dist: number, open: boolean, intent: Intent): Intent | null {
   if (!shieldOf(ctx, self) || self.air || self.sheathed || open || target.airborne) return null;
-  if (dist > swingReach(ctx, target) + THRUST_REACH + GUARD_MARGIN) return null;
+  if (dist > swingReach(ctx, target) + thrustReach(ctx, target) + GUARD_MARGIN) return null;
   const own = self.action;
   return { ...intent, block: true, direction: own.kind === 'Block' ? own.direction : 'Overhead' };
 }

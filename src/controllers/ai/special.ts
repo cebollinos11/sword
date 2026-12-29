@@ -3,20 +3,20 @@
  * the moment is right), how long it rests in between (`keepRest`), and how it fights on under an effect of its own (`flurry`, `pressesOn`). A Whirlwind's hold and
  * Spin are `whirlwind.ts`'s, a caught enemy `hold.ts`'s.
  */
-import { castOf, castTimings, effectOn, type FighterState, grabbable, hasRageFor, holdReach, holdTimings, type Intent, jumpArc, jumpIsSafe, roundIn, secondsToTicks, shockReaches, type SimState, specialOf, TICK_SECONDS, type Vec2, type Vec3, weaponless } from '../../sim';
+import { castOf, castTimings, DASH_HEIGHT, effectOn, type FighterState, grabbable, hasRageFor, holdReach, holdTimings, type Intent, jumpArc, jumpIsSafe, roundIn, secondsToTicks, shockReaches, type SimState, specialOf, TICK_SECONDS, type Vec2, type Vec3, wallHit, weaponless } from '../../sim';
 import { atan2Angle } from '../../math';
-import { type CastSpecial, type EffectSpecial, type HoldSpecial, projectileTuning, type SpecialTuning, spinUpChargeTicks, type WaveSpecial, weaponByName } from '../../tuning';
+import { type CastDash, type CastSpecial, type EffectSpecial, type HoldSpecial, projectileTuning, type SpecialTuning, spinUpChargeTicks, type WaveSpecial, weaponByName } from '../../tuning';
 import type { Ally, Enemy, Sighting, TeamView } from './types';
 import { DEG, SWING_IN, ZERO } from './constants';
 import { type AiContext, aimedAt, chance, isThreat, random, swingReach, world } from './context';
 import { leapHolds, leapRange } from './jumping';
-import { safeMove } from './safety';
+import { pathIsSafe, safeMove } from './safety';
 import { clearLine, narrowLine, turnOf } from './team';
 import { chooseDirection } from './attack';
 import { spinMoment, primeMoment } from './whirlwind';
 import { chargeOn, startCharge, waveMoment } from './wave';
 import { AIM_ERROR, aimShots, FLEEING } from './throwing';
-import { effectWorth, holdWorth, type Look, SHOTS_TO, shockWorth, shotsWorth, throwScore, USE_RATE } from './specialTable';
+import { dashWorth, effectWorth, holdWorth, type Look, SHOTS_TO, shockWorth, shotsWorth, throwScore, USE_RATE } from './specialTable';
 import { answerTo, committedFor, reaching } from './specialSeen';
 import { openingLeft } from './sight';
 import { landingOf } from './hold';
@@ -32,6 +32,11 @@ const CLOSING = 0.3;
 
 /** A shock is worth no more than what stands this far (m) inside its edge: they walk while it winds up. */
 const SHOCK_INSIDE = 0.4;
+
+/** A dash is worth no more than what is this far (m) short of its end. */
+const DASH_INSIDE = 0.6;
+/** It wants this much (m) of safe ground beyond the end of its dash. */
+const DASH_ROOM = 0.4;
 
 /** Where a slam out of a Jump would fell no more than one from where it stands, it Jumps for it at this share of its chance. */
 const LEAP_SHARE = 0.4;
@@ -134,7 +139,36 @@ function castWorth(ctx: AiContext, f: Fight, special: CastSpecial): number {
     const within = enemies.filter(({ o, flat, near }) => near && flat <= SHOTS_TO && Math.abs(atan2Angle(Math.atan2(o.position.x - self.position.x, o.position.z - self.position.z) - facing)) <= half);
     worth = Math.max(worth, shotsWorth(dist, within.length, along(target, toward) / (ctx.tuning.fighter.walkSpeed * TICK_SECONDS) >= FLEEING));
   }
+  if (special.dash && !self.air) worth = Math.max(worth, dashMoment(ctx, f, special, special.dash));
   return worth;
+}
+
+/** Whether a dash along `dir` ends on safe ground: all the way, or as far as the Wall that stops it. */
+function dashIsSafe(ctx: AiContext, state: SimState, self: FighterState, dir: Vec2, dash: CastDash): boolean {
+  const { tuning, arena } = world(ctx, state);
+  const chest = { x: self.position.x, y: self.y + tuning.fighter.height / 2, z: self.position.z };
+  const wall = wallHit(chest, { x: chest.x + dir.x * (dash.distance + DASH_ROOM), y: chest.y, z: chest.z + dir.z * (dash.distance + DASH_ROOM) }, arena);
+  const length = wall === null ? dash.distance + DASH_ROOM : wall.t * (dash.distance + DASH_ROOM) - 2 * tuning.fighter.radius;
+  return length <= 0 || pathIsSafe(arena, tuning, self.position, self.y, dir, length);
+}
+
+/** How right the moment is for a dash at its focus: by whom it would run through, each going on as it was seen to until it sets off, if it ends on safe ground. */
+function dashMoment(ctx: AiContext, f: Fight, special: CastSpecial, dash: CastDash): number {
+  const { state, self, enemies, target, dist, toward } = f;
+  const reach = dash.distance + dash.reach - DASH_INSIDE;
+  if (dist > reach || answerTo(ctx, target)?.spare || !clearLine(ctx, state, self, target)) return 0;
+  const { windUpEnd } = castTimings(ctx.tuning, self.weapon, special);
+  const ticks = ctx.reactionTicks + windUpEnd;
+  const struck = enemies.filter(({ o }) => {
+    if (o.action.kind === 'Knockdown' || Math.abs(o.y - self.y) >= DASH_HEIGHT || answerTo(ctx, o)?.spare) return false;
+    const x = o.position.x - self.position.x;
+    const z = o.position.z - self.position.z;
+    const far = x * toward.x + z * toward.z;
+    // (It turns after its focus, so only how far off that gets counts; the others must stand on the line to it.)
+    return far > 0 && far + Math.max(0, along(o, toward)) * ticks <= reach && (o === target || Math.abs(x * toward.z - z * toward.x) <= dash.halfWidth);
+  });
+  if (struck.length === 0 || !dashIsSafe(ctx, state, self, toward, dash)) return 0;
+  return dashWorth(struck.length, struck.some(({ o }) => busy(ctx, o, windUpEnd)));
 }
 
 /** The moment for a hold on its focus: one it can catch (`grabbable`), in reach as the hands or the hook close, and nobody's blow on its way to break it. One that throws behind it looks first at what is there. */
@@ -245,7 +279,7 @@ function lookOf(ctx: AiContext, f: Fight): Look {
   const big = beset.some(({ o }) => {
     if (!aimedAt(o, self)) return false;
     const a = o.action;
-    if (a.kind === 'Cast') return a.phase !== 'Recovery' && castOf(a, ctx.tuning).shock !== undefined;
+    if (a.kind === 'Cast') return a.phase !== 'Recovery' && (castOf(a, ctx.tuning).shock ?? castOf(a, ctx.tuning).dash) !== undefined;
     if (reaching(a)) return a.phase !== 'Recovery';
     const spin = spinUpChargeTicks(weaponByName(ctx.tuning, o.weapon));
     return isThreat(a) && ((spin > 0 && (a.charge ?? 0) >= (ctx.tuning.ai.spinThreat ?? 1) * spin) || answerTo(ctx, o)?.noBlock === true || answerTo(ctx, o)?.noOpening === true);
@@ -312,5 +346,7 @@ export function ownCast(ctx: AiContext, f: Fight): Intent {
   const special = castOf(a, ctx.tuning);
   const left = castTimings(ctx.tuning, self.weapon, special).releaseEnd - self.motion.tick;
   if (special.shots) return { ...base, ...aimShots(ctx, self, target, dist, projectileTuning(ctx.tuning, special.shots.projectile), roundIn(self, ctx.tuning) ?? 0) };
+  // Its dash follows its focus until it sets off, but never toward a hazard.
+  if (special.dash && a.phase === 'Wind-up') return dashIsSafe(ctx, state, self, toward, special.dash) ? base : { ...base, face: self.facing };
   return left > 0 && special.shock && dist > special.shock.radius - 1 ? { ...base, move: safeMove(ctx, state, self, toward) } : base;
 }

@@ -160,6 +160,8 @@ export interface HitEvent {
   readonly travel?: Vec3;
   /** Present (true) only for a Whirlwind's blow: half damage (none to a teammate), a Knockdown, never a Heavy Blow. */
   readonly whirlwind?: true;
+  /** Present (true) only for a cast's dash running its victim through (`src/sim/dash.ts`): its own damage, a Stagger, and it goes on past. */
+  readonly dash?: true;
   readonly absorbed?: Absorbed;
 }
 

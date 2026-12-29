@@ -9,9 +9,9 @@ import type { WeaponShield } from '../../tuning/weapon';
 import { secondsToTicks } from '../constants';
 import type { Direction, Intent } from '../intent';
 import { motionBlendTicks } from '../motion';
-import { paceOf } from '../mods';
+import { paceOf, riposteOf } from '../mods';
 import { effectOn } from '../special';
-import { motionTempo, paceTuning, playedSeconds, windUpShift } from '../tempo';
+import { motionTempo, paceTuning, playedSeconds, windUpShift, windUpTuning } from '../tempo';
 import type { Action, AttackAction, AttackPhase, FighterState } from '../state';
 import { IDLE_ACTION, IDLE_MOTION } from './idleAction';
 import type { ActionContext, ActionHandler, ActionUpdate } from './types';
@@ -100,7 +100,7 @@ const fullCharge = (f: FighterState, tuning: TuningData): number => spinUpCharge
 
 /** The phases of `f`'s next Attack in `direction`, should it start now: at its effect's pace, whatever pace the Tuning Data it plays by now has. */
 const nextTimings = (f: FighterState, direction: Direction, ctx: ActionContext): AttackTimings =>
-  attackTimings(paceTuning(ctx.tuning, (effectOn(f, ctx.tuning)?.swingSpeed ?? 1) / paceOf(f)), f.weapon, direction);
+  attackTimings(windUpTuning(paceTuning(ctx.tuning, (effectOn(f, ctx.tuning)?.swingSpeed ?? 1) / paceOf(f)), 1 / riposteOf(f)), f.weapon, direction);
 
 /**
  * Whether a shield-bearer whose Block ended on Tick `loweredAt` is still lowering its shield on Tick `tick`, so no Attack starts:
@@ -113,14 +113,16 @@ export const shieldLowering = (loweredAt: number, tick: number, shield: WeaponSh
  * Nor while a shield-bearer lowers its shield after a Block (`shieldLowering`): attack still held then starts the Attack as that ends.
  * A Weapon with a Spin-up starts it at no charge (so does a Chain or Whiff Chain, which start here); `charge` carries an Attack
  * Feint's on, and an effect's `fullSpinUp` starts every one full. Every other Weapon's Attack carries no `charge` at all, so its state is as it always was.
- * An effect's `swingSpeed` is its `pace` from here to its end.
+ * An effect's `swingSpeed` is its `pace` from here to its end. One begun while its Fighter has a Riposte to make (`FighterState.riposte`) is it.
+ * `asGiven`: a Special's own swing (a wave's), in the Intent's Direction though the Weapon may lack it, and no Riposte.
  */
-export const startAttack = (f: FighterState, intent: Intent, ctx: ActionContext, charge = 0, keepHand?: boolean): ActionUpdate | null => {
+export const startAttack = (f: FighterState, intent: Intent, ctx: ActionContext, charge = 0, keepHand?: boolean, asGiven = false): ActionUpdate | null => {
   if (!intent.attack || f.sheathed) return null;
   const shield = hasShield(ctx.tuning, f.weapon);
   if (shield && f.shieldLoweredAt !== undefined && shieldLowering(f.shieldLoweredAt, ctx.tick, shield)) return null;
   const weapon = weaponByName(ctx.tuning, f.weapon);
-  const direction = attackDirection(weapon, intent.direction);
+  const direction = asGiven ? intent.direction : attackDirection(weapon, intent.direction);
+  const riposte = !asGiven && f.riposte !== undefined && ctx.tick <= f.riposte ? weapon.riposte?.windUp : undefined;
   const offHand = attackOffHand(f, weapon, direction, keepHand);
   const effect = effectOn(f, ctx.tuning);
   const action: AttackAction = {
@@ -131,6 +133,7 @@ export const startAttack = (f: FighterState, intent: Intent, ctx: ActionContext,
     ...(weapon.spinUp ? { charge: effect?.fullSpinUp ? fullCharge(f, ctx.tuning) : charge } : {}),
     ...(offHand && { offHand: true as const }),
     ...(effect?.swingSpeed !== undefined && { pace: effect.swingSpeed }),
+    ...(riposte !== undefined && { riposte }),
   };
   ctx.emit({ type: 'AttackPhase', fighter: ctx.fighter, direction: action.direction, phase: 'Wind-up' });
   const motion = { name: motionOf(ctx.tuning, f, action), tick: 0 };

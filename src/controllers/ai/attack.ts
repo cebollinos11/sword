@@ -4,8 +4,9 @@
  */
 import { type Action, type Direction, type FighterState, type Intent, mirrorDirection, type SimState, TICK_SECONDS, type Vec2 } from '../../sim';
 import type { Ally, Beat, Sighting, TeamView } from './types';
+import { weaponByName } from '../../tuning';
 import { SWING_IN, SWING_IN_HOLD, THRUST_REACH, ZERO } from './constants';
-import { type AiContext, attacksOf, blend, chance, circling, closeStep, defenceless, guardOf, pick, random, randomAttack, swingReach } from './context';
+import { type AiContext, attacksOf, blend, chance, circling, closeStep, defenceless, guardOf, pick, random, randomAttack, swingReach, thrustReach } from './context';
 import { ownTimings } from './sight';
 import { hazardBehind, safeMove, wallBehind } from './safety';
 import { allyBehind, allyInLine, narrowLine } from './team';
@@ -118,6 +119,8 @@ export function chooseSwing(ctx: AiContext, self: FighterState, target: Sighting
   const sides = options.filter((d) => d === 'Left' || d === 'Right');
   if (sides.length > 0 && chance(ctx, sweepOdds(ctx, self, target, dist))) return swing(pick(ctx, sides), true);
   if (hasShaft(ctx.tuning, self.weapon) && chance(ctx, ctx.skill.headKeep)) options = headLands(ctx, self, options, dist);
+  // Beyond a poke's reach only its lunge gets there.
+  if (options.includes('Thrust') && weaponByName(ctx.tuning, self.weapon).lunge && dist > swingReach(ctx, self) + THRUST_REACH) return swing('Thrust');
   if (options.includes('Thrust') && dist > swingReach(ctx, self) - 0.1 && random(ctx) < 0.6) return swing('Thrust');
   return swing(pick(ctx, options));
 }
@@ -185,7 +188,7 @@ export function pressOn(ctx: AiContext, state: SimState, self: FighterState, tar
   const tick = state.tick;
   let plan = ctx.memory.attackPlan;
   if (plan && plan.direction !== a.direction && !plan.chain) plan = ctx.memory.attackPlan = { ...plan, direction: a.direction };
-  const myReach = swingReach(ctx, self) + (a.direction === 'Thrust' ? THRUST_REACH : 0);
+  const myReach = swingReach(ctx, self) + (a.direction === 'Thrust' ? thrustReach(ctx, self) : 0);
   const closeIn = dist > swingAt(ctx, self, a.direction) ? toward : ZERO;
   // Its step through its Wind-up and Release: to where its Head lands, or walking in and then across the line.
   const stride = (): Vec2 => safeMove(ctx, state, self, headStride(ctx, state, self, a.direction, target, toward, team !== null) ?? (closeIn === ZERO ? closeStepOf(ctx, state, self, a.direction, dist, myReach, toward, team !== null) : closeIn));

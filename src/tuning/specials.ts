@@ -89,8 +89,21 @@ export interface CastShots {
 }
 
 /**
+ * A cast's dash (`src/sim/dash.ts`; docs/plans/rapier.md, the Flèche): through its Release it carries its wielder `distance` metres straight ahead, over the ground, past
+ * whoever is in the way, and runs through each enemy on its line once: `damage` and a Stagger. No Block stops it; stepping off its line does.
+ */
+export interface CastDash {
+  readonly distance: number;
+  readonly damage: number;
+  /** How far (m) to either side of its line a Fighter's middle is still struck. */
+  readonly halfWidth: number;
+  /** How far (m) ahead of the wielder's middle the point strikes. */
+  readonly reach: number;
+}
+
+/**
  * A cast (`src/sim/actions/cast.ts`): an Action of its own that plays `motion`, whose `releaseEnd` marker is the moment its `shock` and `shots` happen (either,
- * or both). It costs its Rage as it starts, or a part of it (`startCost`) and the rest at that moment.
+ * or both); one with a `dash` has it on the way there, through the Release. It costs its Rage as it starts, or a part of it (`startCost`) and the rest at that moment (a dash: as it sets off).
  */
 export interface CastSpecial extends SpecialBase {
   readonly kind: 'cast';
@@ -101,6 +114,7 @@ export interface CastSpecial extends SpecialBase {
   readonly walk: number;
   readonly shock?: CastShock;
   readonly shots?: CastShots;
+  readonly dash?: CastDash;
 }
 
 /**
@@ -176,10 +190,15 @@ function share(obj: Record<string, unknown>, key: string, where: string): number
   return v;
 }
 
-/** What the cast at `where` does at its moment: a shock, shots or both. */
-function castMoment(s: Record<string, unknown>, where: string): Pick<CastSpecial, 'shock' | 'shots'> {
-  if (s.shock === undefined && s.shots === undefined) throw new TuningDataError(`${where} must do something: a shock, shots or both`);
-  const parts: { shock?: CastShock; shots?: CastShots } = {};
+/** What the cast at `where` does: at its moment a shock, shots or both, and on the way to it a dash. */
+function castMoment(s: Record<string, unknown>, where: string): Pick<CastSpecial, 'shock' | 'shots' | 'dash'> {
+  if (s.shock === undefined && s.shots === undefined && s.dash === undefined) throw new TuningDataError(`${where} must do something: a shock, shots or both, or a dash`);
+  const parts: { shock?: CastShock; shots?: CastShots; dash?: CastDash } = {};
+  if (s.dash !== undefined) {
+    const at = `${where}.dash`;
+    const k = record(s.dash, at);
+    parts.dash = { distance: positiveNumber(k, 'distance', at), damage: nonNegativeNumber(k, 'damage', at), halfWidth: positiveNumber(k, 'halfWidth', at), reach: nonNegativeNumber(k, 'reach', at) };
+  }
   if (s.shock !== undefined) {
     const at = `${where}.shock`;
     const k = record(s.shock, at);

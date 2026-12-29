@@ -400,6 +400,13 @@ const DIAG = -45;
 
 export const WEAPON_ART: Readonly<Record<string, () => Uint8Array>> = {
   'Arming Sword': draw((c) => sword(c, { at: [10, 54], deg: DIAG, guard: 16, tip: 63, half: 4, halfTip: 3.2, guardHalf: 10, pommel: 3.8, wrap: true })),
+  // A long needle of a blade out of a round golden cup, a bar across it and a bow round the grip.
+  Rapier: draw((c) => {
+    const f = frame(8, 56, DIAG);
+    c.part(minus(circle(...f(8, 0), 9), circle(...f(8, 0), 6)), GOLD, { shade: 'flat', tone: -1 });
+    sword(c, { at: [8, 56], deg: DIAG, guard: 17, tip: 74, half: 2.7, halfTip: 1.7, guardHalf: 12, guardThick: 2.6, pommel: 3.6, wrap: true, fuller: false });
+    c.part(meet(circle(...f(15, 0), 8.5), fpoly(f, [[15, -10], [26, -10], [26, 10], [15, 10]])), GOLD, { shade: 'round', depth: 5 });
+  }),
   // A two-hander upright, seen close up at its hilt with the blade running down off the icon: a long wrapped grip, a wheel
   // pommel, and a wide crossguard with quillons curving down to the blade and a ricasso at the blade's root.
   Longsword: draw((c) => {
@@ -1038,6 +1045,13 @@ export const SPECIAL_ART: Readonly<Record<string, () => Uint8Array>> = {
     c.part(poly([[61, 24], [55, 21], [52, 27], [58, 31]]), WOOD, { depth: 1.5, tone: 1 });
     c.part(poly([[5, 9], [10, 11], [7, 15]]), WOOD, { depth: 1, tone: 1 });
     c.part(poly([[59, 9], [54, 11], [57, 15]]), WOOD, { depth: 1, tone: 1 });
+  }),
+  // A rapier's point through a ring, the streaks of its rush behind it.
+  Fleche: draw((c) => {
+    const f = frame(6, 58, DIAG);
+    for (const [v, a, b] of [[-15, 4, 34], [-8, -4, 22], [8, -4, 22], [15, 4, 34]] as const) c.part(fpoly(f, [[a, v], [b, v - 2.2], [b, v + 2.2]]), BLUE, { shade: 'flat', tone: 1 });
+    c.part(minus(circle(...f(48, 0), 14), circle(...f(48, 0), 9.5)), RED, { shade: 'round', depth: 3 });
+    blade(c, f, [[8, -3.6], [58, -2.8], [76, 0], [58, 2.8], [8, 3.6]], 12, 56, STEEL);
   }),
   // Five knives flung out in a fan.
   'Fan of Knives': draw((c) => {

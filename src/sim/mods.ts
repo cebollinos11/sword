@@ -130,8 +130,11 @@ export function withThrowable(f: FighterState, kind: string, tuning: Pick<Tuning
 /** The factor a Fighter's ground walk is multiplied by (its `walkSpeed` Mod; 1 without one). */
 export const walkSpeedOf = (f: Pick<FighterState, 'mods'>): number => f.mods?.walkSpeed ?? 1;
 
-/** The factor a Fighter's Attack Wind-up lasts (its `windUp` Mod; 1 without one), on top of its Weapon's own `tempo.windUp`. */
-export const windUpOf = (f: Pick<FighterState, 'mods'>): number => f.mods?.windUp ?? 1;
+/** The factor a Fighter's Attack Wind-up lasts (its `windUp` Mod, and the Attack's own if it is a Riposte: `AttackAction.riposte`; 1 without either), on top of its Weapon's own `tempo.windUp`. */
+export const windUpOf = (f: Pick<FighterState, 'mods' | 'action'>): number => (f.mods?.windUp ?? 1) * riposteOf(f);
+
+/** How long the Wind-up of the Attack `f` is making lasts for being a Riposte (`AttackAction.riposte`; 1 for any other Attack or Action). */
+export const riposteOf = (f: Pick<FighterState, 'action'>): number => (f.action.kind === 'Attack' ? (f.action.riposte ?? 1) : 1);
 
 /** The factor a Fighter's Kicks push by (its `kickPush` Mod; 1 without one): a Shove's and a Knockdown's Slide, over the same Ticks. */
 export const kickPushOf = (f: Pick<FighterState, 'mods'>): number => f.mods?.kickPush ?? 1;

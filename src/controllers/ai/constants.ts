@@ -12,6 +12,9 @@ export const DEFEND_LEVEL = 1.0;
 /** A Thrust reaches this much (m) further than a swing. */
 export const THRUST_REACH = 0.15;
 
+/** ...and, with a Weapon that lunges (`WeaponTuning.lunge`), by this share of its lunge besides: how far that has carried it as the point arrives. */
+export const LUNGE_SHARE = 0.7;
+
 /** From this far (m) beyond its reach it may step in and swing into an Attack, holding the Wind-up while it closes. */
 export const SWING_IN = 0.7;
 

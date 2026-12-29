@@ -1,0 +1,81 @@
+{
+  "name": "BlockOverhead",
+  "duration": 0.35,
+  "loop": false,
+  "poseKeys": [
+    {
+      "time": 0,
+      "ease": "linear",
+      "rightHand": "idle",
+      "leftHand": "idle",
+      "torso": "idle",
+      "hip": "idle",
+      "leftFoot": "idle",
+      "rightFoot": "idle"
+    },
+    {
+      "time": 0.15,
+      "ease": "easeOut",
+      "rightHand": {
+        "position": {
+          "x": 0.2,
+          "y": 1.73,
+          "z": 0.315
+        },
+        "rotation": {
+          "x": -8,
+          "y": -90,
+          "z": 0
+        }
+      },
+      "leftHand": {
+        "position": {
+          "x": -0.2,
+          "y": 1.63,
+          "z": 0.315
+        }
+      },
+      "torso": {
+        "twist": 0,
+        "lean": -1
+      },
+      "hip": {
+        "x": 0,
+        "y": 0.855,
+        "z": -0.035
+      }
+    },
+    {
+      "time": 0.35,
+      "ease": "easeInOut",
+      "rightHand": {
+        "position": {
+          "x": 0.2,
+          "y": 1.7,
+          "z": 0.3
+        },
+        "rotation": {
+          "x": -5,
+          "y": -90,
+          "z": 0
+        }
+      },
+      "leftHand": {
+        "position": {
+          "x": -0.2,
+          "y": 1.6,
+          "z": 0.3
+        }
+      },
+      "torso": {
+        "twist": 0,
+        "lean": -3
+      },
+      "hip": {
+        "x": 0,
+        "y": 0.875,
+        "z": -0.02
+      }
+    }
+  ]
+}

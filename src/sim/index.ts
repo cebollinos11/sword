@@ -68,6 +68,7 @@ export { waveLineCount, waveOffset } from './wave';
 export { canBeStruck } from './duel';
 export { catchable, grabbable, gripOf, holdPoint, holdReach, throwDistance } from './hold';
 export { shockGround, shockRay, shockReaches } from './shock';
+export { DASH_HEIGHT } from './dash';
 export { absorbs } from './wound';
 export { bindPoint } from './bind';
 export { CROUCHED } from './gait';
@@ -155,6 +156,7 @@ export {
   idleMotionFor,
   offHandFree,
   castOf,
+  dashOf,
   castsNow,
   nextRound,
   roundIn,

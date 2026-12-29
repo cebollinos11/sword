@@ -172,6 +172,30 @@ describe('Peer message validation', () => {
     for (const factor of [0, 1.1, -1, '0.5', null]) expect(bad(slowed, (s) => (s.duel.fighters[1]!.slow = { ticks: 5, factor })), `factor ${factor}`).toBeNull();
   });
 
+  it('carries whom a Flèche has run through, and a Riposte open and one thrust, through a resync, and refuses malformed ones', () => {
+    const play = (distance: number, weapons: string[], intents: (m: MatchState) => Partial<Intent>[], kept: (m: MatchState) => boolean): MatchState => {
+      let m = createMatch(tuning, { bestOf: 3, distance, seed: 3, arena: 'circle', weapons });
+      for (let n = 0; n < 200 && !kept(m); n++) m = stepMatch(m, intents(m).map((i) => ({ ...IDLE_INTENT, ...i })), tuning);
+      expect(kept(m)).toBe(true);
+      return JSON.parse(JSON.stringify(m)) as MatchState;
+    };
+    const bad = (state: MatchState, change: (f: Record<string, unknown> & { action: Record<string, unknown> }) => void) => {
+      const copy = JSON.parse(JSON.stringify(state));
+      change(copy.duel.fighters[0]);
+      return parseNetMessage(resync(copy));
+    };
+    const through = play(3, ['Rapier', 'Longsword'], () => [{ special: true }, {}], (m) => { const a = m.duel.fighters[0]!.action; return a.kind === 'Cast' && a.struck !== undefined; });
+    expect(through.duel.fighters[0]!.action).toMatchObject({ struck: [1] });
+    // It Blocks until a blade meets its Block, then thrusts.
+    const guard = (m: MatchState): Partial<Intent>[] => [m.duel.fighters[0]!.riposte === undefined ? { block: true, direction: 'Overhead' } : { attack: m.duel.tick % 2 === 0, direction: 'Thrust' }, { attack: m.duel.tick === 0, direction: 'Overhead' }];
+    const open = play(1.4, ['Rapier', 'Longsword'], guard, (m) => m.duel.fighters[0]!.riposte !== undefined);
+    const thrust = play(1.4, ['Rapier', 'Longsword'], guard, (m) => { const a = m.duel.fighters[0]!.action; return a.kind === 'Attack' && a.riposte !== undefined; });
+    for (const state of [through, open, thrust]) expect(parseNetMessage(resync(state))).toEqual(resync(state));
+    for (const struck of [1, [-1], [0.5], ['1'], null]) expect(bad(through, (f) => (f.action.struck = struck)), `struck ${struck}`).toBeNull();
+    for (const riposte of [-1, 0.5, '1', null]) expect(bad(open, (f) => (f.riposte = riposte)), `open ${riposte}`).toBeNull();
+    for (const riposte of [0, -1, '1', null]) expect(bad(thrust, (f) => (f.action.riposte = riposte)), `thrust ${riposte}`).toBeNull();
+  });
+
   it('carries both ends of a hook\'s rope through a resync, and refuses half a rope or a malformed one', () => {
     let m = createMatch(tuning, { bestOf: 3, distance: 9, seed: 3, arena: 'circle', throwables: ['Grappling Hook', 'Throwing Daggers'] });
     const until = (kept: (m: MatchState) => boolean): MatchState => {
@@ -984,8 +1008,8 @@ describe('Peer message validation: a Gauntlet Run (docs/plans/delver.md)', () =>
     for (const g of [0, 1000, 2.5, -1, '3', null]) expect(parseNetMessage(resync(withGrade(g), ai)), String(g)).toBeNull();
   });
 
-  it('accepts an Intent that wields, places, uses a Consumable, buys an Upgrade, combines or chooses a Troop, refuses malformed ones, and the protocol is 98', () => {
-    expect(PROTOCOL_VERSION).toBe(98);
+  it('accepts an Intent that wields, places, uses a Consumable, buys an Upgrade, combines or chooses a Troop, refuses malformed ones, and the protocol is 99', () => {
+    expect(PROTOCOL_VERSION).toBe(99);
     const bag = { kind: 'bag', slot: 0 };
     for (const extra of [{ wield: 1 }, { wield: 0 }, { place: { from: bag, to: { kind: 'relic', slot: 2 } } }, { place: { from: { kind: 'weapon', slot: 1 }, to: 'drop' } }, { place: { from: bag, to: 'destroy' } }, { place: { from: { kind: 'throwable', slot: 0 }, to: { kind: 'belt', slot: 1 } } }, { troop: 2 }, { troop: -1 }, { soldier: 7 }, { soldier: -1 }, { use: { kind: 'belt', slot: 1 } }, { use: bag }, { buy: 0 }, { buy: 6 }, { combine: { a: bag, b: { kind: 'relic', slot: 1 } } }, { combine: { a: bag, b: { kind: 'relic', slot: 1 }, missed: true } }, { combine: { a: bag, b: { kind: 'weapon', slot: 0 }, special: 'b' } }, { wield: 0, place: { from: bag, to: bag }, use: { kind: 'belt', slot: 0 } }]) {
       const m = intents([{ ...IDLE_INTENT, ...extra }]);

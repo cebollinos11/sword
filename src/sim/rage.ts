@@ -27,10 +27,17 @@ export function hasRageFor(f: Pick<FighterState, 'weapon' | 'weaponSpecial' | 's
 /** What of its `cost` a Special takes as its Action starts, its `startCost`: without one, a cast all of it, any other nothing. The rest it takes as it comes off (`paid`). */
 export const startCostOf = (special: SpecialTuning): number => (special.kind === 'cast' ? (special.startCost ?? special.cost) : special.kind === 'hold' ? (special.startCost ?? 0) : 0);
 
+/** Whether the Special `name` is a cast with a dash. */
+function dashes(name: string, tuning: Pick<TuningData, 'specials'>): boolean {
+  const special = tuning.specials.specials[name];
+  return special?.kind === 'cast' && special.dash !== undefined;
+}
+
 /** The cast or hold `f` has begun that has not come off yet (its moment, its catch), or missed: what it was started as, whatever `f` has now. Null when none. */
 function pending(f: Pick<FighterState, 'action'>, tuning: Pick<TuningData, 'specials'>): SpecialTuning | null {
   const a = f.action;
-  const under = (a.kind === 'Cast' && a.phase !== 'Recovery') || (a.kind === 'Hold' && a.role === 'Holder' && a.with === undefined && (a.phase === 'Wind-up' || a.phase === 'Release'));
+  // (A dash comes off as it sets off, its Release.)
+  const under = (a.kind === 'Cast' && a.phase !== 'Recovery' && !(a.phase === 'Release' && dashes(a.name, tuning))) || (a.kind === 'Hold' && a.role === 'Holder' && a.with === undefined && (a.phase === 'Wind-up' || a.phase === 'Release'));
   return under ? (tuning.specials.specials[a.name] ?? null) : null;
 }
 
@@ -51,7 +58,7 @@ function paid(before: FighterState, i: number, events: readonly SimEvent[], tuni
     if (had && ((e.type === 'WhirlwindPhase' && e.fighter === i && e.phase === 'Spin') || (e.type === 'Disarmed' && e.by === i && e.primed) || (e.type === 'WaveSent' && e.fighter === i))) sum += had.cost;
     else if (had && (e.type === 'CastPhase' || e.type === 'HoldPhase') && e.fighter === i && e.phase === 'Wind-up') sum += startCostOf(had);
     // A cast comes off at its moment, felling someone or not (a shock that never ran, off a ledge, did not); a hold as it catches someone.
-    else if (begun && ((e.type === 'CastPhase' && e.fighter === i && e.phase === 'Recovery' && (begun.kind !== 'cast' || !begun.shock || shook)) || (e.type === 'Grab' && e.fighter === i))) sum += begun.cost - startCostOf(begun);
+    else if (begun && ((e.type === 'CastPhase' && e.fighter === i && e.phase === (dashes(e.name, tuning) ? 'Release' : 'Recovery') && (begun.kind !== 'cast' || !begun.shock || shook)) || (e.type === 'Grab' && e.fighter === i))) sum += begun.cost - startCostOf(begun);
   }
   return sum;
 }
@@ -77,7 +84,7 @@ export function withRage(fighters: readonly FighterState[], players: readonly nu
 }
 
 /** Whether `f` is doing its Special: a Whirlwind past its Wind-up, the swing that sent a wave, a cast past its moment, or a hold with someone in it. */
-const usingSpecial = (f: FighterState): boolean => (f.action.kind === 'Whirlwind' && f.action.phase !== 'Wind-up') || (f.action.kind === 'Attack' && f.action.wave !== undefined && f.action.phase !== 'Wind-up') || (f.action.kind === 'Cast' && f.action.phase === 'Recovery') || (f.action.kind === 'Hold' && f.action.role === 'Holder' && f.action.with !== undefined);
+const usingSpecial = (f: FighterState, tuning: Pick<TuningData, 'specials'>): boolean => (f.action.kind === 'Whirlwind' && f.action.phase !== 'Wind-up') || (f.action.kind === 'Attack' && f.action.wave !== undefined && f.action.phase !== 'Wind-up') || (f.action.kind === 'Cast' && (f.action.phase === 'Recovery' || (f.action.phase === 'Release' && dashes(f.action.name, tuning)))) || (f.action.kind === 'Hold' && f.action.role === 'Holder' && f.action.with !== undefined);
 
 /** The Rage Fighter `i` earns by this Tick's `events`. `before` and `after` are the Fighters around the Tick. */
 function earned(i: number, before: readonly FighterState[], after: readonly FighterState[], events: readonly SimEvent[], tuning: TuningData): number {
@@ -85,7 +92,7 @@ function earned(i: number, before: readonly FighterState[], after: readonly Figh
   const team = after[i]!.team;
   const enemy = (k: number) => after[k] !== undefined && after[k]!.team !== team;
   // What it deals while its Special runs is the Special's own: it gives nothing (the Hits say so themselves, a kill does not). So is what its cast or its swing sent flying, or whom its hold threw, whenever it lands.
-  const special = usingSpecial(before[i]!) || usingSpecial(after[i]!);
+  const special = usingSpecial(before[i]!, tuning) || usingSpecial(after[i]!, tuning);
   const cast = (e: SimEvent) => e.type === 'ShockHit' || e.type === 'Slam' || ((e.type === 'ChainKnockdown' || e.type === 'WallSlam') && e.thrown === true) || (e.type === 'DaggerHit' && e.kind !== undefined && e.kind in tuning.projectiles);
   let sum = 0;
   const blow = (attacker: number, defender: number, damage: number, gain: number) => {
@@ -96,7 +103,7 @@ function earned(i: number, before: readonly FighterState[], after: readonly Figh
   for (const e of events) {
     switch (e.type) {
       case 'Hit':
-        blow(e.attacker, e.defender, e.damage, e.whirlwind ? 0 : gains.hit);
+        blow(e.attacker, e.defender, e.damage, e.whirlwind || e.dash ? 0 : gains.hit);
         break;
       case 'KickLanded':
       case 'PunchLanded':

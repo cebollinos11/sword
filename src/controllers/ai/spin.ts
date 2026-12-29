@@ -5,8 +5,8 @@
 import { type Action, type Direction, type FighterState, type Intent, mirrorDirection, type SimState, TICK_SECONDS, type Vec2 } from '../../sim';
 import { attackDirection, hasShield, type Size, spinUpChargeTicks, weaponByName } from '../../tuning';
 import type { AttackPlan, DefencePlan, Sighting, TeamView } from './types';
-import { CHAMBER_AT, SWING_IN, THRUST_REACH, ZERO } from './constants';
-import { type AiContext, aimedAt, chance, defenceless, guardOf, swingReach, unit } from './context';
+import { CHAMBER_AT, SWING_IN, ZERO } from './constants';
+import { type AiContext, aimedAt, chance, defenceless, guardOf, swingReach, unit, thrustReach } from './context';
 import { openingLeft, ownTimings, seenTimings } from './sight';
 import { safeMove } from './safety';
 import { allyInLine, teamRoll } from './team';
@@ -132,7 +132,7 @@ export function readSpin(ctx: AiContext, state: SimState, self: FighterState, se
   const theirs = seenTimings(ctx, seen, atk.direction);
   const theirRelease = Math.max(0, theirs.windUpEnd - seen.motionTick - ctx.reactionTicks);
   const own = self.action;
-  if (swings && own.kind === 'Attack' && own.phase === 'Wind-up' && flat <= swingReach(ctx, self) + (own.direction === 'Thrust' ? THRUST_REACH : 0)) {
+  if (swings && own.kind === 'Attack' && own.phase === 'Wind-up' && flat <= swingReach(ctx, self) + (own.direction === 'Thrust' ? thrustReach(ctx, self) : 0)) {
     // The spin lands no sooner than its Release's way to contact, and its walk into reach.
     const walk = Math.max(0, flat - ballBand(ctx, seen, atk.direction).hi) / (ctx.tuning.fighter.walkSpeed * TICK_SECONDS);
     const lands = theirRelease + Math.ceil((theirs.releaseEnd - theirs.windUpEnd) / 2) + walk;
