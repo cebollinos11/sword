@@ -21,7 +21,7 @@ the user is missing.
 - `src/sim/inventory.ts`: `Item.hp`, `consumableCapacity`, `consumableHp`, `keepConsumable`, `STARTING_CONSUMABLE`.
 - `src/sim/delverRun.ts` (`useConsumables`): the drink.
 - `src/sim/pickups.ts`: a Consumable's Grade is rolled.
-- `src/net/messages.ts`: protocol 94; an Item's optional `hp`; a Consumable's Grade is no longer checked against 1.
+- `src/net/messages.ts`: protocol 96; an Item's optional `hp`; a Consumable's Grade is no longer checked against 1.
 
 ## Testing
 

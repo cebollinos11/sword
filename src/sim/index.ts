@@ -178,7 +178,7 @@ export {
 } from './actions';
 export { advanceDaggers, launchDagger, sightTarget, throwVelocity, type DaggerSweep } from './dagger';
 export { hitDamage } from './combat';
-export { tetherOf } from './hook';
+export { hookCharge, tetherOf } from './hook';
 export { bindTicks, waveArmTicks, waveSpecialOf } from './actions';
 export { chamberWindowTicks, disarmTicks } from './chamber';
 export { canBeDisarmed, disarmFighter, lostWeaponAt, type DisarmBlow, type LostWeaponPose } from './disarm';
