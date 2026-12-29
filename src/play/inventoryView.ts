@@ -227,6 +227,9 @@ export function pickupInfoLines(tuning: ItemTuning, kind: ItemKind, name: string
   return [what, ...(info.trait ? [info.trait] : []), ...(info.words && (perks || kind !== 'weapon') ? [info.words] : []), ...info.enchants];
 }
 
+/** How much a part-drunk potion has left of what its Grade holds (docs/plans/potion-tiers.md): "70 of 100 HP left". */
+export const hpLeftWords = (tuning: Pick<TuningData, 'consumables'>, item: Item & { readonly hp: number }): string => `${item.hp} of ${consumableCapacity(tuning, item)} HP left`;
+
 const action = (label: string, reason: string | null): ActionView => ({ label, available: reason === null, reason });
 
 /** The keys of the Weapon slots and the belt (`inventoryKeys.ts`), by slot. */
@@ -271,7 +274,7 @@ export function inventoryView(
         const key = kind === 'belt' && BELT_KEY_LABELS[slot] ? `Press ${BELT_KEY_LABELS[slot]} or right-click to use` : 'Right-click to use';
         notes.push(why ? `Cannot use now: ${why}` : key);
         // A part-drunk potion says how much it has left (docs/plans/potion-tiers.md).
-        if (item.hp !== undefined) notes.push(`${item.hp} of ${consumableCapacity(tuning, item)} HP left`);
+        if (item.hp !== undefined) notes.push(hpLeftWords(tuning, { ...item, hp: item.hp }));
       }
       if (kind === 'bag' && k !== 'consumable') notes.push('Carried: drag it to an equipped slot to use it');
       return { ...base, item: itemView(tuning, k, item, kind === 'weapon' && slot === inv.weapon, notes, inv.plain) };

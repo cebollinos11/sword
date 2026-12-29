@@ -8,7 +8,9 @@ the user is missing.
 - `data/consumables.json`: the Health Potion's effect is `heal`, with `hpPerGrade: 100`. A potion of Grade `g` holds `100 × g` HP when full.
 - Using one (belt key, right-click) heals its user by `min(missing HP, HP left in the potion)`. What is left stays in the same slot,
   carried as the Item's `hp`. A potion with nothing left is gone.
-- A potion at full HP for its user is refused and keeps the item (as before).
+- A drink is counted in whole HP, rounded up: a Fighter's HP is fractional, a potion's never is, so no useless sliver is left.
+- With its user at full HP a potion is refused and kept (as before).
+- The belt bar, the inventory screen and a dropped potion's label show the HP left of a part-drunk one.
 - The drop share is unchanged: a Consumable is one of the three names, all equally likely, so a Health Potion is about one pick in twelve.
   A potion's Grade is rolled like any other item's (`rollGrade`), so higher tiers are as common as the Grade table makes them, and
   never rarer because of their Grade.

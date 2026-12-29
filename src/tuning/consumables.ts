@@ -7,7 +7,7 @@
 import { array, nonEmptyString, record, TuningDataError } from './validate';
 
 /**
- * What a Consumable does when used: `heal` drinks up to `hpPerGrade` × its Grade of HP from its user (the rest stays in the slot), `revealFloor`
+ * What a Consumable does when used: `heal` gives its user the HP it is missing, up to `hpPerGrade` × its Grade (the rest stays in the slot), `revealFloor`
  * reveals every Hall and Passage of the Floor (for the party), `reviveFallen` brings every fallen ally back round its user, as a fire does.
  */
 export const CONSUMABLE_EFFECTS = ['heal', 'revealFloor', 'reviveFallen'] as const;

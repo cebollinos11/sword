@@ -1075,6 +1075,19 @@ describe('the Consumables of a Delver Run (Stage 10)', { timeout: 60_000 }, () =
     expect(r.duel.fighters[0]!.inventory!.belt[0]).toEqual({ name: POTION, grade: 2, hp: 150 });
   });
 
+  it('drinks whole HP for a fractional wound, so what is left crosses the wire and no sliver is kept', () => {
+    const drunk = (hp: number) => tick(hurt(belted(m, [{ name: POTION, grade: 1 }]), 0, hp), { 0: use(0) }).duel.fighters[0]!;
+    const f = drunk(MAX - 37.63);
+    expect(f.hp).toBe(f.maxHp);
+    expect(f.inventory!.belt[0]).toEqual({ name: POTION, grade: 1, hp: 62 });
+    expect(drunk(MAX - 99.6)).toMatchObject({ hp: MAX, inventory: { belt: [] } });
+  });
+
+  it('starts a Run with no potion when Tuning Data has no Consumables', () => {
+    const bare: TuningData = { ...tuning, consumables: [] };
+    expect(createMatch(bare, m.config).duel.fighters[0]!.inventory!.belt).toEqual([]);
+  });
+
   it('empties its slot when the potion has no more HP than the user is missing', () => {
     const r = tick(hurt(belted(m, [{ name: POTION, grade: 1, hp: 20 }]), 0, MAX - 50), { 0: use(0) });
     expect(r.duel.fighters[0]!.hp).toBe(MAX - 30);

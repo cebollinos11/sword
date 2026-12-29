@@ -97,6 +97,21 @@ describe('Peer message validation: a Delver Run', () => {
     expect(takeOverFighter(state, 1).delver!.away).toEqual([1]);
   });
 
+  it('carries a potion part-drunk for a fractional wound, on the belt and on the floor, at any Grade, and refuses a broken `hp` (docs/plans/potion-tiers.md)', () => {
+    const { state, ai } = delverResync(10);
+    const wounded: MatchState = { ...state, duel: { ...state.duel, fighters: state.duel.fighters.map((f, i) => (i === 0 ? { ...f, hp: f.maxHp - 37.63 } : f)) } };
+    const drunk = stepMatch(wounded, wounded.duel.fighters.map((_, i) => (i === 0 ? { ...IDLE_INTENT, use: { kind: 'belt' as const, slot: 0 } } : IDLE_INTENT)), tuning);
+    expect(drunk.duel.fighters[0]!.inventory!.belt).toEqual([{ name: 'Health Potion', grade: 1, hp: 62 }]);
+    const held = JSON.parse(JSON.stringify(resync(drunk, ai))) as unknown;
+    expect(parseNetMessage(held)).toEqual(held);
+    const lying = (item: object) => {
+      const pickups = [{ id: 0, owner: null, kind: 'consumable', item, at: { x: 1, y: 0, z: 2 }, taken: false }];
+      return resync({ ...state, delver: { ...state.delver!, pickups }, duel: { ...state.duel, delver: { ...state.duel.delver!, pickups } } }, ai);
+    };
+    for (const item of [{ name: 'Health Potion', grade: 1, hp: 62 }, { name: 'Health Potion', grade: 3 }]) expect(parseNetMessage(lying(item))).toEqual(lying(item));
+    for (const hp of [0, -1, 1.5, '9', 1e9]) expect(parseNetMessage(lying({ name: 'Health Potion', grade: 1, hp })), String(hp)).toBeNull();
+  });
+
   it('refuses a Delver state with a Run, a Hall, a Duel that does not mirror the Run, or a malformed progress', () => {
     const { state, ai } = delverResync(10);
     const run = state.delver!;
@@ -151,7 +166,6 @@ describe('Peer message validation: a Delver Run', () => {
       progress({ pickups: [{ ...pickup, kind: 'gold' }] }),
       progress({ pickups: [{ ...pickup, item: 'Whetstone' }] }),
       progress({ pickups: [{ ...pickup, item: { name: 'Whetstone', grade: 4 } }] }),
-      progress({ pickups: [{ ...pickup, kind: 'consumable', item: { name: 'Health Potion', grade: 2 } }] }),
       progress({ pickups: Array.from({ length: 300 }, (_, id) => ({ ...pickup, id })) }),
       progress({ startTick: 'then' }),
       progress({ startTick: -1 }),

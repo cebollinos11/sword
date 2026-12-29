@@ -24,6 +24,7 @@ const CSS = `
 .hud-belt-slot i { display: block; width: 2rem; height: 2rem; }
 .hud-belt-slot i svg { width: 100%; height: 100%; }
 .hud-belt-key { position: absolute; left: 0.1rem; top: -0.1rem; font-size: 0.95rem; line-height: 1; color: #fff; text-shadow: var(--px) var(--px) 0 #000, calc(var(--px) * -1) calc(var(--px) * -1) 0 #000; }
+.hud-belt-hp { position: absolute; right: 0.1rem; bottom: -0.1rem; font-size: 0.95rem; line-height: 1; color: #fff; text-shadow: var(--px) var(--px) 0 #000, calc(var(--px) * -1) calc(var(--px) * -1) 0 #000; }
 .hud-cinematic .hud-belt { display: none; }
 .hud-stats { position: absolute; top: 0.3rem; right: 0.5rem; font-size: 0.85rem; opacity: 0.7; text-shadow: var(--px) var(--px) 0 #000; font-variant-numeric: tabular-nums; }
 .hud-dev { position: absolute; top: 1.5rem; right: 0.5rem; font-size: 0.8rem; opacity: 0.8; text-shadow: var(--px) var(--px) 0 #000; font-variant-numeric: tabular-nums; white-space: pre; text-align: right; }

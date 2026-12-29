@@ -30,7 +30,7 @@ export interface Item {
    */
   readonly special?: string;
   /**
-   * A `heal` Consumable's HP left (docs/plans/potion-tiers.md): a drink takes only what the user is missing, and what is left stays in the slot.
+   * A `heal` Consumable's HP left, a whole number above 0 (docs/plans/potion-tiers.md): a drink takes only what the user is missing, and what is left stays in the slot.
    * Absent while it is full (its Grade's `hpPerGrade` × Grade), so every Item not yet drunk from is as it always was.
    */
   readonly hp?: number;
