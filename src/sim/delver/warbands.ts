@@ -3,7 +3,7 @@
  * (a Squad of Team 1 Soldiers from a tier's template) deployed on each filled one. Pure, from (Run seed, Floor, party size): every peer deals
  * the same Crowd with nothing sent. The homes the brain walks back to are derived from the plan and cached, never stored in the Simulation.
  */
-import { MAX_SQUAD_PLACES, rarityPrefabs, type DelverTuning, type BattleTuning, type TuningData, type WarbandRow } from '../../tuning';
+import { MAX_SQUAD_PLACES, rarityPrefabs, TROOP_RARITIES, troopRarity, type DelverTuning, type BattleTuning, type TuningData, type WarbandRow } from '../../tuning';
 import type { WarbandTemplate } from '../../tuning/delver';
 import { groundOf, type Battlefield } from '../battlefield';
 import type { CrowdState } from '../crowd';
@@ -16,10 +16,10 @@ import { COLUMN, DEFEND, placeOffset, SPOKE_POINTS } from '../squad';
 import { BOSS, ELITE, GUARD, PATROL, PLAIN, RETURN, WANDER_SPOTS } from '../warband';
 import type { Rect } from '../../map/source';
 import { LAVA_KEEP, lavaDry, type FloorPlan, type MarkerPoint, type PostGround } from './plan';
-import { floorPrefabs, floorTroops, soldierHp, tierOf, troopSize } from './troops';
+import { floorPrefabs, floorTroops, soldierHp, themedPrefabs, tierOf, troopSize } from './troops';
 
 /** `runPick` salts for the Warbands' picks, apart from the Floor generator's (`SALT`). */
-export const WARBAND_SALT = { postOrder: 20, patrolOrder: 21, guardPick: 22, patrolPick: 23, extra: 24, prefab: 25, variant: 26, elitePick: 28, bossGuard: 29, prisonerElite: 30, prisonerGuard: 31 } as const;
+export const WARBAND_SALT = { postOrder: 20, patrolOrder: 21, guardPick: 22, patrolPick: 23, extra: 24, prefab: 25, variant: 26, elitePick: 28, bossGuard: 29, prisonerElite: 30, prisonerGuard: 31, themed: 32 } as const;
 
 /**
  * The places a Warband's picks are keyed over: place p of Warband q picks as slot `q * PICK_PLACES + p`. It must be at least a Squad's
@@ -247,6 +247,39 @@ function shareHeld(field: Battlefield, battle: BattleTuning, on: number, x: numb
 }
 
 /**
+ * The places (`q * PICK_PLACES + p`) whose Soldier is of another Prefab than its draw (`drawn`), so that at least one Soldier of each of the
+ * Floor's `themed` Prefabs stands on it (docs/plans/delver-troops.md, "Themed Troops"). A Prefab the draws gave no place takes one, picked by the
+ * seed among those whose row's Troop Rarity is nearest its own (the commoner first, so a rare leader goes last), never the only Soldier of another
+ * themed Prefab. Only the templates' own Soldiers count and are swapped, not a bigger party's extras (nor a Boss), so the party's size moves no swap.
+ * A Floor with too few Soldiers for them all goes without.
+ */
+function themedSwaps(delver: DelverTuning, themed: readonly number[], planned: readonly Planned[], drawn: (row: WarbandRow, slot: number) => number, seed: number, floor: number): Map<number, number> {
+  const swaps = new Map<number, number>();
+  if (themed.length === 0) return swaps;
+  const soldiers = planned.flatMap((w, q) =>
+    w.skills.map(({ row }, k) => {
+      const slot = q * PICK_PLACES + k + (w.rank === BOSS ? 1 : 0);
+      const prefab = drawn(row, slot);
+      return { slot, prefab, rarity: TROOP_RARITIES.indexOf(row.rarity ?? troopRarity(delver.troops[prefab]!)) };
+    }),
+  );
+  const count = (prefab: number): number => soldiers.filter((s) => s.prefab === prefab).length;
+  for (const prefab of themed) {
+    if (count(prefab) > 0) continue;
+    const want = TROOP_RARITIES.indexOf(troopRarity(delver.troops[prefab]!));
+    const cost = (rarity: number): number => 2 * Math.abs(rarity - want) + (rarity > want ? 1 : 0);
+    const free = soldiers.filter((s) => !themed.includes(s.prefab) || count(s.prefab) > 1);
+    if (free.length === 0) continue;
+    const least = Math.min(...free.map((s) => cost(s.rarity)));
+    const nearest = free.filter((s) => cost(s.rarity) === least);
+    const taken = nearest[runPick(seed, floor, prefab, WARBAND_SALT.themed, nearest.length)]!;
+    taken.prefab = prefab;
+    swaps.set(taken.slot, prefab);
+  }
+  return swaps;
+}
+
+/**
  * The Floor's Crowd at its start (pure): the filled posts' guards in post order, then the filled loops' patrols in loop order, Warband q being
  * Squad q. `tuning` is the Floor's `arenaTuning` and `field` its Battlefield. Each Warband stands in a column at its home (a guard at its post
  * facing the way the party comes, a patrol at its loop's start facing its next point), on the floor (never a roof); `party` (the Run's party size at its start:
@@ -361,11 +394,15 @@ export function deployWarbands(tuning: TuningData, plan: FloorPlan, field: Battl
   };
   // A Soldier's Troop: a Variant of its row's skill of one of the Floor's Prefabs of its row's rarity (an elite's wearing its set's Relics), each
   // picked from the seed by its Warband and place, so one Warband's size never moves another's picks.
+  const drawn = (row: WarbandRow, slot: number): number => {
+    const from = prefabsFor(row);
+    return from[runPick(seed, floor, slot, WARBAND_SALT.prefab, from.length)]!;
+  };
+  const swaps = themedSwaps(delver, themedPrefabs(delver, seed, floor), planned, drawn, seed, floor);
   const troopFor = ({ row, eliteSet }: PlannedRow, q: number, p: number): number => {
     const { skill } = row;
     const slot = q * PICK_PLACES + p;
-    const from = prefabsFor(row);
-    const prefab = from[runPick(seed, floor, slot, WARBAND_SALT.prefab, from.length)]!;
+    const prefab = swaps.get(slot) ?? drawn(row, slot);
     const variants = delver.troops[prefab]!.variants.flatMap((v, k) => (!v.boss && (skill === undefined || v.difficulty === skill) ? [k] : []));
     const k = variants[runPick(seed, floor, slot, WARBAND_SALT.variant, variants.length)]!;
     return eliteSet >= 0 ? indices.elite[eliteSet]![prefab]![k]! : indices.plain[prefab]![k]!;

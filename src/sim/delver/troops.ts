@@ -4,11 +4,12 @@
  * object, never state. A Floor's Battle Tuning carries this list as its `troops` (`delverBattle`), so a Floor's Crowd indexes its Troops in
  * it; the Battles' own `battle.troops` are never a Floor's. Which Prefabs a Floor fields is `floorPrefabs`.
  */
-import { eliteRelicSets, fieldedIn, quirkByName, STANDARD_SIZE, TROOP_RARITIES, type DelverTuning, type RelicEffects, type Size, type TroopTuning, type TuningData } from '../../tuning';
+import { eliteRelicSets, fieldedIn, quirkByName, STANDARD_SIZE, TROOP_RARITIES, troopRarity, type DelverTuning, type RelicEffects, type Size, type TroopTuning, type TuningData } from '../../tuning';
 import type { DelverFloorTuning, DelverPrefab, DelverVariant } from '../../tuning/delver';
 import { runPick } from '../runPick';
 import { relicMods, relicOf } from '../inventory';
 import { foldMods, type Mods } from '../mods';
+import { tierTheme } from './theme';
 
 /** The `runPick` salt of a Floor's Prefab order (apart from the Floor generator's and the Warbands'). */
 const PREFAB_SALT = 40;
@@ -114,26 +115,54 @@ export function floorTroops(delver: DelverTuning): FloorTroops {
   return made;
 }
 
+/** The Prefabs (indices into `delver.troops`) that may fill template rows on Floor `floor`: `fieldedIn` its tier and theme. Pure. */
+export function fieldedPrefabs(delver: DelverTuning, floor: number): number[] {
+  const tier = tierOf(delver, floor);
+  const theme = tierTheme(delver.floor.themes, tier);
+  return delver.troops.flatMap((p, i) => (fieldedIn(p, tier, theme) ? [i] : []));
+}
+
+/** `fieldedPrefabs` in the seeded order Floor `floor` of the Run of `seed` draws them in, split: `themed`, the first of each Troop Rarity of the Floor's own theme, and `others`, those of no theme. */
+function drawOrder(delver: DelverTuning, seed: number, floor: number): { themed: number[]; others: number[] } {
+  const theme = tierTheme(delver.floor.themes, tierOf(delver, floor));
+  const order = fieldedPrefabs(delver, floor).map((i) => ({ i, key: runPick(seed, floor, i, PREFAB_SALT, 0x1_0000_0000) }));
+  order.sort((a, b) => a.key - b.key || a.i - b.i);
+  const themed: number[] = [];
+  const others: number[] = [];
+  for (const { i } of order) {
+    const p = delver.troops[i]!;
+    if (theme === undefined || p.theme === undefined) others.push(i);
+    else if (!themed.some((k) => troopRarity(delver.troops[k]!) === troopRarity(p))) themed.push(i);
+  }
+  return { themed: themed.slice(0, delver.prefabsPerFloor), others };
+}
+
+/**
+ * The themed Prefabs Floor `floor` of the Run of `seed` is sure to field (docs/plans/delver-troops.md, "Themed Troops"): one of each Troop
+ * Rarity its theme has Prefabs of, picked by the seed where it has several. `deployWarbands` stands at least one Soldier of each. [] on a Floor of no theme. Pure.
+ */
+export const themedPrefabs = (delver: DelverTuning, seed: number, floor: number): number[] => drawOrder(delver, seed, floor).themed;
+
 /**
  * The Prefabs (indices into `delver.troops`) Floor `floor` of the Run of `seed` fields (docs/plans/delver-troops.md): `delver.prefabsPerFloor`
- * of those that fill template rows on its tier (`fieldedIn`: a `regularPrefab` whose `minTier` has come and whose `maxTier` has not passed),
- * all different, in a seeded order and then ascending; every one of them when there are no more. With a `rarityMix`, each Troop Rarity's
- * count is taken first from that rarity's Prefabs in the seeded order, and the slots left (the mix's spare ones, and any a rarity the tier
+ * of those that fill template rows on it (`fieldedPrefabs`), all different, in a seeded order and then ascending; every one of them when there
+ * are no more. Its `themedPrefabs` come first, and no other Prefab of its theme. With a `rarityMix`, each Troop Rarity's count (the themed one
+ * among it) is taken next from that rarity's Prefabs in the seeded order, and the slots left (the mix's spare ones, and any a rarity the Floor
  * fields too few of leaves) from the rest in that order. The next Floor draws afresh, so a Prefab may come back on it. Pure.
  */
 export function floorPrefabs(delver: DelverTuning, seed: number, floor: number): number[] {
-  const order: { i: number; key: number }[] = [];
-  const tier = tierOf(delver, floor);
-  delver.troops.forEach((p, i) => {
-    if (fieldedIn(p, tier)) order.push({ i, key: runPick(seed, floor, i, PREFAB_SALT, 0x1_0000_0000) });
-  });
-  order.sort((a, b) => a.key - b.key || a.i - b.i);
-  const picked: number[] = [];
+  const { themed, others } = drawOrder(delver, seed, floor);
+  const picked = themed.slice();
+  const take = (from: readonly number[], count: number): void => {
+    for (const i of from) if (count > 0 && picked.length < delver.prefabsPerFloor && !picked.includes(i)) (picked.push(i), count--);
+  };
   const mix = delver.rarityMix;
   if (mix)
-    for (const rarity of TROOP_RARITIES)
-      picked.push(...order.filter((o) => (delver.troops[o.i]!.rarity ?? 'common') === rarity).slice(0, mix[rarity]).map((o) => o.i));
-  for (const o of order) if (picked.length < delver.prefabsPerFloor && !picked.includes(o.i)) picked.push(o.i);
+    for (const rarity of TROOP_RARITIES) {
+      const of = (i: number): boolean => troopRarity(delver.troops[i]!) === rarity;
+      take(others.filter(of), mix[rarity] - themed.filter(of).length);
+    }
+  take(others, delver.prefabsPerFloor);
   return picked.sort((a, b) => a - b);
 }
 

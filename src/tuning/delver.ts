@@ -10,7 +10,7 @@ import { THROWING_DAGGERS } from './throwables';
 import { isSize, MAX_SIZE, MIN_SIZE, SIZE_STEP, STANDARD_SIZE } from './size';
 import { array, finiteNumber, record, TuningDataError } from './validate';
 import { parseRooms, type DrawnRoom } from './delverRooms';
-import { FLOOR_THEMES, THEMES, type ThemeName } from '../sim/delver/theme';
+import { FLOOR_THEMES, THEMES, tierTheme, type ThemeName } from '../sim/delver/theme';
 /** The most Relics one list names: a Variant's own, or an elite template's set. An elite Soldier wears both (its Variant's, then the set's it lacks), so up to twice this. */
 export const MAX_ENEMY_RELICS = 2;
 
@@ -419,6 +419,11 @@ export interface DelverPrefab {
   readonly minTier?: number;
   /** The last tier (`minTier` to `tiers`) whose Floors may field it in template rows (absent: `tiers`, every tier from `minTier` on). Its Boss Variants are a tier's Boss whatever this says. */
   readonly maxTier?: number;
+  /**
+   * The theme whose Floors it belongs to (docs/plans/delver-troops.md, "Themed Troops"): it is fielded in template rows only on a Floor of that
+   * theme, and such a Floor always fields one themed Prefab of each Troop Rarity its theme has. Absent: on a Floor of any theme.
+   */
+  readonly theme?: ThemeName;
   /** Its Troop Rarity (absent: common): a template row naming a rarity is filled only with Prefabs of it (`rarityPrefabs`). */
   readonly rarity?: TroopRarity;
   readonly variants: readonly DelverVariant[];
@@ -869,6 +874,8 @@ function parsePrefabs(raw: unknown, battle: Pick<BattleTuning, 'crowd' | 'soldie
     if (minTier > tiers) fail(`${where}.minTier`, `a tier from 1 to ${tiers}`, minTier);
     const maxTier = p.maxTier === undefined ? tiers : whole(p, 'maxTier', where, 1);
     if (maxTier < minTier || maxTier > tiers) fail(`${where}.maxTier`, `a tier from its minTier (${minTier}) to ${tiers}`, maxTier);
+    if (p.theme !== undefined && !(THEMES as readonly unknown[]).includes(p.theme)) fail(`${where}.theme`, `one of ${THEMES.join(', ')}, or absent`, p.theme);
+    const theme = p.theme as ThemeName | undefined;
     const rarity = oneOf(p, 'rarity', where, TROOP_RARITIES, 'a Troop Rarity', 'common') as TroopRarity;
     // A Prefab is its look: two with the same Body and Weapon would be one atlas, so they are one Prefab with more Variants.
     const look = `${body}\n${unarmed ? 'no Weapon' : weapon}`;
@@ -919,7 +926,7 @@ function parsePrefabs(raw: unknown, battle: Pick<BattleTuning, 'crowd' | 'soldie
         ...(boss ? { boss: true as const } : {}),
       };
     });
-    return { name, body, weapon, ...(unarmed ? { unarmed: true as const } : {}), minTier, maxTier, rarity, variants };
+    return { name, body, weapon, ...(unarmed ? { unarmed: true as const } : {}), minTier, maxTier, ...(theme ? { theme } : {}), rarity, variants };
   });
 }
 
@@ -950,8 +957,15 @@ function specialName(obj: Record<string, unknown>, where: string, specials: read
 /** Whether Prefab `p` fills template rows: it has a Variant that is not a Boss's. */
 export const regularPrefab = (p: DelverPrefab): boolean => p.variants.some((v) => !v.boss);
 
-/** Whether Prefab `p` fills template rows on tier `tier`'s Floors: it is a `regularPrefab`, its `minTier` has come and its `maxTier` has not passed. */
-export const fieldedIn = (p: DelverPrefab, tier: number): boolean => regularPrefab(p) && (p.minTier ?? 1) <= tier && tier <= (p.maxTier ?? Infinity);
+/**
+ * Whether Prefab `p` fills template rows on the Floors of tier `tier`, which are of `theme` (`tierTheme`; undefined: of none): it is a
+ * `regularPrefab`, its `minTier` has come, its `maxTier` has not passed, and it belongs to no other theme. Without themes a themed Prefab is like any other.
+ */
+export const fieldedIn = (p: DelverPrefab, tier: number, theme: ThemeName | undefined): boolean =>
+  regularPrefab(p) && (p.minTier ?? 1) <= tier && tier <= (p.maxTier ?? Infinity) && (p.theme === undefined || theme === undefined || p.theme === theme);
+
+/** Prefab `p`'s Troop Rarity (absent: common). */
+export const troopRarity = (p: Pick<DelverPrefab, 'rarity'>): TroopRarity => p.rarity ?? 'common';
 
 /**
  * The Prefabs of `prefabs` (indices into `troops`, a Floor's `floorPrefabs`) that fill a template row of `rarity`: every one when the row names
@@ -1042,9 +1056,7 @@ function parseFill(root: Record<string, unknown>, tiers: number, battle: Pick<Ba
 /** The Troops (Prefabs), how a Floor draws them, and each tier's Warband templates, checked against each other. */
 function parseRoster(root: Record<string, unknown>, tiers: number, battle: Pick<BattleTuning, 'squad' | 'crowd' | 'soldier'>, names: DelverNames) {
   const troops = parsePrefabs(root.troops, battle, names, tiers);
-  // Every tier's template rows need a Prefab to fill them.
-  for (let tier = 1; tier <= tiers; tier++)
-    if (!troops.some((p) => fieldedIn(p, tier))) fail('delver.troops', `at least one Prefab with a Variant that is not a Boss's, a minTier of ${tier} or less and a maxTier of ${tier} or more (for tier ${tier})`, root.troops);
+  if (!troops.some(regularPrefab)) fail('delver.troops', "at least one Prefab with a Variant that is not a Boss's", root.troops);
   const prefabsPerFloor = whole(root, 'prefabsPerFloor', 'delver', 1);
   let rarityMix: Record<TroopRarity, number> | undefined;
   if (root.rarityMix !== undefined) {
@@ -1070,13 +1082,6 @@ function parseRoster(root: Record<string, unknown>, tiers: number, battle: Pick<
     const elite = tier.elite === undefined ? [] : parsePool(tier.elite, `${where}.elite`, battle, names, { elite: true });
     return { guard, patrol, elite, ...(tier.boss === undefined ? {} : { boss: parseBoss(tier.boss, `${where}.boss`, battle, names, troops) }) };
   });
-  // A row naming a Troop Rarity must be able to meet it: its tier fields at least one Prefab of that rarity (a Floor that draws none falls back, `rarityPrefabs`).
-  warbands.forEach((t, i) => {
-    const rows = [...t.guard, ...t.patrol, ...(t.elite ?? []), ...(t.boss?.guard ?? [])].flatMap((tp) => tp.troops);
-    for (const rarity of new Set(rows.flatMap((r) => (r.rarity ? [r.rarity] : []))))
-      if (!troops.some((p) => fieldedIn(p, i + 1) && (p.rarity ?? 'common') === rarity))
-        fail(`delver.warbands[${i}]`, `rows of rarity ${rarity} only when tier ${i + 1} fields a Prefab of it`, rarity);
-  });
   // Every template row must be fillable on any Floor: each Prefab that fills rows has a non-Boss Variant of every skill a row names.
   const skills = [...new Set(warbands.flatMap((t) => [...t.guard, ...t.patrol, ...(t.elite ?? []), ...(t.boss?.guard ?? [])].flatMap((tp) => tp.troops.flatMap((r) => (r.skill === undefined ? [] : [r.skill])))))];
   troops.forEach((p, i) => {
@@ -1088,6 +1093,21 @@ function parseRoster(root: Record<string, unknown>, tiers: number, battle: Pick<
   const floorTroops = floorTroopCount({ troops, warbands });
   if (floorTroops > MAX_FLOOR_TROOPS) fail('delver.troops', `at most ${MAX_FLOOR_TROOPS} Floor Troops (every Variant, and each non-Boss Variant again per distinct elite Relic set), got ${floorTroops}`, floorTroops);
   return { troops, prefabsPerFloor, rarityMix, skillTints, warbands };
+}
+
+/** Checks that every tier's template rows can be filled on Floors of its theme (`fieldedIn`), once the roster and `delver.floor.themes` are both read. */
+function checkFielded(troops: readonly DelverPrefab[], warbands: DelverTuning['warbands'], themes: readonly ThemeName[] | undefined, tiers: number): void {
+  const fielded = (tier: number) => troops.filter((p) => fieldedIn(p, tier, tierTheme(themes, tier)));
+  // Every tier's template rows need a Prefab to fill them.
+  for (let tier = 1; tier <= tiers; tier++)
+    if (fielded(tier).length === 0)
+      fail('delver.troops', `at least one Prefab with a Variant that is not a Boss's, a minTier of ${tier} or less and a maxTier of ${tier} or more, of the tier's theme or of none (for tier ${tier})`, troops.map((p) => p.name));
+  // A row naming a Troop Rarity must be able to meet it: its tier fields at least one Prefab of that rarity (a Floor that draws none falls back, `rarityPrefabs`).
+  warbands.forEach((t, i) => {
+    const rows = [...t.guard, ...t.patrol, ...(t.elite ?? []), ...(t.boss?.guard ?? [])].flatMap((tp) => tp.troops);
+    for (const rarity of new Set(rows.flatMap((r) => (r.rarity ? [r.rarity] : []))))
+      if (!fielded(i + 1).some((p) => (p.rarity ?? 'common') === rarity)) fail(`delver.warbands[${i}]`, `rows of rarity ${rarity} only when tier ${i + 1} fields a Prefab of it`, rarity);
+  });
 }
 
 /** The lattice of Halls (`delver.floor`): its size, the gaps between cells, the Halls' half sizes and the Passages' widths, which must fit the field. */
@@ -1397,8 +1417,9 @@ export function parseDelver(raw: unknown, fieldSize: number, battle: Pick<Battle
   const edges = f.edges === undefined ? {} : { edges: parseEdges(record(f.edges, `${w}.edges`), `${w}.edges`) };
   const sh = record(f.shapes, `${w}.shapes`);
   const shapes = parseShapes(sh, `${w}.shapes`);
-  const pl = record(f.pillars, `${w}.pillars`);
-  const pillars = parsePillars(pl, `${w}.pillars`);
+  const pillars = parsePillars(record(f.pillars, `${w}.pillars`), `${w}.pillars`);
+  const themed = parseThemes(f, w, drawnRooms, setPieces.rooms);
+  checkFielded(troops, warbands, themed.themes, tiers);
 
   return {
     ...run,
@@ -1414,6 +1435,6 @@ export function parseDelver(raw: unknown, fieldSize: number, battle: Pick<Battle
     traitor: parseTraitor(root.traitor),
     wander: parseWander(root.wander),
     ...(root.doors === undefined ? {} : { doors: parseDoors(root.doors)! }),
-    floor: { cols, rows, rooms, gaps, halfSize, minPassage, passage, ...route, levels, galleries, features, turnPercent, ...angled, ...skeleton, ...heights, ...pairs, ...edges, ...posts, great, shapes, pillars, lava, setPieces, prisoners, drawnRooms, ...parseThemes(f, w, drawnRooms, setPieces.rooms) },
+    floor: { cols, rows, rooms, gaps, halfSize, minPassage, passage, ...route, levels, galleries, features, turnPercent, ...angled, ...skeleton, ...heights, ...pairs, ...edges, ...posts, great, shapes, pillars, lava, setPieces, prisoners, drawnRooms, ...themed },
   };
 }
