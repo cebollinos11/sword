@@ -105,7 +105,7 @@ export function safe(ctx: AiContext, state: SimState, self: FighterState, dir: V
  * its target, a route's corner, the waiting ring) and against what moves a body that gives no move at all (the other Fighters'
  * capsules push it apart): on the ground, within EDGE_KEEP of Lava its move loses the part that goes toward it, and
  * within EDGE_NEAR it steps inboard. In the air (`airKeep`) it steers its flight off a deadly landing. Not in a jump Link's run-up or flight.
- * It never Kicks toward Lava its own step in would carry it into.
+ * It never Kicks or Stomps toward Lava its own steps in could carry it into.
  * Elsewhere (a Battle, a Duel, a Floor with no Lava) the intent is returned as it is: a Duel's edges are the fight.
  */
 export function edgeKeep(ctx: AiContext, state: SimState, self: FighterState, intent: Intent, fighting = false): Intent {
@@ -120,10 +120,11 @@ export function edgeKeep(ctx: AiContext, state: SimState, self: FighterState, in
     const g = groundBelow(arena, x, z, self.y + stepUp);
     return g !== null && deadlyGround(arena, x, z, g.y) === 'Lava';
   };
-  // A Kick steps in as the leg goes out (`kick.lungeDistance`): never toward Lava.
+  // A Kick steps in as the leg goes out (`kick.lungeDistance`), a Stomp twice, after a body that may still be sliding (`kick.stompStep`): never into Lava.
   if (intent.kick) {
     const yaw = intent.face ?? self.facing;
-    const far = tn.kick.lungeDistance + EDGE_KEEP;
+    const { stomp } = ctx.memory;
+    const far = (stomp?.go && state.tick <= stomp.until ? 2 * tn.kick.stompStep : tn.kick.lungeDistance) + EDGE_KEEP;
     for (let d = EDGE_KEEP / 2; d < far + 1e-9; d += EDGE_KEEP / 2) if (deadlyAt(self.position.x + Math.sin(yaw) * d, self.position.z + Math.cos(yaw) * d)) intent = { ...intent, kick: false };
   }
   const ring = (r: number): Vec2 | null => {
