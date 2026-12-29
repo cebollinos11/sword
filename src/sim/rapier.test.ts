@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'vitest';
 import { loadTuningData, weaponByName, withWeapon, type ArenaGeometry, type CastSpecial, type TuningData } from '../tuning';
 import {
-  attack, attackTimings, castTimings, createInitialState, hashState, hold, restore, runScript, secondsToTicks, snapshot, wait,
+  attack, attackTimings, castTimings, createInitialState, hashState, hold, restore, runDuel, runScript, secondsToTicks, snapshot, wait,
   type Direction, type FighterState, type Placement, type ScriptRun, type SimEvent, type Track,
 } from './index';
 
@@ -53,6 +53,12 @@ describe("the Rapier's two thrusts", () => {
     const attacks = ran(scene({ tracks: [attack(direction)] })).flatMap((a) => (a.kind === 'Attack' ? [a.direction] : []));
     expect(attacks.length).toBeGreaterThan(0);
     expect(new Set(attacks)).toEqual(new Set(['Overhead']));
+  });
+
+  it.each([[1.2, -0.45], [1.6, -0.3], [2, -0.2]])('pokes a Goblin %s m off, looked down at by %s rad', (far, pitch) => {
+    const goblin = { height: 0.7, thick: 0.7 };
+    const run = runDuel(tuning, { placements: [at(0, 0, 0), at(0, far)], weapons: ['Rapier', 'Arming Sword'], sizes: [undefined, goblin], a: [...hold(30, { pitch }), ...hold(1, { pitch, attack: true, direction: 'Overhead' }), ...hold(60, { pitch })] });
+    expect(run.events.some((e) => e.type === 'Hit' && e.attacker === 0)).toBe(true);
   });
 
   it('pokes high sooner than it lunges, and is back on guard far sooner', () => {
