@@ -16,7 +16,7 @@ import * as THREE from 'three';
 import { castOf, castTimings, dashOf, groundBelow, hookCharge, secondsToTicks, tetherOf, holdOf, holdTimings, shockRay, slamWaits, TICK_SECONDS, type FighterState, type SimState, type Vec3 } from '../sim';
 import type { ArenaGeometry, CastShock, TuningData } from '../tuning';
 import { DASH_COLOUR, FIRE_COLOUR, HOOK_COLOUR, KNIFE_COLOUR, QUAKE_COLOUR } from './effectColours';
-import { LIGHT_OVER, scatter, type Mote } from './motes';
+import { GLOW_ORDER, LIGHT_OVER, scatter, type Mote } from './motes';
 import { chargedBlade, litPath } from './waveView';
 import type { DrawnPose } from './fighterView';
 import { HOOK_RING, whirledHook } from './throwableLooks';
@@ -288,6 +288,8 @@ class Ground {
     g.setAttribute('polar', this.polar);
     this.mesh = new THREE.Mesh(g, groundMaterial());
     this.mesh.frustumCulled = false;
+    // Its cracks lie under all that glows.
+    this.mesh.renderOrder = GLOW_ORDER - 1;
     this.mesh.visible = false;
   }
 

@@ -5,6 +5,7 @@
  */
 import * as THREE from 'three';
 import type { BladeTransform, SimState, Vec3 } from '../sim';
+import { GLOW_ORDER } from './motes';
 
 /** How long a sample stays on screen, seconds (of effect time, so slow-motion stretches it). */
 const LIFE = 0.16;
@@ -60,6 +61,11 @@ export class Ribbon {
   private samples: Sample[] = [];
   private stroke = 0;
   private wasLive = false;
+  /** How many samples its buffers hold. */
+  private room = 0;
+  private at: THREE.BufferAttribute | null = null;
+  private tint: THREE.BufferAttribute | null = null;
+  private index: THREE.BufferAttribute | null = null;
 
   constructor(
     material: THREE.MeshBasicMaterial,
@@ -67,6 +73,7 @@ export class Ribbon {
   ) {
     this.mesh = new THREE.Mesh(new THREE.BufferGeometry(), material);
     this.mesh.frustumCulled = false;
+    this.mesh.renderOrder = GLOW_ORDER;
   }
 
   /** Whether nothing is left to draw. */
@@ -102,23 +109,33 @@ export class Ribbon {
 
   private rebuild(clock: number): void {
     const { life, tipAlpha, innerAlpha, colour } = this.style;
-    const pos: number[] = [];
-    const col: number[] = [];
-    const index: number[] = [];
+    const n = this.samples.length;
+    if (n > this.room) this.grow(n);
+    let indices = 0;
     this.samples.forEach((s, k) => {
       const fade = 1 - (clock - s.at) / life;
-      pos.push(s.inner.x, s.inner.y, s.inner.z, s.tip.x, s.tip.y, s.tip.z);
-      col.push(colour.r, colour.g, colour.b, innerAlpha * fade, colour.r, colour.g, colour.b, tipAlpha * fade * fade);
+      this.at!.setXYZ(k * 2, s.inner.x, s.inner.y, s.inner.z).setXYZ(k * 2 + 1, s.tip.x, s.tip.y, s.tip.z);
+      this.tint!.setXYZW(k * 2, colour.r, colour.g, colour.b, innerAlpha * fade).setXYZW(k * 2 + 1, colour.r, colour.g, colour.b, tipAlpha * fade * fade);
       if (k > 0 && this.samples[k - 1]!.stroke === s.stroke) {
         const a = (k - 1) * 2;
-        index.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
+        for (const v of [a, a + 1, a + 2, a + 1, a + 3, a + 2]) this.index!.setX(indices++, v);
       }
     });
-    const g = this.mesh.geometry;
-    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    g.setAttribute('color', new THREE.Float32BufferAttribute(col, 4));
-    g.setIndex(index);
-    this.mesh.visible = index.length > 0;
+    this.mesh.geometry.setDrawRange(0, indices);
+    this.mesh.visible = indices > 0;
+    if (indices > 0) this.at!.needsUpdate = this.tint!.needsUpdate = this.index!.needsUpdate = true;
+  }
+
+  /** Buffers for `n` samples and then some, kept from frame to frame: made anew each frame they would have the graphics card make as many. */
+  private grow(n: number): void {
+    this.room = Math.max(32, n * 2);
+    this.at = new THREE.BufferAttribute(new Float32Array(this.room * 6), 3).setUsage(THREE.DynamicDrawUsage);
+    this.tint = new THREE.BufferAttribute(new Float32Array(this.room * 8), 4).setUsage(THREE.DynamicDrawUsage);
+    this.index = new THREE.BufferAttribute(new Uint16Array(this.room * 6), 1).setUsage(THREE.DynamicDrawUsage);
+    this.mesh.geometry.dispose();
+    this.mesh.geometry.setAttribute('position', this.at);
+    this.mesh.geometry.setAttribute('color', this.tint);
+    this.mesh.geometry.setIndex(this.index);
   }
 }
 

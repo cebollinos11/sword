@@ -34,10 +34,15 @@ const BLOCK_BROKEN = 0.75;
 const TORN_AWAY = 0.85;
 const TEARING = 0.55;
 /** ...for a cast's shock: its own slam, being felled by one, and one that shook the ground nearby (at its middle, fading to nothing over `QUAKE_NEAR` m). */
-const QUAKE_DEALT = 0.65;
+const QUAKE_DEALT = 0.9;
 const QUAKE_TAKEN = 0.95;
 const QUAKE_FELT = 0.6;
 const QUAKE_NEAR = 14;
+/** ...for one's own Special going off: an effect coming on, a wave or a body let go, a fan of knives thrown; and for a body caught, for both. */
+const UNLEASHED = 0.42;
+const LET_GO = 0.45;
+const FANNED = 0.3;
+const CAUGHT = 0.4;
 /** ...for an explosion (a Fireworks Cannon's), at its middle, fading to nothing over this far (m). */
 const BLAST_FELT = 0.95;
 const BLAST_NEAR = 16;
@@ -86,7 +91,10 @@ export function shakeFor(events: readonly SimEvent[], me: number, at?: { readonl
       const near = at ? 1 - Math.hypot(at.x - e.point.x, at.z - e.point.z) / QUAKE_NEAR : 0;
       if (e.defender === me) impulses.push(e.absorbed ? BLOCKING : QUAKE_TAKEN);
       else if (near > 0) impulses.push(QUAKE_FELT * near);
-    } else if (e.type === 'Grab' && (e.fighter === me || e.caught === me)) impulses.push(BLOCKING);
+    } else if (e.type === 'Grab' && (e.fighter === me || e.caught === me)) impulses.push(CAUGHT);
+    else if (e.type === 'Effect' && e.on && e.fighter === me) impulses.push(UNLEASHED);
+    else if ((e.type === 'WaveSent' || (e.type === 'HoldEnd' && !e.dropped)) && e.fighter === me) impulses.push(LET_GO);
+    else if (e.type === 'DaggerThrown' && e.shots !== undefined && e.thrower === me) impulses.push(FANNED);
     else if (e.type === 'DaggerThrown' && e.kickback && e.thrower === me) impulses.push(KICKBACK);
     else if (e.type === 'ShockHit' && e.defender === me) impulses.push(e.absorbed ? BLOCKING : QUAKE_TAKEN);
     else if (e.type === 'KickLanded' && e.defender === me && e.outcome === 'Knockdown') impulses.push(KNOCKED_DOWN);

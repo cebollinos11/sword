@@ -13,6 +13,8 @@
  *  - Whirr, FumaStrike: a Fuma's spin in flight and spinning up in the hand; its clang and sparks off a Wall or the floor, heavier where it lodges;
  *  - Disarm: a Weapon struck from the hand, a long bright clang and steel whirring off; its landing is a Clatter, fuller than a dagger's;
  *  - Sheathe, Draw: steel sliding into its slot and seating, and sliding out brighter with a ring;
+ *  - The Specials (Quake, Wave, Effect, Cast, Grab, WhirlwindTurn...): each its own voice over recorded clips pitched far down (`layer`) and a driven sub-bass punch
+ *    (`thump`), and SpecialHit over each blow one lands;
  *  - WallStrike: a blade knocking on a Wall and ringing;
  *  - DuelStart, DuelEnd, MatchEnd: blades drawn and war drums, a gong, a fanfare;
  *  - CrowdBlow, CrowdFall: a blow on a Soldier near the Player, a falling Soldier's cry; and the Crowd's din (`setCrowd`):
@@ -48,6 +50,7 @@ import type {
   WhirlCue,
   WaveCue,
   WhirlwindTurnCue,
+  SpecialHitCue,
   FlungLook,
 } from './cues';
 import type { AudioTuning } from '../tuning';
@@ -57,7 +60,7 @@ import type { SoundPlayer } from './listener';
 import { TokenBucket } from './stepGate';
 import { INAUDIBLE, placement, UNPLACED, type Ears, type Placement } from './spatial';
 import { effectsVolume } from './volume';
-import { STOCK_CLIPS, stockFile, stockFor, type StockClip, type StockPlay } from './stock';
+import { play, STOCK_CLIPS, stockFile, stockFor, type StockClip, type StockPlay } from './stock';
 import { silencedBy, allVoiceClips, speechFor } from './voices';
 import { DUCKS_STEPS, footstepHearing, stepSound } from './footsteps';
 import { allFootingClips } from '../tuning';
@@ -114,6 +117,8 @@ const STEP_WET = 0.08;
 const ARMOUR_LAG = 0.015;
 /** Seconds the steps take to duck under a blow. */
 const DUCK_ATTACK = 0.01;
+/** The curve a `thump` is driven through: about four times over, bent smoothly to within ±1. */
+const SOFT_CLIP = Float32Array.from({ length: 257 }, (_, i) => Math.tanh(4 * (i / 128 - 1)));
 const pick = <T>(xs: readonly T[]): T => xs[Math.floor(Math.random() * xs.length)]!;
 
 /** An enveloped oscillator. Times are seconds after the sound starts. */
@@ -311,6 +316,8 @@ export class WebAudioPlayer implements SoundPlayer {
         return cue.of === 'shock' ? this.groan() : cue.of === 'hook' ? this.hookTell() : cue.of === 'dash' ? this.dashTell() : cue.of === 'dashed' ? this.dashOff() : this.fanOut();
       case 'Quake':
         return cue.small ? this.slam() : this.quake();
+      case 'SpecialHit':
+        return this.specialHit(cue.of);
       case 'Grab':
         return this.grab(cue.by);
       case 'Heave':
@@ -558,7 +565,7 @@ export class WebAudioPlayer implements SoundPlayer {
   }
 
   /** Plays a stock clip for `cue`; false when it has not loaded (the cue is then synthesised). */
-  private clip(cue: SoundCue, s: StockPlay): boolean {
+  private clip(cue: SoundCue | null, s: StockPlay): boolean {
     const ctx = this.ctx!;
     const set = STOCK_CLIPS[s.clip];
     let variant = s.variant;
@@ -571,14 +578,14 @@ export class WebAudioPlayer implements SoundPlayer {
     if (!buffer) return false;
     this.lastVariant.set(s.clip, variant);
     const rate = s.rate * vary(0.04) * this.deepen;
-    const pan = cue.sound === 'Swing' ? SWING_PAN[cue.direction] : 0;
+    const pan = cue?.sound === 'Swing' ? SWING_PAN[cue.direction] : 0;
     const out = this.bus(s.wet, s.level * set.level, pan, buffer.duration / rate / this.stretch);
     const src = ctx.createBufferSource();
     src.buffer = buffer;
     src.playbackRate.value = rate;
     src.connect(out);
     src.start(ctx.currentTime + s.at * this.stretch);
-    if (cue.sound === 'WhirlwindCharge') {
+    if (cue?.sound === 'WhirlwindCharge') {
       this.stopCharge(cue.fighter);
       const charge = { level: out, src };
       this.charges.set(cue.fighter, charge);
@@ -665,6 +672,24 @@ export class WebAudioPlayer implements SoundPlayer {
     g.gain.exponentialRampToValueAtTime(0.0001, t + dur * this.stretch);
     g.connect(dest);
     return g;
+  }
+
+  /** A recorded clip under or over a synthesised sound, heard from where that is; left out until it has loaded. */
+  private layer(clip: StockClip, level: number, opts: Parameters<typeof play>[2] = {}): void {
+    this.clip(null, play(clip, level, opts));
+  }
+
+  /**
+   * A punch in the chest: a sine dropping fast from `freq` to `to`, driven hard into a soft clip. The clip fattens its tail, and its overtones
+   * carry it on speakers too small for the note itself; it also bounds it, whatever it is driven with.
+   */
+  private thump(dest: AudioNode, freq: number, to: number, dur: number, at = 0): void {
+    const ctx = this.ctx!;
+    const shaper = ctx.createWaveShaper();
+    shaper.curve = SOFT_CLIP;
+    shaper.connect(dest);
+    this.tone(shaper, { freq: freq * 1.6, to, glide: dur * 0.45, at, dur, peak: 0.95, attack: 0.003 });
+    this.hiss(shaper, { filter: 'lowpass', freq: 900, to: 160, q: 0.8, at, dur: Math.min(0.1, dur * 0.4), peak: 0.5, attack: 0.001 });
   }
 
   private tone(dest: AudioNode, s: ToneSpec): void {
@@ -825,20 +850,32 @@ export class WebAudioPlayer implements SoundPlayer {
 
   /** An effect begins, each in a voice of its own: a shell of gold ringing shut, a Weapon catching fire, a heart taking hold, a rising gust. */
   private effectStart(of: EffectSound): void {
+    // Whatever it is, it comes on with a blow that is felt.
+    this.thump(this.bus(0.35, 1.1), 135, 36, 0.65);
     const out = this.bus(0.4, 1);
     if (of === 'ward') {
+      this.layer('shield-block', 1.1, { rate: 0.65, wet: 0.5 });
+      this.layer('parry', 0.9, { rate: 0.6, at: 0.03, wet: 0.6 });
       this.tone(out, { type: 'sine', freq: 196, dur: 0.9, peak: 0.45, attack: 0.02 });
       for (const [k, freq] of [523, 784, 1046].entries()) this.tone(out, { type: 'triangle', freq, at: 0.05 * k, dur: 0.9, peak: 0.16, attack: 0.01 });
       this.ring(out, { base: 1046, partials: STEEL.slice(0, 4), at: 0.1, peak: 0.12, decay: 1.4 });
     } else if (of === 'fire') {
+      this.layer('lava', 1.3, { rate: 0.85, wet: 0.35 });
+      this.layer('heavy-hit', 0.8, { rate: 0.55, wet: 0.4 });
       this.hiss(out, { filter: 'lowpass', freq: 220, to: 1600, q: 0.8, dur: 0.5, peak: 1, attack: 0.09 });
       this.hiss(out, { filter: 'bandpass', freq: 700, to: 2600, q: 1.2, dur: 0.9, peak: 0.4, attack: 0.15, flutter: 24 });
       this.tone(out, { type: 'sine', freq: 90, to: 45, dur: 0.5, peak: 0.7, attack: 0.03 });
     } else if (of === 'drain') {
+      this.layer('splatter', 1.1, { variant: 0, rate: 0.65, wet: 0.4 });
+      this.thump(this.bus(0.3, 0.9), 88, 38, 0.3, 0.32);
+      this.thump(this.bus(0.3, 0.7), 80, 36, 0.3, 0.5);
       for (const at of [0, 0.17]) this.tone(out, { type: 'sine', freq: 78, to: 42, at, dur: 0.2, peak: at ? 0.65 : 0.9, attack: 0.006 });
       this.tone(out, { type: 'sawtooth', freq: 110, to: 147, glide: 0.5, at: 0.1, dur: 0.7, peak: 0.08, attack: 0.2 });
       this.hiss(out, { filter: 'bandpass', freq: 1400, to: 320, q: 3, dur: 0.55, peak: 0.3, attack: 0.3 });
     } else {
+      // Three cuts of the air, each quicker than the last.
+      for (const [at, rate] of [[0, 1.1], [0.09, 1.35], [0.16, 1.65]] as const) this.layer('swing', 1, { variant: 2, rate, at, wet: 0.35 });
+      this.layer('parry', 0.55, { rate: 1.6, at: 0.2, wet: 0.55 });
       this.hiss(out, { filter: 'bandpass', freq: 500, to: 3800, q: 2, dur: 0.5, peak: 0.6, attack: 0.3 });
       for (const [k, freq] of [880, 1175, 1568].entries()) this.tone(out, { type: 'triangle', freq, at: 0.08 * k, dur: 0.16, peak: 0.14, attack: 0.004 });
     }
@@ -867,6 +904,8 @@ export class WebAudioPlayer implements SoundPlayer {
       return;
     }
     if (of === 'lit') {
+      this.layer('parry', 0.5, { rate: 1.35, at: 0.28, wet: 0.6 });
+      this.thump(this.bus(0.3, 0.7), 110, 50, 0.4, 0.28);
       const out = this.bus(0.4, 1);
       this.hiss(out, { filter: 'bandpass', freq: 700, to: 5200, q: 3, dur: 0.45, peak: 0.5, attack: 0.32 });
       for (const [k, freq] of [370, 555, 740, 1110].entries()) this.tone(out, { type: 'triangle', freq, at: 0.07 * k, dur: 0.75 - 0.1 * k, peak: 0.2, attack: 0.012 });
@@ -874,6 +913,10 @@ export class WebAudioPlayer implements SoundPlayer {
       return;
     }
     if (of === 'sent') {
+      this.layer('swing', 1.4, { variant: 0, rate: 0.6, wet: 0.45 });
+      this.layer('swing', 1, { variant: 1, rate: 1.15, at: 0.03, wet: 0.45 });
+      this.layer('heavy-hit', 0.8, { rate: 0.6, wet: 0.4 });
+      this.thump(this.bus(0.35, 1.2), 160, 34, 0.7);
       // A deep push, then a whoosh that opens and falls away with it, over a chord thrown forward.
       const out = this.bus(0.45, 1.6);
       const p = vary(0.03);
@@ -892,6 +935,7 @@ export class WebAudioPlayer implements SoundPlayer {
       return;
     }
     // Broken: glass and light bursting.
+    if (!small) this.thump(this.bus(0.3, 0.7), 140, 48, 0.3);
     const out = this.bus(0.4, small ? 0.6 : 1.1);
     this.tone(out, { type: 'sine', freq: 240, to: 60, dur: 0.22, peak: 0.6, attack: 0.002 });
     this.hiss(out, { filter: 'highpass', freq: 2200, to: 5000, q: 0.7, dur: 0.3, peak: 0.6, attack: 0.001, flutter: 34 });
@@ -900,6 +944,8 @@ export class WebAudioPlayer implements SoundPlayer {
 
   /** A blow on an invulnerable Fighter: a big golden bell, with the thud of what struck it far below. */
   private absorb(): void {
+    this.layer('shield-block', 0.8, { rate: 0.8, wet: 0.4 });
+    this.layer('parry', 0.6, { rate: 0.75, wet: 0.5 });
     const out = this.bus(0.4, 1);
     const p = vary(0.05);
     this.tone(out, { type: 'sine', freq: 130 * p, to: 80, dur: 0.14, peak: 0.6, attack: 0.002 });
@@ -907,8 +953,58 @@ export class WebAudioPlayer implements SoundPlayer {
     this.tone(out, { type: 'triangle', freq: 1480 * p, dur: 0.6, peak: 0.12, attack: 0.002 });
   }
 
+  /** A Special's blow landing, over the Hit's own sound: a punch below it, and what the Special is made of above. */
+  private specialHit(of: SpecialHitCue['of']): void {
+    const p = vary(0.06);
+    const deep = of === 'quick' || of === 'ward' ? 0.55 : of === 'dash' || of === 'wave' || of === 'wrench' ? 1.1 : 0.85;
+    this.thump(this.bus(0.25, deep), 165 * p, 44, 0.2 + 0.2 * deep);
+    const out = this.bus(0.35, 0.9);
+    // The snap of it: a burst of bright noise, over at once.
+    this.hiss(out, { filter: 'highpass', freq: 3200, to: 1400, q: 0.7, dur: 0.09, peak: 0.75, attack: 0.001 });
+    switch (of) {
+      case 'whirl':
+        this.layer('heavy-hit', 0.9, { rate: 0.8, wet: 0.3 });
+        this.ring(out, { base: 1320 * p, partials: STEEL.slice(0, 3), peak: 0.12, decay: 0.4 });
+        return;
+      case 'dash':
+        // Run through: a long tear with steel singing out of the far side.
+        this.layer('hit', 1.1, { rate: 0.72, wet: 0.35 });
+        this.layer('parry', 0.6, { rate: 1.35, at: 0.02, wet: 0.55 });
+        this.hiss(out, { filter: 'bandpass', freq: 5200 * p, to: 700, q: 1.2, dur: 0.3, peak: 0.8, attack: 0.004 });
+        return;
+      case 'quake':
+        this.layer('thud', 0.9, { rate: 0.7, wet: 0.35 });
+        return;
+      case 'wave':
+        this.layer('hit', 0.9, { rate: 0.8, wet: 0.4 });
+        for (const [k, base] of [1110, 1665, 2220].entries()) this.ring(out, { base: base * p, partials: STEEL.slice(0, 2), at: 0.02 * k, peak: 0.13, decay: 0.7 });
+        return;
+      case 'fire':
+        this.layer('lava', 0.7, { rate: 1.3, wet: 0.3 });
+        this.layer('heavy-hit', 0.7, { rate: 0.7, wet: 0.3 });
+        this.hiss(out, { filter: 'lowpass', freq: 2600, to: 260, q: 0.8, dur: 0.45, peak: 0.9, attack: 0.006, flutter: 26 });
+        return;
+      case 'drain':
+        this.layer('splatter', 0.9, { variant: 0, rate: 0.8, wet: 0.3 });
+        return;
+      case 'ward':
+        this.ring(out, { base: 1046 * p, partials: STEEL.slice(0, 3), peak: 0.16, decay: 0.7 });
+        return;
+      case 'quick':
+        this.layer('swing', 0.8, { variant: 2, rate: 1.6, wet: 0.3 });
+        this.ring(out, { base: 2350 * p, partials: STEEL.slice(0, 2), peak: 0.12, decay: 0.25 });
+        return;
+      case 'wrench':
+        this.layer('parry', 1, { rate: 0.75, wet: 0.55 });
+        this.layer('clang', 0.9, { rate: 0.7, wet: 0.45 });
+        return;
+    }
+  }
+
   /** The ground groaning as a shock is wound up: a rumble that rises, with grit rattling over it. */
   private groan(): void {
+    // It ends as the blow falls: the breath before it.
+    this.hiss(this.bus(0.3, 0.8), { filter: 'bandpass', freq: 180, to: 1500, q: 1.4, dur: 0.66, peak: 0.6, attack: 0.6 });
     const out = this.bus(0.3, 0.9);
     this.tone(out, { type: 'sine', freq: 34, to: 62, glide: 0.6, dur: 0.66, peak: 0.7, attack: 0.4 });
     this.hiss(out, { filter: 'lowpass', freq: 120, to: 420, q: 1.2, dur: 0.66, peak: 0.6, attack: 0.45, flutter: 17 });
@@ -917,6 +1013,11 @@ export class WebAudioPlayer implements SoundPlayer {
 
   /** The ground shaken: a boom far below everything else, the crack of the blow, and stone breaking and rolling away. */
   private quake(): void {
+    this.layer('hammer-hit', 1.3, { rate: 0.55, wet: 0.5 });
+    this.layer('heavy-hit', 1.1, { rate: 0.5, wet: 0.5 });
+    this.layer('environment-hit', 1, { rate: 0.55, at: 0.02, wet: 0.6 });
+    this.layer('thud', 0.9, { rate: 0.6, at: 0.12, wet: 0.6 });
+    this.thump(this.bus(0.35, 1.5), 130, 27, 1.1);
     const out = this.bus(0.6, 1.9);
     const p = vary(0.05);
     this.tone(out, { type: 'sine', freq: 92 * p, to: 24, dur: 1.3, peak: 1, attack: 0.003 });
@@ -928,6 +1029,10 @@ export class WebAudioPlayer implements SoundPlayer {
 
   /** A thrown body coming down on its back: a deep thud, the breath knocked out of it, and a few stones. */
   private slam(): void {
+    this.layer('heavy-hit', 1.1, { rate: 0.62, wet: 0.35 });
+    this.layer('thud', 1.1, { rate: 0.75, wet: 0.35 });
+    this.layer('armor', 0.7, { rate: 0.75, at: 0.05, wet: 0.35 });
+    this.thump(this.bus(0.3, 1.1), 125, 34, 0.55);
     const out = this.bus(0.35, 1.5);
     const p = vary(0.06);
     this.tone(out, { type: 'sine', freq: 105 * p, to: 30, dur: 0.6, peak: 1, attack: 0.003 });
@@ -938,6 +1043,9 @@ export class WebAudioPlayer implements SoundPlayer {
 
   /** A body caught: cloth and leather clapped together and dragged tight; with a Weapon, over the steel of its hook biting in. */
   private grab(by: 'hands' | 'weapon'): void {
+    this.layer('armor', 0.9, { rate: 0.8, wet: 0.2 });
+    this.layer(by === 'weapon' ? 'clang' : 'heavy-hit', 0.8, { rate: by === 'weapon' ? 0.75 : 0.95, wet: 0.25 });
+    this.thump(this.bus(0.15, 0.75), 150, 52, 0.26);
     const out = this.bus(0.12, 1.3);
     const p = vary(0.06);
     this.tone(out, { freq: 170 * p, to: 70, dur: 0.16, peak: 0.8, attack: 0.002 });
@@ -948,6 +1056,8 @@ export class WebAudioPlayer implements SoundPlayer {
 
   /** A body heaved away: a long strain of cloth and air, rising to the moment it goes. */
   private heave(): void {
+    this.layer('swing', 1.2, { variant: 0, rate: 0.62, at: 0.1, wet: 0.25 });
+    this.thump(this.bus(0.2, 0.7), 105, 40, 0.4, 0.22);
     const out = this.bus(0.12, 1.2);
     this.hiss(out, { filter: 'bandpass', freq: 190 * vary(0.06), to: 900, q: 1.1, dur: 0.42, peak: 0.85, attack: 0.28 });
     this.tone(out, { freq: 62, to: 110, glide: 0.3, dur: 0.38, peak: 0.45, attack: 0.2 });
@@ -980,6 +1090,10 @@ export class WebAudioPlayer implements SoundPlayer {
 
   /** ...and let go: a long tear of air, falling away as its wielder passes. */
   private dashOff(): void {
+    this.layer('swing', 1.3, { variant: 0, rate: 0.75, wet: 0.35 });
+    this.layer('swing', 1, { variant: 2, rate: 1.35, at: 0.02, wet: 0.35 });
+    this.layer('parry', 0.4, { rate: 1.5, wet: 0.5 });
+    this.thump(this.bus(0.25, 1), 150, 36, 0.5);
     const out = this.bus(0.25, 1.4);
     const p = vary(0.05);
     this.hiss(out, { filter: 'bandpass', freq: 5200 * p, to: 900 * p, q: 1.4, dur: 0.42, peak: 0.95, attack: 0.02 });
@@ -989,6 +1103,10 @@ export class WebAudioPlayer implements SoundPlayer {
 
   /** `n` knives leaving the hand at once: one hard slash of air, each knife singing off a hair after the last. */
   private throwFan(n: number): void {
+    this.layer('swing', 1.2, { variant: 2, rate: 1.25, wet: 0.25 });
+    this.layer('swing', 1, { variant: 1, rate: 1, at: 0.03, wet: 0.25 });
+    this.layer('clang', 0.45, { rate: 1.7, wet: 0.3 });
+    this.thump(this.bus(0.15, 0.6), 170, 55, 0.24);
     const out = this.bus(0.15, 1.5);
     const p = vary(0.05);
     this.hiss(out, { filter: 'bandpass', freq: 1400 * p, to: 6200 * p, q: 1.6, dur: 0.2, peak: 0.95, attack: 0.02 });
@@ -1000,6 +1118,8 @@ export class WebAudioPlayer implements SoundPlayer {
 
   /** HP drawn from a victim: a wet pull inwards, and one heartbeat as it arrives. */
   private drain(): void {
+    this.layer('splatter', 0.7, { variant: 1, rate: 0.75, wet: 0.25 });
+    this.thump(this.bus(0.2, 0.6), 95, 42, 0.24, 0.42);
     const out = this.bus(0.2, 0.9);
     this.hiss(out, { filter: 'bandpass', freq: 300, to: 1300 * vary(0.08), q: 4, dur: 0.42, peak: 0.5, attack: 0.34 });
     this.tone(out, { type: 'sine', freq: 82, to: 44, at: 0.42, dur: 0.18, peak: 0.6, attack: 0.005 });
@@ -1013,6 +1133,8 @@ export class WebAudioPlayer implements SoundPlayer {
   }
 
   private armed(): void {
+    this.layer('parry', 0.55, { rate: 1.2, at: 0.05, wet: 0.5 });
+    this.thump(this.bus(0.25, 0.6), 110, 48, 0.32);
     const out = this.bus(0.3, 0.85);
     const p = vary(0.04);
     // The blade drawn back: a quick, rising hiss.
@@ -1029,6 +1151,12 @@ export class WebAudioPlayer implements SoundPlayer {
    * (0.8x to 1.3x pitch), lower for a heavier Weapon.
    */
   private whirlwindTurn(cue: WhirlwindTurnCue): void {
+    // The first turn bursts out of the hold; every one of them carries a real blade's whoosh.
+    if (cue.turn === 0) {
+      this.layer('swing', 1.3, { variant: 0, rate: 0.6, wet: 0.35 });
+      this.thump(this.bus(0.3, 1.1), 140, 34, 0.6);
+    }
+    this.layer('swing', 0.8 + 0.4 * (cue.turn / Math.max(1, cue.of - 1)), { variant: cue.weight > 0.5 ? 0 : 1, rate: 0.8 + 0.45 * (cue.turn / Math.max(1, cue.of - 1)), wet: 0.2 });
     const r = cue.turn / Math.max(1, cue.of - 1);
     const w = cue.weight;
     const pitch = (0.8 + 0.5 * r) * (1 - 0.35 * w) * vary(0.04);
