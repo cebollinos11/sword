@@ -7,7 +7,7 @@ import { allUiFiles, itemSound, matchUiCues, UI_CLIPS, uiClips, uiFile, UiSounds
 const publicFile = (file: string) => resolve(__dirname, '../../public', file);
 const tuning = {
   consumables: [
-    { name: 'Health Potion', icon: 'potion', effect: 'healFull' as const },
+    { name: 'Health Potion', icon: 'potion', effect: 'heal' as const },
     { name: 'Map', icon: 'map', effect: 'revealFloor' as const },
     { name: 'Resurrection Stone', icon: 'stone', effect: 'reviveFallen' as const },
   ],
@@ -35,7 +35,7 @@ describe('uiClips', () => {
   });
 
   it('a Consumable used sounds of what it does: drunk, read, or a revival', () => {
-    expect(uiClips(ui('use', { effect: 'healFull' }))[0]!.clip).toBe('ui-drink');
+    expect(uiClips(ui('use', { effect: 'heal' }))[0]!.clip).toBe('ui-drink');
     expect(uiClips(ui('use', { effect: 'revealFloor' }))[0]!.clip).toBe('ui-page');
     expect(uiClips(ui('use', { effect: 'reviveFallen' }))[0]!.clip).toBe('ui-revive');
   });
@@ -63,8 +63,10 @@ describe('matchUiCues', () => {
     const events = [
       { type: 'ItemTaken', fighter: 0, id: 1, kind: 'consumable', item },
       { type: 'ItemTaken', fighter: 1, id: 2, kind: 'consumable', item },
-      { type: 'ItemUsed', fighter: 0, item, effect: 'healFull' },
-      { type: 'ItemUsed', fighter: 1, item, effect: 'healFull' },
+      { type: 'ItemUsed', fighter: 0, item, effect: 'heal' },
+      { type: 'ItemUsed', fighter: 1, item, effect: 'heal' },
+      { type: 'PotionPoured', fighter: 0, item, hp: 5 },
+      { type: 'PotionPoured', fighter: 1, item, hp: 5 },
       { type: 'UpgradeBought', fighter: 0, upgrade: 0, rank: 1, cost: 10 },
       { type: 'UpgradeBought', fighter: 1, upgrade: 0, rank: 1, cost: 10 },
       { type: 'XpGained', amount: 5, total: 5, at: { x: 0, y: 0, z: 0 } },
@@ -72,7 +74,8 @@ describe('matchUiCues', () => {
     ] as unknown as MatchEvent[];
     expect(matchUiCues(events, 0, tuning)).toEqual([
       ui('take', { item: 'potion' }),
-      ui('use', { item: 'potion', effect: 'healFull' }),
+      ui('use', { item: 'potion', effect: 'heal' }),
+      ui('place', { item: 'potion' }),
       ui('buy'),
       ui('xp'),
     ]);

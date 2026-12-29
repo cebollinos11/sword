@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { combinedGrade, enchantCap, loadTuningData, strikeWindow } from '../tuning';
 import { createMatch, MAX_TEAM_SIZE } from './match';
-import { addItem, bagOnly, combineItems, combineWindow, combineRefusal, mainSlot, mergedEnchants, raisedSocket, gradeOneItem, holdInventory, inventoryMods, inventorySees, isEnchant, itemKind, placeItem, relicMods, spendConsumable, startingInventory, useCombine, useInventory, wieldedWeapon, wieldSlot, withStartingRelics, xpSpent, type Inventory, type Item } from './inventory';
+import { addItem, bagOnly, combineItems, combineWindow, combineRefusal, potionPour, mainSlot, mergedEnchants, raisedSocket, gradeOneItem, holdInventory, inventoryMods, inventorySees, isEnchant, itemKind, placeItem, relicMods, spendConsumable, startingInventory, useCombine, useInventory, wieldedWeapon, wieldSlot, withStartingRelics, xpSpent, type Inventory, type Item } from './inventory';
 import type { InventoryCombine, InventoryPlace } from './intent';
 
 const tuning = loadTuningData();
@@ -97,10 +97,14 @@ describe('withStartingRelics', () => {
 });
 
 describe('addItem', () => {
-  it('refuses a Rare Consumable and puts a Common one on the belt', () => {
+  it('puts a Consumable of any Grade on the belt, as it is', () => {
     const inv = startingInventory('Arming Sword');
-    expect(addItem(inv, { kind: 'consumable', item: rare(POTION) }, sizes)).toBeNull();
+    expect(addItem(inv, { kind: 'consumable', item: rare(POTION) }, sizes)!.belt).toEqual([rare(POTION)]);
     expect(addItem(inv, { kind: 'consumable', item: gradeOneItem(POTION) }, sizes)!.belt).toEqual([gradeOneItem(POTION)]);
+  });
+
+  it('still refuses a Key that is not Grade 1', () => {
+    expect(addItem(startingInventory('Arming Sword'), { kind: 'key', item: { name: 'Exit Key', grade: 2 } }, sizes)).toBeNull();
   });
 
   it('equips into the first empty slot, then fills the bag, then refuses', () => {
@@ -539,6 +543,29 @@ describe('Relic sockets (docs/plans/item-grades.md, "Weapon Relic sockets", Stag
     const f = createMatch(tuning, { format: 'Gauntlet', bestOf: 1, seed: 7, arena: 'gen:greybox:4242', teams: [0, 0, ...Array<number>(MAX_TEAM_SIZE).fill(1)] }).duel.fighters[0]!;
     const start = holdInventory(f, { ...startingInventory('Arming Sword'), bag: [w('Halberd', 1, ['Whetstone', 1]), gradeOneItem('Whetstone')] }, tuning);
     expect(useCombine(start, { a: bag(0), b: bag(1) }, tuning).combined).toEqual({ item: w('Halberd', 1, ['Whetstone', 1]), result: w('Halberd', 1, ['Whetstone', 2]), enchant: gradeOneItem('Whetstone'), socket: 0 });
+  });
+});
+
+describe('potionPour (docs/plans/potion-tiers.md, "Refilling")', () => {
+  const bag = (slot: number) => ({ kind: 'bag', slot }) as const;
+  const potion = (grade: number, hp?: number): Item => ({ name: POTION, grade, ...(hp === undefined ? {} : { hp }) });
+  const pour = (x: Item, y: Item) => potionPour({ ...startingInventory('Halberd'), bag: [x, y] }, { a: bag(0), b: bag(1) }, tuning);
+
+  it('fills the first from the other, which is used up or keeps the rest; a filled one carries no `hp`', () => {
+    expect(pour(potion(1, 30), potion(1, 50))).toEqual({ to: bag(0), from: bag(1), result: potion(1, 80), rest: null, hp: 50 });
+    expect(pour(potion(1, 70), potion(1, 50))).toEqual({ to: bag(0), from: bag(1), result: potion(1), rest: potion(1, 20), hp: 30 });
+    expect(pour(potion(2, 10), potion(1))).toEqual({ to: bag(0), from: bag(1), result: potion(2, 110), rest: null, hp: 100 });
+  });
+
+  it('fills the other when the first is full, and moves nothing when both are', () => {
+    expect(pour(potion(1), potion(2, 60))).toEqual({ to: bag(1), from: bag(0), result: potion(2, 160), rest: null, hp: 100 });
+    expect(pour(potion(1), potion(2))!.hp).toBe(0);
+  });
+
+  it('fills the one on the belt first, and is for two potions in two slots only', () => {
+    const inv: Inventory = { ...startingInventory('Halberd'), belt: [potion(1, 10)], bag: [potion(1, 20), gradeOneItem('Map'), gradeOneItem('Map')] };
+    expect(potionPour(inv, { a: bag(0), b: { kind: 'belt', slot: 0 } }, tuning)!.to).toEqual({ kind: 'belt', slot: 0 });
+    for (const [a, b] of [[0, 0], [0, 1], [1, 2], [0, 5]] as const) expect(potionPour(inv, { a: bag(a), b: bag(b) }, tuning)).toBeNull();
   });
 });
 

@@ -277,6 +277,14 @@ export interface ItemUsedEvent {
   readonly effect: ConsumableEffect;
 }
 
+/** Player Fighter `fighter` poured `hp` HP of one potion into another, which is `item` now (`potionPour`, docs/plans/potion-tiers.md). */
+export interface PotionPouredEvent {
+  readonly type: 'PotionPoured';
+  readonly fighter: number;
+  readonly item: Item;
+  readonly hp: number;
+}
+
 /** Warband `warband` (a Squad of the Floor's Crowd) of rank `rank` (PLAIN, ELITE or BOSS) was wiped, its last Soldier falling at `at`, where its items were laid. */
 export interface WarbandWipedEvent {
   readonly type: 'WarbandWiped';
@@ -355,6 +363,7 @@ export type MatchEvent =
   | ItemCombinedEvent
   | ItemTakenEvent
   | ItemUsedEvent
+  | PotionPouredEvent
   | StairsTakenEvent
   | RevivedEvent
   | WarbandWipedEvent

@@ -29,6 +29,11 @@ export interface Item {
    * its kind's, never that one's name.
    */
   readonly special?: string;
+  /**
+   * A `heal` Consumable's HP left, a whole number above 0 (docs/plans/potion-tiers.md): a drink takes only what the user is missing, and what is left stays in the slot.
+   * Absent while it is full (its Grade's `hpPerGrade` × Grade), so every Item not yet drunk from is as it always was.
+   */
+  readonly hp?: number;
 }
 
 /** `item`'s enchantments (none for any Item but an enchanted Weapon). */
@@ -40,8 +45,11 @@ export function withEnchants(item: Item, enchants: readonly Item[]): Item {
   return enchants.length > 0 ? { ...plain, enchants: enchants.map((e) => ({ name: e.name, grade: e.grade })) } : plain;
 }
 
-/** The Grade 1 Item named `name`: every drop is Grade 1 until its Grade is rolled. */
+/** The Grade 1 Item named `name`: a Key, or a Weapon, Relic or Throwable a test names by its name. Every drop's Grade is rolled. */
 export const gradeOneItem = (name: string): Item => ({ name, grade: 1 });
+
+/** The Consumable a Player's Fighter starts a Run holding, in its first belt slot (docs/plans/potion-tiers.md). */
+export const STARTING_CONSUMABLE = 'Health Potion';
 
 /** A slot's content: an Item, or null when it is empty. */
 export type Slot = Item | null;
@@ -171,6 +179,15 @@ export const isKey = (name: string): boolean => KEY_NAMES.includes(name);
 
 /** The Consumable of Tuning Data named `name`, or undefined when it names none (a Relic, say). */
 export const consumableOf = (tuning: Pick<TuningData, 'consumables'>, name: string): TuningData['consumables'][number] | undefined => tuning.consumables.find((c) => c.name === name);
+
+/** The HP a `heal` Consumable of `item`'s Grade holds when full (`hpPerGrade` × Grade); 0 for any other Consumable or Item. */
+export const consumableCapacity = (tuning: Pick<TuningData, 'consumables'>, item: Item): number => {
+  const c = consumableOf(tuning, item.name);
+  return c?.effect === 'heal' ? c.hpPerGrade! * item.grade : 0;
+};
+
+/** The HP `item` has left to drink: its `hp`, or its full capacity while it has none. */
+export const consumableHp = (tuning: Pick<TuningData, 'consumables'>, item: Item): number => item.hp ?? consumableCapacity(tuning, item);
 
 /** Whether `name` is a Consumable's. */
 export const isConsumable = (tuning: Pick<TuningData, 'consumables'>, name: string): boolean => consumableOf(tuning, name) !== undefined;
@@ -383,6 +400,9 @@ export function spendConsumable(inv: Inventory, ref: InventoryRef, tuning: Pick<
   return { item, inventory: withItem(inv, ref, null) };
 }
 
+/** `inv` with `item` (a Consumable, a part-drunk one kept with its HP left) in the belt or bag slot `ref`. Pure. */
+export const keepConsumable = (inv: Inventory, ref: InventoryRef, item: Item): Inventory => withItem(inv, ref, item);
+
 /** Whether the Fighter may use a Consumable this Tick (the Run's phase is the caller's to say): it has an inventory, still fights and lives. No Action, the air included, stops it. */
 export const canUseConsumable = (f: FighterState): boolean => f.inventory !== undefined && inDuel(f) && f.hp > 0;
 
@@ -476,7 +496,7 @@ export function specialChoice(inv: Inventory, combine: InventoryCombine): { read
 /**
  * Why the Items in `combine`'s two slots may not be combined, or null when they may (the Fighter's state aside: `canChangeInventory` is the caller's).
  * `slot`: a slot is no slot or empty, or both name one slot; `different`: the two differ in name (their Grades may differ: any two combine);
- * `consumable`: Consumables have no Grade to raise; `key`: either is a Key (docs/plans/keys.md: Keys never combine). Two enchanted Weapons always combine: the Relics the Grade made cannot hold overflow to the bag or the
+ * `consumable`: Consumables are never forged (two potions are poured before this is asked: `potionPour`); `key`: either is a Key (docs/plans/keys.md: Keys never combine). Two enchanted Weapons always combine: the Relics the Grade made cannot hold overflow to the bag or the
  * floor (`combineItems`). An enchant (a Weapon and a Relic, `isEnchant`) takes the Weapon from the bag or a Weapon slot. An equipped Weapon, the only one or both
  * included, may always be risked: a Fighter left with none fights with its fists;
  * `full`: the Weapon holds all the enchantments its Grade allows and none of the Relic's name (one of its name is raised in its socket, full or not).
@@ -580,15 +600,49 @@ export function combineWindow(inv: Inventory, combine: InventoryCombine, tuning:
   return strikeWindow(strike, combinedGrade(x.grade, y.grade));
 }
 
-/** What `useCombine` did: the Fighter after it, and what the combine did (`Combined`; null when refused). */
+/** One potion poured into another (`potionPour`): the slot filled and the one poured from, what each holds after (`rest` null: emptied, its slot too), and the HP that moved. */
+export interface Pour {
+  readonly to: InventoryRef;
+  readonly from: InventoryRef;
+  readonly result: Item;
+  readonly rest: Item | null;
+  readonly hp: number;
+}
+
+/**
+ * What combining the Items in `combine`'s slots pours, when they are two `heal` Consumables of one name (docs/plans/potion-tiers.md, "Refilling"), at any
+ * Grades; else null. The main one (`mainSlot`: the belt's, else `a`) is filled from the other up to its Grade's capacity, or, when it is full already, the
+ * other from it. No HP is lost and no Grade changes. `hp` is 0 when both are full: there is nothing to pour. Pure.
+ */
+export function potionPour(inv: Inventory, combine: InventoryCombine, tuning: Pick<TuningData, 'consumables'>): Pour | null {
+  const { a, b } = combine;
+  const x = itemAt(inv, a);
+  const y = itemAt(inv, b);
+  if (!x || !y || x.name !== y.name || (a.kind === b.kind && a.slot === b.slot) || consumableOf(tuning, x.name)?.effect !== 'heal') return null;
+  const room = (item: Item): number => consumableCapacity(tuning, item) - consumableHp(tuning, item);
+  const main = mainSlot(combine);
+  const other = main === a ? b : a;
+  const [to, from] = room(itemAt(inv, main)!) > 0 ? [main, other] : [other, main];
+  const [into, source] = [itemAt(inv, to)!, itemAt(inv, from)!];
+  const hp = Math.min(room(into), consumableHp(tuning, source));
+  // A full potion carries no `hp`.
+  const holding = (item: Item, left: number): Item => ({ name: item.name, grade: item.grade, ...(left < consumableCapacity(tuning, item) ? { hp: left } : {}) });
+  const left = consumableHp(tuning, source) - hp;
+  return { to, from, result: holding(into, consumableHp(tuning, into) + hp), rest: left > 0 ? holding(source, left) : null, hp };
+}
+
+/** What `useCombine` did: the Fighter after it, and what the combine did (`Combined`; null when refused, or when it was a pour: `poured`). */
 export interface CombineUse {
   readonly fighter: FighterState;
   readonly combined: Combined | null;
+  /** Two potions: one was poured into the other. Absent otherwise. */
+  readonly poured?: Pour;
 }
 
 /**
  * Act on a Fighter's Intent `combine`, losing both Items when a hammer strike was `missed`: only when the Fighter may change its
  * inventory (`canChangeSlots`: with its Weapon lost, no Weapon slot) and `combineRefusal` has no reason. The Fighter holds the new inventory (`holdInventory`), so an equipped Relic's Mods follow.
+ * Two potions are poured one into the other (`potionPour`) instead: no strikes, so `missed` means nothing and it never fails; refused with both full.
  * Relics that overflowed a two-Weapon combine past the bag (`dropped`) are the caller's to lay down at the Fighter's feet, as for a drop.
  */
 export function useCombine(f: FighterState, combine: InventoryCombine | undefined, tuning: TuningData): CombineUse {
@@ -596,6 +650,11 @@ export function useCombine(f: FighterState, combine: InventoryCombine | undefine
   const inv = f.inventory!;
   const kindOf = (name: string): ItemKind => itemKind(tuning, name);
   const sizes = slotSizes(tuning, inv);
+  const pour = isSlot(combine.a, sizes) && isSlot(combine.b, sizes) ? potionPour(inv, combine, tuning) : null;
+  if (pour) {
+    if (pour.hp === 0) return { fighter: f, combined: null };
+    return { fighter: holdInventory(f, withItem(withItem(inv, pour.to, pour.result), pour.from, pour.rest), tuning), combined: null, poured: pour };
+  }
   if (combineRefusal(inv, combine, sizes, kindOf) !== null) return { fighter: f, combined: null };
   const { inventory, ...combined } = combineItems(inv, combine, combine.missed === true, kindOf, sizes);
   return { fighter: holdInventory(f, inventory, tuning), combined };
@@ -608,12 +667,12 @@ export interface Dropped {
 }
 
 /**
- * The inventory after taking `item` up (a pickup), or null when it has no room or it is a Consumable or Key that is not Grade 1 (neither has a Grade above it). With
+ * The inventory after taking `item` up (a pickup), or null when it has no room or it is a Key that is not Grade 1 (a Key has no Grade above 1). With
  * `equip`, the item goes to the first empty slot that equips it (a Weapon slot, a Relic slot, the Throwable slot, the belt); else, or with none empty,
  * to the first empty bag slot. A Key goes to the bag only. Pure: the caller holds the inventory (`holdInventory`) so the Mods follow.
  */
 export function addItem(inv: Inventory, item: Dropped, sizes: SlotSizes, equip = true): Inventory | null {
-  if ((item.kind === 'consumable' || item.kind === 'key') && item.item.grade !== 1) return null;
+  if (item.kind === 'key' && item.item.grade !== 1) return null;
   const free = (area: SlotArea): number => {
     const slots = areaSlots(inv, area);
     for (let k = 0; k < areaSize(sizes, area); k++) if (!slots[k]) return k;

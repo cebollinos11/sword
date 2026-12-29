@@ -5,7 +5,7 @@ Simulation never reads them, and they are not in the Tuning Data hash.
 
 | Moment | Event | Sound | Look |
 |---|---|---|---|
-| A fire's Rest, a Health Potion, a beaten Boss's party heal | `Rested`, `ItemUsed` (`healFull`) | `Heal`: three soft rising bell notes and a warm breath | Green motes rising over a ring on the floor |
+| A fire's Rest, a Health Potion, a beaten Boss's party heal | `Rested`, `ItemUsed` (`heal`) | `Heal`: three soft rising bell notes and a warm breath | Green motes rising over a ring on the floor |
 | A fire's, a Boss's or a Resurrection Stone's revive | `Revived` | `Revive`: a low swell, a bright chord, a rising shimmer | Gold pillar of light, a wider ring, more motes |
 
 The Health Potion's drink (`ui-drink`) is the user interface sound of its owner; `Heal` is the in-world one.

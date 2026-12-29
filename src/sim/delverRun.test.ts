@@ -18,7 +18,7 @@ import { secondsToTicks } from './constants';
 import { inDuel } from './duel';
 import { createMatch, stairsTicksNeeded, MAX_TEAM_SIZE, stepMatch, takeOverFighter, type MatchOptions, type MatchState } from './match';
 import { IDLE_INTENT, type Intent } from './intent';
-import { addItem, gradeOneItem, holdInventory, type Inventory, inventoryMods, startingInventory, useInventory, withStartingRelics, wieldedWeapon } from './inventory';
+import { addItem, gradeOneItem, holdInventory, type Inventory, type Item, inventoryMods, startingInventory, useInventory, withStartingRelics, wieldedWeapon } from './inventory';
 import type { FighterState } from './state';
 import { flatFloors, noSetPieces } from './delver/flat.testdata';
 
@@ -150,7 +150,8 @@ describe('a Delver Run', { timeout: 60_000 }, () => {
   it('gives a Player the dev Relics, equipped as withStartingRelics does', () => {
     const relics = tuning.relics.slice(0, 2).map((r) => r.name);
     const r = delver({ relics });
-    expect(r.duel.fighters[0]!.inventory).toEqual(withStartingRelics(startingInventory(r.config.weapons[0]!), relics, tuning));
+    expect(r.duel.fighters[0]!.inventory).toEqual(withStartingRelics(startingInventory(r.config.weapons[0]!), ['Health Potion', ...relics], tuning));
+    expect(r.duel.fighters[0]!.inventory!.belt[0]).toEqual(gradeOneItem('Health Potion'));
     expect(r.duel.fighters[1]!.inventory).toBeUndefined();
     expect(() => delver({ relics: ['No such relic'] })).toThrow(RangeError);
   });
@@ -1043,23 +1044,56 @@ describe('the Consumables of a Delver Run (Stage 10)', { timeout: 60_000 }, () =
   const belt = (r: MatchState) => r.duel.fighters[0]!.inventory!.belt.map((x) => x?.name ?? null);
   const used = (r: MatchState) => r.events.filter((e) => e.type === 'ItemUsed');
 
-  it('is Tuning Data: three Consumables, none sharing a Relic\'s name, and a loot weight of 2', () => {
+  /** `r` with Player 0's belt set to `items` (Items as they are, so a part-drunk potion's `hp` is kept). */
+  const belted = (r: MatchState, items: readonly (Item | null)[]): MatchState =>
+    withFighters(r, (f, i) => (i === 0 ? { ...f, inventory: { ...f.inventory!, belt: [...items] } } : f));
+
+  it('is Tuning Data: three Consumables, none sharing a Relic\'s name, the Health Potion healing 100 HP a Grade, and their loot weights', () => {
     expect(tuning.consumables.map((c) => [c.name, c.effect])).toEqual([
-      [POTION, 'healFull'],
+      [POTION, 'heal'],
       [MAP, 'revealFloor'],
       [STONE, 'reviveFallen'],
     ]);
-    expect(tuning.dungeon.loot.weights.Consumable).toBe(2);
+    expect(tuning.consumables[0]).toEqual({ name: POTION, icon: 'potion', effect: 'heal', hpPerGrade: 100 });
+    const { weights } = tuning.dungeon.loot;
+    expect(weights.Potion / Object.values(weights).reduce((a, b) => a + b)).toBeCloseTo(0.1, 10);
   });
 
-  it('heals the user to full HP with a Health Potion, which leaves its belt slot (the other slots stay)', () => {
-    const r0 = hurt(holding(m, [MAP, POTION, 'Whetstone']), 0, MAX * 0.3);
+  it('drinks only what the user is missing: the potion keeps the rest in its belt slot (the other slots stay)', () => {
+    const r0 = hurt(holding(m, [MAP, POTION, 'Whetstone']), 0, MAX - 30);
     const r = tick(r0, { 0: use(1) });
     const f = r.duel.fighters[0]!;
     expect(f.hp).toBe(f.maxHp);
-    expect(belt(r)).toEqual([MAP]);
+    expect(belt(r)).toEqual([MAP, POTION]);
+    expect(f.inventory!.belt[1]).toEqual({ ...gradeOneItem(POTION), hp: 70 });
     expect(f.inventory!.relics).toEqual([gradeOneItem('Whetstone')]);
-    expect(used(r)).toEqual([{ type: 'ItemUsed', fighter: 0, item: gradeOneItem(POTION), effect: 'healFull' }]);
+    expect(used(r)).toEqual([{ type: 'ItemUsed', fighter: 0, item: gradeOneItem(POTION), effect: 'heal' }]);
+  });
+
+  it('a higher Grade holds more: a Grade 2 Health Potion holds 200 HP, and drinks up to what is missing', () => {
+    const r = tick(hurt(belted(m, [{ name: POTION, grade: 2 }]), 0, MAX - 50), { 0: use(0) });
+    expect(r.duel.fighters[0]!.hp).toBe(r.duel.fighters[0]!.maxHp);
+    expect(r.duel.fighters[0]!.inventory!.belt[0]).toEqual({ name: POTION, grade: 2, hp: 150 });
+  });
+
+  it('drinks whole HP for a fractional wound, so what is left crosses the wire and no sliver is kept', () => {
+    const drunk = (hp: number) => tick(hurt(belted(m, [{ name: POTION, grade: 1 }]), 0, hp), { 0: use(0) }).duel.fighters[0]!;
+    const f = drunk(MAX - 37.63);
+    expect(f.hp).toBe(f.maxHp);
+    expect(f.inventory!.belt[0]).toEqual({ name: POTION, grade: 1, hp: 62 });
+    expect(drunk(MAX - 99.6)).toMatchObject({ hp: MAX, inventory: { belt: [] } });
+  });
+
+  it('starts a Run with no potion when Tuning Data has no Consumables', () => {
+    const bare: TuningData = { ...tuning, consumables: [] };
+    expect(createMatch(bare, m.config).duel.fighters[0]!.inventory!.belt).toEqual([]);
+  });
+
+  it('empties its slot when the potion has no more HP than the user is missing', () => {
+    const r = tick(hurt(belted(m, [{ name: POTION, grade: 1, hp: 20 }]), 0, MAX - 50), { 0: use(0) });
+    expect(r.duel.fighters[0]!.hp).toBe(MAX - 30);
+    expect(belt(r)).toEqual([]);
+    expect(used(r)).toEqual([{ type: 'ItemUsed', fighter: 0, item: { name: POTION, grade: 1, hp: 20 }, effect: 'heal' }]);
   });
 
   it('refuses a Health Potion at full HP, and keeps it', () => {
@@ -1074,7 +1108,7 @@ describe('the Consumables of a Delver Run (Stage 10)', { timeout: 60_000 }, () =
     expect(r.duel.fighters[0]!.action.kind).toBe('Attack');
     r = tick(r, { 0: { attack: true, ...use(0) } });
     expect(r.duel.fighters[0]!.hp).toBe(r.duel.fighters[0]!.maxHp);
-    expect(belt(r)).toEqual([]);
+    expect(r.duel.fighters[0]!.inventory!.belt[0]).toEqual({ ...gradeOneItem(POTION), hp: MAX * 0.5 });
   });
 
   it('never goes to a Relic slot, and is used from the bag too, but from no other slot', () => {
@@ -1085,8 +1119,8 @@ describe('the Consumables of a Delver Run (Stage 10)', { timeout: 60_000 }, () =
     expect(used(tick(r, { 0: { use: { kind: 'relic', slot: 2 } } }))).toEqual([]);
     r = tick(r, { 0: { use: { kind: 'bag', slot: 2 } } });
     expect(r.duel.fighters[0]!.hp).toBe(r.duel.fighters[0]!.maxHp);
-    expect(r.duel.fighters[0]!.inventory!.bag).toEqual([]);
-    expect(used(r)).toEqual([{ type: 'ItemUsed', fighter: 0, item: gradeOneItem(POTION), effect: 'healFull' }]);
+    expect(r.duel.fighters[0]!.inventory!.bag).toEqual([null, null, { ...gradeOneItem(POTION), hp: MAX * 0.5 }]);
+    expect(used(r)).toEqual([{ type: 'ItemUsed', fighter: 0, item: gradeOneItem(POTION), effect: 'heal' }]);
   });
 
   it('refuses a use on an empty slot or by a fallen user', () => {
@@ -1147,13 +1181,41 @@ describe('the Consumables of a Delver Run (Stage 10)', { timeout: 60_000 }, () =
     expect(addItem(full, { kind: 'consumable', item: gradeOneItem(POTION) }, sizes)).toBeNull();
   });
 
+  it('picks a potion one time in ten, by its own weight', () => {
+    const picks = [...Array(20_000).keys()].map((k) => pickItemAt(tuning, 7, 1, k, [], { tier: 1, rank: 'Fight' }).item.name);
+    const share = (name: string) => picks.filter((n) => n === name).length / picks.length;
+    expect(Math.abs(share(POTION) - 0.1)).toBeLessThan(0.01);
+    for (const name of [MAP, STONE]) expect(Math.abs(share(name) - 0.075)).toBeLessThan(0.01);
+  });
+
+  it('pours one potion into another on a combine: at once, never lost to a miss, with its event', () => {
+    const poured = (belt: Item[], missed = false) => tick(belted(m, belt), { 0: { combine: { a: { kind: 'belt', slot: 0 }, b: { kind: 'belt', slot: 1 }, ...(missed && { missed }) } } });
+    for (const missed of [false, true]) {
+      const r = poured([{ name: POTION, grade: 1, hp: 30 }, { name: POTION, grade: 1, hp: 50 }], missed);
+      expect(r.duel.fighters[0]!.inventory!.belt).toEqual([{ name: POTION, grade: 1, hp: 80 }]);
+      expect(r.events).toContainEqual({ type: 'PotionPoured', fighter: 0, item: { name: POTION, grade: 1, hp: 80 }, hp: 50 });
+      expect(r.events.some((e) => e.type === 'ItemCombined')).toBe(false);
+    }
+    const full = poured([gradeOneItem(POTION), gradeOneItem(POTION)]);
+    expect(full.duel.fighters[0]!.inventory!.belt).toEqual([gradeOneItem(POTION), gradeOneItem(POTION)]);
+    expect(full.events.some((e) => e.type === 'PotionPoured')).toBe(false);
+  });
+
   it('is picked as loot by its weight', () => {
-    const only: TuningData = { ...tuning, dungeon: { ...tuning.dungeon, loot: { ...tuning.dungeon.loot, weights: { Relic: 0, Weapon: 0, Consumable: 1, Throwable: 0 } } } };
+    const only: TuningData = { ...tuning, dungeon: { ...tuning.dungeon, loot: { ...tuning.dungeon.loot, weights: { Relic: 0, Weapon: 0, Consumable: 1, Potion: 0, Throwable: 0 } } } };
     const picks = [...Array(40).keys()].map((k) => pickItemAt(only, 7, 1, k, [], { tier: 1, rank: 'Fight' }));
     expect(new Set(picks.map((p) => p.kind))).toEqual(new Set(['consumable']));
-    expect(new Set(picks.map((p) => p.item.name))).toEqual(new Set([POTION, MAP, STONE]));
-    const none: TuningData = { ...tuning, dungeon: { ...tuning.dungeon, loot: { ...tuning.dungeon.loot, weights: { Relic: 1, Weapon: 1, Consumable: 0, Throwable: 0 } } } };
+    expect(new Set(picks.map((p) => p.item.name))).toEqual(new Set([MAP, STONE]));
+    const none: TuningData = { ...tuning, dungeon: { ...tuning.dungeon, loot: { ...tuning.dungeon.loot, weights: { Relic: 1, Weapon: 1, Consumable: 0, Potion: 0, Throwable: 0 } } } };
     expect([...Array(40).keys()].some((k) => pickItemAt(none, 7, 1, k, [], { tier: 1, rank: 'Fight' }).kind === 'consumable')).toBe(false);
+  });
+
+  it('rolls a Consumable\'s Grade like any other item\'s, so a deeper potion can be a higher tier (docs/plans/potion-tiers.md)', () => {
+    const only: TuningData = { ...tuning, dungeon: { ...tuning.dungeon, loot: { ...tuning.dungeon.loot, weights: { Relic: 0, Weapon: 0, Consumable: 0, Potion: 1, Throwable: 0 } } } };
+    const picks = [...Array(200).keys()].map((k) => pickItemAt(only, 7, 9, k, [], { tier: 3, rank: 'Fight' }));
+    expect(new Set(picks.map((p) => p.kind))).toEqual(new Set(['consumable']));
+    expect(Math.min(...picks.map((p) => p.item.grade))).toBeGreaterThanOrEqual(1);
+    expect(Math.max(...picks.map((p) => p.item.grade))).toBeGreaterThan(1);
   });
 
   it('is deterministic, and re-simulates the same from a snapshot', () => {

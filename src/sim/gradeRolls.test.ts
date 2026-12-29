@@ -153,7 +153,7 @@ describe('pickItemAt', () => {
         }
   });
 
-  it('keeps Consumables Grade 1, rolls Weapons and Relics to every Grade, and moves no kind or name', () => {
+  it('rolls Consumables, Weapons and Relics to every Grade, and moves no kind or name (docs/plans/potion-tiers.md)', () => {
     const seen: Record<string, Set<Grade>> = { weapon: new Set(), relic: new Set(), consumable: new Set(), throwable: new Set() };
     for (let slot = 0; slot < 4000; slot++) {
       const d = pickItemAt(tuning, 3, 1, slot, [], { tier: 3, rank: 'Fight' });
@@ -163,7 +163,7 @@ describe('pickItemAt', () => {
       expect([plain.kind, plain.item.name]).toEqual([d.kind, d.item.name]);
       expect(plain.item.grade).toBe(1);
     }
-    expect([...seen.consumable!]).toEqual([1]);
+    expect(sorted(seen.consumable!)).toEqual([1, 2, 3]);
     expect(sorted(seen.weapon!)).toEqual([1, 2, 3]);
     expect(sorted(seen.relic!)).toEqual([1, 2, 3]);
     // A Throwable (docs/plans/throwables.md, Stage 5) rolls as a Weapon does.

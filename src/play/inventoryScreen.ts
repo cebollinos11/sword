@@ -14,7 +14,7 @@
  * The Combine slot: `.inv-combine`, its two `.inv-cslot` (`data-combine` 0 and 1, `.filled` when an item is put there), `.inv-combine-go` the button, which
  * starts the forge, and `.inv-combine-why` why it is greyed. An item dragged to a Combine slot stays in its
  * own slot (marked `.staged`); a click on a filled Combine slot empties it. With both filled and the Simulation willing, the box is `.armed`.
- * Pressing the button starts the forge over the panel (`ForgeShow`, `.inv-forge-box`): three hammer strikes to time with a click or Space, after which
+ * Pressing the button pours one potion into another at once (`Pour`), or starts the forge over the panel (`ForgeShow`, `.inv-forge-box`): three hammer strikes to time with a click or Space, after which
  * the slots go to `onCombine` with whether one was missed. Two Weapons of different Specials first ask which to keep (`.inv-choice` over the screen: an
  * `.inv-choice-pick` each, `data-special` `a` or `b`, and `.inv-choice-cancel`), and `onCombine` gets that too. The inventory is not drawn again until the forge has revealed the result; the made item's slot is then `.fresh` for a moment.
  */
@@ -470,7 +470,7 @@ export class InventoryScreen {
     // An item put in a Combine slot stays in its own slot, marked.
     for (const ref of this.staged) if (ref) body.querySelector(`.inv-slot[data-kind="${ref.kind}"][data-slot="${ref.slot}"]`)?.classList.add('staged');
     this.fresh = null;
-    const help = el('p', 'inv-help', view.plain ? 'Drag items between slots · drag your Weapon to the bag to fight with your fists · 1 / 2 wield main / secondary · I close' : 'Drag items between slots · drag two identical items, or a Weapon and a Relic, equipped or not, to Combine · right-click a potion, map or stone to use it · 1 / 2 wield main / secondary · 3 / 4 / 5 use the belt · I close');
+    const help = el('p', 'inv-help', view.plain ? 'Drag items between slots · drag your Weapon to the bag to fight with your fists · 1 / 2 wield main / secondary · I close' : 'Drag items between slots · drag two identical items, or a Weapon and a Relic, equipped or not, to Combine (two potions: one refills the other) · right-click a potion, map or stone to use it · 1 / 2 wield main / secondary · 3 / 4 / 5 use the belt · I close');
     return [...head, status, body, help];
   }
 
@@ -732,7 +732,7 @@ export class InventoryScreen {
     if (outcome && lock === null) {
       go.textContent = `${outcome.verb} → ${outcome.label}`;
       box.classList.add('armed');
-      if (outcome.verb !== 'Combine') go.classList.add('enchant');
+      if (outcome.verb === 'Enchant' || outcome.verb === 'Raise') go.classList.add('enchant');
       else setGrade(go, outcome.grade);
     }
     // The strikes' window and what a miss loses (a socket raise: the whole Weapon), the Weapon in hand's fallback, and any Relics overflowing.
@@ -757,6 +757,12 @@ export class InventoryScreen {
     const items = [this.items.get(refKey(a)), this.items.get(refKey(b))] as const;
     const box = this.panel.querySelector<HTMLElement>('.inv-combine');
     this.staged = [null, null];
+    // A potion refilled from another needs no forge: it is done at once, and cannot fail.
+    if (outcome?.verb === 'Pour') {
+      this.shown = '';
+      this.onCombine({ a, b });
+      return;
+    }
     if (!outcome || !items[0] || !items[1] || !box) {
       this.shown = '';
       return;

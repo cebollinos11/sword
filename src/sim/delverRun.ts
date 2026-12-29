@@ -30,7 +30,7 @@ import type { Rect } from '../map/source';
 import { runSeed } from './dungeon';
 import { inDuel } from './duel';
 import { stairsCounters, stairsTicksNeeded, presentPlayers, runPlayers, standsWithin, ZONE_HEIGHT } from './party';
-import { canChangeInventory, canUseConsumable, consumableOf, holdInventory, spendConsumable, startingInventory, upgradeRank, useCombine, moveItems, withStartingRelics, wieldedWeapon, xpSpent } from './inventory';
+import { canChangeInventory, canUseConsumable, consumableHp, consumableOf, holdInventory, keepConsumable, spendConsumable, startingInventory, STARTING_CONSUMABLE, upgradeRank, useCombine, moveItems, withStartingRelics, wieldedWeapon, xpSpent } from './inventory';
 import type { Intent } from './intent';
 import type { MatchConfig, MatchEvent, MatchState } from './match';
 import { daggerCapacity, NO_MODS, setMods } from './mods';
@@ -287,9 +287,11 @@ export function floorDuel(tuning: TuningData, config: MatchConfig, floor: number
     return { position: { x: spawn.x, z: spawn.z }, y: spawn.y, facing };
   });
   const players = runPlayers(config);
+  // Tuning Data may hold no Consumables at all: then nobody starts with one.
+  const starting = [...(consumableOf(tuning, STARTING_CONSUMABLE) ? [STARTING_CONSUMABLE] : []), ...relics];
   const inventories = config.teams.map((_, i) => {
     const held = previous?.fighters[i]?.inventory;
-    return held ?? (players.includes(i) ? withStartingRelics(startingInventory(config.weapons[i]!), relics, tuning) : undefined);
+    return held ?? (players.includes(i) ? withStartingRelics(startingInventory(config.weapons[i]!), starting, tuning) : undefined);
   });
   const weapons = config.weapons.map((w, i) => (inventories[i] ? (wieldedWeapon(inventories[i]!) ?? previous?.fighters[i]?.weapon ?? w) : w));
   const base = createInitialState(t, 0, placements, weapons, config.teams, arena, config.sizes);
@@ -440,9 +442,10 @@ export function reviveFit(plan: FloorPlan, x: number, z: number): (at: { readonl
 
 /**
  * The Consumables used this Tick (docs/plans/delver.md, Stage 10): each Fighter with an inventory whose Intent has `use`, in index order, that still fights
- * and lives (`canUseConsumable`: in any Action, in the air too), uses the Consumable in that belt or bag slot: its effect at once, the item gone from the slot,
+ * and lives (`canUseConsumable`: in any Action, in the air too), uses the Consumable in that belt or bag slot: its effect at once, the item gone from the slot (but a potion with HP left),
  * and `ItemUsed`. A use that would do nothing is refused and keeps the item: a Health Potion at full HP, a Map on a Floor all revealed, a Resurrection Stone
- * with no Team 0 Fighter fallen. `healFull` heals its user to its max HP; `revealFloor` reveals the whole Floor for the party (`fullReveal`);
+ * with no Team 0 Fighter fallen. `heal` drinks what its user is missing (rounded up to whole HP), up to what the potion holds (`consumableHp`): the rest stays in the slot, at
+ * its HP left (docs/plans/potion-tiers.md); `revealFloor` reveals the whole Floor for the party (`fullReveal`);
  * `reviveFallen` brings every fallen Team 0 Fighter back round its user at `dungeon.revive` of max HP, each kept inside its user's Hall rect or Passage
  * piece (REVIVE_MARGIN from the edges); in a Hall with lava, inside the rect of the Hall's floor at least `LAVA_KEEP` from its lava (`lavaDry`) nearest the spot (the first on a tie) instead, so no one rises on or beside lava. Pure; the same Duel and Run when nothing is used.
  */
@@ -465,11 +468,15 @@ export function useConsumables(
     if (!spent) continue;
     const { effect } = consumableOf(t, spent.item.name)!;
     const full = effect === 'revealFloor' ? fullReveal(plan) : null;
-    if (effect === 'healFull' && f.hp >= f.maxHp) continue;
+    if (effect === 'heal' && f.hp >= f.maxHp) continue;
     if (full && full.every((w, k) => w === (next.revealed[k] ?? 0))) continue;
     if (effect === 'reviveFallen' && !partyFallen(duel.fighters, party)) continue;
-    const held = holdInventory(f, spent.inventory, t);
-    duel = { ...duel, fighters: duel.fighters.map((g, k) => (k === i ? (effect === 'healFull' ? { ...held, hp: held.maxHp } : held) : g)) };
+    // A heal drinks only what is missing, in whole HP (a Fighter's HP is fractional, a potion's `hp` never), so no sliver of a potion is left; one with HP left stays in its slot.
+    const drink = effect === 'heal' ? Math.min(Math.ceil(f.maxHp - f.hp), consumableHp(t, spent.item)) : 0;
+    const left = effect === 'heal' ? consumableHp(t, spent.item) - drink : 0;
+    const kept = effect === 'heal' && left > 0 ? keepConsumable(spent.inventory, ref, { ...spent.item, hp: left }) : spent.inventory;
+    const held = holdInventory(f, kept, t);
+    duel = { ...duel, fighters: duel.fighters.map((g, k) => (k === i ? (effect === 'heal' ? { ...held, hp: Math.min(held.maxHp, f.hp + drink) } : held) : g)) };
     events.push({ type: 'ItemUsed', fighter: i, item: spent.item, effect });
     if (full) next = { ...next, revealed: full };
     if (effect === 'reviveFallen') {
@@ -890,6 +897,7 @@ function useItems(s: DelverStep, { plan, t, arena }: ExploredFloor): void {
       const combine = intents[i]?.combine;
       if (!f.inventory || !combine) return f;
       const used = useCombine(f, combine, t);
+      if (used.poured) events.push({ type: 'PotionPoured', fighter: i, item: used.poured.result, hp: used.poured.hp });
       if (!used.combined) return used.fighter;
       const at = { x: f.position.x, y: f.y, z: f.position.z };
       events.push({ type: 'ItemCombined', fighter: i, ...used.combined, at });
