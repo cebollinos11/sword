@@ -4,6 +4,7 @@ import { advanceSlide, startSlide } from './slide';
 import { resolveChambers } from './chamber';
 import { advanceDaggers, kindOf, launchDagger, launchShots, sightTarget } from './dagger';
 import { resolveShocks } from './shock';
+import { resolveBlasts, type Burst } from './blast';
 import { findSoldierContacts, resolveSoldierHits, shareAlong, soldierCylinder, strikable } from './daggerCrowd';
 import { battlefieldOf } from './battlefield';
 import { arenaOf } from './arena';
@@ -655,7 +656,8 @@ function fellingBlow(events: readonly SimEvent[], defender: number, fighters: re
   for (let k = events.length - 1; k >= 0; k--) {
     const e = events[k]!;
     if (e.type === 'DaggerHit' && e.defender === defender) {
-      const { x, z } = fighters[e.thrower]!.position;
+      // An explosion drives it away from where it went off, whoever fired it (itself, maybe).
+      const { x, z } = e.splash && e.travel ? { x: e.point.x - e.travel.x, z: e.point.z - e.travel.z } : fighters[e.thrower]!.position;
       return pushed({ point: e.point, bladeSpeed: projectileTuning(tuning, e.kind).speed, direction: 'Thrust', from: { x, z } });
     }
     // A Kick's, a shock's or a Chain Knockdown's blow: the push is the blow, driving the body away from whoever struck it.
@@ -744,6 +746,8 @@ export function step(state: SimState, intents: readonly Intent[], tuning: Tuning
     return launchWave(fighters[e.fighter]!, e.fighter, tick, e, aim, tuning, arena, emit) ?? [];
   });
   let flying = flight.daggers;
+  // Those that explode, where they stopped short of any body.
+  const bursts: Burst[] = flight.sweeps.flatMap((s, k) => (s.ended && kindOf(s.dagger, tuning).blast ? [{ sweep: k, at: s.bursts ?? s.to }] : []));
   if (fighting) fighters = resolveChambers(state.fighters, fighters, tuning);
   if (fighting) {
     const contacts = findContacts(state.fighters, fighters, arena, tuning);
@@ -778,6 +782,16 @@ export function step(state: SimState, intents: readonly Intent[], tuning: Tuning
       crowd = crowdHit.crowd;
       fighters = crowdHit.fighters.slice();
     }
+    // One that met a body blows up on it, not where it would have got to.
+    flight.sweeps.forEach((s, k) => {
+      if (!kindOf(s.dagger, tuning).blast) return;
+      const soldier = crowdHit?.spent.has(k) ? reached.find((c) => c.sweep === k) : undefined;
+      const at = soldier?.point ?? resolved.stopAt.get(k);
+      if (!at) return;
+      const fighter = soldier ? undefined : resolved.direct.get(k);
+      const missed = bursts.findIndex((b) => b.sweep === k);
+      bursts.splice(missed < 0 ? bursts.length : missed, missed < 0 ? 0 : 1, { sweep: k, at, ...(fighter !== undefined && { fighter }), ...(soldier && { soldier: soldier.soldier }) });
+    });
     // `flight.daggers` holds a survivor for each sweep that did not end, in order.
     let survivor = 0;
     flying = flight.sweeps.flatMap((sweep, k) => {
@@ -790,6 +804,8 @@ export function step(state: SimState, intents: readonly Intent[], tuning: Tuning
       return [{ ...next, ...(struck ? { struck: [...(next.struck ?? []), ...struck] } : {}), ...(cut ? { cut: [...(next.cut ?? []), ...cut] } : {}) }];
     });
   }
+  // Everyone near what explodes is caught in it, once every Throwable has struck.
+  if (bursts.length > 0) ({ fighters, crowd } = resolveBlasts(bursts, flight.sweeps, fighters, crowd, field, arena, tick, fighting, tuning, emit, delve, state.rng.seed));
   // A body a hold threw has landed: its thrower's blow.
   fighters = resolveSlams(state.fighters, fighters, arena, fighting, tuning, emit, delve);
   // A body knocked down and driven into a Wall is hurt by it, and goes no further.

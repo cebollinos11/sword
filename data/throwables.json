@@ -68,5 +68,31 @@
       "gap": 0.15,
       "chargeSeconds": 1
     }
+  },
+  "Fireworks Cannon": {
+    "count": 1,
+    "delveKills": 6,
+    "speed": 20,
+    "gravity": 0,
+    "loft": 0,
+    "homingCone": 0,
+    "homingRange": 0,
+    "homingTurn": 0,
+    "radius": 0.12,
+    "maxTicks": 90,
+    "damage": 40,
+    "blockImpact": 1,
+    "motion": "FireCannon",
+    "onHit": "knockdown",
+    "knockdownSlide": 2.5,
+    "knockdownSlideTicks": 24,
+    "shieldOnly": true,
+    "pierces": false,
+    "friendlyFire": true,
+    "look": "rocket",
+    "blast": {
+      "radius": 2.5,
+      "damage": 18
+    }
   }
 }

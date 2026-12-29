@@ -50,6 +50,7 @@ const CSS = `
 .hud-dagger.spear { width: 0.22rem; height: 0.8rem; background: linear-gradient(#e8ecf0 0 28%, #8a5a35 28%); box-shadow: none; clip-path: polygon(50% 0, 100% 22%, 75% 28%, 75% 100%, 25% 100%, 25% 28%, 0 22%); }
 .hud-dagger.fuma { width: 0.75rem; height: 0.75rem; clip-path: polygon(50% 0, 60% 40%, 100% 50%, 60% 60%, 50% 100%, 40% 60%, 0 50%, 40% 40%); }
 .hud-dagger.hook { width: 0.65rem; height: 0.8rem; clip-path: polygon(40% 100%, 40% 35%, 15% 45%, 15% 65%, 0 50%, 10% 25%, 40% 5%, 60% 5%, 90% 25%, 100% 50%, 85% 65%, 85% 45%, 60% 35%, 60% 100%); }
+.hud-dagger.rocket { width: 0.5rem; height: 0.85rem; background: linear-gradient(#ffc83c 0 30%, #e0323a 30% 45%, #ffc83c 45% 52%, #e0323a 52% 72%, #a8784a 72%); box-shadow: none; clip-path: polygon(50% 0, 100% 30%, 85% 30%, 85% 72%, 60% 72%, 60% 100%, 40% 100%, 40% 72%, 15% 72%, 15% 30%, 0 30%); }
 .hud-dagger.spent { opacity: 0.2; }
 .hud-dagger.gained { animation: hud-gained 0.3s steps(3, end); }
 @keyframes hud-gained { 0% { transform: scale(1.8); filter: brightness(2); } 100% { transform: scale(1); filter: none; } }

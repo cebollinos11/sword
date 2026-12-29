@@ -291,6 +291,18 @@ export interface DaggerStuckEvent {
   readonly direction: Vec3;
 }
 
+/**
+ * A Throwable with a `blast` (the Fireworks Cannon's rocket) blew up at `point` (`src/sim/blast.ts`): on a Fighter, a shield, a Soldier, a Wall or the ground, or in
+ * mid-air out of Ticks. Whom it struck has a `DaggerHit` (or `SoldierHit`) of its own; everyone else it caught, one
+ * with `splash`.
+ */
+export interface BlastEvent {
+  readonly type: 'Blast';
+  readonly kind: string;
+  readonly thrower: number;
+  readonly point: Vec3;
+}
+
 /** A thrown Throwable bounced off a Wall or Walk Surface at `point` (its kind's `bounces`), flying on along `direction`. */
 export interface DaggerBouncedEvent {
   readonly type: 'DaggerBounced';
@@ -315,8 +327,10 @@ export interface DaggerHitEvent {
   /** World-space contact point. */
   readonly point: Vec3;
   readonly damage: number;
-  /** The dagger's velocity at contact (the struck body's flash shudders along it). */
+  /** The dagger's velocity at contact (the struck body's flash shudders along it); of a `splash`, away from the explosion. */
   readonly travel?: Vec3;
+  /** Present (true) for a Fighter caught in an explosion (`Blast`), not struck by what blew up. It may be the thrower itself. */
+  readonly splash?: true;
   readonly absorbed?: Absorbed;
 }
 
@@ -341,6 +355,8 @@ export interface SoldierHitEvent {
   readonly ground: number;
   /** Present when the Hit killed the Soldier. */
   readonly killed?: true;
+  /** Present (true) for one caught in an explosion (`Blast`). */
+  readonly splash?: true;
 }
 
 /** A thrown Throwable reached a Fighter who Blocked it by rule (raised after the throw began, roughly facing the thrower; a shield, for a kind only a shield Blocks): it stops there, nothing else happens. */
@@ -557,7 +573,7 @@ export interface RageReadyEvent {
  * Everything observable that happened during one Tick, in order. Add new
  * members to this union; consumers switch on `type`.
  */
-export type SimEvent = HookedEvent | HookEndEvent | AttackPhaseEvent | CastPhaseEvent | HoldPhaseEvent | GrabEvent | HoldEndEvent | SlamEvent | WallSlamEvent | ShockwaveEvent | ShockHitEvent | BindEvent | EffectEvent | LifeStealEvent | KickPhaseEvent | PunchPhaseEvent | WhirlwindPhaseEvent | WhirlwindArmedEvent | KnockdownPhaseEvent | DeathEvent | HitEvent | KickLandedEvent | PunchLandedEvent | ChainKnockdownEvent | KnockdownResistedEvent | DaggerThrownEvent | WaveChargeEvent | WaveSentEvent | WaveBrokenEvent | DaggerStuckEvent | DaggerBouncedEvent | DaggerHitEvent | SoldierHitEvent | DaggerBlockedEvent | BlockEvent | WallStrikeEvent | ChamberEvent | StaggerEvent | PoiseEvent | RageDeniedEvent | RageReadyEvent | FeintEvent | StepEvent | JumpEvent | LandEvent | SheathedEvent | DrawnEvent | DisarmedEvent | PrimedEvent | WeaponRecoveredEvent | DuelEndEvent;
+export type SimEvent = HookedEvent | HookEndEvent | AttackPhaseEvent | CastPhaseEvent | HoldPhaseEvent | GrabEvent | HoldEndEvent | SlamEvent | WallSlamEvent | ShockwaveEvent | ShockHitEvent | BindEvent | EffectEvent | LifeStealEvent | KickPhaseEvent | PunchPhaseEvent | WhirlwindPhaseEvent | WhirlwindArmedEvent | KnockdownPhaseEvent | DeathEvent | HitEvent | KickLandedEvent | PunchLandedEvent | ChainKnockdownEvent | KnockdownResistedEvent | DaggerThrownEvent | WaveChargeEvent | WaveSentEvent | WaveBrokenEvent | BlastEvent | DaggerStuckEvent | DaggerBouncedEvent | DaggerHitEvent | SoldierHitEvent | DaggerBlockedEvent | BlockEvent | WallStrikeEvent | ChamberEvent | StaggerEvent | PoiseEvent | RageDeniedEvent | RageReadyEvent | FeintEvent | StepEvent | JumpEvent | LandEvent | SheathedEvent | DrawnEvent | DisarmedEvent | PrimedEvent | WeaponRecoveredEvent | DuelEndEvent;
 
 /** The blow this Tick that last struck Fighter `fighter` (a Hit, Kick, Punch, Throwing Dagger, a cast's shock, a throw's Landing, a Wall Slam, or a Chain Knockdown) and whose it was: a Chain Knockdown's is the Fighter's whose blow started it. */
 export function lastBlow(events: readonly SimEvent[], fighter: number): { readonly by: number; readonly blow: SimEvent } | null {

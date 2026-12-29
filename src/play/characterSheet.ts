@@ -168,6 +168,7 @@ export function characterSheet(fighter: FighterState | undefined, tuning: SheetT
       ...combined('daggerDamage', count('daggerDamage'), mods.daggerDamage),
       `${num(t.damage)} ${factor(mods.daggerDamage)} = ${num(t.damage * mods.daggerDamage)} a Hit`,
       'Then scaled by where it lands',
+      ...(t.blast ? [`Its explosion: ${num(t.blast.damage * mods.daggerDamage)} to anyone else within ${num(t.blast.radius)} m, you too`] : []),
     ],
   };
 

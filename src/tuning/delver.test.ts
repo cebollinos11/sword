@@ -133,7 +133,7 @@ describe('Delver Tuning Data (data/delver.json)', () => {
         ],
         "rare": [
           "Cinder: cinder 1.15x1.1 Sledge Hammer + Hellfire, -, Reckless Armored NoThrow Eager, from tier 2",
-          "Jester: jester 0.85x0.8 Dagger + Fan of Knives, -, Tricky Quick Hopper Eager",
+          "Jester: jester 0.85x0.8 Dagger + Fan of Knives, Fireworks Cannon, Tricky Quick Hopper Eager",
           "Pirate Queen: pirate 1x1 Arming Sword + Hook and Fling, Grappling Hook, Aggressive Eager",
           "Snowman: snowman 1.25x1.4 Sledge Hammer + Fan of Knives, -, Reckless Slow Armored NoThrow Eager, from tier 2",
           "Croc: croc 1.2x1.2 Halberd + Whirlwind, -, Aggressive Armored NoThrow Eager, from tier 2",

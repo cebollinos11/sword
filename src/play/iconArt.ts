@@ -589,6 +589,20 @@ export const THROWABLE_ART = {
     c.part(seg(f(26, 0), f(54, 0), 3), IRON, { shade: 'round' });
     for (const s of [1, -1]) c.part(fpoly(f, [[56, -2 * s], [60, 2 * s], [54, 13 * s], [38, 18 * s], [48, 9 * s], [52, 2 * s]]), STEEL, { depth: 2 });
   }),
+  // A red and gold cannon slanting up, a rocket's nose in its muzzle, a shell bursting over it.
+  rocket: draw((c) => {
+    const f = frame(8, 58, DIAG);
+    // The burst first: rays of three colours round the corner the cannon points to.
+    for (let i = 0; i < 12; i++) {
+      const g = frame(49, 15, i * 30);
+      c.part(seg(g(7, 0), g(i % 2 ? 11 : 15, 0), 1.3), [RED, GOLD, BLUE, GREEN][i % 4]!, { shade: 'flat', tone: 1 });
+    }
+    c.part(fpoly(f, [[42, -5], [55, 0], [42, 5]]), GOLD, { shade: 'round', depth: 3 });
+    c.part(fpoly(f, [[4, -8], [40, -8], [40, 8], [4, 8]]), RED, { shade: 'round', depth: 7 });
+    c.part(fpoly(f, [[0, -6], [6, -10], [6, 10], [0, 6]]), GOLD, { depth: 2 });
+    c.part(fpoly(f, [[19, -9], [24, -9], [24, 9], [19, 9]]), GOLD, { depth: 2 });
+    c.part(fpoly(f, [[36, -9], [43, -12], [43, 12], [36, 9]]), GOLD, { depth: 2 });
+  }),
 } as const;
 
 // ---------------------------------------------------------------------------------------------------------------------------

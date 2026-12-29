@@ -38,6 +38,9 @@ const QUAKE_DEALT = 0.65;
 const QUAKE_TAKEN = 0.95;
 const QUAKE_FELT = 0.6;
 const QUAKE_NEAR = 14;
+/** ...for an explosion (a Fireworks Cannon's), at its middle, fading to nothing over this far (m). */
+const BLAST_FELT = 0.95;
+const BLAST_NEAR = 16;
 /** How fast the shake dies away: per second, so a full shake lasts this many times less than a second. */
 const DECAY = 1.6;
 /** At full shake (and strength 1): the camera's sway sideways and up (m) and its roll (radians). */
@@ -74,6 +77,9 @@ export function shakeFor(events: readonly SimEvent[], me: number, at?: { readonl
       // The one it fells is shaken by its `ShockHit`.
       if (e.fighter === me) impulses.push(QUAKE_DEALT);
       else if (near > 0 && !events.some((h) => h.type === 'ShockHit' && h.defender === me)) impulses.push(QUAKE_FELT * near);
+    } else if (e.type === 'Blast') {
+      const near = at ? 1 - Math.hypot(at.x - e.point.x, at.z - e.point.z) / BLAST_NEAR : 0;
+      if (near > 0) impulses.push(BLAST_FELT * near);
     } else if (e.type === 'Slam' || e.type === 'WallSlam') {
       const near = at ? 1 - Math.hypot(at.x - e.point.x, at.z - e.point.z) / QUAKE_NEAR : 0;
       if (e.defender === me) impulses.push(e.absorbed ? BLOCKING : QUAKE_TAKEN);

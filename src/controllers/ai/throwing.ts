@@ -2,7 +2,8 @@
  * Throwing its Throwable (docs/plans/throwables.md, Stage 4): kiting (`kites`), whether it throws (`toss`) and where it aims
  * (`throwAim`), each by its own kind's numbers and rules. A Throwing Spear (a Knockdown) it throws at a standing target too; a Spear or a
  * Fuma (only a shield Blocks them) never at a shield facing it; a Fuma (it cuts through everyone, allies too) only down a line clear of
- * allies, the readier the more enemies stand along it.
+ * allies, the readier the more enemies stand along it; a rocket (it explodes) at a shield too, but only where neither it nor an ally is caught, the readier the
+ * more enemies are.
  */
 import { canThrow, type FighterState, type Intent, type SimState, throwTimings, TICK_SECONDS, type Vec2 } from '../../sim';
 import { type ProjectileTuning, throwableTuning, type ProjectileLook, type ThrowableTuning } from '../../tuning';
@@ -21,6 +22,7 @@ const HAND: Readonly<Record<ProjectileLook, { readonly left: number; readonly he
   spear: { left: 0.27, height: 1.55 },
   fuma: { left: 0.24, height: 1.87 },
   hook: { left: 0.23, height: 1.66 },
+  rocket: { left: 0.27, height: 1.42 },
   // (A wave leaves the swing, before its Fighter: `ai/wave.ts`.)
   crescent: { left: 0, height: 1.5 },
 };
@@ -43,6 +45,14 @@ const FUMA_BEYOND = 6;
 
 /** With a second enemy along a Fuma's line, it throws it this many times as readily. */
 const FUMA_LINE_BONUS = 2;
+
+/** What explodes it throws only so that its explosion (`blast.radius`) ends this far (m) short of itself once the target has come on through the Wind-up, and this far short of any ally. */
+const BLAST_CLEAR = 1.5;
+const BLAST_ALLY_CLEAR = 1;
+/** The share of its walk speed it reckons a target not yet coming at it may come on at. */
+const BLAST_COMING = 0.5;
+/** With a second enemy near enough to be caught in its explosion, it throws it this many times as readily. */
+const BLAST_BONUS = 2;
 
 /** It only throws at a target walking away faster than this fraction of its walk speed. */
 export const FLEEING = 0.25;
@@ -69,6 +79,7 @@ export const ownThrowable = (ctx: AiContext, f: Pick<FighterState, 'throwable'>)
  * least at KNOCKDOWN_STANDING). Not a Spear or a Fuma at a shield raised or not that faces it (`shieldOnly`: the shield Blocks it); a Fuma
  * only down a line no ally stands near (`fumaLine`; a hook too, and only with no other enemy near: it hauls defenceless), FUMA_LINE_BONUS times as readily with another enemy along it. At `throwRate`
  * per Tick, lost at `mistakeRate`. Rolls the aim error for the throw. Draws from the generator only when a throw is possible.
+ * What explodes: only where `blastSafe`, BLAST_BONUS times as readily with another enemy near the target; a shield facing it does not put it off (it takes the blow, not the explosion).
  * `posted`: it keeps its place on its Warband's ground, and throws at a coming target too (POSTED_STANDING).
  * `enemies` and `mates` (as seen) matter only to a Throwable that cuts on through Fighters (`pierces`).
  */
@@ -79,8 +90,8 @@ export function toss(ctx: AiContext, state: SimState, self: FighterState, target
   // Kiting, it backs off before it throws: from at least half the Disengage margin beyond the target's reach.
   if (ctx.memory.tactic.kite && dist < swingReach(ctx, target) + DISENGAGE_MARGIN / 2) return false;
   const kind = ownThrowable(ctx, self);
-  // Only a shield Blocks it: never into a shield (raised or not) that faces it.
-  if (kind.shieldOnly && shieldOf(ctx, target) !== undefined && !target.sheathed && aimedAt(target, self)) return false;
+  // Only a shield Blocks it: never into a shield (raised or not) that faces it, unless it explodes there.
+  if (kind.shieldOnly && !kind.blast && shieldOf(ctx, target) !== undefined && !target.sheathed && aimedAt(target, self)) return false;
   const walkingAway = (target.velocity.x * toward.x + target.velocity.z * toward.z) / (ctx.tuning.fighter.walkSpeed * TICK_SECONDS);
   // A target not walking away: only at `throwStanding` (a Skirmisher; a Throwable that knocks down, at least KNOCKDOWN_STANDING), rolled once the throw is.
   const standing = walkingAway < FLEEING;
@@ -93,6 +104,11 @@ export function toss(ctx: AiContext, state: SimState, self: FighterState, target
     // Whom it drags in bowls over anyone on the way, its mates too.
     if (!fumaLine(ctx, self, kind, target, dist, enemies, mates).clear) return false;
   }
+  if (kind.blast) {
+    if (!blastSafe(ctx, self, kind, target, dist, mates)) return false;
+    const { radius } = kind.blast;
+    if (enemies.some(({ o }) => o !== target && !o.fallen && Math.hypot(o.position.x - target.position.x, o.position.z - target.position.z) <= radius)) rate = Math.min(1, rate * BLAST_BONUS);
+  }
   if (kind.pierces) {
     const line = fumaLine(ctx, self, kind, target, dist, enemies, mates);
     if (!line.clear) return false;
@@ -102,6 +118,23 @@ export function toss(ctx: AiContext, state: SimState, self: FighterState, target
   if (standing && !chance(ctx, throwStanding)) return false;
   ctx.memory.aimError = mistakeRate > 0 ? (random(ctx) * 2 - 1) * AIM_ERROR * mistakeRate : 0;
   return true;
+}
+
+/**
+ * Whether `kind`, which explodes, may be shot at `target` without catching itself or an ally: the target stays far enough off even as it comes on through the
+ * Wind-up at the pace it was seen to, or sets off at BLAST_COMING of a walk (BLAST_CLEAR), and no ally is near it (BLAST_ALLY_CLEAR), nor on the way there. Anything else is always safe.
+ */
+export function blastSafe(ctx: AiContext, self: FighterState, kind: ThrowableTuning, target: Sighting, dist: number, mates: readonly Ally[]): boolean {
+  if (!kind.blast) return true;
+  const { radius } = kind.blast;
+  const [x, z] = [(self.position.x - target.position.x) / Math.max(dist, 1e-6), (self.position.z - target.position.z) / Math.max(dist, 1e-6)];
+  // (A Sighting's velocity is a Tick's.)
+  const pace = Math.max(target.velocity.x * x + target.velocity.z * z, BLAST_COMING * ctx.tuning.fighter.walkSpeed * TICK_SECONDS);
+  const coming = pace * (throwTimings(ctx.tuning, self).windUpEnd + ctx.reactionTicks);
+  if (dist - (target.fallen ? 0 : coming) < radius + BLAST_CLEAR) return false;
+  const caught = (x: number, z: number): boolean => Math.hypot(x - target.position.x, z - target.position.z) < radius + BLAST_ALLY_CLEAR;
+  if (mates.some(({ o }) => caught(o.position.x, o.position.z) || caught(o.position.x + o.velocity.x * ctx.reactionTicks, o.position.z + o.velocity.z * ctx.reactionTicks))) return false;
+  return fumaLine(ctx, self, kind, target, dist, [], mates).clear;
 }
 
 /**

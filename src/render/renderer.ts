@@ -150,6 +150,7 @@ export class Renderer {
     this.whirls = new WhirlwindEffects(this.stage.scene);
     this.effects = new EffectViews(this.stage.scene);
     this.impacts.effects = this.effects;
+    this.daggers.fireworks = this.impacts.fireworks;
     this.impacts.sways = this.sways;
     this.impacts.bloodless = (i) => isBloodless(this.bodyOf(i));
     this.stage.scene.add(this.shadows.root);
@@ -457,6 +458,7 @@ export class Renderer {
     this.pickupFlights.update(seconds, (i) => (poses[i] ? this.chestOf(i) : undefined));
     const mine = curr.fighters[this.player.fighter];
     this.lostMark.update(mine && mine.hp > 0 ? poses[this.player.fighter]?.lost : undefined, seconds);
+    this.impacts.fireworks.arena = arena;
     this.daggers.update(prev, curr, alpha, seconds, poses, arena, world.tuning);
     this.impacts.drip(poses, seconds);
     this.impacts.update(seconds);

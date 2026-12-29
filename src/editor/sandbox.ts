@@ -711,6 +711,7 @@ export function startSandbox(container: HTMLElement, loaded: TuningData): void {
   const audio = createBrowserAudio();
   const impacts = new ImpactEffects(stage.scene, tuning);
   impacts.effects = effects;
+  daggers.fireworks = impacts.fireworks;
   impacts.sways = sways;
   // Every Fighter here wears the default Body.
   impacts.bloodless = () => isBloodless(defaultBody());
@@ -1068,6 +1069,7 @@ saved ${file} (${result})`),
         if (e.type === 'DaggerBounced') return `${e.tick} dagger bounces at (${e.point.x.toFixed(1)}, ${e.point.y.toFixed(1)}, ${e.point.z.toFixed(1)})`;
         if (e.type === 'DaggerHit') return `${e.tick} dagger ${e.thrower}→${e.defender} ${e.zone} −${e.damage.toFixed(1)}`;
         if (e.type === 'DaggerBlocked') return `${e.tick} Block ${e.defender} stops F${e.thrower}'s dagger`;
+        if (e.type === 'Blast') return `${e.tick} F${e.thrower}'s ${e.kind} explodes at (${e.point.x.toFixed(1)}, ${e.point.y.toFixed(1)}, ${e.point.z.toFixed(1)})`;
         if (e.type === 'SoldierHit') return `${e.tick} dagger ${e.thrower}→Soldier ${e.soldier} ${e.zone} −${e.damage.toFixed(1)}${e.killed ? ' (killed)' : ''}`;
         if (e.type === 'Land') return `${e.tick} F${e.fighter} Land ${e.height.toFixed(2)} m${e.damage > 0 ? ` −${e.damage.toFixed(1)}` : ''}`;
         if (e.type === 'Sheathed') return `${e.tick} F${e.fighter} Sheathed`;
@@ -1094,6 +1096,7 @@ saved ${file} (${result})`),
     pane.refresh();
     whirls.update(from, to, alpha, poses.map((p, i) => swingingBlade(p, to.fighters[i]!)), tuning);
     effects.update(from, to, alpha, poses, tuning, -1, arenaOf(tuning, to.arena));
+    impacts.fireworks.arena = arenaOf(tuning, to.arena);
     daggers.update(from, to, alpha, seconds, poses, arenaOf(tuning, to.arena), tuning);
     // Bloody blades and the stumps of a body in pieces drip, as in the game.
     impacts.drip(poses, seconds);

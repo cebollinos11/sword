@@ -126,7 +126,96 @@ export function whirledHook(pose: SkeletonPose, facing: number, ticks: number, a
   return { centre: { x: h.x + way.x * reach, y: h.y + way.y * reach, z: h.z + way.z * reach }, way };
 }
 
-const BUILD: Readonly<Record<ThrowableLook, () => ThrowableModel>> = { dagger: daggerModel, spear: spearModel, fuma: fumaModel, hook: hookModel };
+/** What a rocket and its cannon are painted: red lacquer, gold, and the black of a bore. */
+const LACQUER = 0xc4161c;
+const DARK_LACQUER = 0x8a0e14;
+const GILT = 0xf0b030;
+const BORE = 0x18100c;
+
+/** The Fireworks Cannon's rocket: a fat paper tube banded red and gold, with a gold nose and a long bamboo stick behind; its middle at the origin. */
+function rocketModel(): ThrowableModel {
+  return {
+    steel: pointingForward(turned([[-0.2, 0.045], [-0.165, 0.045]], 8, 0xffffff)),
+    fittings: pointingForward(
+      merged(
+        turned([[-0.17, 0.066], [-0.08, 0.066], [-0.04, 0.066], [0.06, 0.066], [0.1, 0.066], [0.15, 0.066]], 8, (_, y) => ((y > -0.08 && y < -0.04) || (y > 0.06 && y < 0.1) ? GILT : LACQUER)),
+        turned([[0.15, 0.084], [0.3, 0.006]], 8, GILT),
+        turned([[-0.62, 0.01], [0.05, 0.012, 0.072]], 5, WOOD),
+      ),
+    ),
+  };
+}
+
+/** The Fireworks Cannon (m): its muzzle ahead of the hand on its grip and its breech behind, its bore this high over the hand. */
+export const CANNON_MUZZLE = 0.46;
+const CANNON_BREECH = 0.66;
+export const CANNON_LIFT = 0.1;
+const CANNON_RADIUS = 0.1;
+/** Where its fuse burns, in the mesh's own frame. */
+export const CANNON_FUSE: Vec3 = { x: 0, y: CANNON_LIFT + CANNON_RADIUS + 0.09, z: -0.4 };
+
+/** The cannon: a red lacquered tube with gold bands, a flared gold muzzle and breech, a grip under it, and a fuse standing out of its top. */
+function cannonModel(): ThrowableModel {
+  const r = CANNON_RADIUS;
+  const band = (y: number, w: number) => turned([[y - w, r + 0.004], [y - w * 0.6, r + 0.018], [y + w * 0.6, r + 0.018], [y + w, r + 0.004]], 10, GILT);
+  const tube = pointingForward(
+    merged(
+      turned([[-CANNON_BREECH + 0.08, r], [-0.3, r], [-0.05, r], [CANNON_MUZZLE - 0.1, r]], 10, (_, y) => (y > -0.3 && y < -0.05 ? DARK_LACQUER : LACQUER)),
+      turned([[CANNON_MUZZLE - 0.12, r + 0.006], [CANNON_MUZZLE - 0.05, r + 0.02], [CANNON_MUZZLE, r + 0.045]], 10, GILT),
+      turned([[CANNON_MUZZLE, r + 0.012], [CANNON_MUZZLE + 0.003, r + 0.012]], 10, BORE),
+      turned([[-CANNON_BREECH, 0.05], [-CANNON_BREECH + 0.03, r + 0.02], [-CANNON_BREECH + 0.1, r + 0.02], [-CANNON_BREECH + 0.12, r]], 10, GILT),
+      band(-0.3, 0.03),
+      band(-0.05, 0.03),
+      band(0.2, 0.02),
+    ),
+  ).translate(0, CANNON_LIFT, 0);
+  return {
+    steel: turned([[-0.05, 0.02], [CANNON_LIFT - r + 0.01, 0.024]], 6, 0xffffff),
+    fittings: merged(
+      tube,
+      turned([[-0.07, 0.03], [0.02, 0.03]], 6, LEATHER),
+      turned([[CANNON_LIFT + r - 0.01, 0.026], [CANNON_LIFT + r + 0.025, 0.018]], 6, GILT).translate(0, 0, CANNON_FUSE.z),
+      turned([[CANNON_LIFT + r + 0.02, 0.008], [CANNON_FUSE.y, 0.006]], 4, 0xd8c8a0).translate(0, 0, CANNON_FUSE.z),
+    ),
+  };
+}
+
+let cannon: ThrowableModel | null = null;
+
+/** A Fireworks Cannon's mesh, its muzzle toward +z and its grip at the origin, and the rocket showing in its muzzle. */
+export function cannonMesh(materials: ThrowableMaterials): { mesh: THREE.Group; loaded: THREE.Group } {
+  cannon ??= cannonModel();
+  const mesh = new THREE.Group();
+  const loaded = throwableMesh('rocket', materials);
+  loaded.position.set(0, CANNON_LIFT, CANNON_MUZZLE - 0.18);
+  mesh.add(new THREE.Mesh(cannon.steel, materials.steel), new THREE.Mesh(cannon.fittings, materials.fittings), loaded);
+  return { mesh, loaded };
+}
+
+/** How long (s) after a Throw begins the cannon has grown into the hand, and between when and when it swings down from upright onto the shoulder. */
+const CANNON_DRAWN = 0.18;
+const CANNON_SHOULDER = [0.15, 0.6] as const;
+/** From when (s) its fuse burns. */
+export const CANNON_LIT = 0.5;
+/** Its recoil: how far (radians) its muzzle is thrown up, and how fast (a second) it settles. Over the last this much (s) of the Throw it is put away. */
+const CANNON_KICK = 0.38;
+const CANNON_SETTLE = 5;
+const CANNON_AWAY = 0.3;
+
+/**
+ * How a cannon is held `seconds` into its Throw, `fired` seconds after it went off (negative before) and `left` before the Throw ends, aimed up by `pitch`: how far up
+ * (radians) its muzzle points, and at what size it is drawn (it grows into the hand as it is swung up, and is gone by the end).
+ */
+export function cannonHold(seconds: number, fired: number, left: number, pitch: number): { pitch: number; scale: number } {
+  const ease = (u: number): number => ((c) => c * c * (3 - 2 * c))(Math.max(0, Math.min(1, u)));
+  const [from, to] = CANNON_SHOULDER;
+  const down = ease((seconds - from) / (to - from));
+  // Thrown up at once, then sinking back.
+  const kick = fired > 0 ? CANNON_KICK * Math.min(1, fired / 0.05) * Math.exp(-CANNON_SETTLE * fired) : 0;
+  return { pitch: 1.3 + (pitch - 1.3) * down + kick, scale: Math.max(0.01, ease(seconds / CANNON_DRAWN) * ease(left / CANNON_AWAY)) };
+}
+
+const BUILD: Readonly<Record<ThrowableLook, () => ThrowableModel>> = { dagger: daggerModel, spear: spearModel, fuma: fumaModel, hook: hookModel, rocket: rocketModel };
 
 /** Each Throwable's model, built once and shared by every mesh of it (nobody frees them). */
 const built = new Map<ThrowableLook, ThrowableModel>();
@@ -280,11 +369,14 @@ export function orientAlong(mesh: THREE.Object3D, direction: Vec3): void {
   mesh.quaternion.setFromUnitVectors(FORWARD, d.normalize());
 }
 
+/** What sticks where it strikes, but for a dagger (daggerView.ts): a rocket blows up. */
+type StickingLook = Exclude<ThrowableLook, 'dagger' | 'rocket'>;
+
 /** How deep (m) a stuck Throwable is driven into the Wall or floor at its `DaggerStuck` point, along its flight. */
-export const STUCK_DEPTH: Readonly<Record<Exclude<ThrowableLook, 'dagger'>, number>> = { spear: SPEAR_HEAD * 0.8, fuma: (FUMA_REACH - FUMA_RING) * 0.55, hook: 0.08 };
+export const STUCK_DEPTH: Readonly<Record<StickingLook, number>> = { spear: SPEAR_HEAD * 0.8, fuma: (FUMA_REACH - FUMA_RING) * 0.55, hook: 0.08 };
 
 /** Where a stuck Spear's, Fuma's or hook's centre sits, its leading point `STUCK_DEPTH` into the surface at `point` along `direction` (unit). */
-export function stuckCentre(look: Exclude<ThrowableLook, 'dagger'>, point: Vec3, direction: Vec3): Vec3 {
+export function stuckCentre(look: StickingLook, point: Vec3, direction: Vec3): Vec3 {
   const back = (look === 'spear' ? SPEAR_TIP : look === 'hook' ? HOOK_TIP : FUMA_REACH) - STUCK_DEPTH[look];
   return { x: point.x - direction.x * back, y: point.y - direction.y * back, z: point.z - direction.z * back };
 }

@@ -361,7 +361,7 @@ export function poiseGauge(f: Pick<FighterState, 'mods' | 'poise'> | undefined, 
 /** Whether Fighter `me`'s armour broke among `events` (the last Tick's): the HUD's pips flash. */
 export const poiseBroke = (events: readonly SimEvent[], me: number): boolean => events.some((e) => e.type === 'Poise' && e.fighter === me && e.broken);
 
-/** The class of one HUD pip of a Throwable drawn as `look`: a dagger's blade, a Spear's long shaft, a Fuma's star, a hook's claws. */
+/** The class of one HUD pip of a Throwable drawn as `look`: a dagger's blade, a Spear's long shaft, a Fuma's star, a hook's claws, a firework rocket. */
 export const throwablePipClass = (look: ThrowableLook): string => (look === 'dagger' ? 'hud-dagger' : `hud-dagger ${look}`);
 
 /** How long (ms) the HP bar takes to fill after a takeover. */

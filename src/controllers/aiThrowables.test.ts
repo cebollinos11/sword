@@ -10,6 +10,7 @@ const repo = swordWhirls(loadTuningData());
 const SPEAR = 'Throwing Spear';
 const FUMA = 'Fuma Shuriken';
 const SHIELD = 'Sword and Shield';
+const CANNON = 'Fireworks Cannon';
 
 /** `tier` with everything that could distract it from throwing or dodging off. */
 const calm = (tier: string, extra: Partial<AiDifficulty> = {}): AiDifficulty => ({
@@ -307,6 +308,42 @@ describe('AI: throwing a Spear and a Fuma', () => {
         expect(ofType(run, 'DaggerThrown'), `${quirk} ${kind}`).toHaveLength(0);
       }
     }
+  });
+});
+
+describe('AI: the Fireworks Cannon', () => {
+  const still = () => scriptedController(wait(1));
+  /** What an eager thrower with a cannon at the origin does in `ticks` with `others` standing about. */
+  const shots = (at: { x: number; z: number }[], teams: number[], weapons: string[] = []) => {
+    let thrown = 0;
+    let struck = 0;
+    const caught = new Set<number>();
+    for (let seed = 1; seed <= 5; seed++) {
+      const run = duel(seed, [{ x: 0, z: 0 }, ...at], [0, ...teams], ['Arming Sword', ...at.map((_, i) => weapons[i] ?? 'Arming Sword')], [CANNON, ...at.map(() => null)], [createAiController(repo, thrower({ defendRate: 0 })), ...at.map(still)], 150);
+      thrown += ofType(run, 'DaggerThrown').length;
+      struck += ofType(run, 'DaggerHit').filter((e) => e.defender === 1).length;
+      for (const e of ofType(run, 'DaggerHit')) caught.add(e.defender);
+    }
+    return { thrown, struck, caught: [...caught].sort() };
+  };
+
+  it('fires at a target far enough off, a shield facing it too, and hits it', () => {
+    const { thrown, struck } = shots([{ x: 0, z: 9 }], [1]);
+    expect(thrown).toBe(5);
+    expect(struck).toBeGreaterThanOrEqual(4);
+    expect(shots([{ x: 0, z: 9 }], [1], [SHIELD]).thrown).toBe(5);
+  });
+
+  it('never from so near that it might catch itself', () => {
+    expect(shots([{ x: 0, z: 5 }], [1]).thrown).toBe(0);
+  });
+
+  it('never with an ally by its target or in the way; with the ally well aside, yes', () => {
+    expect(shots([{ x: 0, z: 9 }, { x: 2.5, z: 9 }], [1, 0]).thrown).toBe(0);
+    expect(shots([{ x: 0, z: 9 }, { x: 0.3, z: 4 }], [1, 0]).thrown).toBe(0);
+    const aside = shots([{ x: 0, z: 9 }, { x: 6, z: 4 }], [1, 0]);
+    expect(aside.thrown).toBe(5);
+    expect(aside.caught).toEqual([1]);
   });
 });
 

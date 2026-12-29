@@ -290,7 +290,7 @@ describe('Tuning Data', () => {
     const t = loadTuningData();
     const knife = t.projectiles['Fan Knife']!;
     expect(knife).toMatchObject({ damage: 8, homingCone: 12, homingRange: 12, homingTurn: 60, onHit: 'slow', slow: { factor: 0.6, ticks: 90 }, perVictim: 2, look: 'dagger' });
-    expect(throwableNames(t)).toEqual(['Throwing Daggers', 'Throwing Spear', 'Fuma Shuriken', 'Grappling Hook']);
+    expect(throwableNames(t)).toEqual(['Throwing Daggers', 'Throwing Spear', 'Fuma Shuriken', 'Grappling Hook', 'Fireworks Cannon']);
     const raw = (projectiles: object) => ({ ...t, weapons: Object.values(t.weapons), motions: Object.values(t.motions), motionOverrides: {}, projectiles });
     const crescent = t.projectiles.Crescent!;
     const bad = (more: object) => () => parseTuningData(raw({ Crescent: crescent, 'Fan Knife': { ...knife, ...more } }));

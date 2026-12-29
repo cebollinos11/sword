@@ -25,6 +25,7 @@ describe('EditorSession', () => {
       'Earthshaker',
       'Fall',
       'FanThrow',
+      'FireCannon',
       'GetUp',
       'GetUpWall',
       'HookHeldLift',

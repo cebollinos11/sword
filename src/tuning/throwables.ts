@@ -15,8 +15,8 @@ export const THROWING_DAGGERS = 'Throwing Daggers';
 export const THROWABLE_ON_HIT = ['slow', 'knockdown', 'stagger', 'hook'] as const;
 export type ThrowableOnHit = (typeof THROWABLE_ON_HIT)[number];
 
-/** How a Throwable is drawn and heard (render-only): a small blade spinning end over end, a long shaft flying point first, a big star spinning flat, an iron hook on a rope. */
-export const THROWABLE_LOOKS = ['dagger', 'spear', 'fuma', 'hook'] as const;
+/** How a Throwable is drawn and heard (render-only): a small blade spinning end over end, a long shaft flying point first, a big star spinning flat, an iron hook on a rope, a firework rocket shot from a shouldered cannon. */
+export const THROWABLE_LOOKS = ['dagger', 'spear', 'fuma', 'hook', 'rocket'] as const;
 export type ThrowableLook = (typeof THROWABLE_LOOKS)[number];
 
 /** What is never carried may also be a crescent of light: one with an `arc`, and only that (`src/render/waveView.ts`). */
@@ -56,6 +56,17 @@ export interface TetherTuning {
   readonly gap: number;
   /** Its Wind-up held this long (s) at its held pose, it is charged: thrown, no Block stops it, not even a shield's. At most `dagger.maxHoldTicks`, or it never is. */
   readonly chargeSeconds: number;
+}
+
+/**
+ * The explosion of a Throwable that blows up wherever it stops (`src/sim/blast.ts`): on a Fighter, a shield, a Wall, the ground, or in mid-air as its Ticks run out.
+ * Everyone it reaches is knocked down away from it (by the kind's `knockdownSlide`), its thrower and the thrower's teammates too.
+ */
+export interface BlastTuning {
+  /** How far (m) from its middle to the near side of a body it still reaches. */
+  readonly radius: number;
+  /** What it does to each it reaches, but the one struck directly (which takes the kind's `damage` instead). */
+  readonly damage: number;
 }
 
 /**
@@ -104,6 +115,8 @@ export interface ProjectileTuning {
   readonly perVictim?: number;
   /** Absent: a point in flight. A wave has no Hit Zones to aim at: its Hits do its `damage` wherever they land, and a shield held up Blocks it whenever it was raised. */
   readonly arc?: ArcTuning;
+  /** It explodes where it stops, rather than sticking there (a Throwable's only). */
+  readonly blast?: BlastTuning;
 }
 
 /** One kind of Throwable: its ammo, the Motion it is thrown with, its flight and what it does when it reaches a Fighter. */
@@ -158,7 +171,7 @@ export function delveKillCount(obj: Record<string, unknown>, where: string): num
 }
 
 /** What every kind in flight has, read from its record `t` at `where`. */
-function parseFlight<L extends ProjectileLook>(t: Record<string, unknown>, where: string, looks: readonly L[]): { readonly look: L } & Omit<ProjectileTuning, 'look' | 'homingCone' | 'homingRange' | 'homingTurn' | 'slow' | 'perVictim' | 'arc'> {
+function parseFlight<L extends ProjectileLook>(t: Record<string, unknown>, where: string, looks: readonly L[]): { readonly look: L } & Omit<ProjectileTuning, 'look' | 'homingCone' | 'homingRange' | 'homingTurn' | 'slow' | 'perVictim' | 'arc' | 'blast'> {
   const onHit = t.onHit;
   if (typeof onHit !== 'string' || !(THROWABLE_ON_HIT as readonly string[]).includes(onHit)) throw new TuningDataError(`${where}.onHit must be one of ${THROWABLE_ON_HIT.join(', ')}, got ${JSON.stringify(onHit)}`);
   const look = t.look;
@@ -192,6 +205,13 @@ function parseTether(raw: unknown, where: string, { pierces, bounces, friendlyFi
   return { reach: positiveNumber(t, 'reach', where), walkFactor, haulSpeed: positiveNumber(t, 'haulSpeed', where), gap: nonNegativeNumber(t, 'gap', where), chargeSeconds: positiveNumber(t, 'chargeSeconds', where) };
 }
 
+/** The `blast` of the Throwable at `where`, whose `flight` must stop at the first thing it meets, and knock down whoever it reaches, friend or foe. */
+function parseBlast(raw: unknown, where: string, { onHit, pierces, bounces, friendlyFire }: Pick<ProjectileTuning, 'onHit' | 'pierces' | 'bounces' | 'friendlyFire'>): BlastTuning {
+  if (onHit !== 'knockdown' || pierces || bounces !== 0 || !friendlyFire) throw new TuningDataError(`${where} needs onHit "knockdown", pierces false, bounces 0 and friendlyFire true`);
+  const b = record(raw, where);
+  return { radius: positiveNumber(b, 'radius', where), damage: nonNegativeNumber(b, 'damage', where) };
+}
+
 /** One Throwable of data/throwables.json. `motions` are the default Motions' names: its Throw Motion must be one of them. */
 function parseThrowable(raw: unknown, where: string, motions: readonly string[]): ThrowableTuning {
   const t = record(raw, where);
@@ -208,6 +228,7 @@ function parseThrowable(raw: unknown, where: string, motions: readonly string[])
     homingTurn: finiteNumber(t, 'homingTurn', where),
     motion,
     ...(t.tether === undefined ? {} : { tether: parseTether(t.tether, `${where}.tether`, flight) }),
+    ...(t.blast === undefined ? {} : { blast: parseBlast(t.blast, `${where}.blast`, flight) }),
   };
 }
 
@@ -233,6 +254,7 @@ function parseProjectile(raw: unknown, where: string): ProjectileTuning {
     slow = { factor, ticks: wholeCount(s, 'ticks', `${where}.slow`) };
   }
   if (flight.onHit === 'hook') throw new TuningDataError(`${where}.onHit: only a Throwable is thrown on a rope`);
+  if (t.blast !== undefined) throw new TuningDataError(`${where}.blast: only a Throwable explodes`);
   if (t.perVictim !== undefined && flight.pierces) throw new TuningDataError(`${where}.perVictim: one that pierces cuts each Fighter once already`);
   if ((flight.look === 'crescent') !== (t.arc !== undefined)) throw new TuningDataError(`${where}: the look "crescent" and an arc go together`);
   const arc = t.arc === undefined ? undefined : parseArc(t.arc, `${where}.arc`, flight);
