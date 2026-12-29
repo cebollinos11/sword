@@ -201,6 +201,14 @@ export function swingReach(ctx: AiContext, f: Arms & { readonly weapon: string; 
 export const thrustReach = (ctx: AiContext, f: Arms & { readonly weapon: string }): number =>
   THRUST_REACH + (weaponless(f) ? 0 : LUNGE_SHARE * (weaponByName(ctx.tuning, f.weapon).lunge?.distance ?? 0));
 
+/** How far (m) a Fighter's lunge reaches, if its Weapon has one (`WeaponTuning.lunge`: the Rapier's); null otherwise. */
+export const lungeReach = (ctx: AiContext, f: Arms & { readonly weapon: string; readonly size?: Size | undefined }): number | null =>
+  weaponless(f) || !weaponByName(ctx.tuning, f.weapon).lunge ? null : swingReach(ctx, f) + thrustReach(ctx, f);
+
+/** How far (m) a Fighter's Attack in `direction` carries it to a target from where it stands: its lunge's reach for a Thrust that lunges, else its swing's. */
+export const carriedReach = (ctx: AiContext, f: Arms & { readonly weapon: string; readonly size?: Size | undefined }, direction: Direction): number =>
+  (direction === 'Thrust' ? lungeReach(ctx, f) : null) ?? swingReach(ctx, f);
+
 /**
  * Whether it sees `o` act: `o` stands within `ai.sight` of where it faces (or its Quirk's `sight`: the Watchful Quirk's 160). Part of the human feel, so only with `humanMistakes`
  * (Easy, Normal and Hard see all round, as they did); `ai.sight` absent, it sees all round too. Draws nothing. What it does not see

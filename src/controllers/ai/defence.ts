@@ -8,7 +8,7 @@ import { attackDirection, throwableTuning, weaponByName } from '../../tuning';
 import { atan2Angle } from '../../math';
 import type { DefencePlan, Enemy, Sighting, TeamView, ThrowPlan } from './types';
 import { CHAMBER_AT, CROWD, DEG, HOVER_MARGIN, LEVEL, ZERO } from './constants';
-import { type AiContext, aimedAt, blend, chance, circling, closeStep, inSight, isKickThreat, pick, random, randomDirection, swingReach, unit, thrustReach } from './context';
+import { type AiContext, aimedAt, blend, carriedReach, chance, circling, closeStep, inSight, isKickThreat, pick, random, randomDirection, swingReach, unit, thrustReach } from './context';
 import { ownTimings, seenTimings } from './sight';
 import { retreat, safeMove } from './safety';
 import { allyInLine, LINE_CLOSE, LINE_MARGIN, LINE_NARROW, LINE_WIDE, teamRoll } from './team';
@@ -496,7 +496,7 @@ function planDefence(ctx: AiContext, state: SimState, self: FighterState, attack
   const theirs = seenTimings(ctx, seen, atk.direction);
   // How many Ticks until their Release, if they let go as soon as they can (as far as their pose shows).
   const theirRelease = atk.phase === 'Wind-up' ? Math.max(0, theirs.windUpEnd - seen.motionTick - ctx.reactionTicks) : 0;
-  if (swings && own.kind === 'Attack' && own.phase === 'Wind-up' && flat <= swingReach(ctx, self)) {
+  if (swings && own.kind === 'Attack' && own.phase === 'Wind-up' && flat <= carriedReach(ctx, self, own.direction)) {
     const mine = ownTimings(ctx, self, own.direction);
     const lead = theirRelease - Math.max(0, mine.windUpEnd - self.motion.tick);
     // Clearly ahead (`pressAhead`): it swings on rather than give up the hit it would land first.

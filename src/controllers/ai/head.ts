@@ -4,7 +4,8 @@
  */
 import { type Direction, type FighterState, type SimState, type Vec2 } from '../../sim';
 import { type Size, type TuningData, weaponByName } from '../../tuning';
-import type { AiContext } from './context';
+import { type AiContext, lungeReach } from './context';
+import { LUNGE_KEEP } from './constants';
 import type { Sighting } from './types';
 import { hazardBehind, safe } from './safety';
 
@@ -61,10 +62,12 @@ export function headBand(tuning: TuningData, f: { readonly weapon: string; reado
 
 /**
  * How near (m) it comes to its target through its own swing in `direction`: PRESS_IN, or with a shaft and `headKeep`, that share of
- * the way from there to the middle of `headBand`. A poor judge of it stands too near, where the shaft lands.
+ * the way from there to the middle of `headBand`; for a Thrust that lunges, LUNGE_KEEP inside its lunge's reach. A poor judge of it stands too near, where the shaft lands.
  */
 export function swingAt(ctx: AiContext, self: FighterState, direction: Direction): number {
   const near = Math.max(PRESS_IN, ctx.tuning.ai.retreatRange + 0.1);
+  const lunge = direction === 'Thrust' ? lungeReach(ctx, self) : null;
+  if (lunge !== null) return Math.max(near, lunge - LUNGE_KEEP);
   const band = ctx.skill.headKeep > 0 ? headBand(ctx.tuning, self, direction) : null;
   return band ? near + ((band.lo + band.hi) / 2 - near) * ctx.skill.headKeep : near;
 }
