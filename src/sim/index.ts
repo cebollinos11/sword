@@ -131,7 +131,7 @@ export {
   ROLL_MOTIONS,
   rollSide,
   kickTimings,
-  lyingSpot,
+  lyingSpot, stompSpot,
   lyingTick,
   type KickTimings,
   spinFacing,

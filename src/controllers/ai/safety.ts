@@ -3,7 +3,7 @@
  * `pathIsSafe`), a move turned aside onto safe ground (`safeMove`), keeping off Lava's edge (`edgeKeep`), and stepping
  * round a Fighter in its way (`sidestep`).
  */
-import { type Airborne, blockedAt, deadlyGround, type FighterState, groundBelow, inDuel, type Intent, jumpArcFrom, navMesh, navPolygon, type SimState, type Vec2, type Vec3, wallCrossing, wallHit } from '../../sim';
+import { type Airborne, blockedAt, deadlyGround, type FighterState, groundBelow, inDuel, type Intent, jumpArcFrom, navMesh, navPolygon, type SimState, stompSpot, type Vec2, type Vec3, wallCrossing, wallHit } from '../../sim';
 import { parseFloorArena } from '../../sim/delver';
 import { type ArenaGeometry, type TuningData, weaponByName } from '../../tuning';
 import type { Sighting } from './types';
@@ -25,6 +25,9 @@ const EDGE_KEEP = 0.5;
 /** ...and standing closer than this (m) it steps inboard at EDGE_NUDGE of a walk, so a body push (a Fighter's capsule shoved by the others) never carries it over. */
 const EDGE_NEAR = 0.42;
 const EDGE_NUDGE = 0.6;
+
+/** A Stomp's steps may turn this far (rad) after a body still sliding. */
+const STOMP_SWAY = 0.35;
 
 /** ...but on a route, when less than this share of its step gets it on, it goes on while there is floor this far (m) ahead of it. */
 const PINCHED = 0.3;
@@ -120,12 +123,17 @@ export function edgeKeep(ctx: AiContext, state: SimState, self: FighterState, in
     const g = groundBelow(arena, x, z, self.y + stepUp);
     return g !== null && deadlyGround(arena, x, z, g.y) === 'Lava';
   };
-  // A Kick steps in as the leg goes out (`kick.lungeDistance`), a Stomp twice, after a body that may still be sliding (`kick.stompStep`): never into Lava.
+  // A Kick steps in as the leg goes out (`kick.lungeDistance`): never into Lava. With an enemy lying near the way it aims it is a Stomp, which turns to that one
+  // and steps in twice (`kick.stompStep`), the second time after a body that may still be sliding: so it looks to either side of it too.
   if (intent.kick) {
-    const yaw = intent.face ?? self.facing;
-    const { stomp } = ctx.memory;
-    const far = (stomp?.go && state.tick <= stomp.until ? 2 * tn.kick.stompStep : tn.kick.lungeDistance) + EDGE_KEEP;
-    for (let d = EDGE_KEEP / 2; d < far + 1e-9; d += EDGE_KEEP / 2) if (deadlyAt(self.position.x + Math.sin(yaw) * d, self.position.z + Math.cos(yaw) * d)) intent = { ...intent, kick: false };
+    const aim = intent.face ?? self.facing;
+    const lying = stompSpot(self, aim, state.fighters.filter(inDuel), tn, true);
+    const far = (lying ? 2 * tn.kick.stompStep : tn.kick.lungeDistance) + EDGE_KEEP;
+    const over = (yaw: number): boolean => {
+      for (let d = EDGE_KEEP / 2; d < far + 1e-9; d += EDGE_KEEP / 2) if (deadlyAt(self.position.x + Math.sin(yaw) * d, self.position.z + Math.cos(yaw) * d)) return true;
+      return false;
+    };
+    if (lying ? [-STOMP_SWAY, 0, STOMP_SWAY].some((by) => over(lying.bearing + by)) : over(aim)) intent = { ...intent, kick: false };
   }
   const ring = (r: number): Vec2 | null => {
     let hx = 0;
