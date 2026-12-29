@@ -4,7 +4,7 @@ import { floorOf } from '../sim/delver';
 import { gradeOneItem, createMatch, IDLE_INTENT, MAX_TEAM_SIZE, secondsToTicks, stepMatch, type MatchState } from '../sim';
 import { beltItems, buildXpLine, canSpendXp, delverScore, floorFade, hpText, hudBarFighters, hudTeam, killDots, poiseBroke, poiseGauge, runResultLine, runTime, stairsHint, statsText, throwableLook, throwablePipClass, xpBalance } from './hud';
 import { disarmedLine } from './disarmedLine';
-import { flatFloors } from '../sim/delver/flat.testdata';
+import { flatFloors, noStairsGuard } from '../sim/delver/flat.testdata';
 
 describe('the Run’s HUD text', () => {
   it('gives the Run time as m:ss', () => {
@@ -15,7 +15,7 @@ describe('the Run’s HUD text', () => {
 });
 
 describe('the fade between a Delver Run’s Floors', () => {
-  const base = flatFloors(loadTuningData());
+  const base = noStairsGuard(flatFloors(loadTuningData()));
   const tuning: TuningData = { ...base, delver: { ...base.delver, tiers: 1, floorsPerTier: 3 } };
   const idle = (m: MatchState) => m.duel.fighters.map(() => IDLE_INTENT);
   const start = () => createMatch(tuning, { format: 'Gauntlet', arena: 'gen:greybox:4242', bestOf: 1, seed: 7, teams: [0, ...Array<number>(MAX_TEAM_SIZE).fill(1)] });
@@ -30,7 +30,8 @@ describe('the fade between a Delver Run’s Floors', () => {
     let m = start();
     expect(floorFade(m, tuning)).toBe(0);
     expect(floorFade(stepMatch(m, idle(m), tuning), tuning)).toBe(0);
-    while (m.delver!.phase === 'Exploring') m = stepMatch(onStairs(m), idle(m), tuning);
+    for (let k = 0; k < secondsToTicks(20) && m.delver!.phase === 'Exploring'; k++) m = stepMatch(onStairs(m), idle(m), tuning);
+    expect(m.delver!.phase).toBe('Descending');
     const fade = secondsToTicks(tuning.dungeon.fadeSeconds);
     expect(floorFade(m, tuning)).toBeCloseTo(1 / fade);
     let last = 0;
@@ -163,7 +164,7 @@ describe('the HUD\'s XP (docs/plans/delver-xp.md, Stage 3)', { timeout: 60_000 }
 });
 
 describe('the Stairs hint', () => {
-  const base = flatFloors(loadTuningData());
+  const base = noStairsGuard(flatFloors(loadTuningData()));
   // No Warbands, no Boss: only the party keeps the Stairs.
   const tuning: TuningData = { ...base, delver: { ...base.delver, tiers: 1, floorsPerTier: 3, postFill: 0, patrolFill: 0 } };
   const m = createMatch(tuning, { format: 'Gauntlet', arena: 'gen:greybox:4242', bestOf: 1, seed: 7, teams: [0, 0, 0, ...Array<number>(MAX_TEAM_SIZE).fill(1)], humans: 1, players: [0] });
@@ -244,7 +245,7 @@ describe('the Poise pips under the HP bar (docs/plans/poise.md)', () => {
 });
 
 describe("a Delver traitor's HP bar (docs/plans/delver.md, Stage 8a)", { timeout: 60_000 }, () => {
-  const base = flatFloors(loadTuningData());
+  const base = noStairsGuard(flatFloors(loadTuningData()));
   const tuning: TuningData = { ...base, delver: { ...base.delver, tiers: 1, floorsPerTier: 2, tierRooms: [7], traitor: { ...base.delver.traitor, respawnSeconds: 1, lockSeconds: 0.5 } } };
   const start = createMatch(tuning, { format: 'Gauntlet', bestOf: 1, seed: 7, arena: 'gen:greybox:4242', teams: [0, 0], humans: 2, players: [0, 1], traitors: [{}] });
 
