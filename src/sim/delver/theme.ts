@@ -3,7 +3,7 @@
  * pillar shapes suit it. The Tuning names a theme for each tier (`delver.floor.themes`); a drawn room names its own (`DrawnRoom.theme`). Part of the Floor plan and its
  * Map Source, so a change here moves `DELVER_VERSION`. A leaf module: the Tuning's parser reads it. What a theme looks like beyond this is `render/themeKit.ts`'s.
  *
- * To add one: its name, its row here, rooms that name it, and its kit's model.
+ * To add one: its name, its row here, rooms that name it, its kit's model, and Troops of its own (a Prefab's `theme`).
  */
 import type { MapMaterial } from '../../map/source';
 import type { DelverHallKind } from './plan';
@@ -64,5 +64,8 @@ export const FLOOR_THEMES: Readonly<Partial<Record<ThemeName, FloorTheme>>> = {
     dealt: 3,
   },
 };
+
+/** The theme of tier `tier`'s Floors: `themes` (`delver.floor.themes`) names one per tier, the last for any deeper tier. Undefined with none named. */
+export const tierTheme = (themes: readonly ThemeName[] | undefined, tier: number): ThemeName | undefined => themes?.[Math.min(tier, themes.length) - 1];
 
 export const floorTheme = (name: ThemeName | undefined): FloorTheme => (name && FLOOR_THEMES[name]) ?? PLAIN_FLOOR;

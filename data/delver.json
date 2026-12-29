@@ -41,16 +41,16 @@
     { "name": "Goblin Knifer", "body": "goblin", "weapon": "Dagger", "size": [0.7, 0.7], "rarity": "common", "style": "Tricky", "quirks": ["Dumb", "NoThrow", "Dabbler"], "mods": { "damage": 0.45 }, "variants": [
       { "difficulty": "Beginner", "hp": 22 }
     ] },
-    { "name": "Old Bones", "body": "bones", "weapon": "Arming Sword", "size": [1, 0.8], "rarity": "common", "style": "Aggressive", "quirks": ["Dumb", "NoThrow", "Dabbler"], "variants": [
+    { "name": "Old Bones", "body": "bones", "weapon": "Arming Sword", "size": [1, 0.8], "rarity": "common", "theme": "castle", "style": "Aggressive", "quirks": ["Dumb", "NoThrow", "Dabbler"], "variants": [
       { "difficulty": "Beginner", "hp": 30 }
     ] },
-    { "name": "Old Bones Guard", "body": "bones", "weapon": "Sword and Shield", "size": [1, 0.8], "rarity": "common", "style": "Defensive", "quirks": ["NoThrow", "Dabbler"], "variants": [
+    { "name": "Old Bones Guard", "body": "bones", "weapon": "Sword and Shield", "size": [1, 0.8], "rarity": "common", "theme": "castle", "style": "Defensive", "quirks": ["NoThrow", "Dabbler"], "variants": [
       { "difficulty": "Beginner", "hp": 30 }
     ] },
-    { "name": "Sultan's Guard", "body": "guard", "weapon": "Halberd", "size": [1.15, 1.15], "rarity": "common", "minTier": 2, "maxTier": 2, "style": "Defensive", "quirks": ["Slow", "NoThrow", "Dabbler"], "engageReach": 2.2, "mods": { "damage": 0.5 }, "variants": [
+    { "name": "Sultan's Guard", "body": "guard", "weapon": "Halberd", "size": [1.15, 1.15], "rarity": "common", "theme": "palace", "style": "Defensive", "quirks": ["Slow", "NoThrow", "Dabbler"], "engageReach": 2.2, "mods": { "damage": 0.5 }, "variants": [
       { "difficulty": "Beginner", "hp": 38 }
     ] },
-    { "name": "Keep Warden", "body": "warden", "weapon": "Quarterstaff", "rarity": "common", "minTier": 3, "style": "Defensive", "quirks": ["NoThrow", "Dabbler"], "variants": [
+    { "name": "Keep Warden", "body": "warden", "weapon": "Quarterstaff", "rarity": "common", "theme": "frostkeep", "style": "Defensive", "quirks": ["NoThrow", "Dabbler"], "variants": [
       { "difficulty": "Beginner", "hp": 35 }
     ] },
     { "name": "Sellsword", "body": "female", "weapon": "Arming Sword", "rarity": "uncommon", "style": "Balanced", "variants": [
@@ -65,10 +65,10 @@
     { "name": "Ork", "body": "uruk", "weapon": "Halberd", "size": [1.05, 1.15], "rarity": "uncommon", "style": "Aggressive", "quirks": ["NoThrow"], "engageReach": 2.2, "mods": { "damage": 0.46 }, "variants": [
       { "difficulty": "Skilled", "hp": 70 }
     ] },
-    { "name": "Crusader", "body": "templar", "weapon": "Sword and Shield", "size": [1, 1.1], "rarity": "uncommon", "style": "Defensive", "quirks": ["Armored", "NoThrow"], "variants": [
+    { "name": "Crusader", "body": "templar", "weapon": "Sword and Shield", "size": [1, 1.1], "rarity": "uncommon", "theme": "castle", "style": "Defensive", "quirks": ["Armored", "NoThrow"], "variants": [
       { "difficulty": "Skilled", "hp": 60 }
     ] },
-    { "name": "Flagellant", "body": "templar", "weapon": "Flail", "size": [1, 0.9], "rarity": "uncommon", "style": "Aggressive", "quirks": ["NoThrow"], "mods": { "damage": 0.47 }, "variants": [
+    { "name": "Flagellant", "body": "templar", "weapon": "Flail", "size": [1, 0.9], "rarity": "uncommon", "theme": "castle", "style": "Aggressive", "quirks": ["NoThrow"], "mods": { "damage": 0.47 }, "variants": [
       { "difficulty": "Skilled", "hp": 60 }
     ] },
     { "name": "Acolyte", "body": "monk", "weapon": "Quarterstaff", "size": [0.95, 1], "rarity": "uncommon", "style": "Defensive", "quirks": ["Hopper", "NoThrow"], "variants": [
@@ -86,10 +86,10 @@
     { "name": "Pugilist", "body": "brawler", "unarmed": true, "size": [1.1, 1.15], "rarity": "uncommon", "style": "Aggressive", "quirks": ["Armored", "NoThrow"], "mods": { "damage": 0.4 }, "variants": [
       { "difficulty": "Skilled", "hp": 70, "relics": ["Steel Boots"] }
     ] },
-    { "name": "Palace Dancer", "body": "dancer", "weapon": "Twin Swords", "size": [1, 0.9], "rarity": "uncommon", "minTier": 2, "maxTier": 2, "style": "Showoff", "quirks": ["Quick"], "mods": { "damage": 0.4 }, "variants": [
+    { "name": "Palace Dancer", "body": "dancer", "weapon": "Twin Swords", "size": [1, 0.9], "rarity": "uncommon", "theme": "palace", "style": "Showoff", "quirks": ["Quick"], "mods": { "damage": 0.4 }, "variants": [
       { "difficulty": "Skilled", "hp": 42 }
     ] },
-    { "name": "Gaoler", "body": "gaoler", "weapon": "Sledge Hammer", "size": [1.15, 1.2], "rarity": "uncommon", "minTier": 3, "style": "Aggressive", "quirks": ["Slow", "Armored", "NoThrow"], "mods": { "damage": 0.53 }, "variants": [
+    { "name": "Gaoler", "body": "gaoler", "weapon": "Sledge Hammer", "size": [1.15, 1.2], "rarity": "uncommon", "theme": "frostkeep", "style": "Aggressive", "quirks": ["Slow", "Armored", "NoThrow"], "mods": { "damage": 0.53 }, "variants": [
       { "difficulty": "Skilled", "hp": 75 }
     ] },
     { "name": "Cinder", "body": "cinder", "weapon": "Sledge Hammer", "special": "Hellfire", "size": [1.15, 1.1], "rarity": "rare", "minTier": 2, "style": "Reckless", "quirks": ["Armored", "NoThrow", "Eager"], "mods": { "damage": 0.65 }, "variants": [

@@ -53,7 +53,8 @@ describe('the guard at the Stairs (`delver.stairsGuard`)', { timeout: TIMEOUT },
     const last = crowd.warbands!.mode.length - 1;
     expect(crowd.warbands!.post[last]).toBe(stairsPost(plan));
     expect(prisonerWarband(plan, crowd)).toBe(last - 1);
-    const keep = (c: typeof crowd) => c.squad.flatMap((s, i) => (s < last ? [[s, c.x[i], c.z[i], c.troop[i], c.hp[i]]] : []));
+    // Where they stand: which Prefab one is may turn on the themed swaps, which count this guard's Soldiers too.
+    const keep = (c: typeof crowd) => c.squad.flatMap((s, i) => (s < last ? [[s, c.place[i], c.x[i], c.z[i]]] : []));
     expect(keep(crowd)).toEqual(keep(bare));
     expect(bare.warbands!.mode).toHaveLength(last);
   });

@@ -4,10 +4,10 @@
  * after it falls, its kills' XP, and the Run's determinism with it. On flat Floors with every Floor that may hold a Prisoner Hall holding one.
  */
 import { describe, expect, it } from 'vitest';
-import { fieldedIn, loadTuningData, storedSize, type TuningData } from '../tuning';
+import { loadTuningData, storedSize, type TuningData } from '../tuning';
 import { flatFloors } from './delver/flat.testdata';
 import { onlyPrisoner } from './delver/plan';
-import { arenaTuning, floorOf, floorTroops, prisonerWarband, tierOf, troopMods, troopSize } from './delver';
+import { arenaTuning, fieldedPrefabs, floorOf, floorTroops, prisonerWarband, troopMods, troopSize } from './delver';
 import { killXp } from './delverRun';
 import { cageFacing, companionFighter, companionSlot, COMPANION_HP, prisonerTroop, PRISONER_DIFFICULTY } from './delverPrisoner';
 import { runSeed } from './dungeon';
@@ -84,7 +84,7 @@ describe('the Prisoner (prisonerTroop)', () => {
         expect(prisonerTroop(tuning, seed, floor)).toBe(k);
         const prefab = troops.plain.findIndex((row) => row.includes(k));
         const variant = troops.plain[prefab]!.indexOf(k);
-        expect(fieldedIn(delver.troops[prefab]!, tierOf(delver, floor)), `seed ${seed}, Floor ${floor}`).toBe(true);
+        expect(fieldedPrefabs(delver, floor), `seed ${seed}, Floor ${floor}`).toContain(prefab);
         expect(delver.troops[prefab]!.variants[variant]!.difficulty).toBe(PRISONER_DIFFICULTY);
         expect(troops.troops[k]!.boss).toBeUndefined();
         expect(delver.troops[prefab]!.rarity).toBe('rare');

@@ -100,7 +100,7 @@ All three were older than the Sultan's Guard and the Palace Dancer. `PROTOCOL_VE
 
 ## A guard at the Stairs (2026-12-29)
 The user asked for a guard Warband in the exit room of every Floor that is no Boss Floor. `delver.stairsGuard` (true) deals one plain guard Warband of the tier's `guard` pool at the **Stairs post** (`stairsPost`, `src/sim/delver/warbands.ts`): the centre of the Stairs Hall, last in `warbandHomes(plan).posts`.
-- It is always there, whatever `postFill` says, except at `postFill` 0 (a Floor with no guards). It is never the Floor's elite, and it is dealt last, so no other Warband's picks move. The Floor's plan and map are unchanged.
+- It is always there, whatever `postFill` says, except at `postFill` 0 (a Floor with no guards). It is never the Floor's elite, and it is dealt last, so no other Warband's picks move, but for the themed Troops' swaps (`themedSwaps`), which count its Soldiers too. The Floor's plan and map are unchanged.
 - It behaves as any guard does. Its Soldiers block the Stairs only once they are on to the party (`stairsBlocked`, as before): they may be fought or lured off, and the party needs no kill.
 - As a guard on a ground does, its column starts on its own floor: a place past an edge or a wall moves in toward the post.
 - The judge's `sight` rule does not ask about this post: over 150 Floors it was never nearer than 28 m to a spawn, and a Warband sees 16 m.

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { fieldedIn, loadTuningData, rarityPrefabs, regularPrefab, type TuningData } from '../../tuning';
+import { loadTuningData, rarityPrefabs, regularPrefab, type TuningData } from '../../tuning';
 import { delverBattle } from './build';
-import { DUEL_TROOP_TIER, floorLooks, floorPrefabs, floorTroops, floorTuningOf, isBossFloor, resolveTroop, soldierHp, tierOf, troopLabel, troopMods } from './troops';
+import { DUEL_TROOP_TIER, fieldedPrefabs, floorLooks, floorPrefabs, floorTroops, floorTuningOf, isBossFloor, resolveTroop, soldierHp, themedPrefabs, tierOf, troopLabel, troopMods } from './troops';
 import { relicMods, relicOf } from '../inventory';
 import { foldMods, NO_MODS } from '../mods';
 import { delverFloor } from './generate';
@@ -127,7 +127,7 @@ describe('floorPrefabs and floorLooks', () => {
 
   it('fields every Prefab of its tier when there are no more than prefabsPerFloor', () => {
     const last = delver.tiers * delver.floorsPerTier;
-    expect(floorPrefabs({ ...delver, prefabsPerFloor: 99 }, 3, last)).toEqual(delver.troops.flatMap((p, i) => (fieldedIn(p, delver.tiers) ? [i] : [])));
+    expect(floorPrefabs({ ...delver, prefabsPerFloor: 99 }, 3, last)).toEqual(fieldedPrefabs(delver, last));
   });
 
   it('fills a row of a Troop Rarity from the Floor\'s Prefabs of it, else of the nearest rarity (the commoner first), and a row of none from all', () => {
@@ -151,12 +151,11 @@ describe('floorPrefabs and floorLooks', () => {
     const rarityOf = (i: number) => delver.troops[i]!.rarity ?? 'common';
     for (let seed = 1; seed < 40; seed++)
       for (let floor = 1; floor <= 9; floor++) {
-        const tier = tierOf(delver, floor);
         const picked = floorPrefabs(delver, seed, floor);
         expect(picked).toHaveLength(delver.prefabsPerFloor);
         expect(new Set(picked).size).toBe(picked.length);
         for (const rarity of ['common', 'uncommon', 'rare'] as const) {
-          const fielded = delver.troops.filter((p) => fieldedIn(p, tier) && (p.rarity ?? 'common') === rarity).length;
+          const fielded = fieldedPrefabs(delver, floor).filter((i) => rarityOf(i) === rarity).length;
           // Each rarity gets its count, or every one its tier fields when there are fewer.
           expect(picked.filter((i) => rarityOf(i) === rarity).length).toBeGreaterThanOrEqual(Math.min(mix[rarity], fielded));
         }
@@ -167,6 +166,36 @@ describe('floorPrefabs and floorLooks', () => {
     expect(counts.rare).toBeGreaterThan(counts.common);
     // A mix of all zeros fills every slot from the seeded order, as no mix does.
     expect(floorPrefabs({ ...delver, rarityMix: { common: 0, uncommon: 0, rare: 0 } }, 5, 4)).toEqual(floorPrefabs(unmixed, 5, 4));
+  });
+
+  it("always fields one themed Prefab of each Troop Rarity the Floor's theme has, and none of another theme (\"Themed Troops\")", () => {
+    const own = [
+      { common: ['Old Bones', 'Old Bones Guard'], uncommon: ['Crusader', 'Flagellant'] },
+      { common: ["Sultan's Guard"], uncommon: ['Palace Dancer'] },
+      { common: ['Keep Warden'], uncommon: ['Gaoler'] },
+    ];
+    const met = new Set<string>();
+    for (let seed = 1; seed < 60; seed++)
+      for (let floor = 1; floor <= 9; floor++) {
+        const { common, uncommon } = own[tierOf(delver, floor) - 1]!;
+        const names = floorPrefabs(delver, seed, floor).map((i) => delver.troops[i]!).filter((p) => p.theme).map((p) => p.name);
+        expect(names).toHaveLength(2);
+        expect(common).toContain(names[0]);
+        expect(uncommon).toContain(names[1]);
+        expect(themedPrefabs(delver, seed, floor).map((i) => delver.troops[i]!.name).sort()).toEqual(names.slice().sort());
+        names.forEach((n) => met.add(n));
+      }
+    // The castle's pairs take turns.
+    expect(met.size).toBe(8);
+    // They come first even where the mix leaves their rarity no slot, up to the Floor's Prefabs.
+    const rares = { ...delver, prefabsPerFloor: 4, rarityMix: { common: 0, uncommon: 0, rare: 4 } };
+    expect(floorPrefabs(rares, 3, 5)).toEqual(expect.arrayContaining(themedPrefabs(rares, 3, 5)));
+    expect(floorPrefabs(rares, 3, 5)).toHaveLength(4);
+    expect(themedPrefabs({ ...delver, prefabsPerFloor: 1 }, 3, 5)).toHaveLength(1);
+    // With no themes, a themed Prefab is like any other.
+    const { themes: _themes, ...floor } = delver.floor;
+    expect(themedPrefabs({ ...delver, floor }, 3, 5)).toEqual([]);
+    expect(fieldedPrefabs({ ...delver, floor }, 9)).toEqual(delver.troops.flatMap((p, i) => (regularPrefab(p) ? [i] : [])));
   });
 
   it('fields a Prefab only up to its maxTier', () => {
@@ -195,8 +224,8 @@ describe('floorPrefabs and floorLooks', () => {
         const tier = tierOf(delver, floor);
         for (const p of floorPrefabs(delver, seed, floor)) expect(delver.troops[p]!.minTier ?? 1).toBeLessThanOrEqual(tier);
       }
-    // Every Prefab may be fielded once its tier has come.
-    expect(floorPrefabs({ ...delver, prefabsPerFloor: 99 }, 3, 1)).toEqual(delver.troops.flatMap((p, i) => (regularPrefab(p) && (p.minTier ?? 1) <= 1 ? [i] : [])));
+    // Every Prefab may be fielded once its tier has come, on a Floor of its theme.
+    expect(fieldedPrefabs(delver, 1)).toEqual(delver.troops.flatMap((p, i) => (regularPrefab(p) && (p.minTier ?? 1) <= 1 && (p.theme ?? 'castle') === 'castle' ? [i] : [])));
   });
 
   it('adds the Boss\'s Prefab on a Boss Floor only', () => {

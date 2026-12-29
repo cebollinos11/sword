@@ -113,15 +113,24 @@ describe('Delver Tuning Data (data/delver.json)', () => {
     });
     expect(parse(raw(bundled))).toEqual(bundled.delver);
     expect(warbands).toHaveLength(3);
-    // Only the sultan's own people stay in his palace (tier 2).
-    expect(troops.filter((p) => p.maxTier !== 3).map((p) => [p.name, p.minTier, p.maxTier])).toEqual([["Sultan's Guard", 2, 2], ['Palace Dancer', 2, 2]]);
+    // Each theme has its own common and uncommon Troops (docs/plans/delver-troops.md, "Themed Troops"); the castle has two of each.
+    expect(troops.filter((p) => p.theme).map((p) => [p.name, p.theme, p.rarity])).toEqual([
+      ['Old Bones', 'castle', 'common'],
+      ['Old Bones Guard', 'castle', 'common'],
+      ["Sultan's Guard", 'palace', 'common'],
+      ['Keep Warden', 'frostkeep', 'common'],
+      ['Crusader', 'castle', 'uncommon'],
+      ['Flagellant', 'castle', 'uncommon'],
+      ['Palace Dancer', 'palace', 'uncommon'],
+      ['Gaoler', 'frostkeep', 'uncommon'],
+    ]);
   });
 
   it("the bundled roster: every Prefab's look, Troop Rarity, Size, Special, Throwable, Style and Quirks (docs/plans/delver-troops.md, \"The roster by rarity\")", () => {
     const line = (p: (typeof bundled.delver.troops)[number]) => {
       const v = p.variants[0]!;
       const special = v.special ?? (p.unarmed ? 'Suplex' : bundled.weapons[p.weapon]!.special);
-      return `${p.name}: ${p.body} ${v.size.join('x')} ${p.unarmed ? 'bare' : p.weapon} + ${special}, ${v.throwable ?? '-'}, ${[v.style, ...(v.quirks ?? [])].join(' ')}${p.minTier === p.maxTier ? `, only tier ${p.minTier}` : p.minTier === 1 ? '' : `, from tier ${p.minTier}`}`;
+      return `${p.name}: ${p.body} ${v.size.join('x')} ${p.unarmed ? 'bare' : p.weapon} + ${special}, ${v.throwable ?? '-'}, ${[v.style, ...(v.quirks ?? [])].join(' ')}${p.theme ? `, only ${p.theme}` : p.minTier === 1 ? '' : `, from tier ${p.minTier}`}`;
     };
     const of = (rarity: string) => bundled.delver.troops.filter((p) => p.rarity === rarity).map(line);
     expect({ common: of('common'), uncommon: of('uncommon'), rare: of('rare') }).toMatchInlineSnapshot(`
@@ -130,10 +139,10 @@ describe('Delver Tuning Data (data/delver.json)', () => {
           "Goblin: goblin 0.7x0.7 Arming Sword + Primed Blade, -, Tricky Dumb NoThrow Dabbler",
           "Goblin Halberdier: goblin 0.7x0.7 Halberd + Hook and Fling, -, Tricky Dumb NoThrow Dabbler",
           "Goblin Knifer: goblin 0.7x0.7 Dagger + Life Link, -, Tricky Dumb NoThrow Dabbler",
-          "Old Bones: bones 1x0.8 Arming Sword + Primed Blade, -, Aggressive Dumb NoThrow Dabbler",
-          "Old Bones Guard: bones 1x0.8 Sword and Shield + Aegis, -, Defensive NoThrow Dabbler",
-          "Sultan's Guard: guard 1.15x1.15 Halberd + Hook and Fling, -, Defensive Slow NoThrow Dabbler, only tier 2",
-          "Keep Warden: warden 1x1 Quarterstaff + Whirlwind, -, Defensive NoThrow Dabbler, only tier 3",
+          "Old Bones: bones 1x0.8 Arming Sword + Primed Blade, -, Aggressive Dumb NoThrow Dabbler, only castle",
+          "Old Bones Guard: bones 1x0.8 Sword and Shield + Aegis, -, Defensive NoThrow Dabbler, only castle",
+          "Sultan's Guard: guard 1.15x1.15 Halberd + Hook and Fling, -, Defensive Slow NoThrow Dabbler, only palace",
+          "Keep Warden: warden 1x1 Quarterstaff + Whirlwind, -, Defensive NoThrow Dabbler, only frostkeep",
         ],
         "rare": [
           "Cinder: cinder 1.15x1.1 Sledge Hammer + Hellfire, -, Reckless Armored NoThrow Eager, from tier 2",
@@ -158,15 +167,15 @@ describe('Delver Tuning Data (data/delver.json)', () => {
           "Mercenary: female 1x1 Longsword + Crescent Wave, -, Balanced",
           "Ork Smasher: uruk 1.05x1.15 Sledge Hammer + Earthshaker, -, Reckless Slow NoThrow",
           "Ork: uruk 1.05x1.15 Halberd + Hook and Fling, -, Aggressive NoThrow",
-          "Crusader: templar 1x1.1 Sword and Shield + Aegis, -, Defensive Armored NoThrow",
-          "Flagellant: templar 1x0.9 Flail + Hellfire, -, Aggressive NoThrow",
+          "Crusader: templar 1x1.1 Sword and Shield + Aegis, -, Defensive Armored NoThrow, only castle",
+          "Flagellant: templar 1x0.9 Flail + Hellfire, -, Aggressive NoThrow, only castle",
           "Acolyte: monk 0.95x1 Quarterstaff + Whirlwind, -, Defensive Hopper NoThrow",
           "Cutthroat: snake 1x0.85 Dagger + Life Link, Fuma Shuriken, Skirmisher",
           "Halberdier: asturian 1.1x1.1 Halberd + Hook and Fling, Throwing Spear, Balanced",
           "Ranger: ranger 1.05x0.9 Twin Swords + Flurry, -, Skirmisher Watchful",
           "Pugilist: brawler 1.1x1.15 bare + Suplex, -, Aggressive Armored NoThrow",
-          "Palace Dancer: dancer 1x0.9 Twin Swords + Flurry, -, Showoff Quick, only tier 2",
-          "Gaoler: gaoler 1.15x1.2 Sledge Hammer + Earthshaker, -, Aggressive Slow Armored NoThrow, only tier 3",
+          "Palace Dancer: dancer 1x0.9 Twin Swords + Flurry, -, Showoff Quick, only palace",
+          "Gaoler: gaoler 1.15x1.2 Sledge Hammer + Earthshaker, -, Aggressive Slow Armored NoThrow, only frostkeep",
         ],
       }
     `);
@@ -708,10 +717,24 @@ describe('Delver Tuning Data (data/delver.json)', () => {
     expect(() => parse(withPrefab(0, { maxTier: 0 }))).toThrow(/delver\.troops\[0\]\.maxTier/);
   });
 
+  it("reads a Prefab's theme (absent: none), and refuses one there is not", () => {
+    const parsed = parse(withPrefab(0, { theme: 'cave' }));
+    expect(parsed.troops[0]!.theme).toBe('cave');
+    expect(parse(parsed as unknown as Raw).troops[0]!.theme).toBe('cave');
+    expect(parse(withPrefab(0, { theme: undefined })).troops[0]!).not.toHaveProperty('theme');
+    expect(() => parse(withPrefab(0, { theme: 'attic' }))).toThrow(/delver\.troops\[0\]\.theme must be one of castle, palace/);
+  });
+
+  it('refuses a tier whose theme no Prefab may be fielded in', () => {
+    const d = raw(bundled);
+    d.troops = (d.troops as Record<string, unknown>[]).map((p) => ({ ...p, minTier: 1, maxTier: undefined, theme: 'castle' }));
+    expect(() => parse(d)).toThrow(/of the tier's theme or of none \(for tier 2\)/);
+  });
+
   it('refuses a tier every Prefab has left by its maxTier', () => {
     const d = raw();
     d.troops = (d.troops as Record<string, unknown>[]).map((p) => ({ ...p, minTier: 1, maxTier: 2 }));
-    expect(() => parse(d)).toThrow(/a maxTier of 3 or more \(for tier 3\)/);
+    expect(() => parse(d)).toThrow(/a maxTier of 3 or more, .* \(for tier 3\)/);
   });
 
   it('an unarmed Prefab names no Weapon, and its look is its Body with none', () => {
@@ -773,7 +796,7 @@ describe('Delver Tuning Data (data/delver.json)', () => {
   it('refuses a tier no Prefab may field', () => {
     const d = raw();
     d.troops = (d.troops as Record<string, unknown>[]).map((p) => ({ ...p, minTier: 2, maxTier: undefined }));
-    expect(() => parse(d)).toThrow(/a minTier of 1 or less and a maxTier of 1 or more \(for tier 1\)/);
+    expect(() => parse(d)).toThrow(/a minTier of 1 or less and a maxTier of 1 or more, .* \(for tier 1\)/);
   });
 
   it('accepts a Prefab whose Variants are only a Boss\'s (it fills no row), and a tint left out', () => {
