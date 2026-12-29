@@ -190,3 +190,6 @@ export function noThemedRooms(tuning: TuningData): TuningData {
   const drawnRooms = floor.drawnRooms.filter((r) => !(r.name in roomArt));
   return { ...tuning, delver: { ...tuning.delver, floor: { ...floor, drawnRooms } } };
 }
+
+/** `tuning` with no guard at the Stairs (`delver.stairsGuard` off), for the cases about the other Warbands. */
+export const noStairsGuard = (tuning: TuningData): TuningData => ({ ...tuning, delver: { ...tuning.delver, stairsGuard: false } });
