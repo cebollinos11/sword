@@ -16,6 +16,7 @@ import { presentPlayers } from './party';
 import type { Dropped } from './inventory';
 import type { MatchConfig } from './match';
 import { ownWeaponAt, pickItemAt, type LootSource, type Pickup, type PickupAt, type Wielded } from './pickups';
+import type { Vec2 } from './state';
 import { BOSS, ELITE } from './warband';
 
 /** The most items of one source's set (`lootSlot`'s k is below it). */
@@ -89,6 +90,12 @@ const gap2 = (b: Box, x: number, z: number): number => {
   const dz = z - clamp(z, b.z0, b.z1);
   return dx * dx + dz * dz;
 };
+/** The square of the distance (ground) from (x, z) to the segment `a`-`b`. */
+const segmentGap2 = (a: Vec2, b: Vec2, x: number, z: number): number => {
+  const [dx, dz] = [b.x - a.x, b.z - a.z];
+  const t = clamp(((x - a.x) * dx + (z - a.z) * dz) / (dx * dx + dz * dz || 1), 0, 1);
+  return (x - a.x - t * dx) ** 2 + (z - a.z - t * dz) ** 2;
+};
 const holds = (b: Box, x: number, z: number): boolean => x >= b.x0 && x <= b.x1 && z >= b.z0 && z <= b.z1;
 
 /** A leg's length (m): the longer side of its rect. */
@@ -144,7 +151,7 @@ function rectOf(plan: FloorPlan, x: number, z: number): Chosen {
 /**
  * `count` spots near the fall point (x, z, at height y), where a wiped Warband's items lie. R is the rect of a Hall's `rects` holding the point (so a fall in an L's arm lays its spots in that arm), else the rect of the Passage piece (leg or corner) holding it, else
  * the nearest of them; the spots are inside R shrunk by `DROP_MARGIN`, so none lies in a Wall or the abyss. In a Hall with lava, R is instead the rect of the Hall's floor at least `LAVA_KEEP` from its lava (`lavaDry`) nearest the fall point (the first on a tie), so every spot lies at least `LAVA_KEEP` + `DROP_MARGIN` from the lava, and the floor is looked up at the Hall's own height (the fall's `y` is the lava's when a Fighter fell in). A candidate within `DROP_MARGIN` of a pillar of the Hall R belongs to
- * (nearer than it, or inside it) is skipped, as one too near a taken spot is, and so is one within `LAVA_KEEP` of any lava of the Floor (a Passage's doorway can open beside a lava Hall's lava, as at a Lava Bridge's arm); if no candidate is left, the one spot is the candidate clear of pillars farthest from lava (the fall point clamped into R when there is none), so there is always one. The first is the point clamped in; the others
+ * (nearer than it, or inside it), or of a drawn room's Block, wall or rail, is skipped, as one too near a taken spot is, and so is one within `LAVA_KEEP` of any lava of the Floor (a Passage's doorway can open beside a lava Hall's lava, as at a Lava Bridge's arm); if no candidate is left, the one spot is the candidate clear of them farthest from lava (the fall point clamped into R when there is none), so there is always one. The first is the point clamped in; the others
  * move along R's longer side (in a free Hall, a candidate beyond its outline is skipped) by 0, +1.2, -1.2, +2.4, -2.4 m and so on (`DROP_GAP`), clamped, skipping a candidate within 1.1 m of one taken, so two never
  * share a spot. After 16 candidates the spots found are reused in turn. Each spot lies on the floor nearest the fall's height `y` (`floorNear` of the Floor's `arena`: neither deadly nor a roof, above or below `y`; so a fall on a Deck lies on the Deck, one beside it on the floor, one on a Ramp on the Ramp), at `y` itself where there is none. Pure.
  */
@@ -160,9 +167,10 @@ export function dropSpots(plan: FloorPlan, arena: ArenaGeometry, _lv: LevelsTuni
     for (const e of dry) if (gap2(e, x, z) < gap2(r, x, z)) r = e;
     y = plan.halls[hall]!.y;
   }
-  // A Hall's pillars, and a drawn room's Blocks: no spot within `DROP_MARGIN` of either.
+  // A Hall's pillars, and a drawn room's Blocks, walls and rails (its tables, its balustrades): no spot within `DROP_MARGIN` of any.
   const h = hall >= 0 ? plan.halls[hall]! : undefined;
   const pillars = h ? [...h.pillars, ...(h.feature?.kind === 'room' ? h.feature.brushes.flatMap((b) => (b.kind === 'block' ? [b.rect] : [])) : [])] : [];
+  const lines = h?.feature?.kind === 'room' ? h.feature.brushes.flatMap((b) => (b.kind === 'rail' || b.kind === 'wall' ? [[b.a, ...(b.via ?? []), b.b]] : [])) : [];
   // A rect narrower than twice the margin shrinks to its middle line.
   const span = (lo: number, hi: number): [number, number] => (lo + DROP_MARGIN > hi - DROP_MARGIN ? [(lo + hi) / 2, (lo + hi) / 2] : [lo + DROP_MARGIN, hi - DROP_MARGIN]);
   const [x0, x1] = span(r.x0, r.x1);
@@ -186,6 +194,7 @@ export function dropSpots(plan: FloorPlan, arena: ArenaGeometry, _lv: LevelsTuni
     const sz = run ? bz + along * run.z : alongX ? bz : clamp(bz + along, z0, z1);
     if (outline && !insetBy(outline, sx, sz, DROP_MARGIN - 1e-3)) continue;
     if (pillars.some((q) => gap2(q, sx, sz) < DROP_MARGIN * DROP_MARGIN)) continue;
+    if (lines.some((q) => q.some((p, i) => i > 0 && segmentGap2(q[i - 1]!, p, sx, sz) < DROP_MARGIN * DROP_MARGIN))) continue;
     const g = lavaGap2(sx, sz);
     if (!driest || g > driest.g) driest = { x: sx, z: sz, g };
     if (g < keep2) continue;
