@@ -141,6 +141,7 @@ type ItemTuning = Pick<TuningData, 'relics' | 'consumables' | 'dungeon' | 'weapo
 export function throwableWords(tuning: Pick<TuningData, 'dagger' | 'throwables'>, name: string): string {
   const t = throwableTuning(tuning, name);
   const hit = t.onHit === 'knockdown' ? 'knocks down' : t.onHit === 'slow' ? 'wounds and slows' : 'staggers';
+  if (t.blast) return `carry ${t.count}, explodes, knocking down everyone near it, you too, a shield stops only the direct hit`;
   const blocked = t.shieldOnly ? 'only a shield Blocks it' : 'any Block stops it';
   return [`carry ${t.count}`, hit, ...(t.pierces ? ['cuts through everyone in its path'] : []), blocked].join(', ');
 }
@@ -282,7 +283,7 @@ export function inventoryView(
 
   const weapons = slots('weapon', inv.weapons, sizes.weapons, (k) => `${k === 0 ? 'Main' : k === 1 ? 'Secondary' : 'Weapon'}${WIELD_KEY_LABELS[k] ? ` · ${WIELD_KEY_LABELS[k]}` : ''}`);
   const relics = slots('relic', inv.relics, sizes.relics, () => 'Relic');
-  const daggers = itemView(tuning, 'throwable', { name: THROWING_DAGGERS, grade: 1 }, false, [inv.plain ? 'Always with you' : 'Always with you: drag a Throwing Spear, Fuma Shuriken or Grappling Hook here to swap']);
+  const daggers = itemView(tuning, 'throwable', { name: THROWING_DAGGERS, grade: 1 }, false, [inv.plain ? 'Always with you' : 'Always with you: drag a Throwing Spear, Fuma Shuriken, Grappling Hook or Fireworks Cannon here to swap']);
   const throwable: SlotView = { ...slots('throwable', [inv.throwable ?? null], 1, () => 'Ranged')[0]!, placeholder: daggers };
   const belt = slots('belt', inv.belt, sizes.belt, (k) => `Belt${BELT_KEY_LABELS[k] ? ` · ${BELT_KEY_LABELS[k]}` : ''}`);
   const bag = slots('bag', inv.bag, sizes.bag, () => '');

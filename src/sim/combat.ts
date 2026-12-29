@@ -33,7 +33,7 @@ import { followMotion, playbackTargets, upperBody } from './motion';
 import { fighterPose, withPose } from './pose';
 import { startSlide } from './slide';
 import { effectOn } from './special';
-import type { Airborne, AttackAction, FighterState, Hand, Slow, StaggerCause, WhirlwindAction } from './state';
+import type { Airborne, AttackAction, DaggerState, FighterState, Hand, Slow, StaggerCause, WhirlwindAction } from './state';
 import type { BladeTransform } from './skeleton';
 import { apart, bladeSamples, boxOf, boxOfCapsules, closestSegmentSegment, sweepContact, type Box, type Capsule } from './sweep';
 import { kindOf, sweptLines, type DaggerSweep } from './dagger';
@@ -429,7 +429,8 @@ export const flightDamage = (kind: ProjectileTuning, zone: HitZone, { damage, da
  * wounds it as any Hit, but a kill of one rewards nothing.
  * Of a kind thrown several at once, only so many (`perVictim`) of one throw wound the same Fighter or are Blocked by it: the rest stop at its body.
  * Returns the Fighters, the sweeps whose Throwable is spent (with where along its path it stopped, `stopAt`), and for each piercing one that
- * flies on the Fighters it cut this Tick (for each still flying of a throw with a `perVictim`, whom the others of it met).
+ * flies on the Fighters it cut this Tick (for each still flying of a throw with a `perVictim`, whom the others of it met). `direct`: for each that explodes and was
+ * not Blocked, whom it struck; its explosion (`resolveBlasts`) then does the rest.
  */
 export function resolveDaggers(
   fighters: readonly FighterState[],
@@ -440,10 +441,11 @@ export function resolveDaggers(
   emit: Emit,
   delve = false,
   seed = 0,
-): { fighters: FighterState[]; spent: Set<number>; stopAt: Map<number, Vec3>; struck: Map<number, number[]> } {
+): { fighters: FighterState[]; spent: Set<number>; stopAt: Map<number, Vec3>; struck: Map<number, number[]>; direct: Map<number, number> } {
   const out = fighters.slice();
   const spent = new Set<number>();
   const stopAt = new Map<number, Vec3>();
+  const direct = new Map<number, number>();
   const struck = new Map<number, number[]>();
   const note = (sweep: number, defender: number) => struck.set(sweep, [...(struck.get(sweep) ?? []), defender]);
   for (const c of contacts) {
@@ -479,6 +481,12 @@ export function resolveDaggers(
     else {
       spent.add(c.sweep);
       stopAt.set(c.sweep, c.point);
+    }
+    if (kind.blast) {
+      // Struck by what explodes: thrown out from where it blew up, its armour's Poise no help, as in the rest of the blast (`src/sim/blast.ts`).
+      direct.set(c.sweep, c.defender);
+      caughtInBlast(fighters, out, d, c.defender, c.point, c.point, c.zone, tuning, emit, delve, seed);
+      continue;
     }
     const absorbed = absorbs(defender, tuning);
     const damage = absorbed ? 0 : flightDamage(kind, c.zone, modsOf(thrower), tuning) * modsOf(defender).damageTaken;
@@ -516,7 +524,44 @@ export function resolveDaggers(
         ? pushDown(wounded, ...flightAlong(d.velocity, thrower, defender), kind.knockdownSlide, kind.knockdownSlideTicks, d.owner, tuning)
         : (hitInAir(wounded, damage, d.velocity.x, d.velocity.z, d.owner, tuning) ?? (hurt.action.kind === 'Knockdown' ? wounded : staggerFighter(wounded, c.defender, 'Hit', tuning, emit, undefined, kind.arc?.staggerPace)));
   }
-  return { fighters: out, spent, stopAt, struck };
+  return { fighters: out, spent, stopAt, struck, direct };
+}
+
+/** What strikes a Fighter and explodes counts as having gone off this far (m) before the point it met. */
+const BLAST_BEFORE = 0.8;
+
+/**
+ * The explosion of `d` at `centre` does its part to Fighter `i`, met at `point`: `zone` where what blew up struck it directly (the kind's `damage`, by the Hit Zone),
+ * or null for one merely caught in the blast (`blast.damage`). It is knocked down away from `centre` (`knockdownSlide`), on the ground or in the air, lying down already or
+ * not. Poise does not soak it, as it does not a shock's; a Buckler Rim may keep its feet (it Staggers); an invulnerable one feels nothing. The thrower and its
+ * teammates are caught like anyone, but a kill of one rewards nothing.
+ */
+export function caughtInBlast(before: readonly FighterState[], out: FighterState[], d: DaggerState, i: number, centre: Vec3, point: Vec3, zone: HitZone | null, tuning: TuningData, emit: Emit, delve: boolean, seed: number): void {
+  const kind = kindOf(d, tuning);
+  const thrower = before[d.owner]!;
+  const defender = before[i]!;
+  // Whom it struck is thrown on along the flight: it blew up on the side it came from, though the point it met may lie past the body's middle (a hand, a far leg).
+  const [ax, az] = flightAlong(d.velocity, thrower, defender);
+  const short = zone === null ? 0 : BLAST_BEFORE;
+  const [x, z] = [defender.position.x - centre.x + ax * short, defender.position.z - centre.z + az * short];
+  const flat = Math.hypot(x, z);
+  // Blown up on its very axis (over its head, at its feet): on along the flight.
+  const [dx, dz] = flat > 1e-3 ? [x / flat, z / flat] : [ax, az];
+  const absorbed = absorbs(defender, tuning);
+  const mods = modsOf(thrower);
+  const damage = absorbed ? 0 : (zone === null ? kind.blast!.damage * mods.daggerDamage : flightDamage(kind, zone, mods, tuning)) * modsOf(defender).damageTaken;
+  const travel = zone === null ? { x: dx * kind.speed, y: 0, z: dz * kind.speed } : d.velocity;
+  emit({ type: 'DaggerHit', ...(d.kind === undefined ? {} : { kind: d.kind }), thrower: d.owner, defender: i, zone: zone ?? 'torso', point, damage, travel, ...(zone === null && { splash: true as const }), ...(absorbed && { absorbed }) });
+  if (absorbed) return;
+  const hurt = out[i]!;
+  const wounded = wound(hurt, damage, tuning);
+  if (defender.team !== thrower.team) rewardKill(out, d.owner, hurt.hp, wounded.hp, tuning, delve);
+  if (hurt.action.kind !== 'Knockdown' && resists(wounded, i, seed)) {
+    emit({ type: 'KnockdownResisted', fighter: i, point });
+    out[i] = staggerFighter(wounded, i, 'Hit', tuning, emit);
+    return;
+  }
+  out[i] = pushDown(wounded, dx, dz, kind.knockdownSlide, kind.knockdownSlideTicks, d.owner, tuning);
 }
 
 /**

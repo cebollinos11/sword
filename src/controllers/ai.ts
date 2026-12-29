@@ -478,7 +478,7 @@ function orient(ctx: AiContext, state: SimState, seen: Observation, fighter: num
 
 /** An enemy Attack, a thrown dagger, an enemy Whirlwind or a Kick coming at it: how it meets it, or null when none (or it lets it be). */
 function defence(ctx: AiContext, m: Moment): Intent | null {
-  const { state, self, enemies, focused, team, aimAt, threatReach } = m;
+  const { state, self, enemies, mates, focused, team, aimAt, threatReach } = m;
   // A wave it reads, coming or about to (`ai/wave.ts`): out of its way, before the swing it came off or anyone's blade further off.
   const wave = dodgeWave(ctx, state, self, enemies, aimAt);
   if (wave) return wave;
@@ -508,7 +508,7 @@ function defence(ctx: AiContext, m: Moment): Intent | null {
   if (special) return special;
 
   // An enemy Whirlwind (a hold or a Spin) it reads: hit it before it arms, interrupt the Spin, Block it, or step out of its way.
-  const answer = weaponless(self) ? fleeWhirlwind(ctx, state, self, enemies) : answerWhirlwind(ctx, state, self, m.seen, enemies, aimAt, team);
+  const answer = weaponless(self) ? fleeWhirlwind(ctx, state, self, enemies) : answerWhirlwind(ctx, state, self, m.seen, enemies, mates, aimAt, team);
   if (answer) return answer;
 
   // A Kick coming that it braces for (`kickBrace`): it stops moving in time, from anywhere in the Kick's reach.

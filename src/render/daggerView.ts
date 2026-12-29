@@ -1,12 +1,19 @@
 import * as THREE from 'three';
-import { castOf, fighterPose, groundBelow, roundIn, TICK_SECONDS, wallCrossing, type DaggerState, type FighterState, type SimState, type SkeletonPose, type Vec3 } from '../sim';
+import { castOf, fighterPose, groundBelow, roundIn, throwTimings, TICK_SECONDS, wallCrossing, type DaggerState, type FighterState, type SimState, type SkeletonPose, type Vec3 } from '../sim';
 import { projectileTuning, type ArenaGeometry, type ThrowableLook, type TuningData } from '../tuning';
 import { KNIFE_COLOUR } from './effectColours';
+import type { FireworkEffects } from './fireworks';
 import { bladeSteel } from './steel';
 import { ROPE_SAG, RopeLine } from './ropeLine';
 import { Ribbon, ribbonMaterial, type RibbonStyle } from './swingTrail';
 import {
   bodyFrame,
+  CANNON_FUSE,
+  CANNON_LIFT,
+  CANNON_LIT,
+  CANNON_MUZZLE,
+  cannonHold,
+  cannonMesh,
   DAGGER_BLADE as BLADE,
   DAGGER_HANDLE as HANDLE,
   fumaFlightBank,
@@ -55,10 +62,15 @@ const TRAIL_STYLES: Readonly<Record<ThrowableLook, RibbonStyle>> = {
   spear: { life: 0.18, tipAlpha: 0.45, innerAlpha: 0.45, colour: new THREE.Color(0xf4f8ff) },
   hook: { life: 0.1, tipAlpha: 0.3, innerAlpha: 0.3, colour: new THREE.Color(0xf4f8ff) },
   fuma: { life: 0.16, tipAlpha: 0.22, innerAlpha: 0.22, colour: new THREE.Color(0xf4f8ff) },
+  // (Its sparks and smoke: `fireworks.ts`.)
+  rocket: { life: 0.3, tipAlpha: 0.9, innerAlpha: 0.9, colour: new THREE.Color(0xffc050) },
 };
 
 /** A knife's of a cast's shots (a Fan of Knives): flung point first, not spinning, a thin bright line off its handle (its light: `castView.ts`). */
 const SHOT_STYLE: RibbonStyle = { life: 0.3, tipAlpha: 0.7, innerAlpha: 0.7, colour: new THREE.Color(KNIFE_COLOUR) };
+
+/** Over how many Ticks a rocket settles from the line of its cannon's bore onto its flight. */
+const BORE_TICKS = 10;
 
 /** A Blocked dagger flies off (render-only, the Simulation has already dropped it): this fast back, sideways and up (m/s, min and max). */
 const DEFLECT_BACK = [1.5, 3.5] as const;
@@ -212,11 +224,12 @@ function placeAt(look: ThrowableLook, mesh: THREE.Object3D, centre: Vec3): void 
 
 /**
  * The ribbon edge a Throwable's mesh sweeps: a dagger's from where its blade meets the handle out to its tip; a Spear's a short upright
- * edge at its butt; a Fuma's across its width, level and square to its flight (`velocity`).
+ * edge at its butt, a rocket's a level one at its tail; a Fuma's across its width, level and square to its flight (`velocity`).
  */
 function trailEdge(look: ThrowableLook, mesh: THREE.Object3D, velocity?: Vec3): { inner: Vec3; tip: Vec3 } {
   const at = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z).applyQuaternion(mesh.quaternion).add(mesh.position);
   if (look === 'spear') return { inner: at(0, -0.025, -SPEAR_BUTT), tip: at(0, 0.025, -SPEAR_BUTT) };
+  if (look === 'rocket') return { inner: at(-0.045, 0, -0.18), tip: at(0.045, 0, -0.18) };
   if (look === 'hook') return { inner: at(-0.03, 0, 0), tip: at(0.03, 0, 0) };
   if (look === 'fuma') {
     const flat = velocity ? Math.hypot(velocity.x, velocity.z) : 0;
@@ -269,7 +282,8 @@ const key = (d: DaggerState): string => `${d.owner}:${d.thrownAt}:${d.shot ?? ''
  * Draws the Throwing Daggers: one held by its point in the left hand of each Fighter winding up a Throw, so its opponent can see it
  * coming; those in flight as small blades along their velocity, spinning end over end and interpolated between Ticks like the
  * Fighters, each leaving a fading trail like a swing's; each one that stuck at its `DaggerStuck` point for `STUCK_SECONDS`; and each
- * one Blocked tumbling away from its `DaggerBlocked` point, trailing, until it lands and lies there for `STUCK_SECONDS`. It only
+ * one Blocked tumbling away from its `DaggerBlocked` point, trailing, until it lands and lies there for `STUCK_SECONDS`. A Fireworks Cannon stays on
+ * its thrower's shoulder for the whole Throw; its rocket never sticks nor tumbles, but blows up (`fireworks.ts`). It only
  * reads the Simulation.
  */
 export class DaggerViews {
@@ -278,7 +292,11 @@ export class DaggerViews {
   /** Who throws what: each kind's look, from the Tuning Data last drawn with (without it, every one is a dagger). */
   private tuning: TuningData | undefined;
   /** A Fuma's flight also keeps how it left the hand banked (`fumaTilt`), to level out from. */
-  private readonly flying = new Map<string, { look: ThrowableLook; mesh: THREE.Group; tilt?: FumaTilt }>();
+  private readonly flying = new Map<string, { look: ThrowableLook; mesh: THREE.Group; tilt?: FumaTilt; drawnAt?: Vec3 }>();
+  /** What burns and sparks round a Fireworks Cannon and its rocket (none: nothing does). */
+  fireworks: FireworkEffects | null = null;
+  /** The Fighters whose cannon went off since the last draw: a burst at its muzzle, once it is placed. */
+  private readonly fired = new Set<number>();
   /** The way each Fighter's held Fuma last faced (world), for the bank it leaves the hand with. */
   private readonly heldNormals: (Vec3 | undefined)[] = [];
   /** Each dagger's trail, by its key: a dagger that stops flying leaves its trail to fade, then it goes. */
@@ -300,7 +318,7 @@ export class DaggerViews {
   /** Spears in a Fighter for as long as it lies down (until it starts to rise), or dead (render-only, from a Spear's `DaggerHit`). */
   private readonly spears: { embed: SpearEmbed; mesh: THREE.Group }[] = [];
   /** The Throwable in each Fighter's hand, by Fighter index (made on first use and again for another look, hidden when it holds none). */
-  private readonly held: ({ look: ThrowableLook; mesh: THREE.Group } | undefined)[] = [];
+  private readonly held: ({ look: ThrowableLook; mesh: THREE.Group; loaded?: THREE.Group } | undefined)[] = [];
   /** The knives fanned out in each Fighter's hand (`heldShots`), as `held`. */
   private readonly fans: THREE.Group[][] = [];
   /** The rope each Fighter has a hook on, and the hook in whom it caught, by Fighter index (made on first use, hidden when there is none). */
@@ -334,6 +352,7 @@ export class DaggerViews {
       // Each new Tick's `DaggerStuck` events plant a dagger once, however many frames draw that Tick.
       let blocked = 0;
       if (curr.tick > this.lastTick) for (const e of curr.events) {
+        if (e.type === 'DaggerThrown' && this.lookOf(e.kind) === 'rocket') this.fired.add(e.thrower);
         // (A wave is no Throwable: `waveView.ts` draws it, and `impacts.ts` what it cuts.)
         if ((e.type === 'DaggerHit' || e.type === 'DaggerBlocked') && this.isWave(e.kind)) continue;
         if (e.type === 'DaggerStuck') this.plant(this.lookOf(e.kind), e.point, e.direction);
@@ -366,13 +385,20 @@ export class DaggerViews {
       if (look === 'dagger') {
         mesh.quaternion.setFromUnitVectors(FORWARD, new THREE.Vector3(d.velocity.x, d.velocity.y, d.velocity.z).normalize());
         if (d.shot === undefined) mesh.quaternion.multiply(spin.setFromAxisAngle(SIDE, spinAngle(d.ticks, a - 1)));
-      } else if (look === 'spear' || look === 'hook') orientAlong(mesh, v);
+      } else if (look === 'spear' || look === 'hook' || look === 'rocket') orientAlong(mesh, v);
       else {
         const tilt = flight.tilt;
         orientFuma(mesh, v, fumaSpin(d.ticks, a - 1), tilt && fumaFlightNormal(v, fumaFlightBank((d.ticks + a - 1) * TICK_SECONDS, tilt.bank), tilt));
       }
       // The Simulation's Throwable is a point: a dagger's centre of mass, which the blade spins about; a Spear's grip; a Fuma's ring.
       placeAt(look, mesh, lerp(from, d.position, a));
+      if (look === 'rocket') {
+        // Out of its bore, a little over the hand the Simulation launches it from.
+        mesh.position.y += CANNON_LIFT * Math.max(0, 1 - (d.ticks + a - 1) / BORE_TICKS);
+        const tail = trailEdge(look, mesh).inner;
+        this.fireworks?.trail(flight.drawnAt ?? tail, tail);
+        flight.drawnAt = tail;
+      }
       let trail = this.trails.get(k);
       if (!trail) {
         trail = new Ribbon(this.trailMaterial, d.shot === undefined ? TRAIL_STYLES[look] : SHOT_STYLE);
@@ -417,7 +443,8 @@ export class DaggerViews {
     for (let i = 0; i < Math.max(this.held.length, curr.fighters.length); i++) {
       const f = curr.fighters[i];
       const pose = poses[i];
-      const holding = f !== undefined && pose !== undefined && holdsDagger(f);
+      const cannon = f !== undefined && !f.death && f.action.kind === 'Throw' && this.lookOf(f.throwable) === 'rocket';
+      const holding = f !== undefined && pose !== undefined && (cannon || holdsDagger(f));
       let hand = this.held[i];
       this.fan(i, pose, f && tuning && pose ? heldShots(f, tuning) : 0);
       if (!holding) {
@@ -427,7 +454,7 @@ export class DaggerViews {
       const look = this.lookOf(f.throwable);
       if (hand?.look !== look) {
         if (hand) this.root.remove(hand.mesh);
-        hand = { look, mesh: this.meshOf(look) };
+        hand = { look, ...(look === 'rocket' ? cannonMesh(this.materials) : { mesh: this.meshOf(look) }) };
         this.held[i] = hand;
         this.root.add(hand.mesh);
       }
@@ -447,7 +474,8 @@ export class DaggerViews {
         const { centre, way } = whirledHook(pose, lerpAngle(g.facing, f.facing, alpha), f.action.kind === 'Throw' ? curr.tick - 1 - f.action.startTick : 0, alpha);
         orientAlong(mesh, way);
         mesh.position.set(centre.x, centre.y, centre.z);
-      } else {
+      } else if (look === 'rocket') this.shoulder(hand, pose, prev.fighters[i] ?? f, f, i, alpha, dt);
+      else {
         const { centre, toward, normal } = heldFuma(pose);
         // Spinning up in the hand through the Wind-up, so its opponent sees the whirl coming.
         const spinUp = f.action.kind === 'Throw' ? fumaWindUpSpin(curr.tick - 1 - f.action.startTick, alpha) : 0;
@@ -457,6 +485,7 @@ export class DaggerViews {
       }
     }
 
+    this.fired.clear();
     this.drawRopes(curr, poses);
 
     for (let i = this.embedded.length - 1; i >= 0; i--) {
@@ -509,6 +538,8 @@ export class DaggerViews {
    * where it was nor a `DaggerBlocked` of its thrower's this Tick (those draw themselves).
    */
   private ranOut(was: DaggerState, curr: SimState): boolean {
+    // A rocket goes off wherever it ends.
+    if (this.lookOf(was.kind) === 'rocket') return false;
     // A hook drops at the end of its rope, or as its thrower lets go of it, wherever that is.
     if (this.lookOf(was.kind) === 'hook') return !curr.events.some((e) => (e.type === 'DaggerHit' || e.type === 'DaggerBlocked' || e.type === 'SoldierHit' ? e.thrower === was.owner : e.type === 'DaggerStuck' && e.kind === was.kind));
     const max = was.kind !== undefined && this.tuning && (was.kind in this.tuning.throwables || was.kind in this.tuning.projectiles) ? projectileTuning(this.tuning, was.kind).maxTicks : undefined;
@@ -587,6 +618,24 @@ export class DaggerViews {
     return throwableMesh(look, this.materials);
   }
 
+  /** Fighter `i`'s cannon in its left hand and on its shoulder, between `g` and `f`: aimed, its fuse spitting, kicking as it goes off. */
+  private shoulder(hand: { mesh: THREE.Group; loaded?: THREE.Group }, pose: SkeletonPose, g: FighterState, f: FighterState, i: number, alpha: number, dt: number): void {
+    const { mesh, loaded } = hand;
+    if (f.action.kind !== 'Throw' || !this.tuning) return;
+    const { windUpEnd, end } = throwTimings(this.tuning, f);
+    const tick = f.motion.tick - 1 + alpha;
+    const { pitch, scale } = cannonHold(tick * TICK_SECONDS, (tick - windUpEnd) * TICK_SECONDS, (end - tick) * TICK_SECONDS, g.pitch + (f.pitch - g.pitch) * alpha);
+    const { x, y, z } = pose.joints.leftHand;
+    mesh.position.set(x, y, z);
+    mesh.quaternion.setFromEuler(new THREE.Euler(-pitch, lerpAngle(g.facing, f.facing, alpha), 0, 'YXZ'));
+    mesh.scale.setScalar(scale);
+    const winding = f.action.phase === 'Wind-up';
+    if (loaded) loaded.visible = winding;
+    const at = (p: Vec3): Vec3 => new THREE.Vector3(p.x, p.y, p.z).multiplyScalar(scale).applyQuaternion(mesh.quaternion).add(mesh.position);
+    if (winding && tick * TICK_SECONDS > CANNON_LIT) this.fireworks?.fuse(at(CANNON_FUSE), dt);
+    if (this.fired.has(i)) this.fireworks?.muzzle(at({ x: 0, y: CANNON_FUSE.y / 2, z: CANNON_MUZZLE }), new THREE.Vector3(0, 0, 1).applyQuaternion(mesh.quaternion));
+  }
+
   /** The rope from the left hand of each Fighter whirling, flying or hauling on a hook to that hook, and the hook itself in the body it caught. */
   private drawRopes(curr: SimState, poses: readonly (SkeletonPose | undefined)[]): void {
     curr.fighters.forEach((f, i) => {
@@ -661,6 +710,7 @@ export class DaggerViews {
   }
 
   private deflect(look: ThrowableLook, point: Vec3, incoming: Vec3, random: () => number): void {
+    if (look === 'rocket') return;
     const mesh = this.meshOf(look);
     const velocity = deflectVelocity(incoming, random);
     const axis = new THREE.Vector3(random() - 0.5, random() - 0.5, random() - 0.5);
@@ -736,6 +786,7 @@ export class DaggerViews {
   }
 
   private plant(look: ThrowableLook, point: Vec3, direction: Vec3): void {
+    if (look === 'rocket') return;
     const mesh = this.meshOf(look);
     const dir = new THREE.Vector3(direction.x, direction.y, direction.z).normalize();
     if (look === 'dagger') {
@@ -764,6 +815,7 @@ export class DaggerViews {
     for (const e of this.spears.splice(0)) this.root.remove(e.mesh);
     for (const { mesh } of this.flying.values()) this.root.remove(mesh);
     this.flying.clear();
+    this.fired.clear();
     for (const s of this.stuck.splice(0)) this.root.remove(s.mesh);
     for (const f of this.spent.splice(0)) {
       this.root.remove(f.mesh);

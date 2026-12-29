@@ -1,0 +1,70 @@
+{
+  "name": "ThrowCannon",
+  "duration": 1.85,
+  "loop": false,
+  "markers": {
+    "windUpEnd": 1.2,
+    "releaseEnd": 1.3
+  },
+  "poseKeys": [
+    {
+      "time": 0,
+      "ease": "easeInOut",
+      "rightHand": "idle",
+      "leftHand": "idle",
+      "torso": "idle",
+      "hip": "idle",
+      "leftFoot": "idle",
+      "rightFoot": "idle"
+    },
+    {
+      "time": 0.25,
+      "ease": "easeInOut",
+      "leftHand": { "position": { "x": -0.26, "y": 1.1, "z": 0.34 } },
+      "torso": { "twist": 6, "lean": 10 },
+      "hip": { "x": 0, "y": 0.86, "z": 0.02 }
+    },
+    {
+      "time": 0.6,
+      "ease": "easeInOut",
+      "leftHand": { "position": { "x": -0.27, "y": 1.5, "z": 0.3 } },
+      "torso": { "twist": 12, "lean": -4 },
+      "hip": { "x": 0, "y": 0.92, "z": -0.02 },
+      "leftFoot": { "x": -0.17, "z": 0.26 },
+      "rightFoot": { "x": 0.18, "z": -0.2 }
+    },
+    {
+      "time": 1.2,
+      "ease": "easeInOut",
+      "leftHand": { "position": { "x": -0.27, "y": 1.42, "z": 0.34 } },
+      "torso": { "twist": 14, "lean": 5 },
+      "hip": { "x": 0, "y": 0.85, "z": 0.02 }
+    },
+    {
+      "time": 1.3,
+      "ease": "easeOut",
+      "leftHand": { "position": { "x": -0.28, "y": 1.52, "z": 0.12 } },
+      "torso": { "twist": -8, "lean": -14 },
+      "hip": { "x": 0, "y": 0.85, "z": -0.12 },
+      "leftFoot": { "x": -0.17, "z": 0.22 },
+      "rightFoot": { "x": 0.19, "z": -0.32 }
+    },
+    {
+      "time": 1.5,
+      "ease": "easeInOut",
+      "leftHand": { "position": { "x": -0.27, "y": 1.38, "z": 0.28 } },
+      "torso": { "twist": 6, "lean": 0 },
+      "hip": { "x": 0, "y": 0.88, "z": -0.05 }
+    },
+    {
+      "time": 1.85,
+      "ease": "easeInOut",
+      "rightHand": "idle",
+      "leftHand": "idle",
+      "torso": "idle",
+      "hip": "idle",
+      "leftFoot": "idle",
+      "rightFoot": "idle"
+    }
+  ]
+}

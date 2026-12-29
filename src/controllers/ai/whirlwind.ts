@@ -9,7 +9,7 @@ import { type AiContext, attacksOf, chance, random, swingReach, unit, world } fr
 import { ownTimings } from './sight';
 import { pathIsSafe, retreat, safeMove } from './safety';
 import { clearLine, narrowLine, turnOf } from './team';
-import { ownThrowable, throwAim } from './throwing';
+import { blastSafe, ownThrowable, throwAim } from './throwing';
 import { chooseDirection, startAttack } from './attack';
 
 /** Beginning a Whirlwind, an enemy this far (m) beyond its own reach (flat) still counts for the spin. */
@@ -125,7 +125,7 @@ export function ownWhirlwind(ctx: AiContext, state: SimState, self: FighterState
  * as any Attack does (`turnOf`), so `keepClear` guards its swing, and it starts no Attack with an ally in the swing line.
  * Null: nothing to answer.
  */
-export function answerWhirlwind(ctx: AiContext, state: SimState, self: FighterState, seen: Observation, enemies: readonly Enemy[], aimAt: (o: Sighting, flat: number) => Intent, team: TeamView | null): Intent | null {
+export function answerWhirlwind(ctx: AiContext, state: SimState, self: FighterState, seen: Observation, enemies: readonly Enemy[], mates: readonly Ally[], aimAt: (o: Sighting, flat: number) => Intent, team: TeamView | null): Intent | null {
   if (ctx.skill.whirlwindRead <= 0 || self.sheathed || (self.action.kind !== 'Idle' && self.action.kind !== 'Block')) return null;
   // A roll is kept only while its spinner is still in a Whirlwind (as seen).
   if (ctx.memory.whirlReads.length > 0) {
@@ -183,8 +183,8 @@ export function answerWhirlwind(ctx: AiContext, state: SimState, self: FighterSt
     if (windUpEnd + Math.ceil((releaseEnd - windUpEnd) / 2) + ctx.reactionTicks < reachIn) return startAttack(ctx, state.tick, self, o, dist, base, { direction: 'Thrust', timed: true });
   }
   // A Throwable only from an AI that throws at all (`throwRate` above 0: the NoThrow Quirk sets it to 0), and never a Fuma (one that cuts
-  // on through Fighters: it may wound an ally, and only Staggers a spinner). A Spear's Knockdown ends the Spin.
-  if (ctx.skill.throwRate > 0 && canThrow(self, ctx.tuning) && !ownThrowable(ctx, self).pierces && dist > R + 1 && dist <= ctx.tuning.ai.throwRange && clearLine(ctx, state, self, o) && throwTimings(ctx.tuning, self).windUpEnd + ctx.reactionTicks < reachIn) {
+  // on through Fighters: it may wound an ally, and only Staggers a spinner), nor what would blow up on itself or an ally. A Spear's Knockdown ends the Spin.
+  if (ctx.skill.throwRate > 0 && canThrow(self, ctx.tuning) && !ownThrowable(ctx, self).pierces && blastSafe(ctx, self, ownThrowable(ctx, self), o, dist, mates) && dist > R + 1 && dist <= ctx.tuning.ai.throwRange && clearLine(ctx, state, self, o) && throwTimings(ctx.tuning, self).windUpEnd + ctx.reactionTicks < reachIn) {
     ctx.memory.aimError = 0;
     return { ...base, ...throwAim(ctx, self, o, dist), throw: true };
   }

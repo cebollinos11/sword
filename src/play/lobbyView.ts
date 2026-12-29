@@ -1082,5 +1082,6 @@ export function throwableLine(tuning: TuningData, name: string): string {
   const blocked = t.shieldOnly ? 'only a shield Blocks it' : 'any Block stops it';
   const hit = t.onHit === 'knockdown' ? 'knocks down' : t.onHit === 'slow' ? 'wounds and slows' : 'staggers';
   const through = t.pierces ? ', cuts through everyone in its path' : '';
+  if (t.blast) return `${t.count} a Duel · explodes, knocking down everyone near it, you too · a shield stops only the direct hit`;
   return `${t.count} a Duel · ${hit}${through} · ${blocked}`;
 }

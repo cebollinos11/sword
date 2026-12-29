@@ -55,7 +55,7 @@ import { parseKit, type Kit } from './kit';
 import { linksIdle, parseMotion, motionFileName, type Motion, type PoseKey, type PoseKeyChannel } from './motion';
 import type { Vec3 } from '../sim/vec';
 import { DAGGER_RULES, delveKillCount, parseProjectiles, parseThrowables, THROWING_DAGGERS, type ProjectileTuning, type ThrowableTuning } from './throwables';
-export { THROWABLE_LOOKS, THROWABLE_ON_HIT, THROWING_DAGGERS, type ArcTuning, type TetherTuning, type ProjectileLook, type ProjectileTuning, type ThrowableLook, type ThrowableOnHit, type ThrowableTuning } from './throwables';
+export { THROWABLE_LOOKS, THROWABLE_ON_HIT, THROWING_DAGGERS, type ArcTuning, type BlastTuning, type TetherTuning, type ProjectileLook, type ProjectileTuning, type ThrowableLook, type ThrowableOnHit, type ThrowableTuning } from './throwables';
 import { parseWeapon, weaponFileName, type WeaponShield, type WeaponTuning } from './weapon';
 import { secondsToTicks, TICK_SECONDS } from '../sim/constants';
 import { array, finiteNumber, nonNegativeNumber, positiveNumber, record, TuningDataError } from './validate';

@@ -16,6 +16,7 @@ import type { DrawnPose } from './fighterView';
 import { isBloodless } from './bodyModel';
 import { goreEnabled } from './gore';
 import type { BodySways } from './bodySway';
+import { FireworkEffects } from './fireworks';
 import { Strikes } from './strike';
 
 /**
@@ -34,6 +35,9 @@ export interface ImpactBurst {
   /** A `Hit` or `Heavy` on a Body that never bleeds (`isBloodless`): pale chips instead of red bits. */
   readonly bloodless?: true;
 }
+
+/** Whether an event is a Hit by a Throwable that explodes (a `blast`), direct or by the explosion: it sheds sparks, not blood. */
+export const explodes = (e: SimEvent, tuning: TuningData): boolean => (e.type === 'DaggerHit' || e.type === 'SoldierHit' || e.type === 'DaggerBlocked') && e.kind !== undefined && projectileTuning(tuning, e.kind).blast !== undefined;
 
 /** Whether an event drew its blow on a Body that never bleeds. */
 export type BloodlessHit = (e: SimEvent) => boolean;
@@ -146,6 +150,8 @@ export function impactBursts(duel: Pick<SimState, 'events' | 'fighters'>, tuning
     // Light where a wave cuts, over the blood, or is Blocked.
     if ((e.type === 'DaggerHit' || e.type === 'SoldierHit' || e.type === 'DaggerBlocked') && e.kind !== undefined && projectileTuning(tuning, e.kind).arc) bursts.push({ kind: 'Wave', point: e.point, strength: 0.85 });
     if (e.type === 'DaggerHit' || e.type === 'SoldierHit') {
+      // (Caught in an explosion: the fireworks are burst enough.)
+      if (explodes(e, tuning)) continue;
       bursts.push({ kind: 'Hit', point: e.point, strength: Math.min(1, Math.max(0.3, e.damage / DAGGER_FULL_DAMAGE)), ...(bloodless(e) ? { bloodless: true } : {}) });
       continue;
     }
@@ -480,6 +486,8 @@ export class ImpactEffects {
   readonly strikes = new Strikes();
   /** What draws the running effects, told of each Tick's heals as the strikes are (none: they are not drawn). */
   effects: EffectViews | null = null;
+  /** The Fireworks Cannon's fuses, trails and shells. */
+  readonly fireworks: FireworkEffects;
   /** The bodies' sway, told of each Tick's blows as the strikes are (none: no blow jolts it). */
   sways: BodySways | null = null;
   /** Whether Fighter `i`'s Body never bleeds (`isBloodless`): a Hit on it sheds and leaves no blood, and its stumps are dry. */
@@ -499,6 +507,7 @@ export class ImpactEffects {
     private readonly tuning: TuningData,
   ) {
     scene.add(this.root);
+    this.fireworks = new FireworkEffects(scene);
     this.blood = new BloodEffects(scene, tuning);
     this.blades = new BladeBlood(tuning);
     this.bodies = new BodyBlood(tuning);
@@ -513,7 +522,7 @@ export class ImpactEffects {
     const dry = bloodlessHits(duel, tuning, this.bloodless);
     if (this.washed()) {
       // Blood only comes of the Hits on Bodies that bleed.
-      const bleeding = { ...duel, events: duel.events.filter((e) => !dry(e)) };
+      const bleeding = { ...duel, events: duel.events.filter((e) => !dry(e) && !explodes(e, tuning)) };
       for (const s of bloodSpurts(bleeding)) this.blood.spurt(s);
       if (duel.arena !== undefined && duel.events.some((e) => e.type === 'Death' && e.cause === 'Lava' && !this.bloodless(e.fighter)) && pitLook(arenaTheme(tuning, duel.arena)) === 'spikes') for (const s of spikeSpurts(duel)) this.blood.spurt(s);
       for (const s of stumpSpurts({ tick: duel.tick, fighters: duel.fighters.filter((_, i) => !this.bloodless(i)) }, tuning)) this.blood.spurt(s, false);
@@ -524,6 +533,7 @@ export class ImpactEffects {
     this.strikes.onTick(duel.tick, duel.events, tuning.fighter.hitStop, (attacker, defender) => kickPush(duel, attacker, defender));
     this.sways?.onTick(duel.events, (from, to) => kickPush(duel, from, to));
     this.effects?.onTick(duel);
+    for (const e of duel.events) if (e.type === 'Blast') this.fireworks.blast(e.point);
     for (const d of dustPuffs(tick, duel)) this.puff(d);
   }
 
@@ -536,6 +546,7 @@ export class ImpactEffects {
     this.strikes.seek();
     this.sways?.reset();
     this.effects?.seek();
+    this.fireworks.clear();
     this.lastTick = tick;
     this.bled.length = 0;
     this.sought = true;
@@ -589,6 +600,7 @@ export class ImpactEffects {
   /** Advance the particles by `seconds`. */
   update(seconds: number): void {
     this.blood.update(seconds);
+    this.fireworks.update(seconds);
     const dt = Math.min(0.1, Math.max(0, seconds));
     this.clock += dt;
     for (let i = this.live.length - 1; i >= 0; i--) {

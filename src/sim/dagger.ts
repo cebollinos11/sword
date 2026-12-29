@@ -33,6 +33,8 @@ export interface DaggerSweep {
   readonly dagger: DaggerState;
   /** A wave's (`wave.ts`): the way of each of its lines, all alongside `from`→`to`. Absent for what flies as a point. */
   readonly lines?: readonly SweptLine[];
+  /** Where one with a `blast` that met a Wall or a Walk Surface blows up: just off it. */
+  readonly bursts?: Vec3;
 }
 
 /** The way one line of a sweep covered. */
@@ -218,7 +220,7 @@ function fanVelocity(from: Vec3, spread: number, sight: { readonly from: Vec3; r
 }
 
 /** Whether no Wall or Walk Surface lies between `a` and `b`. */
-function openWay(a: Vec3, b: Vec3, arena: ArenaGeometry, tuning: TuningData): boolean {
+export function openWay(a: Vec3, b: Vec3, arena: ArenaGeometry, tuning: TuningData): boolean {
   if (wallHit(a, b, arena)) return false;
   const steps = Math.max(1, Math.ceil(length(sub(b, a)) / SAMPLE_SPACING));
   let prev = a;
@@ -263,6 +265,9 @@ function wallCrossingNormal(a: Vec3, b: Vec3, arena: ArenaGeometry): { point: Ve
 
 /** How far (m) off a Wall or a Walk Surface a bounced one is set, along the surface's normal, so its next sweep starts clear of it. */
 const BOUNCE_CLEARANCE = 0.02;
+
+/** ...and how far off it one that explodes blows up, so the surface it struck does not shield everyone from it. */
+const BLAST_CLEARANCE = 0.1;
 
 /** Where a Homing dagger aims on a Fighter: its chest, this share of its standing height above its feet. */
 const AIM_HEIGHT = 0.6;
@@ -335,6 +340,8 @@ function fly(d: DaggerState, fighters: readonly FighterState[], arena: ArenaGeom
         return { next, sweep: { from: d.position, to: point, ended: ticks >= kindOf(d, tuning).maxTicks, dagger: d } };
       }
       const hit = met.point;
+      // (`resolveBlasts` blows it up there; nothing is left to stick.)
+      if (kindOf(d, tuning).blast) return { next: d, sweep: { from: d.position, to: hit, ended: true, dagger: d, bursts: add(hit, scale(met.normal, BLAST_CLEARANCE)) } };
       emit({ type: 'DaggerStuck', ...(d.kind === undefined ? {} : { kind: d.kind }), point: hit, direction: normalize(velocity) });
       return { next: d, sweep: { from: d.position, to: hit, ended: true, dagger: d } };
     }

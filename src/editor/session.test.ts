@@ -62,6 +62,7 @@ describe('EditorSession', () => {
       'SuplexReach',
       'SuplexThrow',
       'Throw',
+      'ThrowCannon',
       'ThrowFuma',
       'ThrowHook',
       'ThrowSpear',

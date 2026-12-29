@@ -98,6 +98,8 @@ export interface SoldierContact {
   readonly point: Vec3;
   /** The height of the ground the Soldier stands on. */
   readonly ground: number;
+  /** Present for one caught in an explosion (`src/sim/blast.ts`), not struck: the way it is blown. */
+  readonly blown?: Vec3;
 }
 
 /**
@@ -190,10 +192,12 @@ export function resolveSoldierHits(
     const kind = kindOf(d, tuning);
     const thrower = fighters[d.owner]!;
     const i = c.soldier;
-    if (kind.pierces) cut.set(c.sweep, [...(cut.get(c.sweep) ?? []), i]);
+    if (c.blown) {
+      // (Its rocket is spent already.)
+    } else if (kind.pierces) cut.set(c.sweep, [...(cut.get(c.sweep) ?? []), i]);
     else spent.add(c.sweep);
     const taken = troopMods(tuning, troopOf(tuning.battle, crowd, i)).damageTaken;
-    const damage = flightDamage(kind, c.zone, modsOf(thrower), tuning) * taken;
+    const damage = (c.blown ? (kind.blast?.damage ?? 0) * modsOf(thrower).daggerDamage : flightDamage(kind, c.zone, modsOf(thrower), tuning)) * taken;
     const before = hp[i]!;
     hp[i] = Math.max(0, before - damage);
     const killed = before > 0 && hp[i] === 0;
@@ -205,9 +209,10 @@ export function resolveSoldierHits(
       zone: c.zone,
       point: c.point,
       damage,
-      travel: d.velocity,
+      travel: c.blown ?? d.velocity,
       ground: c.ground,
       ...(killed ? { killed: true as const } : {}),
+      ...(c.blown && { splash: true as const }),
     });
     // A Floor's unaware Warband hears it: it chases the thrower (as when one of its promoted Soldiers is hurt).
     const q = crowd.squad[i] ?? -1;

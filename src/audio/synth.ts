@@ -48,6 +48,7 @@ import type {
   WhirlCue,
   WaveCue,
   WhirlwindTurnCue,
+  FlungLook,
 } from './cues';
 import type { AudioTuning } from '../tuning';
 import type { Vec3 } from '../sim';
@@ -352,6 +353,8 @@ export class WebAudioPlayer implements SoundPlayer {
         return this.death(cue);
       case 'Throw':
         return cue.shots ? this.throwFan(cue.shots) : this.throwDagger(cue.look);
+      case 'Firework':
+        return cue.of === 'burst' ? this.shellBurst() : this.fizz(cue.of === 'fly');
       case 'Whirr':
         return this.whirr(cue.spinUp);
       case 'Sheathe':
@@ -1355,12 +1358,22 @@ export class WebAudioPlayer implements SoundPlayer {
   // --- Daggers ------------------------------------------------------------------------------
 
   /** A Throwable leaves the hand: a dagger's whoosh fluttering with its spin; a Spear's lower, longer and heavier, with no spin; a Fuma's a broad whirl. */
-  private throwDagger(look?: 'spear' | 'fuma' | 'hook'): void {
+  private throwDagger(look?: FlungLook): void {
     if (look === 'spear' || look === 'hook') {
       const out = this.bus(0.1, 1.5);
       const p = vary(0.06);
       this.hiss(out, { filter: 'bandpass', freq: 500 * p, to: 1900 * p, q: 2.2, dur: 0.3, peak: 0.7, attack: 0.08 });
       this.hiss(out, { filter: 'lowpass', freq: 260, to: 520, q: 0.8, dur: 0.32, peak: 0.45, attack: 0.08 });
+      return;
+    }
+    if (look === 'rocket') {
+      // The cannon's thump, a rush of fire out of it, and the rocket's whistle climbing away.
+      const out = this.bus(0.3, 1.5);
+      const p = vary(0.05);
+      this.tone(out, { freq: 170 * p, to: 42, dur: 0.3, peak: 1, attack: 0.002 });
+      this.hiss(out, { filter: 'lowpass', freq: 1800, to: 260, q: 0.8, dur: 0.35, peak: 0.9, attack: 0.002 });
+      this.hiss(out, { filter: 'bandpass', freq: 1600 * p, to: 4200, q: 1.6, at: 0.03, dur: 0.6, peak: 0.45, attack: 0.05, flutter: 34 });
+      this.tone(out, { freq: 1300 * p, to: 3100 * p, at: 0.05, dur: 0.7, peak: 0.12, attack: 0.08 });
       return;
     }
     if (look === 'fuma') {
@@ -1386,6 +1399,34 @@ export class WebAudioPlayer implements SoundPlayer {
     const flutter = 16 * Math.max(0.35, up);
     this.hiss(out, { filter: 'bandpass', freq: 1300 * pitch * vary(0.04), q: 3.5, dur: 0.13, peak: 0.5, attack: 0.03, flutter });
     this.hiss(out, { filter: 'lowpass', freq: 420 * pitch, q: 0.8, dur: 0.13, peak: 0.3, attack: 0.03, flutter });
+  }
+
+  /** A short stretch of a fuse spitting sparks in the hand, or of a rocket's louder fizz as it flies (`flying`). */
+  private fizz(flying: boolean): void {
+    const out = this.bus(0.08, flying ? 0.7 : 0.4);
+    this.hiss(out, { filter: 'highpass', freq: (flying ? 2600 : 4200) * vary(0.1), q: 0.8, dur: 0.14, peak: 0.45, attack: 0.02, flutter: 45 * vary(0.3) });
+    if (flying) this.tone(out, { freq: 2700 * vary(0.04), to: 2500, dur: 0.13, peak: 0.08, attack: 0.03 });
+    else for (let i = 0; i < 2; i++) this.hiss(out, { filter: 'bandpass', freq: 5200 * vary(0.3), q: 3, at: Math.random() * 0.1, dur: 0.012, peak: 0.6, attack: 0.001 });
+  }
+
+  /** A firework shell goes off: a sharp crack over a deep boom that rolls away, then its small shells popping and a long shower of crackles dying out. */
+  private shellBurst(): void {
+    const out = this.bus(0.55, 1.7);
+    this.hiss(out, { filter: 'highpass', freq: 1800, q: 0.7, dur: 0.06, peak: 1, attack: 0.001 });
+    this.tone(out, { freq: 130 * vary(0.06), to: 28, dur: 0.75, peak: 1, attack: 0.002 });
+    this.hiss(out, { filter: 'lowpass', freq: 1500, to: 120, q: 0.7, dur: 0.95, peak: 1, attack: 0.002 });
+    // The small shells (`render/fireworks.ts` lights them as they are heard).
+    for (let i = 0; i < 9; i++) {
+      const at = 0.24 + 0.085 * i + Math.random() * 0.05;
+      this.hiss(out, { filter: 'bandpass', freq: 1500 * vary(0.4), q: 0.9, at, dur: 0.07, peak: 0.55, attack: 0.001 });
+      this.tone(out, { freq: 260 * vary(0.3), to: 80, at, dur: 0.08, peak: 0.3, attack: 0.001 });
+    }
+    // Crackles, thinning out.
+    for (let i = 0; i < 34; i++) {
+      const u = Math.random();
+      const at = 0.35 + 1.9 * u * Math.sqrt(u);
+      this.hiss(out, { filter: 'bandpass', freq: 5200 * vary(0.45), q: 2, at, dur: 0.014, peak: 0.5 * (1 - 0.6 * u), attack: 0.001 });
+    }
   }
 
   /** A Fuma strikes a Wall or the floor (synthesised until the clang has loaded, and always in snow): a crack of steel and its ring; in snow a soft thump. */
@@ -1417,7 +1458,7 @@ export class WebAudioPlayer implements SoundPlayer {
     this.hiss(out, { filter: 'bandpass', freq: 420 * vary(0.15), q: 1.1, dur: 0.24, peak: 0.55, attack: 0.05, flutter: 30 * vary(0.2) });
   }
 
-  private clink(look?: 'spear' | 'fuma' | 'hook'): void {
+  private clink(look?: FlungLook): void {
     if (look) {
       // A Spear or a Fuma on a shield, or an iron hook: a heavy clank and the shield's boom.
       const out = this.bus(0.3, 0.9);

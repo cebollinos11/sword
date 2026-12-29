@@ -138,11 +138,11 @@ describe('a Fighter swapping Throwables in a Run', () => {
 });
 
 describe('Throwables as loot', () => {
-  it('drops a Throwing Spear, a Fuma Shuriken or a Grappling Hook by the Throwable weight, each with a Grade, never the Throwing Daggers', () => {
+  it('drops a Throwing Spear, a Fuma Shuriken, a Grappling Hook or a Fireworks Cannon by the Throwable weight, each with a Grade, never the Throwing Daggers', () => {
     const only: TuningData = { ...repo, dungeon: { ...repo.dungeon, loot: { ...repo.dungeon.loot, weights: { Relic: 0, Weapon: 0, Consumable: 0, Potion: 0, Throwable: 1 } } } };
     const picks = Array.from({ length: 60 }, (_, k) => pickItemAt(only, 7, 3, k, [], { tier: 3, rank: 'Fight' }));
     expect(new Set(picks.map((p) => p.kind))).toEqual(new Set(['throwable']));
-    expect(new Set(picks.map((p) => p.item.name))).toEqual(new Set([SPEAR, FUMA, 'Grappling Hook']));
+    expect(new Set(picks.map((p) => p.item.name))).toEqual(new Set([SPEAR, FUMA, 'Grappling Hook', 'Fireworks Cannon']));
     expect(picks.some((p) => p.item.grade !== 1)).toBe(true);
     const none: TuningData = { ...repo, dungeon: { ...repo.dungeon, loot: { ...repo.dungeon.loot, weights: { ...repo.dungeon.loot.weights, Throwable: 0 } } } };
     expect(Array.from({ length: 200 }, (_, k) => pickItemAt(none, 7, 3, k, [], { tier: 1, rank: 'Fight' })).some((p) => p.kind === 'throwable')).toBe(false);
@@ -160,9 +160,9 @@ describe("Troops' Throwables", () => {
   const troops = floorTroops(repo.delver).troops;
   const named = (name: string) => troops.find((t) => t.name === name)!;
 
-  it('gives the Cutthroat and the Hamster the Fuma, the Halberdier and the Warden the Spear, the Pirate Queen and the Wraith Lord the Hook; every other Troop the Throwing Daggers', () => {
+  it('gives the Cutthroat and the Hamster the Fuma, the Halberdier and the Warden the Spear, the Pirate Queen and the Wraith Lord the Hook, the Jester the cannon; every other Troop the Throwing Daggers', () => {
     const carrying = troops.filter((t) => t.throwable).map((t) => `${t.name}: ${t.throwable}`);
-    expect(new Set(carrying.map((c) => c.replace(/ \(.*\)(?=:)/, '')))).toEqual(new Set([`Cutthroat: ${FUMA}`, `Hamster: ${FUMA}`, `Halberdier: ${SPEAR}`, `Warden: ${SPEAR}`, 'Pirate Queen: Grappling Hook', 'Wraith Lord: Grappling Hook']));
+    expect(new Set(carrying.map((c) => c.replace(/ \(.*\)(?=:)/, '')))).toEqual(new Set([`Cutthroat: ${FUMA}`, `Hamster: ${FUMA}`, `Halberdier: ${SPEAR}`, `Warden: ${SPEAR}`, 'Pirate Queen: Grappling Hook', 'Wraith Lord: Grappling Hook', 'Jester: Fireworks Cannon']));
     expect(named('Goblin (Beginner)').throwable).toBeUndefined();
     expect(repo.battle.troops.every((t) => t.throwable === undefined)).toBe(true);
   });
