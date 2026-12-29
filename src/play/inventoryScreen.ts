@@ -17,6 +17,10 @@
  * Pressing the button pours one potion into another at once (`Pour`), or starts the forge over the panel (`ForgeShow`, `.inv-forge-box`): three hammer strikes to time with a click or Space, after which
  * the slots go to `onCombine` with whether one was missed. Two Weapons of different Specials first ask which to keep (`.inv-choice` over the screen: an
  * `.inv-choice-pick` each, `data-special` `a` or `b`, and `.inv-choice-cancel`), and `onCombine` gets that too. The inventory is not drawn again until the forge has revealed the result; the made item's slot is then `.fresh` for a moment.
+ *
+ * The AI allies (docs/plans/ally-inventory.md): `.inv-who`, a row of tabs (`.inv-who-tab`, `data-who` `me` or the ally's Fighter index, the shown one
+ * `aria-selected`), only while there are any. An ally's Items tab shows its slots (each with `data-of`, its Fighter index) beside the player's own belt and
+ * bag, and an item is dragged between them; a right-click on its Weapon slot has it take that Weapon in hand (`onAllyWield`). Its Upgrades tab buys its ranks.
  */
 import type { Activity } from '../net';
 import type { FighterState, InventoryCombine, InventoryPlace, InventoryRef, InventoryTarget, ItemCombinedEvent } from '../sim';
@@ -24,12 +28,15 @@ import { destroyXp, type Grade, type TuningData } from '../tuning';
 import { gradeBadgeEl, setGrade } from './gradeLook';
 import { iconSpan } from './dom';
 import { specialIcon } from './icons';
-import { TRAIT_LINE, canPlace, canStageCombine, combineLock, combineNote, placeRefusal, stageRefusal, combineOutcome, type CombineOutcome, specialOptions, inventoryView, inventoryViewKey, upgradesView, upgradesViewKey, type ActionView, type SpecialOption, type DelverContext, type InventoryView, type ItemView, type SlotView, type UpgradesView, type UpgradeView } from './inventoryView';
+import { canPlaceFor, placeForRefusal, waitsToPlace, type AllyView } from './allyView';
+import { TRAIT_LINE, canStageCombine, combineLock, combineNote, inventoryLock, stageRefusal, combineOutcome, type CombineOutcome, specialOptions, inventoryView, inventoryViewKey, upgradesView, upgradesViewKey, type ActionView, type SpecialOption, type DelverContext, type InventoryView, type ItemView, type SlotView, type UpgradesView, type UpgradeView } from './inventoryView';
 import { characterSheet, characterSheetKey, type StatView } from './characterSheet';
 import { cursor } from './cursors';
 import { namedItemSound, type ItemSound, type UiSound } from '../audio/ui';
 import { FORGE_CSS, ForgeShow, type ForgeEffects, type ForgeEnd } from './forgeShow';
 
+/** How long (ms) a change to an ally waits for a move to end before it is given up. */
+const WAIT_MS = 6000;
 /** How far (px) the mouse moves with its button down before a press becomes a drag. */
 const DRAG_PX = 4;
 /** Where the tooltip sits from the cursor (px). */
@@ -156,6 +163,12 @@ ${FORGE_CSS}
 }
 .inv-help { margin: 0.6rem 0 0; font-size: 1.05rem; opacity: 0.6; }
 .inv-panel { overscroll-behavior: contain; touch-action: pan-y; }
+.inv-who { display: flex; flex-wrap: wrap; gap: 0.3rem; margin-top: 0.4rem; }
+.inv-who-tab { min-height: 2.2rem; padding: 0.1rem 0.8rem; font: 1.15rem var(--font-body); color: #fff; background: #0d0a14; border: var(--px) solid #000; box-shadow: inset var(--px) var(--px) 0 var(--line-2); ${cursor('click')} opacity: 0.7; }
+.inv-who-tab[aria-selected="true"] { background: #2f5a2a; opacity: 1; }
+.inv-who-tab.fallen { text-decoration: line-through; }
+.inv-ally-why { min-height: 1.3rem; margin-top: 0.4rem; font-size: 1.1rem; }
+.inv-mine { margin-top: 0.8rem; padding-top: 0.2rem; border-top: var(--px) solid #fff3; }
 .inv-tabs { display: flex; gap: 0.3rem; margin-top: 0.4rem; }
 .inv-tab { flex: 1; height: 2.4rem; font: 1.2rem var(--font-body); color: #fff; background: #0d0a14; border: var(--px) solid #000; box-shadow: inset var(--px) var(--px) 0 var(--line-2); ${cursor('click')} opacity: 0.7; }
 .inv-tab[aria-selected="true"] { background: var(--panel-2); color: var(--gold-2); opacity: 1; }
@@ -209,8 +222,12 @@ export class InventoryScreen {
   private shown = '';
   private isOpen = false;
   private tabShown: InventoryTab = 'items';
-  /** What the last `update` drew from: `canPlace` asks it while dragging. */
-  private last: { readonly fighter: FighterState | undefined; readonly tuning: Parameters<typeof canPlace>[1]; readonly delver: DelverContext | undefined } | null = null;
+  /** The AI ally whose inventory is shown (its Fighter index), or null: the player's own. */
+  private who: number | null = null;
+  /** A drop on an AI ally, or a Weapon for its hand, that waits for a move to end (`waitsToPlace`): sent once it may, given up at `until` (ms). */
+  private waiting: { readonly item: ItemView; readonly until: number; readonly ready: () => boolean; readonly send: () => void } | null = null;
+  /** What the last `update` drew from: `canPlaceFor` asks it while dragging. */
+  private last: { readonly fighter: FighterState | undefined; readonly tuning: Parameters<typeof canPlaceFor>[1]; readonly delver: DelverContext | undefined; readonly allies: readonly AllyView[] } | null = null;
   /** The items drawn, by slot (`refKey`), for the tooltip and the drag. */
   private items = new Map<string, ItemView>();
   /** The character sheet's numbers drawn, by `stat:<key>`, for their tooltips (how each was reached). */
@@ -234,18 +251,19 @@ export class InventoryScreen {
 
   /**
    * `onPlace`: an item was dragged somewhere the Simulation would take it. `onToggle`: the touch button or the close control was clicked (the game opens or
-   * closes the screen). `onBuy`: an Upgrade's Buy was (its index). `onUse`: a Consumable in the belt or the bag was right-clicked (its slot).
+   * closes the screen). `onBuy`: an Upgrade's Buy was (its index, and the AI ally it is for, if one). `onAllyWield`: a Weapon in an ally's Weapon slot was right-clicked. `onUse`: a Consumable in the belt or the bag was right-clicked (its slot).
    * `onCombine`: the forge's hammer strikes on two items were all landed, or one `missed` (the Local Controller's `combine`). `forgeEffects`: the forge's sounds, and the
    * result's own sound and float once the forge has shown it (`holdsForge`).
    */
   constructor(
     private readonly onPlace: (place: InventoryPlace) => void,
     onToggle: () => void,
-    private readonly onBuy: (upgrade: number) => void = () => undefined,
+    private readonly onBuy: (upgrade: number, ally?: number) => void = () => undefined,
     private readonly onUse: (ref: InventoryRef) => void = () => undefined,
     private readonly onCombine: (combine: InventoryCombine) => void = () => undefined,
     private readonly forgeEffects: ForgeEffects = { cue: () => undefined, forged: () => undefined },
     private readonly sound: (ui: UiSound, item?: ItemSound) => void = () => undefined,
+    private readonly onAllyWield: (slot: number, ally: number) => void = () => undefined,
   ) {
     this.toggle.type = 'button';
     this.toggle.title = 'Inventory (I)';
@@ -279,6 +297,8 @@ export class InventoryScreen {
       if (target.closest('.inv-close')) onToggle();
       // While the forge runs, nothing else answers.
       if (this.forge) return;
+      const who = target.closest<HTMLElement>('.inv-who-tab')?.dataset.who;
+      if (who !== undefined) this.show(who === 'me' ? null : Number(who));
       const tab = target.closest<HTMLElement>('.inv-tab')?.dataset.tab;
       if ((tab === 'items' || tab === 'upgrades') && tab !== this.tab) {
         this.sound('tab');
@@ -313,6 +333,7 @@ export class InventoryScreen {
       this.endChoice();
       this.stopForge();
       this.staged = [null, null];
+      this.waiting = null;
       this.endDrag();
       this.hideTip();
     }
@@ -340,10 +361,24 @@ export class InventoryScreen {
     this.hideTip();
   }
 
-  /** Draw the local Player's inventory (every frame; the DOM is rebuilt only when the view changes, and a drag carries over a rebuild). */
-  update(fighter: FighterState | undefined, tuning: Pick<TuningData, 'relics' | 'consumables' | 'dungeon' | 'dagger' | 'throwables' | 'weapons' | 'upgrades' | 'fighter' | 'kick' | 'punch'>, delver?: DelverContext): void {
+  /** Show AI ally `who`'s inventory beside the player's, or (null) the player's own. */
+  private show(who: number | null): void {
+    if (who === this.who) return;
+    this.sound('tab');
+    this.who = who;
+    this.waiting = null;
+    this.endChoice();
+    this.staged = [null, null];
+    this.shown = '';
+    this.endDrag();
+    this.hideTip();
+  }
+
+  /** Draw the local Player's inventory, or that of the ally shown (every frame; the DOM is rebuilt only when the view changes, and a drag carries over a rebuild). */
+  update(fighter: FighterState | undefined, tuning: Pick<TuningData, 'relics' | 'consumables' | 'dungeon' | 'dagger' | 'throwables' | 'weapons' | 'upgrades' | 'fighter' | 'kick' | 'punch'>, delver?: DelverContext, allies: readonly AllyView[] = []): void {
     if (!this.isOpen) return;
-    this.last = { fighter, tuning, delver };
+    this.last = { fighter, tuning, delver, allies };
+    this.sendWaiting();
     // The forge holds the inventory as it was until it has shown the result.
     if (this.forge) {
       if (this.forge.striking && !this.forgeHolds()) this.forge.interrupt();
@@ -352,15 +387,22 @@ export class InventoryScreen {
     this.keepStaged();
     // An item moved, or the Fighter was hit: what the pop-up asks no longer stands.
     if (this.choice && this.choice.key !== this.choiceKey()) this.endChoice();
-    const upgrades = upgradesView(fighter, tuning, delver);
+    // An ally gone (a Companion that fell, a Run over): back to the player's own.
+    const ally = allies.find((a) => a.fighter === this.who);
+    if (this.who !== null && !ally) {
+      this.who = null;
+      this.endDrag();
+    }
+    const upgrades = ally ? upgradesView(ally.state, tuning, ally.delver, fighter) : upgradesView(fighter, tuning, delver);
     // No Upgrades tab (outside a Run): the Items, whichever was open in the last Run.
     if (!upgrades) this.tab = 'items';
     const view = this.tabShown === 'items' ? inventoryView(fighter, tuning, delver) : null;
-    const sheet = characterSheet(fighter, tuning);
-    const key = `${this.tabShown}\n${upgrades?.balance ?? ''}\n${characterSheetKey(sheet)}\n${this.tabShown === 'items' ? `${inventoryViewKey(view)}\n${this.combineKey()}` : upgradesViewKey(upgrades)}`;
+    const theirs = ally && this.tabShown === 'items' ? inventoryView(ally.state, tuning, ally.delver, ally.fighter) : null;
+    const sheet = characterSheet(ally ? ally.state : fighter, tuning);
+    const key = `${this.who ?? ''}|${allies.map((a) => `${a.fighter}${a.name}${a.state.death ? 'x' : ''}`).join()}|${inventoryViewKey(theirs)}\n${this.tabShown}\n${upgrades?.balance ?? ''}\n${characterSheetKey(sheet)}\n${this.tabShown === 'items' ? `${inventoryViewKey(view)}\n${this.combineKey()}` : upgradesViewKey(upgrades)}`;
     if (key === this.shown) return;
     this.shown = key;
-    this.panel.replaceChildren(...this.withSheet(sheet, this.tabShown === 'items' ? this.build(view, upgrades) : this.buildUpgrades(upgrades)));
+    this.panel.replaceChildren(...this.withSheet(sheet, this.tabShown === 'upgrades' ? this.buildUpgrades(upgrades) : theirs && view ? this.buildAlly(ally!, theirs, view, upgrades) : this.build(view, upgrades), ally?.name));
     // The item dragged is gone (used, or taken by the Simulation's own move): the drag ends; else its targets are marked afresh.
     if (this.press?.ghost) {
       const now = this.items.get(refKey(this.press.ref));
@@ -374,11 +416,11 @@ export class InventoryScreen {
    * `content` (a tab) with the character sheet on its left, on either tab: one number a row, its name and its value apart, each showing how it was
    * reached on hover. `content` alone when there is no sheet (no inventory).
    */
-  private withSheet(sheet: readonly StatView[], content: HTMLElement[]): HTMLElement[] {
+  private withSheet(sheet: readonly StatView[], content: HTMLElement[], name = 'Character'): HTMLElement[] {
     this.stats = new Map();
     if (sheet.length === 0) return content;
     const aside = el('aside', 'inv-sheet');
-    aside.append(el('h3', 'inv-section', 'Character'));
+    aside.append(el('h3', 'inv-section', name));
     for (const n of sheet) {
       const row = el('div', 'inv-stat');
       row.append(el('span', 'inv-stat-name', n.label), el('span', 'inv-stat-value', n.value));
@@ -403,6 +445,7 @@ export class InventoryScreen {
     close.setAttribute('aria-label', 'Close');
     head.append(el('h2', 'inv-title', this.tabShown === 'items' ? 'Inventory' : 'Upgrades'), close);
     if (!upgrades) return [head];
+    const who = this.whoTabs();
     const tabs = el('div', 'inv-tabs');
     tabs.setAttribute('role', 'tablist');
     for (const [tab, text] of [['items', 'Items'], ['upgrades', `Upgrades · ${upgrades.balance} XP`]] as const) {
@@ -413,7 +456,53 @@ export class InventoryScreen {
       button.setAttribute('aria-selected', String(tab === this.tabShown));
       tabs.append(button);
     }
-    return [head, tabs];
+    return [head, ...who, tabs];
+  }
+
+  /** The tabs of whose inventory is shown: the player's own, then each AI ally's; nothing with no ally. */
+  private whoTabs(): HTMLElement[] {
+    const allies = this.last?.allies ?? [];
+    if (allies.length === 0) return [];
+    const row = el('div', 'inv-who');
+    row.setAttribute('role', 'tablist');
+    row.setAttribute('aria-label', 'Whose inventory');
+    for (const [who, name, fallen] of [[null, 'You', false], ...allies.map((a) => [a.fighter, a.name, a.state.death !== undefined] as const)] as const) {
+      const button = el('button', `inv-who-tab${fallen ? ' fallen' : ''}`, name);
+      button.type = 'button';
+      button.dataset.who = who === null ? 'me' : String(who);
+      button.setAttribute('role', 'tab');
+      button.setAttribute('aria-selected', String(who === this.who));
+      row.append(button);
+    }
+    return [row];
+  }
+
+  /** An AI ally's Items tab: its slots, then the player's own belt and bag under them, to drag items between. */
+  private buildAlly(ally: AllyView, theirs: InventoryView, mine: InventoryView, upgrades: UpgradesView | null): HTMLElement[] {
+    const head = this.head(upgrades);
+    this.items = new Map();
+    const equipped = el('div', 'inv-equipped');
+    const myBelt = el('div', 'inv-mine');
+    myBelt.append(...this.section('Your belt', mine.belt));
+    equipped.append(...this.section(`${ally.name}: Weapons`, [...theirs.weapons, theirs.throwable]), ...this.section('Relics', theirs.relics), ...this.section('Belt', theirs.belt), myBelt);
+    const carried = el('div', 'inv-carried');
+    const myBag = el('div', 'inv-mine');
+    myBag.append(...this.bag('Your bag', mine.bag));
+    const bins = el('div', 'inv-bins');
+    bins.append(this.bin('drop', 'Drop', 'onto the floor'), this.bin('destroy', 'Destroy', `for ${mine.destroyXp[0]}+ XP`));
+    carried.append(...this.bag(`${ally.name}: Bag`, theirs.bag), myBag, bins, el('div', 'inv-combine-why inv-ally-why'));
+    const body = el('div', 'inv-body');
+    body.append(equipped, carried);
+    this.fresh = null;
+    const help = el('p', 'inv-help', 'Drag items between your bag and theirs, or straight to a slot that takes them · they drink their own potions when hurt, and change nothing else · right-click a Weapon of theirs to put it in their hand · I close');
+    return [...head, el('p', 'inv-status', theirs.lock ?? ''), body, help];
+  }
+
+  /** A bag under its title, with how full it is. */
+  private bag(title: string, slots: readonly SlotView[]): HTMLElement[] {
+    const bag = el('div', 'inv-bag');
+    bag.append(...slots.map((s) => this.slot(s)));
+    return [el('h3', 'inv-section', `${title} · ${slots.filter((s) => s.item).length} / ${slots.length}`), bag];
   }
 
   /** The Upgrades tab: the balance, why every Buy is greyed (when one reason greys them all), and a row per Upgrade. */
@@ -421,7 +510,7 @@ export class InventoryScreen {
     if (!view) return this.head(null);
     const list = el('div', 'inv-upgrades');
     list.append(...view.rows.map((r) => this.upgradeRow(r, view.lock)));
-    const help = el('p', 'inv-help', 'XP is earned by every kill, shared by the party; each Player spends their own at a Rest fire. I close');
+    const help = el('p', 'inv-help', this.who === null ? 'XP is earned by every kill, shared by the party; each Player spends their own at a Rest fire. I close' : 'Their Upgrades cost your own XP, and are lost with a freed prisoner who falls. You or they must be at a Rest fire. I close');
     return [...this.head(view), el('p', 'inv-xp', `${view.balance} XP`), el('p', 'inv-status', view.lock ?? ''), list, help];
   }
 
@@ -436,7 +525,7 @@ export class InventoryScreen {
     text.append(name, el('span', 'inv-words', `${r.words} per rank`), el('span', 'inv-next', r.next));
     // A maxed row's button says so; a reason every row shares is on the status line.
     if (r.buy.reason && r.buy.reason !== lock && !r.maxed) text.append(el('span', 'inv-note', r.buy.reason));
-    const buy = this.control('inv-buy', r.buy, () => this.onBuy(r.index));
+    const buy = this.control('inv-buy', r.buy, () => (this.who === null ? this.onBuy(r.index) : this.onBuy(r.index, this.who)));
     buy.textContent = r.maxed ? 'Maxed' : 'Buy';
     if (r.cost !== null) buy.append(el('small', '', `${r.cost} XP`));
     buy.title = r.buy.available ? `Buy the next rank for ${r.cost} XP` : (r.buy.reason ?? '');
@@ -456,9 +545,7 @@ export class InventoryScreen {
       ...this.section('Belt', view.belt),
     );
     const carried = el('div', 'inv-carried');
-    const bag = el('div', 'inv-bag');
-    bag.append(...view.bag.map((s) => this.slot(s)));
-    carried.append(el('h3', 'inv-section', `Bag · ${view.bag.filter((s) => s.item).length} / ${view.bag.length}`), bag);
+    carried.append(...this.bag('Bag', view.bag));
     // Outside a Run (a plain inventory) nothing is dropped, destroyed or combined.
     if (!view.plain) {
       const bins = el('div', 'inv-bins');
@@ -486,6 +573,7 @@ export class InventoryScreen {
     const slot = el('div', `inv-slot${item ? ' filled inv-item' : ''}${!item && placeholder ? ' placeholder' : ''}${item?.marked ? ' marked' : ''}`);
     slot.dataset.kind = ref.kind;
     slot.dataset.slot = String(ref.slot);
+    if (ref.of !== undefined) slot.dataset.of = String(ref.of);
     if (shown) {
       const key = refKey(ref);
       this.items.set(key, shown);
@@ -530,7 +618,7 @@ export class InventoryScreen {
     // (A Combine slot is not a place target: `combineSlotAt` finds it.)
     const bin = node.dataset.bin;
     if (bin === 'drop' || bin === 'destroy') return { target: bin, node };
-    return { target: { kind: node.dataset.kind as InventoryRef['kind'], slot: Number(node.dataset.slot) }, node };
+    return { target: refOf(node), node };
   }
 
   private mouseDown(e: MouseEvent): void {
@@ -540,18 +628,25 @@ export class InventoryScreen {
     const item = key ? this.items.get(key) : undefined;
     if (!node || !item) return;
     e.preventDefault();
-    this.press = { ref: { kind: node.dataset.kind as InventoryRef['kind'], slot: Number(node.dataset.slot) }, item, x: e.clientX, y: e.clientY, ghost: null };
+    this.press = { ref: refOf(node), item, x: e.clientX, y: e.clientY, ghost: null };
   }
 
-  /** A right-click: no browser menu over the panel; on a Consumable in the belt or the bag, its use. */
+  /** A right-click: no browser menu over the panel; on a Consumable in the belt or the bag, its use; on a Weapon in an ally's Weapon slot, it takes that in hand. */
   private rightClick(e: MouseEvent): void {
     e.preventDefault();
     if (this.press?.ghost || this.forge) return;
     const node = (e.target as Element).closest<HTMLElement>('.inv-slot.filled');
-    const kind = node?.dataset.kind;
-    const item = node?.dataset.tip ? this.items.get(node.dataset.tip) : undefined;
-    if (!node || (kind !== 'belt' && kind !== 'bag') || item?.kind !== 'consumable') return;
-    this.onUse({ kind, slot: Number(node.dataset.slot) });
+    if (!node) return;
+    const ref = refOf(node);
+    const item = node.dataset.tip ? this.items.get(node.dataset.tip) : undefined;
+    const { of } = ref;
+    if (of !== undefined && ref.kind === 'weapon' && item && !item.marked) {
+      this.wait(item, () => {
+        const ally = this.last?.allies.find((a) => a.fighter === of);
+        return ally !== undefined && inventoryLock(ally.state, ally.delver, [ref], true) === null;
+      }, () => this.onAllyWield(ref.slot, of));
+    }
+    if ((ref.kind === 'belt' || ref.kind === 'bag') && item?.kind === 'consumable') this.onUse(ref);
   }
 
   private mouseMove(e: MouseEvent): void {
@@ -593,13 +688,15 @@ export class InventoryScreen {
     } else if (press.ghost) {
       const at = this.targetAt(e.clientX, e.clientY);
       const place: InventoryPlace | null = at ? { from: press.ref, to: at.target } : null;
-      const back = place && typeof place.to !== 'string' && place.to.kind === place.from.kind && place.to.slot === place.from.slot;
+      const back = place && typeof place.to !== 'string' && refKey(place.to) === refKey(place.from);
       if (place && !back && this.allowed(place)) {
         this.sound(place.to === 'drop' ? 'drop' : place.to === 'destroy' ? 'destroy' : 'place', this.itemSound(press.item));
         this.onPlace(place);
+      } else if (place && !back && this.waits(place)) {
+        this.wait(press.item, () => this.allowed(place), () => this.onPlace(place));
       } else if (place && !back) {
         this.sound('error');
-        const why = this.last && placeRefusal(this.last.fighter, this.last.tuning, this.last.delver, place);
+        const why = this.last && placeForRefusal(this.last, this.last.tuning, place);
         if (why) this.say(why);
       }
       // Let go over nothing, or its own slot: it goes back, set down where it was.
@@ -608,9 +705,36 @@ export class InventoryScreen {
     this.endDrag();
   }
 
-  /** Whether the Simulation would act on `place` now (`canPlace`). */
+  /** Whether the Simulation would act on `place` now (`canPlaceFor`). */
   private allowed(place: InventoryPlace): boolean {
-    return this.last !== null && canPlace(this.last.fighter, this.last.tuning, this.last.delver, place);
+    return this.last !== null && canPlaceFor(this.last, this.last.tuning, place);
+  }
+
+  /** Whether `place` is refused only until a move ends (`waitsToPlace`). */
+  private waits(place: InventoryPlace): boolean {
+    return this.last !== null && waitsToPlace(this.last, this.last.tuning, place);
+  }
+
+  /** Ask for a change to an ally (`send`) as soon as it is `ready`, now if it is; one at a time, the last asked. */
+  private wait(item: ItemView, ready: () => boolean, send: () => void): void {
+    this.waiting = { item, until: performance.now() + WAIT_MS, ready, send };
+    this.sendWaiting();
+    if (this.waiting) this.say('Waiting for the move to end…');
+  }
+
+  /** Send what waits once it may be, or give it up when it has waited too long. */
+  private sendWaiting(): void {
+    const w = this.waiting;
+    if (!w) return;
+    if (w.ready()) {
+      this.waiting = null;
+      this.sound('place', this.itemSound(w.item));
+      w.send();
+    } else if (performance.now() > w.until) {
+      this.waiting = null;
+      this.sound('error');
+      this.say('It never stood still: try again after the fight');
+    }
   }
 
   /** Light the slots and bins the dragged item may go to, dim the rest, and say what destroying it gives. */
@@ -619,10 +743,10 @@ export class InventoryScreen {
     if (!press) return;
     for (const node of this.panel.querySelectorAll<HTMLElement>('.inv-slot, .inv-bin')) {
       const bin = node.dataset.bin;
-      const to: InventoryTarget = bin === 'drop' || bin === 'destroy' ? bin : { kind: node.dataset.kind as InventoryRef['kind'], slot: Number(node.dataset.slot) };
-      const source = typeof to !== 'string' && to.kind === press.ref.kind && to.slot === press.ref.slot;
+      const to: InventoryTarget = bin === 'drop' || bin === 'destroy' ? bin : refOf(node);
+      const source = typeof to !== 'string' && refKey(to) === refKey(press.ref);
       node.classList.toggle('source', source);
-      const ok = !source && this.allowed({ from: press.ref, to });
+      const ok = !source && (this.allowed({ from: press.ref, to }) || this.waits({ from: press.ref, to }));
       node.classList.toggle('can-drop', ok);
       node.classList.toggle('no-drop', !ok && !source);
       if (bin === 'destroy' && this.last) {
@@ -950,4 +1074,7 @@ export class InventoryScreen {
   }}
 
 /** A slot's key in `InventoryScreen.items`. */
-const refKey = (ref: InventoryRef): string => `${ref.kind}:${ref.slot}`;
+const refKey = (ref: InventoryRef): string => `${ref.of === undefined ? '' : `${ref.of}:`}${ref.kind}:${ref.slot}`;
+
+/** The slot a `.inv-slot` node draws. */
+const refOf = ({ dataset }: HTMLElement): InventoryRef => ({ kind: dataset.kind as InventoryRef['kind'], slot: Number(dataset.slot), ...(dataset.of !== undefined && { of: Number(dataset.of) }) });

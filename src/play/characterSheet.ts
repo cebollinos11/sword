@@ -46,7 +46,7 @@ const factor = (n: number): string => `×${Number(n.toFixed(2))}`;
 const percent = (f: number): string => `${f >= 1 ? '+' : '-'}${Math.round(Math.abs(f - 1) * 100)}%`;
 
 /**
- * Every source of `inv`'s Mods, in `inventoryMods`'s order: the equipped Relics in slot order, the wielded Weapon's own effects, its enchantments, its
+ * Every source of `inv`'s Mods, in `inventoryMods`'s order: a Companion's by birth, the equipped Relics in slot order, the wielded Weapon's own effects, its enchantments, its
  * Grade damage, the Throwable's Grade damage, then each Upgrade bought (one source per Upgrade, so the sheet names it). A source that changes nothing is left out.
  * The Weapon's own effects and its Grade damage carry one label, the Weapon's name and Grade ("Longsword +7"), so the sheet shows them as one item.
  * None for a plain inventory (ADR 0042).
@@ -60,6 +60,8 @@ export function modSources(tuning: Pick<TuningData, 'relics' | 'dungeon' | 'weap
   const weaponLabel = weapon ? labelOf(weapon.name, weapon.grade) : '';
   const throwable = inv.throwable;
   const sources: ModSource[] = [
+    // A Companion's own (docs/plans/ally-inventory.md): only what it changes.
+    ...(inv.born ? [{ label: 'Its own nature', effects: Object.fromEntries(Object.entries(inv.born.mods).filter(([key, v]) => !unchanged(key as RelicEffect, v))) as RelicEffects }] : []),
     ...equippedRelics(inv).map((item) => ({ label: labelOf(item.name, item.grade), effects: relic(item) })),
     ...(weapon
       ? [

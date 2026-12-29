@@ -14,12 +14,12 @@ import { runSeed } from './dungeon';
 import { hashValue } from './hash';
 import { IDLE_INTENT } from './intent';
 import { createMatch, stepMatch, takeOverFighter, type MatchState } from './match';
-import { storedMods } from './mods';
+import { NO_MODS, storedMods } from './mods';
 import { stairsCounters } from './party';
 import { restore, snapshot } from './snapshot';
 import type { CrowdState } from './crowd';
 import type { FighterState } from './state';
-import { CELL_KEY } from './inventory';
+import { CELL_KEY, inventoryMods } from './inventory';
 import { holdsKey } from './delverKeys';
 
 const tuning: TuningData = onlyPrisoner(flatFloors(loadTuningData()));
@@ -101,7 +101,9 @@ describe('the Prisoner (prisonerTroop)', () => {
       const f = companionFighter(t, start().arena, k, { position: { x: 0, z: 0 }, y: 0, facing: 1 });
       expect([f.team, f.weapon, f.hp, f.maxHp, f.facing]).toEqual([0, troop.weapon, COMPANION_HP, COMPANION_HP, 1]);
       expect(f.size).toEqual(storedSize(troopSize(troop)));
-      expect(f.mods ?? {}).toEqual(f.mods === undefined ? {} : storedMods({ ...troopMods(t, troop), maxHp: 0 }));
+      // Its Troop's Mods by birth, then what its Weapon gives, as anyone's (docs/plans/ally-inventory.md).
+      expect(f.inventory!.born).toEqual({ maxHp: COMPANION_HP, mods: storedMods({ ...troopMods(t, troop), maxHp: 0 }) });
+      expect(f.mods ?? NO_MODS).toEqual(storedMods(inventoryMods(t, f.inventory!)));
       expect(companionFighter(t, start().arena, k, { position: { x: 0, z: 0 }, y: 0, facing: 1 }, 40).hp).toBe(40);
     }
   });
@@ -109,7 +111,7 @@ describe('the Prisoner (prisonerTroop)', () => {
   it('makes the Companion of an unarmed Troop one with no Weapon', () => {
     const t = arenaTuning(tuning, start().arena);
     const k = floorTroops(t.delver).troops.findIndex((x) => x.unarmed);
-    expect(companionFighter(t, start().arena, k, { position: { x: 0, z: 0 }, y: 0, facing: 1 })).toMatchObject({ noWeapon: true, sheathed: true });
+    expect(companionFighter(t, start().arena, k, { position: { x: 0, z: 0 }, y: 0, facing: 1 })).toMatchObject({ sheathed: true, inventory: { weapons: [] } });
   });
 
   it('faces out of its cage, away from the wall it stands against', () => {

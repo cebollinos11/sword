@@ -131,7 +131,7 @@ describe('the HUD\'s XP (docs/plans/delver-xp.md, Stage 3)', { timeout: 60_000 }
     const m = at(500, 0, { Strength: 2 });
     expect(xpBalance(m, t, 0)).toBe(240);
     expect(xpBalance(m, t, 1)).toBe(500);
-    // An AI ally has no inventory: no XP of its own.
+    // An AI ally: no XP of its own, though it holds an inventory.
     expect(xpBalance(m, t, 2)).toBeUndefined();
     expect(delverScore(t.delver, 1, 3, xpBalance(m, t, 0))).toMatch(/· 240 XP$/);
   });

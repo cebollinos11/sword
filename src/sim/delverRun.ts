@@ -42,6 +42,7 @@ import { countTraitorKills, freshTraitors, heldSoldiers, reservedSlots, stepTrai
 import { cageDrops, cageExit, companionFighter, companionSlot, companionStands, prisonerTroop, type CageState, type CompanionState } from './delverPrisoner';
 import { aiTakeKeys, atCage, dropFallenKeys, keyHolderAt, keyPickup, spendKey } from './delverKeys';
 import { CELL_KEY, EXIT_KEY } from './inventory';
+import { dropAll, manageAllies, managesAlly } from './allyItems';
 import { dropSpots } from './delverLoot';
 
 /** One fire of the current Floor (`plan.markers.fires` order): whether its revive is spent (only by reviving someone), and which Fighters took its heal (the Players', the AI allies', the Companion's). */
@@ -213,9 +214,10 @@ export function countStats(stats: readonly RunStats[], sim: readonly SimEvent[],
  * Why Player Fighter `i` may not buy a rank of Upgrade `k` now (docs/plans/delver-xp.md, How it works 4), or null when it may: `phase` the Run is not Exploring;
  * `player` it is not a present Player's (an AI ally, an away Player, a traitor); `upgrade` no such Upgrade; `busy` it may not change its inventory (fighting, in the
  * air or fallen: `canChangeInventory`); `fire` it stands within `delver.fireRadius` of none of the Floor's fires; `maxed` the Upgrade is at its max rank; `xp` its
- * balance (the Run's XP less `xpSpent`) is short of the next rank's cost. Checked in that order. Pure: the inventory screen greys its Buy buttons by it.
+ * balance (the Run's XP less `xpSpent`) is short of the next rank's cost. For an AI ally `who` (docs/plans/ally-inventory.md), the rank, the slots and `busy` are the
+ * ally's, the XP the Player's, either may stand at the fire, and `ally` says it is not one the Player may manage now (`managesAlly`: it, or the Player, has fallen). Checked in that order. Pure: the inventory screen greys its Buy buttons by it.
  */
-export type BuyRefusal = 'phase' | 'player' | 'upgrade' | 'busy' | 'fire' | 'maxed' | 'xp';
+export type BuyRefusal = 'phase' | 'player' | 'ally' | 'upgrade' | 'busy' | 'fire' | 'maxed' | 'xp';
 export function buyRefusal(
   tuning: Pick<TuningData, 'upgrades' | 'delver'>,
   config: Pick<MatchConfig, 'teams' | 'humans' | 'players'>,
@@ -224,17 +226,21 @@ export function buyRefusal(
   fighters: readonly FighterState[],
   i: number,
   k: number,
+  who = i,
 ): BuyRefusal | null {
   if (run.phase !== 'Exploring') return 'phase';
-  const f = fighters[i];
-  if (!f?.inventory || !presentPlayers(config, run.away).includes(i)) return 'player';
+  const payer = fighters[i];
+  if (!payer?.inventory || !presentPlayers(config, run.away).includes(i)) return 'player';
+  if (who !== i && !managesAlly(config, fighters, i, who, run.away)) return 'ally';
+  const f = fighters[who]!;
+  const held = f.inventory!;
   const upgrade = Number.isInteger(k) ? tuning.upgrades.upgrades[k] : undefined;
   if (!upgrade) return 'upgrade';
   if (!canChangeInventory(f)) return 'busy';
-  if (!plan.markers.fires.some((fire) => standsWithin({ x: fire.x, y: fire.y, z: fire.z }, tuning.delver.fireRadius, f))) return 'fire';
-  const rank = upgradeRank(f.inventory, k);
+  if (fireAt(plan, f, tuning.delver.fireRadius) < 0 && fireAt(plan, payer, tuning.delver.fireRadius) < 0) return 'fire';
+  const rank = upgradeRank(held, k);
   if (rank >= upgrade.costs.length) return 'maxed';
-  if (run.xp - xpSpent(tuning, f.inventory) < upgrade.costs[rank]!) return 'xp';
+  if (run.xp - xpSpent(tuning, payer.inventory) < upgrade.costs[rank]!) return 'xp';
   return null;
 }
 
@@ -272,7 +278,7 @@ const refilled = (f: FighterState, tuning: TuningData): FighterState => ({ ...f,
  * A Delver Run's Duel on Floor `floor`: the party (`config.teams`, all Team 0) in slots 0 to k - 1, the k-th at the Entrance's k-th spawn facing
  * into its Passage, then the Fighter Pool's other slots unbound (`bubble.poolSize` in all), and the Floor's Crowd of Warbands deployed at its posts
  * and loops (`deployWarbands`, sized by the party, `config.teams`: its Players and AI allies). Team 0 keeps its HP, Inventory and Mods from `previous` (the Floor before; null for the first:
- * full HP, a Player holding `startingInventory` and the dev `relics`), a fallen Fighter back at `dungeon.revive` of its max HP: taking the Stairs
+ * full HP, each holding `startingInventory`, a Player its potion and the dev `relics` too), a fallen Fighter back at `dungeon.revive` of its max HP: taking the Stairs
  * revives the fallen, and nobody is healed. Pure.
  */
 export function floorDuel(tuning: TuningData, config: MatchConfig, floor: number, previous: SimState | null, rng: SimState['rng'], relics: readonly string[] = []): SimState {
@@ -291,16 +297,16 @@ export function floorDuel(tuning: TuningData, config: MatchConfig, floor: number
   const starting = [...(consumableOf(tuning, STARTING_CONSUMABLE) ? [STARTING_CONSUMABLE] : []), ...relics];
   const inventories = config.teams.map((_, i) => {
     const held = previous?.fighters[i]?.inventory;
-    return held ?? (players.includes(i) ? withStartingRelics(startingInventory(config.weapons[i]!), starting, tuning) : undefined);
+    // An AI ally starts with its Weapon alone, a Player with its potion too.
+    return held ?? withStartingRelics(startingInventory(config.weapons[i]!), players.includes(i) ? starting : [], tuning);
   });
-  const weapons = config.weapons.map((w, i) => (inventories[i] ? (wieldedWeapon(inventories[i]!) ?? previous?.fighters[i]?.weapon ?? w) : w));
+  const weapons = config.weapons.map((w, i) => wieldedWeapon(inventories[i]!) ?? previous?.fighters[i]?.weapon ?? w);
   const base = createInitialState(t, 0, placements, weapons, config.teams, arena, config.sizes);
   const { revive } = tuning.dungeon;
   const fighters = base.fighters.map((f, i) => {
     const before = previous?.fighters[i];
-    const inventory = inventories[i];
     // A new Floor refills the equipped Throwable's count (docs/plans/throwables.md, Stage 5).
-    const armed = inventory ? refilled(holdInventory(f, inventory, tuning), tuning) : setMods(f, NO_MODS, tuning.fighter.maxHp);
+    const armed = refilled(holdInventory(f, inventories[i]!, tuning), tuning);
     if (!before) return { ...armed, hp: armed.maxHp };
     return { ...armed, hp: inDuel(before) ? Math.min(armed.maxHp, before.hp) : revive * armed.maxHp };
   });
@@ -316,7 +322,7 @@ export function floorDuel(tuning: TuningData, config: MatchConfig, floor: number
   if (companion && companionStands(previous.fighters[slot])) {
     const k = config.teams.length;
     const spot = spawns[k] ?? { x: spawns.reduce((a, p) => a + p.x, 0) / spawns.length, y: spawns[0]!.y, z: spawns.reduce((a, p) => a + p.z, 0) / spawns.length };
-    all[slot] = companionFighter(t, arena, companion.troop, { position: { x: spot.x, z: spot.z }, y: spot.y, facing }, previous.fighters[slot]!.hp);
+    all[slot] = companionFighter(t, arena, companion.troop, { position: { x: spot.x, z: spot.z }, y: spot.y, facing }, previous.fighters[slot]!.hp, previous.fighters[slot]!.inventory);
   }
   return { ...base, rng, fighters: all, crowd, delver: { floor, phase: 'Exploring', pickups: [], ...(away === undefined ? {} : { away }), ...(companion && all[slot] !== unbound ? { companion } : {}) } };
 }
@@ -443,7 +449,7 @@ export function reviveFit(plan: FloorPlan, x: number, z: number): (at: { readonl
 /**
  * The Consumables used this Tick (docs/plans/delver.md, Stage 10): each Fighter with an inventory whose Intent has `use`, in index order, that still fights
  * and lives (`canUseConsumable`: in any Action, in the air too), uses the Consumable in that belt or bag slot: its effect at once, the item gone from the slot (but a potion with HP left),
- * and `ItemUsed`. A use that would do nothing is refused and keeps the item: a Health Potion at full HP, a Map on a Floor all revealed, a Resurrection Stone
+ * and `ItemUsed`. A Player's `use` that names an AI ally's slot (`InventoryRef.of`) is that ally's use (`managesAlly`). A use that would do nothing is refused and keeps the item: a Health Potion at full HP, a Map on a Floor all revealed, a Resurrection Stone
  * with no Team 0 Fighter fallen. `heal` drinks what its user is missing (rounded up to whole HP), up to what the potion holds (`consumableHp`): the rest stays in the slot, at
  * its HP left (docs/plans/potion-tiers.md); `revealFloor` reveals the whole Floor for the party (`fullReveal`);
  * `reviveFallen` brings every fallen Team 0 Fighter back round its user at `dungeon.revive` of max HP, each kept inside its user's Hall rect or Passage
@@ -451,7 +457,7 @@ export function reviveFit(plan: FloorPlan, x: number, z: number): (at: { readonl
  */
 export function useConsumables(
   duel: SimState,
-  party: number,
+  config: Pick<MatchConfig, 'teams' | 'humans' | 'players'>,
   run: RunState,
   intents: readonly Intent[],
   t: TuningData,
@@ -460,8 +466,12 @@ export function useConsumables(
   events: MatchEvent[],
 ): { readonly duel: SimState; readonly run: RunState } {
   let next = run;
-  for (let i = 0; i < duel.fighters.length; i++) {
-    const ref = intents[i]?.use;
+  const party = config.teams.length;
+  for (let by = 0; by < duel.fighters.length; by++) {
+    const ref = intents[by]?.use;
+    // An ally's (docs/plans/ally-inventory.md): the ally is its user, as if it had asked.
+    if (ref?.of !== undefined && !managesAlly(config, duel.fighters, by, ref.of, run.away)) continue;
+    const i = ref?.of ?? by;
     const f = duel.fighters[i]!;
     if (ref === undefined || !f.inventory || !canUseConsumable(f)) continue;
     const spent = spendConsumable(f.inventory, ref, t);
@@ -740,7 +750,7 @@ interface ExploredFloor {
   readonly arena: ReturnType<typeof arenaOf>;
 }
 
-/** An Exploring Tick after the Floor's step, in order: the Reveal, the Warbands wiped, the fallen's Keys, the cage, the items, the Stairs' lock, the fires, the Stairs. */
+/** An Exploring Tick after the Floor's step, in order: the Reveal, the Warbands wiped, the fallen's Keys and a fallen Companion's gear, the cage, the items, the Stairs' lock, the fires, the Stairs. */
 function explore(s: DelverStep): void {
   const floor = floorOf(s.tuning, s.duel.arena)!;
   const { plan } = floor;
@@ -749,6 +759,7 @@ function explore(s: DelverStep): void {
   const at: ExploredFloor = { floor, plan, t, arena: arenaOf(t, s.duel.arena) };
   wipeWarbands(s, at);
   dropKeys(s, at);
+  dropFallenGear(s, at);
   openCage(s, at);
   useItems(s, at);
   unlockStairs(s, at);
@@ -814,6 +825,21 @@ function dropKeys(s: DelverStep, { plan, t, arena }: ExploredFloor): void {
   if (dropped.pickups === s.next.pickups) return;
   s.duel = { ...s.duel, fighters: dropped.fighters };
   s.next = { ...s.next, pickups: dropped.pickups };
+}
+
+/**
+ * A Companion that fell leaves all it held where it fell (docs/plans/ally-inventory.md), for any Player: it is never revived. After its Keys, before the
+ * Tick's taking. (One that falls as the party takes the Stairs leaves it behind.) Any other fallen Fighter keeps its inventory.
+ */
+function dropFallenGear(s: DelverStep, { plan, t, arena }: ExploredFloor): void {
+  const slot = companionSlot(s.config);
+  const f = s.duel.fighters[slot];
+  if (!f || f.team !== 0 || f.death === undefined) return;
+  const laid = dropAll(f, s.next.pickups.length, plan, arena, t);
+  if (!laid) return;
+  s.duel = { ...s.duel, fighters: s.duel.fighters.map((g, i) => (i === slot ? laid.fighter : g)) };
+  s.next = { ...s.next, pickups: [...s.next.pickups, ...laid.pickups] };
+  for (const { kind, item, at } of laid.pickups) s.events.push({ type: 'ItemDropped', fighter: slot, kind, item, at });
 }
 
 /**
@@ -888,6 +914,19 @@ function useItems(s: DelverStep, { plan, t, arena }: ExploredFloor): void {
       }
     }),
   };
+  // The Players' moves in and out of their AI allies' inventories.
+  s.duel = {
+    ...s.duel,
+    fighters: manageAllies(s.duel.fighters, intents, config, t, s.next.away, ({ fighter, dropped, destroyed }) => {
+      if (destroyed) events.push({ type: 'ItemDestroyed', fighter, ...destroyed });
+      if (dropped) {
+        const f = s.duel.fighters[fighter]!;
+        const drop = { fighter, ...dropped, at: { x: f.position.x, y: f.y, z: f.position.z } };
+        s.next = placeDrop(s.next, drop);
+        events.push({ type: 'ItemDropped', ...drop });
+      }
+    }),
+  };
   // The combines: two Items of the same name become one at the higher Grade + 1, a Weapon and a Relic enchant the Weapon or raise its socket; or, the
   // Player having missed a hammer strike (`missed`, judged on its own screen; docs/plans/item-grades.md, "Hammer strikes"), what was staked is lost.
   // Nothing is drawn.
@@ -913,15 +952,19 @@ function useItems(s: DelverStep, { plan, t, arena }: ExploredFloor): void {
   // The Upgrades (docs/plans/delver-xp.md): each `buy` at a fire, in Fighter order, after the equips and drops and before the Consumables.
   for (let i = 0; i < s.duel.fighters.length; i++) {
     const k = intents[i]?.buy;
-    if (k === undefined || buyRefusal(tuning, config, s.next, plan, s.duel.fighters, i, k) !== null) continue;
-    const f = s.duel.fighters[i]!;
+    // Its own, or an AI ally's (`buyFor`), whose rank its XP pays for.
+    const who = intents[i]?.buyFor ?? i;
+    if (k === undefined || buyRefusal(tuning, config, s.next, plan, s.duel.fighters, i, k, who) !== null) continue;
+    const f = s.duel.fighters[who]!;
     const rank = upgradeRank(f.inventory!, k);
+    const cost = tuning.upgrades.upgrades[k]!.costs[rank]!;
     const bought = buyUpgrade(f, k, t);
-    s.duel = { ...s.duel, fighters: s.duel.fighters.map((g, n) => (n === i ? bought : g)) };
-    events.push({ type: 'UpgradeBought', fighter: i, upgrade: k, rank: rank + 1, cost: tuning.upgrades.upgrades[k]!.costs[rank]! });
+    const paid = (g: FighterState): FighterState => (who === i ? g : { ...g, inventory: { ...g.inventory!, gifted: (g.inventory!.gifted ?? 0) + cost } });
+    s.duel = { ...s.duel, fighters: s.duel.fighters.map((g, n) => (n === who ? bought : n === i ? paid(g) : g)) };
+    events.push({ type: 'UpgradeBought', fighter: i, upgrade: k, rank: rank + 1, cost, ...(who === i ? {} : { of: who }) });
   }
   // The Consumables: each `use` acts at once, in Fighter order, after the equips and drops.
-  ({ duel: s.duel, run: s.next } = useConsumables(s.duel, config.teams.length, s.next, intents, t, plan, arena, events));
+  ({ duel: s.duel, run: s.next } = useConsumables(s.duel, config, s.next, intents, t, plan, arena, events));
   const took = takePickups(s.next.pickups, s.duel.fighters, config, t, s.next.away);
   if (took.taken.length > 0 || took.pickups.some((p, k) => p !== s.next.pickups[k])) {
     s.next = { ...s.next, pickups: took.pickups };

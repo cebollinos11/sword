@@ -184,6 +184,9 @@ export class LocalController implements Controller {
   private weaponSeen: string | undefined;
   /** The inventory keys pressed since the last sample (`inventoryKeys.ts`), and the inventory screen's last drag. */
   private wieldAsked: number | undefined;
+  /** The AI ally the last asked `wield` and `buy` are for (docs/plans/ally-inventory.md); undefined: the Player's own Fighter. */
+  private wieldForAsked: number | undefined;
+  private buyForAsked: number | undefined;
   /** The Troop a fallen Player in a Battle asked to come back as (`askTroop`), sent on the next Tick's Intent. */
   private troopAsked: number | undefined;
   /** The Soldier a watching Delver traitor asked to take over next (`askSoldier`), sent on the next Tick's Intent. */
@@ -298,8 +301,13 @@ export class LocalController implements Controller {
   /** 1 and 2 wield a Weapon slot, 3, 4 and 5 use a belt slot (one Intent, however long it is held). */
   private inventoryKey(code: string): void {
     const key = inventoryKey(code);
-    if (key?.wield !== undefined) this.wieldAsked = key.wield;
+    if (key?.wield !== undefined) [this.wieldAsked, this.wieldForAsked] = [key.wield, undefined];
     if (key?.use !== undefined) this.useAsked = key.use;
+  }
+
+  /** A right-click on a Weapon in AI ally `ally`'s Weapon slot `slot` on the inventory screen: it takes that one in hand (`Intent.wieldFor`), asked on one Tick. */
+  allyWield(slot: number, ally: number): void {
+    [this.wieldAsked, this.wieldForAsked] = [slot, ally];
   }
 
   /** A right-click on a Consumable on the inventory screen: its use (`Intent.use`), asked on one Tick. */
@@ -317,9 +325,9 @@ export class LocalController implements Controller {
     this.combineAsked = combine;
   }
 
-  /** A click or tap on the Upgrades tab's Buy: one rank of Upgrade `upgrade` (its index), asked on one Tick (`Intent.buy`; no key sends it). */
-  buyClick(upgrade: number): void {
-    this.buyAsked = upgrade;
+  /** A click or tap on the Upgrades tab's Buy: one rank of Upgrade `upgrade` (its index), asked on one Tick (`Intent.buy`; no key sends it): the Player's own, or AI ally `ally`'s. */
+  buyClick(upgrade: number, ally?: number): void {
+    [this.buyAsked, this.buyForAsked] = [upgrade, ally];
   }
 
   /** In a Battle, choose the Troop to come back as after a fall (an index into `battle.troops`, or -1 for whichever ally is nearest): asked on one Tick. */
@@ -372,7 +380,7 @@ export class LocalController implements Controller {
   releaseAll(): void {
     this.held.attack = this.held.block = this.held.jump = this.held.crouch = this.held.kick = this.held.throw = this.held.sheathe = this.held.special = false;
     this.moving.forward = this.moving.back = this.moving.left = this.moving.right = false;
-    this.wieldAsked = this.placeAsked = this.combineAsked = this.useAsked = this.troopAsked = this.soldierAsked = this.buyAsked = undefined;
+    this.wieldAsked = this.wieldForAsked = this.placeAsked = this.combineAsked = this.useAsked = this.troopAsked = this.soldierAsked = this.buyAsked = this.buyForAsked = undefined;
     this.wheelQueued = this.wheelFiring = null;
     this.wheelPressed = false;
     this.kickTicksLeft = 0;
@@ -491,13 +499,15 @@ export class LocalController implements Controller {
     const sheathe = this.pressed.sheathe;
     const special = this.held.special || this.pressed.special;
     const wield = this.wieldAsked;
+    const wieldFor = this.wieldForAsked;
+    const buyFor = this.buyForAsked;
     const place = this.placeAsked;
     const combine = this.combineAsked;
     const use = this.useAsked;
     const troop = this.troopAsked;
     const soldier = this.soldierAsked;
     const buy = this.buyAsked;
-    this.wieldAsked = this.placeAsked = this.combineAsked = this.useAsked = this.troopAsked = this.soldierAsked = this.buyAsked = undefined;
+    this.wieldAsked = this.wieldForAsked = this.placeAsked = this.combineAsked = this.useAsked = this.troopAsked = this.soldierAsked = this.buyAsked = this.buyForAsked = undefined;
     this.pressed.attack = false;
     this.pressed.block = false;
     this.pressed.jump = false;
@@ -515,7 +525,7 @@ export class LocalController implements Controller {
     const roll = this.moving.left !== this.moving.right;
     const face = quantiseYaw(this.yawRadians);
     const intent: Intent = { move: this.move(face), direction: this.latched, attack, block, face, pitch: quantisePitch(this.pitchRadians) };
-    return { ...intent, ...(jump && { jump }), ...(backflip && { backflip }), ...(cartwheel && { cartwheel }), ...(jumpHeld && { jumpHeld }), ...(crouch && { crouch }), ...(roll && { roll }), ...(kick && { kick }), ...(throwing && { throw: throwing }), ...(throwHeld && { throwHeld }), ...(sheathe && { sheathe }), ...(special && { special }), ...(wield !== undefined && { wield }), ...(place && { place }), ...(combine && { combine }), ...(use && { use }), ...(buy !== undefined && { buy }), ...(troop !== undefined && { troop }), ...(soldier !== undefined && { soldier }) };
+    return { ...intent, ...(jump && { jump }), ...(backflip && { backflip }), ...(cartwheel && { cartwheel }), ...(jumpHeld && { jumpHeld }), ...(crouch && { crouch }), ...(roll && { roll }), ...(kick && { kick }), ...(throwing && { throw: throwing }), ...(throwHeld && { throwHeld }), ...(sheathe && { sheathe }), ...(special && { special }), ...(wield !== undefined && { wield }), ...(wield !== undefined && wieldFor !== undefined && { wieldFor }), ...(place && { place }), ...(combine && { combine }), ...(use && { use }), ...(buy !== undefined && { buy }), ...(buy !== undefined && buyFor !== undefined && { buyFor }), ...(troop !== undefined && { troop }), ...(soldier !== undefined && { soldier }) };
   }
 
   intent(state?: SimState, fighter?: number): Intent {

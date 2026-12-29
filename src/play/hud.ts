@@ -179,11 +179,11 @@ export function delverScore(delver: DelverTuning, floor: number, floors: number,
 
 /**
  * Player Fighter `me`'s XP balance in a Delver Run (docs/plans/delver-xp.md): the party's XP (`RunState.xp`) less what it spent on Upgrades (`xpSpent`).
- * Undefined outside a Run and for a Fighter with no inventory (a traitor's), which earns and spends nothing.
+ * Undefined outside a Run, for a Fighter with no inventory (a traitor's) and for an AI ally, which earns and spends nothing.
  */
 export function xpBalance(match: MatchState, tuning: Pick<TuningData, 'upgrades'>, me: number): number | undefined {
   const inv = match.duel.fighters[me]?.inventory;
-  return match.delver && inv ? Math.max(0, match.delver.xp - xpSpent(tuning, inv)) : undefined;
+  return match.delver && inv && runPlayers(match.config).includes(me) ? Math.max(0, match.delver.xp - xpSpent(tuning, inv)) : undefined;
 }
 
 /**
@@ -256,7 +256,7 @@ export function floorFade(match: MatchState, tuning: TuningData): number {
 }
 
 /** A Fighter's short HUD label: "You", the other human Player by name, an AI by difficulty, or an AI fighting as a Delver Troop by its Variant ("Ork (Skilled)"). */
-function label(lineup: Lineup | null, fighter: number, me: number, names: readonly string[] | null | undefined): string {
+export function fighterLabel(lineup: Lineup | null, fighter: number, me: number, names: readonly string[] | null | undefined): string {
   if (fighter === me) return 'You';
   const slot = lineup?.[fighter];
   const pilot = slot?.pilot;
@@ -965,7 +965,7 @@ export class Hud {
       if (fighter === me) box.classList.add('hud-you');
       const name = document.createElement('div');
       name.className = 'hud-label';
-      name.textContent = fighter === companion ? companionLabel(match, this.matchTuning ?? this.tuning) : label(lineup, fighter, me, names);
+      name.textContent = fighter === companion ? companionLabel(match, this.matchTuning ?? this.tuning) : fighterLabel(lineup, fighter, me, names);
       const bar = document.createElement('div');
       bar.className = 'hud-bar';
       const fill = document.createElement('div');

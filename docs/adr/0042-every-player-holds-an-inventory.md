@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted (the user's rule, 2026-12-28).
+Accepted (the user's rule, 2026-12-28). In a Run, AI allies hold inventories too since ADR 0043.
 
 ## Context
 

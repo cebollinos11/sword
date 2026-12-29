@@ -1008,15 +1008,20 @@ describe('Peer message validation: a Gauntlet Run (docs/plans/delver.md)', () =>
     for (const g of [0, 1000, 2.5, -1, '3', null]) expect(parseNetMessage(resync(withGrade(g), ai)), String(g)).toBeNull();
   });
 
-  it('accepts an Intent that wields, places, uses a Consumable, buys an Upgrade, combines or chooses a Troop, refuses malformed ones, and the protocol is 102', () => {
-    expect(PROTOCOL_VERSION).toBe(102);
+  it('accepts an Intent that wields, places, uses a Consumable, buys an Upgrade, combines or chooses a Troop, refuses malformed ones, and the protocol is 103', () => {
+    expect(PROTOCOL_VERSION).toBe(103);
     const bag = { kind: 'bag', slot: 0 };
-    for (const extra of [{ wield: 1 }, { wield: 0 }, { place: { from: bag, to: { kind: 'relic', slot: 2 } } }, { place: { from: { kind: 'weapon', slot: 1 }, to: 'drop' } }, { place: { from: bag, to: 'destroy' } }, { place: { from: { kind: 'throwable', slot: 0 }, to: { kind: 'belt', slot: 1 } } }, { troop: 2 }, { troop: -1 }, { soldier: 7 }, { soldier: -1 }, { use: { kind: 'belt', slot: 1 } }, { use: bag }, { buy: 0 }, { buy: 6 }, { combine: { a: bag, b: { kind: 'relic', slot: 1 } } }, { combine: { a: bag, b: { kind: 'relic', slot: 1 }, missed: true } }, { combine: { a: bag, b: { kind: 'weapon', slot: 0 }, special: 'b' } }, { wield: 0, place: { from: bag, to: bag }, use: { kind: 'belt', slot: 0 } }]) {
+    for (const extra of [{ wield: 1 }, { wield: 0 }, { wield: 1, wieldFor: 2 }, { buy: 0, buyFor: 2 }, { use: { ...bag, of: 2 } }, { place: { from: { ...bag, of: 2 }, to: bag } }, { place: { from: bag, to: { ...bag, of: 4 } } }, { place: { from: bag, to: { kind: 'relic', slot: 2 } } }, { place: { from: { kind: 'weapon', slot: 1 }, to: 'drop' } }, { place: { from: bag, to: 'destroy' } }, { place: { from: { kind: 'throwable', slot: 0 }, to: { kind: 'belt', slot: 1 } } }, { troop: 2 }, { troop: -1 }, { soldier: 7 }, { soldier: -1 }, { use: { kind: 'belt', slot: 1 } }, { use: bag }, { buy: 0 }, { buy: 6 }, { combine: { a: bag, b: { kind: 'relic', slot: 1 } } }, { combine: { a: bag, b: { kind: 'relic', slot: 1 }, missed: true } }, { combine: { a: bag, b: { kind: 'weapon', slot: 0 }, special: 'b' } }, { wield: 0, place: { from: bag, to: bag }, use: { kind: 'belt', slot: 0 } }]) {
       const m = intents([{ ...IDLE_INTENT, ...extra }]);
       expect(parseNetMessage(m), JSON.stringify(extra)).toEqual(m);
     }
     for (const bad of [
       { wield: 'sword' },
+      { wield: 0, wieldFor: -1 },
+      { buy: 0, buyFor: 'ally' },
+      { use: { ...bag, of: -1 } },
+      { place: { from: { ...bag, of: 1.5 }, to: bag } },
+      { combine: { a: { ...bag, of: 2 }, b: { kind: 'bag', slot: 1 } } },
       { wield: null },
       { wield: -1 },
       { wield: 1.5 },
@@ -1109,10 +1114,13 @@ describe("Peer message validation: a Run's Players, Inventories, pickups and Mod
     refused(withPickups(state, [pickup(0, { kind: 'boomerang' })]), 'an unknown kind');
   });
 
-  it('refuses an inventory on a Fighter that is not a Player of the Run, and in Duels', () => {
+  it("refuses an inventory on a Fighter outside the Run's party, and in Duels", () => {
     const inventory = state.duel.fighters[0]!.inventory!;
     expect(inventory).toBeDefined();
-    refused(withFighters(state, (f, k) => (k === 1 ? { ...f, inventory } : f)), 'an AI ally');
+    // An AI ally holds one (docs/plans/ally-inventory.md); a Companion's names its own nature, a gift its cost.
+    const ally = (more: object) => withFighters(state, (f, k) => (k === 1 ? { ...f, inventory: { ...inventory, ...more } } : f));
+    for (const more of [{}, { born: { maxHp: 100, mods: storedMods(NO_MODS) } }, { gifted: 40 }]) expect(parseNetMessage(resync(ally(more))), JSON.stringify(more)).toEqual(resync(ally(more)));
+    for (const more of [{ born: { maxHp: 0, mods: storedMods(NO_MODS) } }, { born: { maxHp: 100 } }, { born: true }, { gifted: -1 }, { gifted: 'all' }]) refused(ally(more), JSON.stringify(more));
     refused(withFighters(state, (f, k) => (k === 4 ? { ...f, inventory } : f)), 'a Pool slot');
     expect(parseNetMessage(resync(withFighters(matchState(), (f, k) => (k === 0 ? { ...f, inventory } : f)))), 'a Duels Fighter').toBeNull();
   });
