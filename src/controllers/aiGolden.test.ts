@@ -12,7 +12,7 @@
  * the Block Motions as they were and `block.walkCarry` 0 they still played out as recorded.
  * And for the swings of the whole body (the same plan, Stage 7): all nine changed; with the Attack Motions as they were they still played out as recorded.
  * And for the chest Kick and the Stomp (docs/plans/kick-mechanic.md): the Kick's poses and reach changed, so every Match with a Kick in it plays on differently.
- * And for the Arming Sword's own Attacks and the raised elbow (docs/plans/animation-polish.md, Stage 8): all nine changed, as every one has an Arming Sword in it.
+ * And for the one-handed Weapons' new Attacks and the raised elbow (docs/plans/animation-polish.md, Stage 8): all nine changed, as every one has an Arming Sword in it.
  *
  * Re-record (only when the Simulation itself is meant to change, never for an AI change): RECORD_AI_GOLDEN=1 npx vitest run src/controllers/aiGolden.test.ts
  */
