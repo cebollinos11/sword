@@ -293,7 +293,7 @@ describe('Tuning Data', () => {
   it('loads the projectiles of casts, no Throwables among them, and rejects a bad one', () => {
     const t = loadTuningData();
     const knife = t.projectiles['Fan Knife']!;
-    expect(knife).toMatchObject({ damage: 12, homingCone: 12, homingRange: 12, homingTurn: 60, onHit: 'slow', slow: { factor: 0.6, ticks: 90 }, perVictim: 1, look: 'dagger' });
+    expect(knife).toMatchObject({ damage: 20, homingCone: 12, homingRange: 12, homingTurn: 60, onHit: 'slow', slow: { factor: 0.6, ticks: 90 }, perVictim: 1, look: 'dagger' });
     expect(throwableNames(t)).toEqual(['Throwing Daggers', 'Throwing Spear', 'Fuma Shuriken', 'Grappling Hook', 'Fireworks Cannon']);
     const raw = (projectiles: object) => ({ ...t, weapons: Object.values(t.weapons), motions: Object.values(t.motions), motionOverrides: {}, projectiles });
     const crescent = t.projectiles.Crescent!;

@@ -1,6 +1,6 @@
 # Specials: one for every Weapon, any for any Weapon
 
-> Since 2026-12-29 the Specials that strike are meant to kill an average enemy (60 damage), but for the Fan of Knives (36 at most to one enemy). An AI's (any Fighter without Rage) does `aiDamage` (0.5) of the numbers below: an AI's Special is free, and a Player should survive it. The effects last a Player twice as long as below (Flurry 10 s, Life Link 16, Aegis 8, Hellfire 16), and an AI as long as before (`aiSeconds` 0.5).
+> Since 2026-12-29 the Specials that strike are meant to kill an average enemy (60 damage), the Fan of Knives only if all three rounds land in full. An AI's (any Fighter without Rage) does `aiDamage` (0.5) of the numbers below: an AI's Special is free, and a Player should survive it. The effects last a Player twice as long as below (Flurry 10 s, Life Link 16, Aegis 8, Hellfire 16), and an AI as long as before (`aiSeconds` 0.5).
 
 Every Weapon gets its own Special (Q / R1, paid for with Rage: docs/plans/rage.md). Which Weapon has which is Tuning Data only, so the design can change
 without code.
@@ -242,7 +242,7 @@ Result:
   blade, which passes Walls.) A blow on the wielder on the same Tick Trades with it. Whom it throws can start Chain Knockdowns, the wielder's.
 - **Jumping it:** 42 Ticks (0.7 s) from the press to the moment. A Jump pressed 11 to 34 Ticks after the press clears it, tapped or held, with every Weapon; the last safe one is 8 Ticks before the moment. Someone who takes
   15 Ticks to react has 19 left. A panic jump in the first 10 lands too soon.
-- **The knives:** at most `perVictim` (1) of a round meets one Fighter, Hit or Blocked, so point blank a round is 12 HP, not 60, and all three 36; the rest stop at its body. 12 HP (8 until 2026-12-29), and a Slow of its own (0.6 for 1.5 s, `SlowState.factor`) that never weakens a stronger one.
+- **The knives:** at most `perVictim` (1) of a round meets one Fighter, Hit or Blocked, so point blank a round is 20 HP, not 100, and all three 60; the rest stop at its body. 20 HP (8 until 2026-12-29), and a Slow of its own (0.6 for 1.5 s, `SlowState.factor`) that never weakens a stronger one.
   Blocked as Throwing Daggers are. (No Homing at first, and one round; since then three that home a little.) No pickups, none of the Fighter's Throwables spent. Soldiers in the Crowd are hit too, with no cap.
 - **Rage earned:** none, by either's Hits or kills.
 - **Motions:** `Earthshaker` and `FanThrow` with variants per Grip, from `tools/cast-motions/gen.mjs` (the shield's from `tools/shield-motions/gen.mjs`, run after it). All nine Weapons play both; the Flail's ball is on the

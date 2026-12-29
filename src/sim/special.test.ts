@@ -205,10 +205,10 @@ describe("an AI's Specials (no Rage meter)", () => {
     expect(lost(name, weapon, false, 200, distance)).toBeCloseTo(60 * tuning.specials.aiDamage!, 5);
   });
 
-  // The Fan of Knives does less than the rest: one knife a round meets the same Fighter (`perVictim`), three in all.
+  // The Fan of Knives does 60 only if all its knives land in full: one knife a round meets the same Fighter (`perVictim`), three in all.
   it.each([
     ['Whirlwind', 'Quarterstaff', 1.6, 60],
-    ['Fan of Knives', 'Dagger', 2.5, 20],
+    ['Fan of Knives', 'Dagger', 2.5, 40],
   ] as const)('%s wounds an enemy from a Player (the Whirlwind kills an average one), and does half of it from an AI', (name, weapon, distance, least) => {
     const whole = lost(name, weapon, true, 200, distance, 90);
     expect(whole).toBeGreaterThanOrEqual(least);

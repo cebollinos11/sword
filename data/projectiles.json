@@ -8,7 +8,7 @@
     "homingTurn": 60,
     "radius": 0.04,
     "maxTicks": 90,
-    "damage": 12,
+    "damage": 20,
     "blockImpact": 0.3,
     "onHit": "slow",
     "slow": { "factor": 0.6, "ticks": 90 },
