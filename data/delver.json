@@ -19,6 +19,7 @@
   "doors": { "percent": { "boss": 100, "prize": 100, "rest": 100, "plain": 70 }, "openSeconds": 0.3, "holdSeconds": 3, "near": 2.5, "fight": 6 },
   "elitePosts": 1,
   "postFill": 75,
+  "stairsGuard": true,
   "patrolFill": 100,
   "perPlayerSoldiers": 1,
   "easyPerPlayerSoldiers": 0.5,

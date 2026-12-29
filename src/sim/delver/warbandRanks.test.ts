@@ -228,7 +228,8 @@ describe('the Boss Warband', { timeout: TIMEOUT }, () => {
       expect(homes.posts[boss.markers.posts.length]).toMatchObject({ x: boss.markers.boss!.x, z: boss.markers.boss!.z });
       const plain = deal(seed, 2).plan;
       expect(plain.markers.boss).toBeUndefined();
-      expect(warbandHomes(plain).posts).toHaveLength(plain.markers.posts.length);
+      // Its last post is the Stairs' (`stairsPost`).
+      expect(warbandHomes(plain).posts).toHaveLength(plain.markers.posts.length + 1);
     }
   });
 });

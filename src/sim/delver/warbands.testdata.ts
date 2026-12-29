@@ -5,7 +5,7 @@ import { floorTuningOf, isBossFloor, tierOf } from './troops';
 import type { CrowdState } from '../crowd';
 import { deployWarbands } from './warbands';
 import { floorArenaName, floorOf } from './world';
-import { fullFloors, noPrisoners } from './flat.testdata';
+import { fullFloors, noPrisoners, noStairsGuard } from './flat.testdata';
 
 /**
  * What the Warband tests share (`warbands.test.ts`, `warbandRanks.test.ts`, `warbandPrisoner.test.ts`): the Tuning they run on and `deal`, which
@@ -14,8 +14,8 @@ import { fullFloors, noPrisoners } from './flat.testdata';
  */
 
 // Full-length Floors (`fullFloors`, issue #135's tierRooms off): the cases are written against 20-Hall Floors.
-/** With no Prisoner Hall (`noPrisoners`), so the cage's guard joins no Crowd but the cases that force one (`onlyPrisoner`). */
-export const tuning = noPrisoners(fullFloors(loadTuningData()));
+/** With no Prisoner Hall (`noPrisoners`), so the cage's guard joins no Crowd but the cases that force one (`onlyPrisoner`), and no guard at the Stairs (`warbandStairs.test.ts` puts it back). */
+export const tuning = noStairsGuard(noPrisoners(fullFloors(loadTuningData())));
 export const SEEDS = [1, 7, 42];
 export const TIMEOUT = 120_000;
 /** The bundled Tuning with no elite posts: the Stage 3 tests that pin one Warband's Soldiers or HP to its template run on it. */

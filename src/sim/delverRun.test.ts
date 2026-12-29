@@ -20,9 +20,9 @@ import { createMatch, stairsTicksNeeded, MAX_TEAM_SIZE, stepMatch, takeOverFight
 import { IDLE_INTENT, type Intent } from './intent';
 import { addItem, gradeOneItem, holdInventory, type Inventory, type Item, inventoryMods, startingInventory, useInventory, withStartingRelics, wieldedWeapon } from './inventory';
 import type { FighterState } from './state';
-import { flatFloors, noSetPieces } from './delver/flat.testdata';
+import { flatFloors, noSetPieces, noStairsGuard } from './delver/flat.testdata';
 
-const base = flatFloors(loadTuningData());
+const base = noStairsGuard(flatFloors(loadTuningData()));
 /** `t` with every tier's Boss removed: its last Floor is an ordinary Floor, whose Stairs are the Victory. */
 const noBosses = (t: TuningData): TuningData => ({ ...t, delver: { ...t.delver, warbands: t.delver.warbands.map(({ boss: _b, ...tier }) => tier) } });
 /** A short Run: one tier of three Floors, with Warbands (the Tuning Data's own). */

@@ -240,7 +240,8 @@ describe('warbandHomes', { timeout: TIMEOUT }, () => {
     const { plan } = deal(7, 1);
     const homes = warbandHomes(plan);
     expect(warbandHomes(plan)).toBe(homes);
-    expect(homes.posts).toHaveLength(plan.markers.posts.length);
+    // Every post, then the Stairs'.
+    expect(homes.posts).toHaveLength(plan.markers.posts.length + 1);
     expect(homes.patrols.map((p) => p.length)).toEqual(plan.markers.patrols.map((p) => p.points.length));
   });
 

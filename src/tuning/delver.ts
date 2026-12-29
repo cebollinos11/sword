@@ -506,6 +506,8 @@ export interface DelverTuning {
   readonly arrive: number;
   /** The share (whole percent, 0 to 100) of a Floor's posts that hold a guard. */
   readonly postFill: number;
+  /** Whether a plain guard Warband always holds the Stairs of every Floor that is no Boss Floor, over `postFill` (at `postFill` 0 there is none). Absent: false. */
+  readonly stairsGuard?: boolean;
   /** How many of a Floor's filled posts hold an elite Warband (whole, >= 0). */
   readonly elitePosts: number;
   /** The share (whole percent, 0 to 100) of a Floor's patrol loops that hold a patrol. */
@@ -1036,7 +1038,9 @@ function parseFill(root: Record<string, unknown>, tiers: number, battle: Pick<Ba
     if (typeof h !== 'number' || !Number.isFinite(h) || h <= 0) fail(`delver.tierHp[${i}]`, 'a positive number', h);
     return h;
   });
-  return { postFill, patrolFill, elitePosts, perPlayerSoldiers, easyPerPlayerSoldiers, attackSlots, tierHp };
+  if (root.stairsGuard !== undefined && typeof root.stairsGuard !== 'boolean') fail('delver.stairsGuard', 'true or false', root.stairsGuard);
+  const stairsGuard = root.stairsGuard === true ? { stairsGuard: true } : {};
+  return { postFill, patrolFill, ...stairsGuard, elitePosts, perPlayerSoldiers, easyPerPlayerSoldiers, attackSlots, tierHp };
 }
 
 /** The Troops (Prefabs), how a Floor draws them, and each tier's Warband templates, checked against each other. */

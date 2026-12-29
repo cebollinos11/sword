@@ -15,9 +15,9 @@ import { createMatch, stairsTicksNeeded, stepMatch, takeOverFighter, type MatchS
 import { restore, snapshot } from './snapshot';
 import type { FighterState } from './state';
 import { BOSS, CHASE, ELITE, GUARD, PATROL } from './warband';
-import { flatFloors, flatHalls } from './delver/flat.testdata';
+import { flatFloors, flatHalls, noStairsGuard } from './delver/flat.testdata';
 
-const base = flatFloors(loadTuningData());
+const base = noStairsGuard(flatFloors(loadTuningData()));
 /** Three Floors, one a tier (so Floor 1 is tier 1, Floor 2 tier 2, Floor 3 tier 3), with Warbands at the Tuning Data's own fill. */
 const tuning: TuningData = { ...base, delver: { ...base.delver, tiers: 3, floorsPerTier: 1 } };
 /** `tuning` with no Boss and no elite posts: the Stage 3 tests that count Warbands or pin their HP to a template run on it (every Floor of `tuning` is a Boss Floor). */
@@ -530,10 +530,10 @@ describe('the Prisoner Hall guard in a Run (docs/plans/prisoner.md, Stage 2)', {
   const stand = (m: MatchState, i: number, x: number, z: number): MatchState => ({ ...m, duel: { ...m.duel, fighters: m.duel.fighters.map((f, k) => (k === i ? { ...f, position: { x, z }, y: hall.y } : f)) } });
   const inCage = (x: number, z: number) => x > pr.cage.x0 && x < pr.cage.x1 && z > pr.cage.z0 && z < pr.cage.z1;
 
-  it('is the last Warband, an elite guard at the cage post', () => {
+  it('is the last Warband but the guard at the Stairs, an elite guard at the cage post', () => {
     expect(hall.kind).toBe('Prisoner');
     const w = m0.duel.crowd!.warbands!;
-    expect(q).toBe(w.mode.length - 1);
+    expect(q).toBe(w.mode.length - 2);
     expect([w.mode[q], w.rank[q], w.post[q]]).toEqual([GUARD, ELITE, prisonerPost(plan)]);
   });
 
