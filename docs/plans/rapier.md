@@ -10,7 +10,8 @@ Status: built.
 ## What the user chose
 
 - No side Attacks. A press to the side is a high thrust (`attackDirection` falls back to Overhead, as it does for the Flail's Thrust).
-- **High thrust** (the Overhead input): a quick poke, stopped by an Overhead Block. Aimed level it meets the chest; the head takes aiming up.
+- **High thrust** (the Overhead input): a quick poke, stopped by an Overhead Block. Aimed level it meets the chest; the head takes aiming up. It reaches a Goblin (Size 0.7)
+  2 m off with the crosshair on it, as it does a man; aimed level it passes over one, so the player looks down at it.
 - **Low thrust** (the Thrust input): stopped by a Thrust Block. It always carries its wielder forward (**Lunge**), held or not. Its long Recovery is the price.
 - **Riposte**: just after it Blocks a blade, its next thrust winds up in half the time.
 - **Flèche**: a dash through everyone in line. Nothing Blocks it; the AI learns to Cartwheel off its line.
@@ -43,5 +44,5 @@ It cannot Chamber a side swing (a Chamber needs the mirrored Direction), only Bl
 
 ## Balance
 
-AI against AI on Hard, 12 Duels against each other Weapon: the Rapier wins 75 %, the Dagger 87 %, the Longsword 77 %, the Arming Sword 61 %. It beats the slow heavy Weapons and
-loses to the Dagger. On Expert it wins 45 %, Ripostes after 6 Blocks in 10 and is Cartwheeled off about half its Flèches. A Riposte made at once always lands (the Blocked attacker recoils for 29 Ticks); on the poke that costs little HP.
+AI against AI on Hard, 12 Duels against each other Weapon: the Rapier wins 76 %, the Dagger 87 %, the Longsword 77 %, the Arming Sword 61 %. It beats the slow heavy Weapons and
+loses to the Dagger. On Expert it wins 51 %, Ripostes after 6 Blocks in 10 and is Cartwheeled off about half its Flèches. A Riposte made at once always lands (the Blocked attacker recoils for 29 Ticks); on the poke that costs little HP.
