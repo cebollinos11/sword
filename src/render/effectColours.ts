@@ -15,6 +15,9 @@ export const QUAKE_COLOUR = 0xffc889;
 /** Cold steel: a cast's `shots` (a Fan of Knives). */
 export const KNIFE_COLOUR = 0xcfeaff;
 
+/** Red hot steel: a cast's `dash` (a Flèche), in the Weapon, along the line it will run and behind it. */
+export const DASH_COLOUR = 0xff5236;
+
 /** Hot rose: a wave (a Crescent Wave), in flight and in the Weapon it is switched on in. */
 export const WAVE_COLOUR = 0xff4fc8;
 

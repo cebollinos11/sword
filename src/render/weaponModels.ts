@@ -116,6 +116,27 @@ function scimitar(): WeaponModel {
   };
 }
 
+/** The Rapier: a long, narrow, stiff blade out of a round cup of a guard, a straight bar across it, a bow round the fingers and a round pommel. */
+function rapier(): WeaponModel {
+  return {
+    steel: merged(
+      blade([[0.07, -0.024, 0.024, 0.032, 1], [0.3, -0.023, 0.023, 0.032], [0.9, -0.015, 0.015, 0.024], [1.05, 0, 0, 0]], 'double'),
+      // The cup, open toward the hand.
+      turned([[0.03, 0.082], [0.062, 0.07], [0.09, 0.03]], 8, STEEL),
+    ),
+    fittings: merged(
+      bar([[-0.14, 0.03, 0.022, 0.022], [-0.1, 0.028, 0.015, 0.015], [0.1, 0.028, 0.015, 0.015], [0.14, 0.03, 0.022, 0.022]], BRONZE),
+      bar([[0.066, 0.034, 0.013, 0.013], [0.072, -0.03, 0.013, 0.013], [0.014, -0.096, 0.013, 0.013]], BRONZE),
+      turned([[-0.085, 0.019], [-0.02, 0.023], [0.04, 0.02]], 6, LEATHER),
+      turned([[-0.12, 0.018], [-0.102, 0.034], [-0.08, 0.02]], 6, BRONZE),
+    ),
+    length: 1.05,
+    strikes: { on: 'steel', from: 0.1, to: 1.05 },
+    // On its cup and its point.
+    rest: { back: 0.084, front: 0.01 },
+  };
+}
+
 /** The Dagger: a short, broad, curved blade on a dark waisted hilt whose end is as wide as its guard. */
 function dagger(): WeaponModel {
   return {
@@ -202,7 +223,7 @@ function quarterstaff(): WeaponModel {
   };
 }
 
-const BUILD = { armingSword, longsword, shortSword, scimitar, dagger, halberd, sledgeHammer, flail, quarterstaff } as const;
+const BUILD = { armingSword, longsword, shortSword, scimitar, rapier, dagger, halberd, sledgeHammer, flail, quarterstaff } as const;
 type ModelName = keyof typeof BUILD;
 
 /** Which model `w` is drawn as: by its look, a sword's by how it is carried. */

@@ -88,9 +88,9 @@ describe('Block Break', () => {
     expect(run.states.every((s) => s.fighters[1]!.action.kind !== 'Knockdown')).toBe(true);
   });
 
-  it('no other Weapon but the shield has a Block Break: it takes the same blow from the Sledge Hammer without going down', () => {
-    // The Sword and Shield's Block Break is in shieldCounters.test.ts.
-    for (const defender of Object.keys(tuning.weapons).filter((w) => w !== 'Dagger' && w !== 'Sword and Shield')) {
+  it('no other Weapon but the Rapier and the shield has a Block Break: it takes the same blow from the Sledge Hammer without going down', () => {
+    // The Sword and Shield's Block Break is in shieldCounters.test.ts, the Rapier's in rapier.test.ts.
+    for (const defender of Object.keys(tuning.weapons).filter((w) => w !== 'Dagger' && w !== 'Rapier' && w !== 'Sword and Shield')) {
       expect(tuning.weapons[defender]!.blockImpact.breakAt, defender).toBe(0);
       const run = into(tuning, 'Sledge Hammer', 'Left', 1.5, defender);
       const blocks = events<BlockEvent>(run, 'Block');

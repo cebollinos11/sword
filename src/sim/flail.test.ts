@@ -6,7 +6,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { attackDirection, loadTuningData, spinUpChargeTicks, spinUpSpeed, withWeapon, type TuningData } from '../tuning';
-import {
+import { DIRECTIONS,
   attack,
   attackTimings,
   createInitialState,
@@ -121,7 +121,7 @@ describe('the Flail has no Thrust', () => {
 
   it('every other Weapon still Thrusts', () => {
     for (const weapon of Object.keys(tuning.weapons).filter((w) => w !== FLAIL)) {
-      expect(tuning.weapons[weapon]!.attacks, weapon).toBeUndefined();
+      expect(tuning.weapons[weapon]!.attacks ?? DIRECTIONS, weapon).toContain('Thrust');
       const run = solo([...attack('Thrust'), ...wait(10)], weapon);
       expect(fighter(run, 1).action, weapon).toEqual({ kind: 'Attack', direction: 'Thrust', phase: 'Wind-up', landed: false });
     }

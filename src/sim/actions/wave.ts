@@ -1,5 +1,5 @@
 /**
- * A wave's charged swing (docs/plans/specials.md, kind `wave`): a Right Attack wound up and held by the Special button instead of attack. Held for its
+ * A wave's charged swing (docs/plans/specials.md, kind `wave`): a Right Attack (even with a Weapon that has none of its own: the Rapier) wound up and held by the Special button instead of attack. Held for its
  * Special's `chargeSeconds` (and at least until the Wind-up is over) it is armed; let go armed, the swing Releases and its wave leaves with it (`src/sim/wave.ts`);
  * let go sooner, its Fighter is Idle again, nothing spent. It is committed as a Whirlwind's hold is: attack, block, kick, throw and Feints do nothing, but
  * its Fighter walks, turns, crouches and jumps as in any Wind-up, and any blow that breaks one off breaks it off.
@@ -30,7 +30,7 @@ export const startWave: ActionStarter = (f, intent, ctx) => {
   if (intent.special !== true) return null;
   const special = specialOf(f, ctx.tuning);
   if (special?.kind !== 'wave' || !hasRageFor(f, ctx.tuning)) return null;
-  const started = startAttack(f, { ...intent, attack: true, direction: 'Right' }, ctx);
+  const started = startAttack(f, { ...intent, attack: true, direction: 'Right' }, ctx, undefined, undefined, true);
   if (started?.action.kind !== 'Attack') return null;
   ctx.emit({ type: 'WaveCharge', fighter: ctx.fighter, phase: 'Charging' });
   return { ...started, action: { ...started.action, wave: { name: special.name, ticks: 0, ...(intent.sight && { sight: intent.sight }) } } };

@@ -10,7 +10,7 @@ import { atan2Angle } from '../../math';
 import { type ArenaGeometry, defaultWeaponName, type Size, type TuningData, weaponByName } from '../../tuning';
 import type { AttackPlan, Beat, DefencePlan, FailedJump, FeintPlan, Focus, Jitter, JumpRun, KickBrace, KickRead, LandingRoll, Observation, OpeningRoll, Pinch, Route, Sighting, Skill, SpecialPlan, SpecialRead, StompRoll, Strafe, Tactic, TeamView, ThrowPlan, WheelPlan, WhirlRead } from './types';
 import type { Answer } from './specialTable';
-import { ZERO } from './constants';
+import { LUNGE_SHARE, THRUST_REACH, ZERO } from './constants';
 
 /** `AiMemory` as `RuleAi` keeps it while it plays: what the parts of the AI read and write. */
 export interface Memory {
@@ -196,6 +196,10 @@ export function swingReach(ctx: AiContext, f: Arms & { readonly weapon: string; 
   const standard = (ctx.standardLength ??= weaponByName(ctx.tuning, defaultWeaponName(ctx.tuning)).length);
   return (attackRange + weaponByName(ctx.tuning, f.weapon).length - standard) * (f.size?.height ?? 1);
 }
+
+/** How much further (m) than a swing (`swingReach`) a Fighter's Thrust reaches: THRUST_REACH, and most of its Weapon's lunge (the Rapier's). */
+export const thrustReach = (ctx: AiContext, f: Arms & { readonly weapon: string }): number =>
+  THRUST_REACH + (weaponless(f) ? 0 : LUNGE_SHARE * (weaponByName(ctx.tuning, f.weapon).lunge?.distance ?? 0));
 
 /**
  * Whether it sees `o` act: `o` stands within `ai.sight` of where it faces (or its Quirk's `sight`: the Watchful Quirk's 160). Part of the human feel, so only with `humanMistakes`

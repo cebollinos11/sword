@@ -352,6 +352,13 @@ function castDuel(tuning: TuningData): SandboxRun {
   return precompute(duelSandbox(tuning), initial, [a, guards, jumps, wait(1)].map((t) => scriptedController(t)), trackLength(a));
 }
 
+/** The Rapier's thrusts (docs/plans/rapier.md): yellow, best given a Rapier, thrusts high, then low from further off (its lunge), then Blocks blue's Overhead and answers with a Riposte. */
+function thrustsDuel(tuning: TuningData): SandboxRun {
+  const a: Track = [...wait(20), ...attack('Overhead'), ...wait(99), ...attack('Thrust'), ...wait(119), ...block('Overhead', 60), ...wait(1), ...attack('Overhead', 3), ...wait(80)];
+  const b: Track = [...wait(253), ...attack('Overhead')];
+  return scripted(tuning, 1.9, a, b, trackLength(a));
+}
+
 /**
  * A hold (docs/plans/specials.md): yellow presses Q on the blue before it, who Blocks in vain, and throws it at the one its throw goes toward: before it, or behind.
  * The hold is its Weapon's Special (the Halberd's Hook and Fling, or any Weapon given one in "Tuning Data", Weapons), or else its bare hands' (the Suplex), its Weapon Sheathed. */
@@ -515,6 +522,7 @@ const SCRIPTS: Record<string, (tuning: TuningData, local: LocalController) => Sa
   Bind: bindDuel,
   Effect: effectDuel,
   Cast: castDuel,
+  Thrusts: thrustsDuel,
   Hold: holdDuel,
   Wave: waveDuel,
   'Bind (early Chamber)': chamberBindDuel,

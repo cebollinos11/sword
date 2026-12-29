@@ -554,3 +554,64 @@ describe('long AI Matches, every Weapon mixed', { timeout: 300_000 }, () => {
     expect(seen).toBe(true);
   });
 });
+
+describe('the Flèche (docs/plans/rapier.md)', () => {
+  const t = armed('Fleche');
+
+  it('is let go at several in a line, or at one in a Block, never at one out of its reach', () => {
+    expect(usesIt('Fleche', [{ x: 0, z: 2.5 }, { x: 0.1, z: 4 }], idle, { ticks: 60 })).toBe(true);
+    expect(usesIt('Fleche', [{ x: 0, z: 2.5 }], blocks)).toBe(true);
+    expect(usesIt('Fleche', [{ x: 0, z: 10 }], blocks, { ticks: 40 })).toBe(false);
+  });
+
+  it('is never let go toward Lava', () => {
+    // From 2.5 m off the shore, 5 m of dash would end in it.
+    const blocker = (x: number, z: number) => runControllers(t, scene(t, [{ x, z }], { arena: 'shore' }), [createAiController(t, calm()), blocks], 40);
+    expect(began(blocker(2, 0).events)).toBeUndefined();
+    expect(began(blocker(-2, 0).events)).toBeDefined();
+  });
+
+  /** How many of 20 Flèches from `far` m off run through an AI of `skill`, and how many it Cartwheeled for. */
+  const met = (skill: AiDifficulty, far: number, arena = 'flat', more?: Parameters<typeof uses>[3]) => {
+    let [struck, wheels] = [0, 0];
+    for (let seed = 1; seed <= 20; seed++) {
+      const run = runControllers(t, scene(t, [{ x: 0, z: far }], { arena, seed }), [createAiController(t, skill), uses(10, 0, 1e9, more)], 120);
+      if (run.events.some((e) => e.type === 'Hit' && e.dash)) struck++;
+      if (run.states.some((s) => s.fighters[0]!.air?.wheel !== undefined)) wheels++;
+    }
+    return { struck, wheels };
+  };
+
+  // Up close there is hardly the time: it still catches one now and then.
+  it.each([[2.5, 10], [3.5, 6], [5, 6]])('is Cartwheeled off the line of, from %s m off, by one that reads it', (far, most) => {
+    const read = met(calm({ cartwheelRate: 1, specialRate: 0 }), far);
+    expect(read.wheels).toBeGreaterThanOrEqual(15);
+    expect(read.struck).toBeLessThanOrEqual(most);
+    const blind = met(calm({ cartwheelRate: 1, specialRate: 0, specialRead: 0 }), far);
+    expect(blind).toEqual({ struck: 20, wheels: 0 });
+  });
+
+  it('is not Cartwheeled for where there is no room', () => {
+    expect(met(calm({ cartwheelRate: 1, specialRate: 0 }), 3.5, 'lane').wheels).toBe(0);
+  });
+});
+
+describe("the Rapier's lunge (docs/plans/rapier.md)", () => {
+  it('is never thrust toward Lava, but the high thrust is; away from it, it lunges', () => {
+    /** The Directions it Attacked in from 1 m off the Lava on the east, at one on that side (`x` > 0) or inboard, and whether it died. */
+    const fights = (x: number) => {
+      const released = new Set<string>();
+      let fell = false;
+      for (let seed = 1; seed <= 6; seed++) {
+        const start = scene(tuning, [{ x, z: 0, f: { hp: 1e6, maxHp: 1e6 } }], { arena: 'shore', weapon: 'Rapier', seed });
+        const moved = { ...start, fighters: start.fighters.map((f) => ({ ...f, position: { x: f.position.x + 1.4, z: f.position.z } })) };
+        const run = runControllers(tuning, moved, [createAiController(tuning, calm({ aggression: 1, specialRate: 0 })), idle], 400);
+        for (const e of run.events) if (e.type === 'AttackPhase' && e.fighter === 0 && e.phase === 'Release') released.add(e.direction);
+        fell ||= run.final.fighters[0]!.hp <= 0;
+      }
+      return { released, fell };
+    };
+    expect(fights(1.5)).toEqual({ released: new Set(['Overhead']), fell: false });
+    expect(fights(-1.5)).toEqual({ released: new Set(['Overhead', 'Thrust']), fell: false });
+  });
+});

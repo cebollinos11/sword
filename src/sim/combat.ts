@@ -16,8 +16,8 @@
  */
 import { wallCrossing } from './ground';
 import { shieldFrame } from './shield';
-import { hasShield, isHeavyBlow, isHeavyHit, sizedTuning, spinUpSpeed, throwableTuning, weaponByName, type ArenaGeometry, type CastShock, type HitZone, type ProjectileTuning, type TuningData, type WeaponTuning } from '../tuning';
-import { TICK_SECONDS } from './constants';
+import { hasShield, isHeavyBlow, isHeavyHit, sizedTuning, spinUpSpeed, throwableTuning, weaponByName, type ArenaGeometry, type CastDash, type CastShock, type HitZone, type ProjectileTuning, type TuningData, type WeaponTuning } from '../tuning';
+import { secondsToTicks, TICK_SECONDS } from './constants';
 import { canBeStruck, inDuel } from './duel';
 import { LODGE_TICKS } from './actions/attack';
 import { chamberHolds } from './chamber';
@@ -729,7 +729,7 @@ function awayFrom(attacker: FighterState, defender: FighterState): { dx: number;
  */
 function resolveContact(before: readonly FighterState[], out: FighterState[], c: BladeContact, tuning: TuningData, emit: Emit, tick: number, delve: boolean, seed: number, drawn: Drawn[]): void {
   if (c.whirlwind) {
-    resolveWhirlwindContact(before, out, c, tuning, emit, delve, seed, drawn);
+    resolveWhirlwindContact(before, out, c, tuning, emit, tick, delve, seed, drawn);
     return;
   }
   const attacker = before[c.attacker]!;
@@ -755,14 +755,14 @@ function resolveContact(before: readonly FighterState[], out: FighterState[], c:
     const broken = breaks && !steadied;
     emit({ type: 'Block', attacker: c.attacker, defender: c.defender, direction: c.direction, point: c.point, bladeSpeed: c.bladeSpeed, heavy, ...(broken ? { broken } : {}) });
     if (steadied) emit({ type: 'KnockdownResisted', fighter: c.defender, point: c.point });
-    out[c.attacker] = staggerFighter(out[c.attacker]!, c.attacker, 'Blocked', tuning, emit);
+    out[c.attacker] = staggerFighter(planted(out[c.attacker]!, attacker, tuning), c.attacker, 'Blocked', tuning, emit);
     if (broken) {
       // The Block still stopped the blade (no damage, the attacker recoils), but the defender is knocked down, away from the attacker; its hand has no Block Impact left to ring.
       out[c.defender] = pushDown(out[c.defender]!, dx, dz, breakSlide, breakSlideTicks, c.attacker, tuning);
       return;
     }
     // The blow still lands on the blade: the defender's hand gives and bounces back (Block Impact). Its first Tick moves nothing, so the blade stands.
-    const guarded = { ...out[c.defender]!, blockImpact: impact };
+    const guarded = { ...out[c.defender]!, blockImpact: impact, ...riposteFrom(defender, tick, tuning) };
     // A shield is pushed back further (`shield.heavyBlockSlide`), over the same Ticks.
     const slide = weapon.heavyBlow.blockSlide * (hasShield(tuning, defender.weapon)?.heavyBlockSlide ?? 1);
     out[c.defender] = heavy ? push(guarded, dx, dz, slide, weapon.heavyBlow.blockSlideTicks) : guarded;
@@ -779,7 +779,7 @@ function resolveContact(before: readonly FighterState[], out: FighterState[], c:
   // hit another Fighter; the felled one, dead from this Tick, is never met again.
   const cleaves = tuning.fighter.cleave === true && damage > 0 && hurt.hp > 0 && hurt.hp - damage <= 0;
   // A Trade: the attacker may already be Staggered by the other hit this Tick; leave that be.
-  if (current.action.kind === 'Attack' && !cleaves) out[c.attacker] = { ...current, action: { ...current.action, landed: true, ...(effectOn(current, tuning)?.noRecovery ? {} : { lodge: LODGE_TICKS }) } };
+  if (current.action.kind === 'Attack' && !cleaves) out[c.attacker] = { ...planted(current, attacker, tuning), action: { ...current.action, landed: true, ...(effectOn(current, tuning)?.noRecovery ? {} : { lodge: LODGE_TICKS }) } };
   const { attacker: a, defender: d, direction, zone, point, bladeSpeed, onHead: head, blade, travel } = c;
   emit({ type: 'Hit', attacker: a, defender: d, direction, zone, point, bladeSpeed, head, heavy, damage, blade, travel, ...(absorbed && { absorbed }) });
   const hurtNow = wound(hurt, damage, tuning);
@@ -813,6 +813,19 @@ function resolveContact(before: readonly FighterState[], out: FighterState[], c:
   out[c.defender] = away ?? (hurt.action.kind === 'Knockdown' ? wounded : staggerFighter(wounded, c.defender, 'Hit', tuning, emit, mirrorDirection(direction), pace));
 }
 
+/** `f`, whose Attack met someone: a lunge's Slide ends against the body or Block it met, rather than pushing it on (a push it took this Tick stays), as a Kick's does. `was` is it before this Tick's blows. */
+function planted(f: FighterState, was: FighterState, tuning: TuningData): FighterState {
+  if (!f.slide || f.slide !== was.slide || was.action.kind !== 'Attack' || was.action.direction !== 'Thrust' || !weaponByName(tuning, was.weapon).lunge) return f;
+  const { slide: _spent, ...rest } = f;
+  return rest;
+}
+
+/** What a Block that stops a blade on Tick `tick` earns `f`: a Riposte to make, with a Weapon that has one (`WeaponTuning.riposte`). */
+function riposteFrom(f: FighterState, tick: number, tuning: TuningData): Pick<FighterState, 'riposte'> {
+  const { riposte } = weaponByName(tuning, f.weapon);
+  return riposte && f.action.kind === 'Block' ? { riposte: tick + secondsToTicks(riposte.seconds) } : {};
+}
+
 /**
  * Whether a Hit that did `damage` to `wounded` meets its Poise (`spendPoise`): one that wounds a Fighter standing on the ground and still
  * alive. A Hit in the air or on a Fighter lying down, and a felling one, land as they always did.
@@ -835,7 +848,7 @@ function dropChain(f: FighterState): FighterState {
  * already down is pushed again, its Knockdown not restarted); never a Heavy Blow, and the blade is not lodged. Every outcome adds the defender
  * to the spinner's hit set for that turn.
  */
-function resolveWhirlwindContact(before: readonly FighterState[], out: FighterState[], c: BladeContact, tuning: TuningData, emit: Emit, delve: boolean, seed: number, drawn: Drawn[]): void {
+function resolveWhirlwindContact(before: readonly FighterState[], out: FighterState[], c: BladeContact, tuning: TuningData, emit: Emit, tick: number, delve: boolean, seed: number, drawn: Drawn[]): void {
   const attacker = before[c.attacker]!;
   const defender = before[c.defender]!;
   if (attacker.action.kind !== 'Whirlwind') return;
@@ -854,7 +867,7 @@ function resolveWhirlwindContact(before: readonly FighterState[], out: FighterSt
     if (steadied) emit({ type: 'KnockdownResisted', fighter: d, point });
     out[d] = broken
       ? pushDown(out[d]!, dx, dz, breakSlide, breakSlideTicks, a, tuning)
-      : push({ ...dropChain(out[d]!), blockImpact: impact }, dx, dz, whirlwind.blockSlide, whirlwind.blockSlideTicks);
+      : push({ ...dropChain(out[d]!), blockImpact: impact, ...riposteFrom(defender, tick, tuning) }, dx, dz, whirlwind.blockSlide, whirlwind.blockSlideTicks);
   } else if (c.chambered) {
     return;
   } else if (attacker.team === defender.team) {
@@ -984,6 +997,30 @@ function resolvePunch(before: readonly FighterState[], out: FighterState[], c: P
   out[c.defender] = wounded;
   rewardKill(out, c.attacker, hurt.hp, wounded.hp, tuning, delve, mods);
   emit({ type: 'PunchLanded', attacker: c.attacker, defender: c.defender, zone: c.zone, point: c.point, damage, ...(absorbed && { absorbed }) });
+}
+
+/**
+ * A cast's dash (`src/sim/dash.ts`) runs Fighter `d`, an enemy of its wielder `a` in its way, through at `point`, both as this Tick's blows met them (`before`):
+ * its damage, by both Fighters' `mods`, and a Stagger (in the air, a Knockdown, as from any Hit). No Block stops it and Poise does not soak it, as a shock; an
+ * invulnerable one (`absorbs`) stands as if nothing had been.
+ */
+export function runThrough(before: readonly FighterState[], out: FighterState[], a: number, d: number, dash: CastDash, speed: number, point: Vec3, tuning: TuningData, emit: Emit, delve: boolean, seed: number): void {
+  const attacker = before[a]!;
+  const defender = before[d]!;
+  const absorbed = absorbs(defender, tuning);
+  const damage = absorbed ? 0 : dash.damage * modsOf(attacker).damage * modsOf(defender).damageTaken;
+  const travel = { x: Math.sin(attacker.facing), y: 0, z: Math.cos(attacker.facing) };
+  emit({ type: 'Hit', attacker: a, defender: d, direction: 'Thrust', zone: 'torso', point, bladeSpeed: speed, head: true, heavy: false, damage, blade: { hilt: attacker.blade.hilt, tip: attacker.blade.tip }, travel, dash: true, ...(absorbed && { absorbed }) });
+  if (absorbed) return;
+  const hurt = out[d]!;
+  const wounded = wound(hurt, damage, tuning);
+  rewardKill(out, a, hurt.hp, wounded.hp, tuning, delve);
+  if (hurt.action.kind === 'Knockdown') {
+    out[d] = wounded;
+    return;
+  }
+  const away = wounded.air && !resists(wounded, d, seed) ? hitInAir(wounded, damage, travel.x, travel.z, a, tuning) : null;
+  out[d] = away ?? staggerFighter(wounded, d, 'Hit', tuning, emit, 'Thrust');
 }
 
 /**

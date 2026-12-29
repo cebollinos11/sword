@@ -32,7 +32,7 @@ const halberd = (patch: Record<string, unknown>) => ({ ...tuning.weapons.Halberd
 
 describe('Weapon roster', () => {
   it('loads every Weapon from data/weapons/, the Arming Sword first (the default)', () => {
-    expect(Object.keys(tuning.weapons)).toEqual(['Arming Sword', 'Dagger', 'Flail', 'Halberd', 'Longsword', 'Quarterstaff', 'Sledge Hammer', 'Sword and Shield', 'Twin Swords']);
+    expect(Object.keys(tuning.weapons)).toEqual(['Arming Sword', 'Dagger', 'Flail', 'Halberd', 'Longsword', 'Quarterstaff', 'Rapier', 'Sledge Hammer', 'Sword and Shield', 'Twin Swords']);
     expect(defaultWeaponName(tuning)).toBe('Arming Sword');
     expect(tuning.weapons['Arming Sword']).toMatchObject({ grip: 'oneHanded', length: 0.9, damage: 22, speed: 30, gripLength: 0.12, head: 0.9, look: 'sword' });
     expect(tuning.weapons['Arming Sword']!.offHandGrip).toBeUndefined();
@@ -43,16 +43,18 @@ describe('Weapon roster', () => {
     expect(tuning.weapons.Quarterstaff!.tempo).toEqual(UNIT_TEMPO);
     expect(tuning.weapons.Dagger).toMatchObject({ grip: 'oneHanded', length: 0.45, head: 0.45, damage: 29, look: 'dagger', tempo: { windUp: 0.75, release: 0.75, recovery: 0.75 }, blockImpact: { dealt: 0.7, taken: 1.3, breakAt: 2.1 }, sheathe: { slot: 'hip' } });
     expect(tuning.weapons.Dagger!.heavyBlow).toEqual(NO_HEAVY_BLOW);
-    // Only the Dagger and the shield have a Block Break.
-    expect(Object.values(tuning.weapons).filter((w) => w.blockImpact.breakAt > 0).map((w) => w.name)).toEqual(['Dagger', 'Sword and Shield']);
+    expect(tuning.weapons.Rapier).toMatchObject({ grip: 'oneHanded', look: 'rapier', attacks: ['Overhead', 'Thrust'], cuts: false, lunge: { distance: 1.2, ticks: 14 }, riposte: { seconds: 0.5, windUp: 0.5 } });
+    expect(parseWeapon(JSON.parse(serializeWeapon(tuning.weapons.Rapier!)))).toEqual(tuning.weapons.Rapier);
+    // Only the Dagger, the Rapier and the shield have a Block Break.
+    expect(Object.values(tuning.weapons).filter((w) => w.blockImpact.breakAt > 0).map((w) => w.name)).toEqual(['Dagger', 'Rapier', 'Sword and Shield']);
   });
 
-  it('the Flail Attacks Overhead, Left and Right, writes them to its file and reads them back; the others list none', () => {
+  it('the Flail Attacks Overhead, Left and Right, writes them to its file and reads them back; the others but the Rapier list none', () => {
     const flail = tuning.weapons.Flail!;
     expect(flail).toMatchObject({ grip: 'twoHanded', look: 'flail', chain: 0.87, attacks: ['Overhead', 'Left', 'Right'], cuts: true });
     expect(JSON.parse(serializeWeapon(flail)).attacks).toEqual(['Overhead', 'Left', 'Right']);
     expect(parseWeapon(JSON.parse(serializeWeapon(flail)))).toEqual(flail);
-    for (const w of Object.values(tuning.weapons).filter((w) => w !== flail)) {
+    for (const w of Object.values(tuning.weapons).filter((w) => w !== flail && w.name !== 'Rapier')) {
       expect(w.attacks, w.name).toBeUndefined();
       expect(w.chain, w.name).toBeUndefined();
       expect(JSON.parse(serializeWeapon(w)).attacks, w.name).toBeUndefined();
@@ -125,8 +127,8 @@ describe('Weapon roster', () => {
     expect(parseWeapon(JSON.parse(serializeWeapon(w)))).toEqual(w);
   });
 
-  it('every Weapon cuts but the Quarterstaff and the Sledge Hammer, which write `cuts: false` to its file and reads it back', () => {
-    expect(Object.values(tuning.weapons).filter((w) => !w.cuts).map((w) => w.name)).toEqual(['Quarterstaff', 'Sledge Hammer']);
+  it('every Weapon cuts but the Quarterstaff, the Rapier and the Sledge Hammer, which write `cuts: false` to its file and reads it back', () => {
+    expect(Object.values(tuning.weapons).filter((w) => !w.cuts).map((w) => w.name)).toEqual(['Quarterstaff', 'Rapier', 'Sledge Hammer']);
     const hammer = tuning.weapons['Sledge Hammer']!;
     expect(JSON.parse(serializeWeapon(hammer)).cuts).toBe(false);
     expect(JSON.parse(serializeWeapon(tuning.weapons.Halberd!)).cuts).toBeUndefined();
@@ -216,6 +218,7 @@ describe('Weapon loot (docs/plans/loot-rarity.md)', () => {
       Halberd: { heavyDamage: 1.15 },
       Longsword: { damage: 1.1 },
       Quarterstaff: { kickDamage: 1.3 },
+      Rapier: { windUp: 0.93 },
       'Sledge Hammer': { heavyDamage: 1.25 },
       'Sword and Shield': { blockImpactTaken: 0.75 },
       'Twin Swords': { windUp: 0.92 },

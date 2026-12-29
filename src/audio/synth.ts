@@ -308,7 +308,7 @@ export class WebAudioPlayer implements SoundPlayer {
       case 'Effect':
         return cue.on ? this.effectStart(cue.of) : this.effectEnd();
       case 'Cast':
-        return cue.of === 'shock' ? this.groan() : cue.of === 'hook' ? this.hookTell() : this.fanOut();
+        return cue.of === 'shock' ? this.groan() : cue.of === 'hook' ? this.hookTell() : cue.of === 'dash' ? this.dashTell() : cue.of === 'dashed' ? this.dashOff() : this.fanOut();
       case 'Quake':
         return cue.small ? this.slam() : this.quake();
       case 'Grab':
@@ -968,6 +968,23 @@ export class WebAudioPlayer implements SoundPlayer {
   private fanOut(): void {
     const out = this.bus(0.15, 0.7);
     for (let k = 0; k < 5; k++) this.ring(out, { base: 2300 + 260 * k, partials: STEEL.slice(0, 2), at: 0.035 * k, peak: 0.1, decay: 0.12 });
+  }
+
+  /** A blade drawn back for a dash: thin steel singing up to a held note, over a breath drawn in. */
+  private dashTell(): void {
+    const out = this.bus(0.25, 0.9);
+    this.hiss(out, { filter: 'bandpass', freq: 500, to: 2600, q: 2.5, dur: 0.52, peak: 0.4, attack: 0.44 });
+    this.tone(out, { type: 'triangle', freq: 660, to: 1980, glide: 0.5, dur: 0.55, peak: 0.16, attack: 0.36 });
+    this.ring(out, { base: 1980, partials: STEEL.slice(0, 2), at: 0.4, peak: 0.12, decay: 0.3 });
+  }
+
+  /** ...and let go: a long tear of air, falling away as its wielder passes. */
+  private dashOff(): void {
+    const out = this.bus(0.25, 1.4);
+    const p = vary(0.05);
+    this.hiss(out, { filter: 'bandpass', freq: 5200 * p, to: 900 * p, q: 1.4, dur: 0.42, peak: 0.95, attack: 0.02 });
+    this.tone(out, { type: 'sine', freq: 190 * p, to: 58, dur: 0.3, peak: 0.6, attack: 0.004 });
+    this.ring(out, { base: 2300 * p, partials: STEEL.slice(0, 2), peak: 0.1, decay: 0.4 });
   }
 
   /** `n` knives leaving the hand at once: one hard slash of air, each knife singing off a hair after the last. */

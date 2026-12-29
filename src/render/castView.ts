@@ -5,6 +5,7 @@
  *   wielder as the moment nears, and grit rising. At its moment a wave of light and dust runs out along the ground to that ring and no further, over
  *   cracks that stay a while, and stones jump. Both follow the ground as the shock itself does (`shockRay`): behind a Wall or over a ledge there is none.
  * - `shots` (a Fan of Knives) glint in the hand, fanned out, until they leave it, before each round (`daggerView.ts` draws the knives), each with a streak of cold light behind it.
+ * - a `dash` (a Flèche) heats its Weapon up as it is wound up and runs sparks out along the ground it will cross, then leaves a streak of light where it passed.
  * - a hold with a tell (a Hook and Fling's `chargeSeconds`) lights its Weapon up in venom green as it is wound up, flares, and burns until it reaches out.
  * - a Grappling Hook held back (`tether.chargeSeconds`; not a cast, but lit as a hold's tell is) gathers fire as it is whirled, flares as no Block can stop it any more, burns on, and trails fire as it flies.
  * - a thrown body coming down (a hold's `Slam`) cracks the ground under it as a small shock does.
@@ -12,9 +13,9 @@
  * Render only and pure functions of the state, the drawn Tick and the Tick each shock fell on (as `effectView.ts`), so a scrub, a Rollback or a replay draws the same.
  */
 import * as THREE from 'three';
-import { castOf, castTimings, groundBelow, hookCharge, secondsToTicks, tetherOf, holdOf, holdTimings, shockRay, slamWaits, TICK_SECONDS, type FighterState, type SimState, type Vec3 } from '../sim';
+import { castOf, castTimings, dashOf, groundBelow, hookCharge, secondsToTicks, tetherOf, holdOf, holdTimings, shockRay, slamWaits, TICK_SECONDS, type FighterState, type SimState, type Vec3 } from '../sim';
 import type { ArenaGeometry, CastShock, TuningData } from '../tuning';
-import { FIRE_COLOUR, HOOK_COLOUR, KNIFE_COLOUR, QUAKE_COLOUR } from './effectColours';
+import { DASH_COLOUR, FIRE_COLOUR, HOOK_COLOUR, KNIFE_COLOUR, QUAKE_COLOUR } from './effectColours';
 import { LIGHT_OVER, scatter, type Mote } from './motes';
 import { chargedBlade, litPath } from './waveView';
 import type { DrawnPose } from './fighterView';
@@ -42,6 +43,9 @@ const rgb = (colour: number): [number, number, number] => [((colour >> 16) & 255
 const KNIFE = rgb(KNIFE_COLOUR);
 const VENOM = rgb(HOOK_COLOUR);
 const FIRE = rgb(FIRE_COLOUR);
+const DASH = rgb(DASH_COLOUR);
+/** Ticks a dash's streak takes to die once it has run. */
+const DASH_FADE = 14;
 /** Ticks the flare that ends a hold's tell takes to die down. */
 const TELL_FLARE = 16;
 
@@ -163,6 +167,41 @@ export function streak(at: Vec3, velocity: Vec3, ticks: number): Mote[] {
       colour: KNIFE,
       size: (k === 0 ? 0.17 : 0.1) * (1 - 0.6 * (k / N)),
       alpha: 0.85 * (1 - k / N) ** 1.3,
+      core: 0.25,
+    };
+  });
+}
+
+/** Sparks running out along the ground a dash wound up (`u` 0 to 1, at its start) will cross: `long` m from `from` the way `facing` faces, at `seconds`. */
+export function dashWarning(from: Vec3, facing: number, long: number, u: number, seconds: number): Mote[] {
+  const N = 36;
+  return Array.from({ length: N }, (_, k) => {
+    const t = (seconds * 1.6 + k / N) % 1;
+    const side = (scatter(k, 1) - 0.5) * 0.5;
+    const d = 0.5 + t * (long - 0.5);
+    return {
+      at: { x: from.x + Math.sin(facing) * d + Math.cos(facing) * side, y: from.y + 0.07 + 0.1 * scatter(k, 2), z: from.z + Math.cos(facing) * d - Math.sin(facing) * side },
+      colour: DASH,
+      size: 0.09 + 0.07 * scatter(k, 3),
+      alpha: Math.min(1, u * 2) * 0.9 * Math.sin(Math.PI * Math.min(1, 0.1 + t)),
+      core: 0.2,
+    };
+  });
+}
+
+/** The light a dash leaves behind its wielder, at `at` having come `gone` m the way it faces: streaks at a few heights, thinning. `fade` 1 while it runs. */
+export function dashTrail(at: Vec3, facing: number, gone: number, fade = 1): Mote[] {
+  const N = 90;
+  return Array.from({ length: N }, (_, k) => {
+    const lane = k % 5;
+    const u = (k + scatter(k, 1)) / N;
+    const side = (scatter(lane, 2) - 0.5) * 0.7;
+    const back = u * gone;
+    return {
+      at: { x: at.x - Math.sin(facing) * back + Math.cos(facing) * side, y: at.y + 0.35 + 0.27 * lane, z: at.z - Math.cos(facing) * back - Math.sin(facing) * side },
+      colour: DASH,
+      size: 0.16 * (1 - 0.6 * u),
+      alpha: 0.75 * fade * (1 - u) ** 1.2,
       core: 0.25,
     };
   });
@@ -341,8 +380,10 @@ export class CastViews {
         motes.push(...chargedBlade([along(-HOOK_RING), along(HOOK_RING)], tick * TICK_SECONDS, fire.flare, fire.charge < 1 ? GATHERING * fire.charge : 1, FIRE));
       }
       const u = pose ? castWindUp(f, tick, curr.tick, tuning) : null;
-      if (u === null || f.action.kind !== 'Cast') return;
-      const { shock } = castOf(f.action, tuning);
+      if (f.action.kind !== 'Cast' || !pose) return;
+      const { shock, dash } = castOf(f.action, tuning);
+      if (dash) motes.push(...this.dashMotes(prev.fighters[i] ?? f, f, pose, dash.distance, tick, curr.tick, alpha, tuning));
+      if (u === null) return;
       if (shock) this.warn(i, f, shock, curr.tick, u, arena, tuning);
       if (shock) motes.push(...gathering(groundUnder(f, arena), pose!.flail?.ball ?? pose!.blade.tip, u, tick * TICK_SECONDS));
     });
@@ -402,6 +443,23 @@ export class CastViews {
     this.rubble.geometry.dispose();
     (this.rubble.material as THREE.Material).dispose();
     this.rubble.dispose();
+  }
+
+  private dashMotes(was: FighterState, f: FighterState, pose: DrawnPose, long: number, tick: number, currTick: number, alpha: number, tuning: TuningData): Mote[] {
+    if (f.action.kind !== 'Cast' || f.death || f.benched) return [];
+    const { windUpEnd, releaseEnd } = castTimings(tuning, f.weapon, castOf(f.action, tuning));
+    const at = { x: was.position.x + (f.position.x - was.position.x) * alpha, y: was.y + (f.y - was.y) * alpha, z: was.position.z + (f.position.z - was.position.z) * alpha };
+    const played = f.motion.tick - (currTick - tick);
+    const blade = litPath(pose, pose.blade.hilt, pose.blade.tip);
+    if (f.action.phase === 'Wind-up') {
+      const u = Math.min(1, Math.max(0, played / windUpEnd));
+      return [...chargedBlade(blade, tick * TICK_SECONDS, 0, u, DASH), ...dashWarning(at, f.facing, long, u, tick * TICK_SECONDS)];
+    }
+    const run = Math.min(1, Math.max(0, (played - windUpEnd) / (releaseEnd - windUpEnd)));
+    // The streak hangs a moment where it ended, and dies.
+    const fade = dashOf(f.action, f.weapon, tuning) ? 1 : Math.max(0, 1 - (played - releaseEnd) / DASH_FADE);
+    if (fade === 0) return [];
+    return [...chargedBlade(blade, tick * TICK_SECONDS, 0, fade, DASH), ...dashTrail(at, f.facing, long * run, fade)];
   }
 
   private warn(i: number, f: FighterState, shock: CastShock, tick: number, u: number, arena: ArenaGeometry | undefined, tuning: TuningData): void {

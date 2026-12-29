@@ -70,6 +70,11 @@ export interface AttackAction {
    */
   readonly offHand?: true;
   /**
+   * How long its Wind-up lasts, as a share of its usual, for being a Riposte: its Weapon's `riposte.windUp`, kept to its end as `pace` is. Absent for any
+   * other Attack, so they hash as they always did.
+   */
+  readonly riposte?: number;
+  /**
    * How many times as fast it plays, every phase alike (`paceTuning`): the `swingSpeed` of the effect its Fighter had running as it started. It is
    * kept to its end, so the playhead never jumps when the effect ends. Absent at the Weapon's own pace, so other Attacks hash as they always did.
    */
@@ -235,6 +240,8 @@ export interface CastAction {
   readonly phase: AttackPhase;
   /** The Special being cast, by name (Tuning Data `specials`). */
   readonly name: string;
+  /** Of a cast with a dash: whom it has run through, in the order it did, each once. Absent until the first. */
+  readonly struck?: readonly number[];
   /** Of a cast with shots: the wielder's latest Intent `sight` (a Player's) until the last of them leave, which they are thrown at; absent: along its facing and pitch. */
   readonly sight?: Sight;
 }
@@ -486,6 +493,11 @@ export interface FighterState {
   readonly keyBag?: readonly Item[];
   /** The name of the Weapon it wields (Tuning Data `weapons`), chosen when the Match is created and kept across Duels. */
   readonly weapon: string;
+  /**
+   * The last Tick on which an Attack it begins is a Riposte (its Weapon's `riposte`), since its Block stopped a blade. Absent with none to make: gone once
+   * that Tick is past or it begins an Attack.
+   */
+  readonly riposte?: number;
   /**
    * The hand a dual Weapon's (the Twin Swords') last Attack was swung by (`AttackAction.offHand`): after the sword hand's, its next Overhead
    * or Thrust takes the off hand, and after the off hand's the sword hand. Absent until it first Attacks (its first Overhead or Thrust is

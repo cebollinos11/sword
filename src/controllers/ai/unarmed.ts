@@ -12,8 +12,8 @@
  */
 import { type Action, type FighterState, IDLE_INTENT, type Intent, kickTimings, mirrorDirection, punchSlowed, punchTimings, secondsToTicks, type SimState, TICK_SECONDS, type Vec2 } from '../../sim';
 import type { AttackPlan, Enemy, Sighting, TeamView, Turn } from './types';
-import { THRUST_REACH, ZERO } from './constants';
-import { type AiContext, blend, chance, defenceless, random, swingReach, unit } from './context';
+import { ZERO } from './constants';
+import { type AiContext, blend, chance, defenceless, random, swingReach, unit, thrustReach } from './context';
 import { safeMove } from './safety';
 import { goesFor } from './attack';
 import { footwork } from './footwork';
@@ -109,7 +109,7 @@ function strikeReach(ctx: AiContext, b: Bout): number {
 }
 
 /** How far (m) `o`'s Attack reaches. */
-const theirReachOf = (ctx: AiContext, o: Sighting): number => swingReach(ctx, o) + (o.action.kind === 'Attack' && o.action.direction === 'Thrust' ? THRUST_REACH : 0);
+const theirReachOf = (ctx: AiContext, o: Sighting): number => swingReach(ctx, o) + (o.action.kind === 'Attack' && o.action.direction === 'Thrust' ? thrustReach(ctx, o) : 0);
 
 const swinging = (a: Action): a is Extract<Action, { kind: 'Attack' }> => a.kind === 'Attack' && a.phase !== 'Recovery';
 

@@ -4,8 +4,8 @@
  */
 import { canThrow, type FighterState, hasRageFor, IDLE_INTENT, type Intent, mirrorDirection, type SimState, specialOf, throwTimings, TICK_SECONDS, type Vec2, whirlwindTimings } from '../../sim';
 import type { Ally, Enemy, Observation, Sighting, TeamView } from './types';
-import { LEVEL, THRUST_REACH, ZERO } from './constants';
-import { type AiContext, attacksOf, chance, random, swingReach, unit, world } from './context';
+import { LEVEL, ZERO } from './constants';
+import { type AiContext, attacksOf, chance, random, swingReach, unit, world, thrustReach } from './context';
 import { ownTimings } from './sight';
 import { pathIsSafe, retreat, safeMove } from './safety';
 import { clearLine, narrowLine, turnOf } from './team';
@@ -178,7 +178,7 @@ export function answerWhirlwind(ctx: AiContext, state: SimState, self: FighterSt
   const heading = spin.heading ?? 0;
   const closing = Math.max(0.3, Math.sin(heading) * -toward.x + Math.cos(heading) * -toward.z);
   const reachIn = dist <= R ? 0 : (dist - R) / (ctx.tuning.whirlwind.driveSpeed * TICK_SECONDS * closing);
-  if (attacksOf(ctx, self).includes('Thrust') && dist <= myReach + THRUST_REACH && dist > R && !turnOf(ctx, state.tick, self, team, toward, myReach + THRUST_REACH).line) {
+  if (attacksOf(ctx, self).includes('Thrust') && dist <= myReach + thrustReach(ctx, self) && dist > R && !turnOf(ctx, state.tick, self, team, toward, myReach + thrustReach(ctx, self)).line) {
     const { windUpEnd, releaseEnd } = ownTimings(ctx, self, 'Thrust');
     if (windUpEnd + Math.ceil((releaseEnd - windUpEnd) / 2) + ctx.reactionTicks < reachIn) return startAttack(ctx, state.tick, self, o, dist, base, { direction: 'Thrust', timed: true });
   }

@@ -28,6 +28,7 @@ Status: done, all six Stages built.
 | Dagger | Fan of Knives | 5 knives thrown in an arc | cast |
 | Dagger | Life Link | X s in which the damage its blade does heals its wielder | timed effect |
 | Sword and Shield | Aegis | X s in which nothing normal harms it; lava, water and an abyss still kill | timed effect |
+| Rapier | Flèche | Dashes 5 m through everyone in line and ends behind them; unblockable, Cartwheeled (added later: docs/plans/rapier.md) | cast |
 | Sledge Hammer | Earthshaker | Slams the ground: everyone standing within 4 m falls; jumped | cast |
 | Quarterstaff | Whirlwind | As it is | its own Action |
 | Halberd | Hook and Fling | Hooks an enemy and heaves it over its head to land behind; it is hurt as it lands | hold |
@@ -49,7 +50,7 @@ Status: done, all six Stages built.
 | `effect` | Turns on a set of flags for `seconds`. No Action, so it can be pressed mid-swing | Flurry, Life Link, Aegis, Hellfire |
 | `primed` | Switches on; the next Block of a blade catches it | Primed Blade |
 | `wave` | Held, winds up a right swing; let go once armed, it sends its projectile flying | Crescent Wave |
-| `cast` | An Action: Wind-up, one moment where it happens, Recovery | Earthshaker, Fan of Knives |
+| `cast` | An Action: Wind-up, one moment where it happens (or a dash through the Release), Recovery | Earthshaker, Fan of Knives, Flèche |
 | `hold` | An Action that catches a Fighter, moves it and throws it | Hook and Fling, Suplex |
 
    The Whirlwind stays the Action it is, as a sixth kind.

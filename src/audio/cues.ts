@@ -121,11 +121,11 @@ export interface DrainCue extends Placed {
   readonly fighter: number;
 }
 
-/** A cast began to wind up: the ground groaning under its wielder (`of` its shock), or knives fanned out in the hand (its shots). Or a hold with a tell did (`hook`): steel drawn back, rising to a ping. */
+/** A cast began to wind up: the ground groaning under its wielder (`of` its shock), knives fanned out in the hand (its shots), or a blade drawn back (`dash`), which then tears through the air as its wielder runs (`dashed`). Or a hold with a tell did (`hook`): steel drawn back, rising to a ping. */
 export interface CastCue extends Placed {
   readonly sound: 'Cast';
   readonly fighter: number;
-  readonly of: 'shock' | 'shots' | 'hook';
+  readonly of: 'shock' | 'shots' | 'hook' | 'dash' | 'dashed';
 }
 
 /** A cast shook the ground: a deep boom, and stone breaking. */
@@ -802,7 +802,8 @@ export function soundCues(events: readonly SimEvent[], now?: SimState, tuning?: 
       }
       case 'CastPhase': {
         const special = tuning?.specials.specials[e.name];
-        if (e.phase === 'Wind-up' && special?.kind === 'cast') cues.push({ sound: 'Cast', fighter: e.fighter, of: special.shock ? 'shock' : 'shots', at: body(e.fighter) });
+        if (e.phase === 'Wind-up' && special?.kind === 'cast') cues.push({ sound: 'Cast', fighter: e.fighter, of: special.dash ? 'dash' : special.shock ? 'shock' : 'shots', at: body(e.fighter) });
+        if (e.phase === 'Release' && special?.kind === 'cast' && special.dash) cues.push({ sound: 'Cast', fighter: e.fighter, of: 'dashed', at: body(e.fighter) });
         break;
       }
       case 'DaggerThrown':

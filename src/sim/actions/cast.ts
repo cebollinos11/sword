@@ -4,6 +4,8 @@
  * (`shock`, `src/sim/shock.ts`), its projectiles leave the off hand (`shots`, `launchShots`), or both. Shots in several `rounds` go on leaving through the Recovery, and
  * what breaks the cast off stops those still to come. What a cast does is all in its data, so any Weapon can have any.
  *
+ * One with a `dash` (the Flèche) spends its Release running its wielder straight ahead, its facing held (`dashOf`, `src/sim/dash.ts`): only from the ground.
+ *
  * It starts from where a Whirlwind does: Idle, or the Fall of a Jump. One with a shock slams as
  * its Fighter lands (`slamTick`): in the air the Weapon stays raised until the ground is near, and it comes down on it; landing sooner than it is raised, the Wind-up just
  * goes on, so it always gives its whole warning. One
@@ -13,7 +15,7 @@
  * Its Rage is paid as it starts (`stepRage`), or a part of it (`startCost`) and the rest at its moment; what is paid is gone if it is broken off: by a Stagger, a Knockdown, a Bind or a Disarm, or by walking off a ledge. What Staggers
  * nobody does not break it: a Shove, a Punch, a Hit that Poise soaks or an invulnerable effect takes.
  */
-import { weaponMotion, type CastSpecial, type TuningData } from '../../tuning';
+import { weaponMotion, type CastDash, type CastSpecial, type TuningData } from '../../tuning';
 import { ticksToLand } from '../air';
 import { secondsToTicks } from '../constants';
 import { groundBelow } from '../ground';
@@ -52,6 +54,15 @@ export function castTimings(tuning: TuningData, weapon: string, special: CastSpe
 /** Whether this Tick, which took a Fighter from Action `was` to `now`, is its cast's moment. */
 export const castsNow = (was: Action, now: Action): now is CastAction => now.kind === 'Cast' && now.phase === 'Recovery' && was.kind === 'Cast' && was.phase === 'Release';
 
+/** The dash `f` is in the middle of as its Action is `a`, and how far (m) it carries it a Tick; null when it is in none. */
+export function dashOf(a: Action, weapon: string, tuning: TuningData): { readonly dash: CastDash; readonly step: number } | null {
+  if (a.kind !== 'Cast' || a.phase !== 'Release') return null;
+  const special = castOf(a, tuning);
+  if (!special.dash) return null;
+  const { windUpEnd, releaseEnd } = castTimings(tuning, weapon, special);
+  return { dash: special.dash, step: special.dash.distance / Math.max(1, releaseEnd - windUpEnd) };
+}
+
 /** The Ticks from playhead `tick` of a cast to the next round of its shots, 0 as one leaves; null when none is left (or it has no shots). */
 export function nextRound({ shots }: CastSpecial, { releaseEnd }: CastTimings, tick: number): number | null {
   if (!shots) return null;
@@ -73,6 +84,8 @@ export const startCast: ActionStarter = (f, intent, ctx) => {
   if (intent.special !== true || f.specialHeld || (f.sheathed && ctx.tuning.specials.unarmed === undefined)) return null;
   const special = specialOf(f, ctx.tuning);
   if (special?.kind !== 'cast' || !hasRageFor(f, ctx.tuning)) return null;
+  // A dash sets off from the ground.
+  if (special.dash && f.air) return null;
   const { name, motion } = special;
   ctx.emit({ type: 'CastPhase', fighter: ctx.fighter, name, phase: 'Wind-up' });
   return { action: { kind: 'Cast', phase: 'Wind-up', name, ...(special.shots && intent.sight && { sight: intent.sight }) }, motion: { name: motion, tick: 0 } };

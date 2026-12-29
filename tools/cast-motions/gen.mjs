@@ -1,5 +1,6 @@
 /**
- * Generates the casts' Motions (docs/plans/specials.md, Stage 3): `Earthshaker` for every Weapon, from that Weapon's own Overhead.
+ * Generates the casts' Motions (docs/plans/specials.md, Stage 3; docs/plans/rapier.md): `Earthshaker` for every Weapon, from that Weapon's own Overhead, and
+ * `Fleche`, from its own Thrust.
  *
  *   node tools/cast-motions/gen.mjs && node tools/shield-motions/gen.mjs
  *
@@ -7,6 +8,9 @@
  * what is down differs with every Weapon (its hands, its length), so each gets a file of its own, `data/motions/<Weapon>/earthshaker.json`, and the default is
  * the sword's: the raised pose is the Overhead's at the end of its Wind-up, the slam's is worked out from the Weapon's `length`. Both Twin Swords come down.
  * The Sword and Shield's is written by tools/shield-motions/gen.mjs, from the default. `FanThrow` is one Motion for every Weapon, authored by hand (data/motions/fanthrow.json).
+ *
+ * A Flèche is a Thrust cocked for longer, the body coiled lower, let go into the dash and held out through it (its Release), then recovered from. A Weapon with no
+ * Thrust Motion of its own plays the default, the sword's. The Rapier's Overhead is a high thrust, no swing to slam from, so its Earthshaker is the sword's.
  *
  * It overwrites those files: change this script and re-run rather than editing them by hand (or in the Editor).
  */
@@ -60,14 +64,51 @@ function earthshaker(overhead, length, look, dual) {
   };
 }
 
+/** The Flèche's beats (s): coiled, off (`windUpEnd`), at the end of the dash (`releaseEnd`), back at the guard. */
+const COILED = 0.4;
+const OFF = 0.55;
+const ARRIVED = 0.9;
+const RISEN = 1.55;
+
+/** The Flèche of a Weapon that has `thrust`, whose point is driven out over the first `DRIVE` seconds of the dash. */
+const DRIVE = 0.08;
+function fleche(thrust) {
+  const at = (time, channel) => thrust.poseKeys.filter((k) => k[channel] !== undefined && k[channel] !== 'idle').reduce((a, b) => (Math.abs(b.time - time) < Math.abs(a.time - time) ? b : a))[channel];
+  const pose = (time) => ({ rightHand: at(time, 'rightHand'), leftHand: at(time, 'leftHand') });
+  const { windUpEnd, releaseEnd } = thrust.markers;
+  const [cocked, out] = [pose(windUpEnd), pose(releaseEnd)];
+  const { twist: back } = at(windUpEnd, 'torso');
+  const { twist: fore } = at(releaseEnd, 'torso');
+  const down = (hands) => Object.fromEntries(Object.entries(hands).map(([k, hand]) => [k, lift(hand, -0.07, 0)]));
+  return {
+    name: 'Fleche',
+    duration: RISEN,
+    markers: { windUpEnd: OFF, releaseEnd: ARRIVED },
+    poseKeys: [
+      { time: 0, ease: 'linear', ...idle('rightHand', 'leftHand', 'torso', 'hip', 'leftFoot', 'rightFoot') },
+      { time: COILED, ease: 'easeOut', ...down(cocked), torso: { twist: back, lean: 12 }, hip: { x: 0, y: 0.75, z: -0.08 } },
+      { time: OFF, ease: 'linear', ...down(cocked), torso: { twist: back, lean: 16 }, hip: { x: 0, y: 0.73, z: -0.09 } },
+      { time: OFF + DRIVE, ease: 'easeOut', ...out, torso: { twist: fore, lean: 28 }, hip: { x: 0, y: 0.8, z: 0.16 } },
+      { time: ARRIVED, ease: 'linear', ...out, torso: { twist: fore, lean: 30 }, hip: { x: 0, y: 0.8, z: 0.18 } },
+      { time: 1.15, ease: 'easeOut', ...down(out), torso: { twist: fore, lean: 24 }, hip: { x: 0, y: 0.76, z: 0.14 } },
+      { time: RISEN, ease: 'easeInOut', ...idle('rightHand', 'leftHand', 'torso', 'hip') },
+    ],
+  };
+}
+
 const write = (path, motion) => writeFileSync(resolve(DATA, 'motions', path), `${JSON.stringify(motion, null, 2)}\n`);
 const DEFAULT = 'arming-sword';
 for (const file of readdirSync(resolve(DATA, 'weapons'))) {
   const stem = file.replace('.json', '');
   const weapon = read(`weapons/${file}`);
   if (weapon.shield) continue;
-  const own = existsSync(resolve(DATA, `motions/${stem}/overhead.json`));
+  const own = weapon.look !== 'rapier' && existsSync(resolve(DATA, `motions/${stem}/overhead.json`));
   const motion = earthshaker(read(own ? `motions/${stem}/overhead.json` : 'motions/overhead.json'), weapon.length, weapon.look, weapon.grip === 'dual');
   write(stem === DEFAULT ? 'earthshaker.json' : `${stem}/earthshaker.json`, motion);
   console.log(stem === DEFAULT ? 'earthshaker.json' : `${stem}/earthshaker.json`);
+  const thrust = existsSync(resolve(DATA, `motions/${stem}/thrust.json`));
+  if (stem !== DEFAULT && !thrust) continue;
+  const dash = stem === DEFAULT ? 'fleche.json' : `${stem}/fleche.json`;
+  write(dash, fleche(read(thrust ? `motions/${stem}/thrust.json` : 'motions/thrust.json')));
+  console.log(dash);
 }

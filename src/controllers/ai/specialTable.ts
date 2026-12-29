@@ -48,6 +48,9 @@ export const effectWorth = (special: EffectFlags, look: Look): number => Math.ma
 /** ...for a shock that would fell `felled` enemies: several, or one that is `busy` (in an opening, or a Block, which does not help it); one that may yet Jump it, now and then. */
 export const shockWorth = (felled: number, busy: boolean): number => (felled >= 2 || (felled === 1 && busy) ? 1 : felled === 1 ? 0.12 : 0);
 
+/** ...for a dash that would run `struck` enemies through: as a shock, with a step aside for the Jump. */
+export const dashWorth = shockWorth;
+
 /** Shots are thrown from no nearer than this (m), and at no one further than this. */
 export const SHOTS_FROM = 1.8;
 export const SHOTS_TO = 6;
