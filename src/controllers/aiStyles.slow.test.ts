@@ -68,11 +68,14 @@ describe('the data-only Styles, against a Balanced AI of the same tier', () => {
   const balanced = { Beginner: duel('Beginner', 'Balanced'), Skilled: duel('Skilled', 'Balanced'), Expert: duel('Expert', 'Balanced') };
 
   it('a Chambermaster Chambers at least twice as often as Balanced at Skilled and Expert', () => {
+    // Over 16 seeds a Balanced AI Chambers only 1 to 6 times: too few to compare. Over 64, 42 against 17 (Skilled) and 88 against 27 (Expert).
+    const many = Array.from({ length: 64 }, (_, i) => i + 1);
     for (const tier of ['Skilled', 'Expert'] as const) {
-      const cm = duel(tier, 'Chambermaster');
-      expect(cm.chambers, `${tier} ${JSON.stringify(cm)} vs ${JSON.stringify(balanced[tier])}`).toBeGreaterThanOrEqual(2 * balanced[tier].chambers);
+      const cm = duel(tier, 'Chambermaster', many);
+      const b = duel(tier, 'Balanced', many);
+      expect(cm.chambers, `${tier} ${JSON.stringify(cm)} vs ${JSON.stringify(b)}`).toBeGreaterThanOrEqual(2 * b.chambers);
     }
-  });
+  }, 300_000);
 
   it('a Beginner Chambermaster plans no Chamber: its Reaction Time outlasts every Wind-up (settled with the user)', () => {
     expect(duel('Beginner', 'Chambermaster', SEEDS.slice(0, 4)).planned).toBe(0);
