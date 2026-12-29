@@ -112,14 +112,15 @@ describe('Delver Tuning Data (data/delver.json)', () => {
     });
     expect(parse(raw(bundled))).toEqual(bundled.delver);
     expect(warbands).toHaveLength(3);
-    expect(troops.every((p) => p.maxTier === 3)).toBe(true);
+    // Only the sultan's own people stay in his palace (tier 2).
+    expect(troops.filter((p) => p.maxTier !== 3).map((p) => [p.name, p.minTier, p.maxTier])).toEqual([["Sultan's Guard", 2, 2], ['Palace Dancer', 2, 2]]);
   });
 
   it("the bundled roster: every Prefab's look, Troop Rarity, Size, Special, Throwable, Style and Quirks (docs/plans/delver-troops.md, \"The roster by rarity\")", () => {
     const line = (p: (typeof bundled.delver.troops)[number]) => {
       const v = p.variants[0]!;
       const special = v.special ?? (p.unarmed ? 'Suplex' : bundled.weapons[p.weapon]!.special);
-      return `${p.name}: ${p.body} ${v.size.join('x')} ${p.unarmed ? 'bare' : p.weapon} + ${special}, ${v.throwable ?? '-'}, ${[v.style, ...(v.quirks ?? [])].join(' ')}${p.minTier === 1 ? '' : `, from tier ${p.minTier}`}`;
+      return `${p.name}: ${p.body} ${v.size.join('x')} ${p.unarmed ? 'bare' : p.weapon} + ${special}, ${v.throwable ?? '-'}, ${[v.style, ...(v.quirks ?? [])].join(' ')}${p.minTier === p.maxTier ? `, only tier ${p.minTier}` : p.minTier === 1 ? '' : `, from tier ${p.minTier}`}`;
     };
     const of = (rarity: string) => bundled.delver.troops.filter((p) => p.rarity === rarity).map(line);
     expect({ common: of('common'), uncommon: of('uncommon'), rare: of('rare') }).toMatchInlineSnapshot(`
@@ -130,6 +131,7 @@ describe('Delver Tuning Data (data/delver.json)', () => {
           "Goblin Knifer: goblin 0.7x0.7 Dagger + Life Link, -, Tricky Dumb NoThrow Dabbler",
           "Old Bones: bones 1x0.8 Arming Sword + Primed Blade, -, Aggressive Dumb NoThrow Dabbler",
           "Old Bones Guard: bones 1x0.8 Sword and Shield + Aegis, -, Defensive NoThrow Dabbler",
+          "Sultan's Guard: guard 1.15x1.15 Halberd + Hook and Fling, -, Defensive Slow NoThrow Dabbler, only tier 2",
         ],
         "rare": [
           "Cinder: cinder 1.15x1.1 Sledge Hammer + Hellfire, -, Reckless Armored NoThrow Eager, from tier 2",
@@ -161,6 +163,7 @@ describe('Delver Tuning Data (data/delver.json)', () => {
           "Halberdier: asturian 1.1x1.1 Halberd + Hook and Fling, Throwing Spear, Balanced",
           "Ranger: ranger 1.05x0.9 Twin Swords + Flurry, -, Skirmisher Watchful",
           "Pugilist: brawler 1.1x1.15 bare + Suplex, -, Aggressive Armored NoThrow",
+          "Palace Dancer: dancer 1x0.9 Twin Swords + Flurry, -, Showoff Quick, only tier 2",
         ],
       }
     `);
@@ -183,7 +186,7 @@ describe('Delver Tuning Data (data/delver.json)', () => {
     }
     // Few commons, more uncommons, most of all rares.
     const count = (rarity: string) => bundled.delver.troops.filter((p) => p.rarity === rarity && p.variants.some((v) => !v.boss)).length;
-    expect([count('common'), count('uncommon'), count('rare')]).toEqual([5, 11, 15]);
+    expect([count('common'), count('uncommon'), count('rare')]).toEqual([6, 12, 15]);
   });
 
   it('the bundled Warbands: rares lead only elites in tier 1, some Warbands in tier 2 and most in tier 3', () => {
