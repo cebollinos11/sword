@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { mapFileText } from '../../map/compile';
 import { loadTuningData } from '../../tuning';
 import { hashValue } from '../hash';
-import { everyFloorRests, flatFloors, flatHalls, flatRooms, fullFloors, noLava, noRooms, noSetPieces, noThemes, plainHalls } from './flat.testdata';
+import { everyFloorRests, flatFloors, flatHalls, flatRooms, fullFloors, noBigRooms, noLava, noRooms, noSetPieces, noThemes, plainHalls } from './flat.testdata';
 import { setPieceOf } from './plan';
 import { delverFloor } from './index';
 
@@ -289,6 +289,13 @@ const HOLDS: Record<string, { split: boolean; pit: boolean; dais: boolean; wrapp
 
 /** Floors of the Tuning as shipped, one a theme, with their drawn rooms. */
 const SHIPPED_PINS: readonly { seed: number; floor: number; theme: string; hash: string; plan: string; attempts: number }[] = [
+  { seed: 1, floor: 1, theme: 'castle', hash: 'd7595b4a', plan: '7d54dbea', attempts: 1 },
+  { seed: 7, floor: 5, theme: 'palace', hash: '1894062b', plan: '07bcb573', attempts: 1 },
+  { seed: 123456789, floor: 9, theme: 'frostkeep', hash: '0ff04410', plan: '08b96cad', attempts: 1 },
+];
+
+/** The same without the big rooms (docs/plans/delver-big-rooms.md, `noBigRooms`): the shipped pins of `DELVER_VERSION` 49, unchanged. */
+const NO_BIG_ROOMS_PINS: readonly { seed: number; floor: number; theme: string; hash: string; plan: string; attempts: number }[] = [
   { seed: 1, floor: 1, theme: 'castle', hash: '74b5ad7b', plan: '74772149', attempts: 1 },
   { seed: 7, floor: 5, theme: 'palace', hash: '5b6ff97f', plan: '970921c5', attempts: 1 },
   { seed: 123456789, floor: 9, theme: 'frostkeep', hash: '76368931', plan: 'c8f6b636', attempts: 1 },
@@ -297,6 +304,18 @@ const SHIPPED_PINS: readonly { seed: number; floor: number; theme: string; hash:
 describe('golden themed Floors, as shipped', () => {
   const shipped = loadTuningData();
   for (const { seed, floor, theme, hash, plan, attempts } of SHIPPED_PINS)
+    it(`seed ${seed}, Floor ${floor}: same bytes twice, passes the judge, map hash ${hash} and plan hash ${plan} after ${attempts} attempt(s)`, () => {
+      const a = delverFloor(shipped, seed, floor);
+      expect(mapFileText(delverFloor(shipped, seed, floor).map)).toBe(mapFileText(a.map));
+      expect(a.judgement).toEqual({ ok: true, reasons: [] });
+      expect(a.plan.theme).toBe(theme);
+      expect({ hash: hashValue(mapFileText(a.map)), plan: hashValue(JSON.stringify(a.plan)), attempts: a.attempts }).toEqual({ hash, plan, attempts });
+    });
+});
+
+describe('golden themed Floors, without the big rooms', () => {
+  const shipped = noBigRooms(loadTuningData());
+  for (const { seed, floor, theme, hash, plan, attempts } of NO_BIG_ROOMS_PINS)
     it(`seed ${seed}, Floor ${floor}: same bytes twice, passes the judge, map hash ${hash} and plan hash ${plan} after ${attempts} attempt(s)`, () => {
       const a = delverFloor(shipped, seed, floor);
       expect(mapFileText(delverFloor(shipped, seed, floor).map)).toBe(mapFileText(a.map));

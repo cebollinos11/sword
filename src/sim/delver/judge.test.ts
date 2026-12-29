@@ -787,7 +787,7 @@ describe('the judge on Floors with vertical features and wrapped galleries (Stag
     const { b, k, h, f } = featureHalls('pit')[0]!;
     if (f.kind !== 'pit') throw new Error('pit');
     const g = b.plan.halls.find((x) => x.gallery)!.gallery!;
-    expect(featureReasons(withHall(b.plan, k, { gallery: g }))).toContain(`features: ${h.id}'s pit is not on a one-cell rect Hall without a gallery`);
+    expect(featureReasons(withHall(b.plan, k, { gallery: g }))).toContain(`features: ${h.id}'s pit is not on a rect Hall without a gallery`);
     expect(featureReasons(withHall(b.plan, k, { feature: { ...f, pit: { ...f.pit, x0: f.pit.x0 + 2 } } }))).toContain(`features: ${h.id}'s pit is not its rect less 4 m`);
     const d = featureHalls('dais')[0]!;
     if (d.f.kind !== 'dais') throw new Error('dais');
