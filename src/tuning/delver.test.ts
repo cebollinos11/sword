@@ -132,6 +132,7 @@ describe('Delver Tuning Data (data/delver.json)', () => {
           "Old Bones: bones 1x0.8 Arming Sword + Primed Blade, -, Aggressive Dumb NoThrow Dabbler",
           "Old Bones Guard: bones 1x0.8 Sword and Shield + Aegis, -, Defensive NoThrow Dabbler",
           "Sultan's Guard: guard 1.15x1.15 Halberd + Hook and Fling, -, Defensive Slow NoThrow Dabbler, only tier 2",
+          "Keep Warden: warden 1x1 Quarterstaff + Whirlwind, -, Defensive NoThrow Dabbler, only tier 3",
         ],
         "rare": [
           "Cinder: cinder 1.15x1.1 Sledge Hammer + Hellfire, -, Reckless Armored NoThrow Eager, from tier 2",
@@ -164,6 +165,7 @@ describe('Delver Tuning Data (data/delver.json)', () => {
           "Ranger: ranger 1.05x0.9 Twin Swords + Flurry, -, Skirmisher Watchful",
           "Pugilist: brawler 1.1x1.15 bare + Suplex, -, Aggressive Armored NoThrow",
           "Palace Dancer: dancer 1x0.9 Twin Swords + Flurry, -, Showoff Quick, only tier 2",
+          "Gaoler: gaoler 1.15x1.2 Sledge Hammer + Earthshaker, -, Aggressive Slow Armored NoThrow, only tier 3",
         ],
       }
     `);
@@ -186,7 +188,7 @@ describe('Delver Tuning Data (data/delver.json)', () => {
     }
     // Few commons, more uncommons, most of all rares.
     const count = (rarity: string) => bundled.delver.troops.filter((p) => p.rarity === rarity && p.variants.some((v) => !v.boss)).length;
-    expect([count('common'), count('uncommon'), count('rare')]).toEqual([6, 12, 15]);
+    expect([count('common'), count('uncommon'), count('rare')]).toEqual([7, 13, 15]);
   });
 
   it('the bundled Warbands: rares lead only elites in tier 1, some Warbands in tier 2 and most in tier 3', () => {
