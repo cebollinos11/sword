@@ -9,8 +9,9 @@ import {
   type DaggerState, type FighterState, type Intent, type MatchState, type Placement, type ScriptRun, type SimEvent, type Track,
 } from './index';
 import { length, sub } from './vec';
+import { wholeSpecials } from './wholeSpecials.testdata';
 
-const base = loadTuningData();
+const base = wholeSpecials(loadTuningData());
 const corner = (x: number, z: number, y = 0) => ({ x, y, z });
 const square = (id: string, x0: number, z0: number, x1: number, z1: number, y = 0, far = y) => ({ id, points: [corner(x0, z0, y), corner(x0, z1, far), corner(x1, z1, far), corner(x1, z0, y)] });
 const wall = (id: string, x0: number, z0: number, x1: number, z1: number, top = 3) => ({ id, a: { x: x0, z: z0 }, b: { x: x1, z: z1 }, bottom: 0, top });

@@ -1,5 +1,7 @@
 # Specials: one for every Weapon, any for any Weapon
 
+> Since 2026-12-29 the Specials that strike are meant to kill an average enemy (60 damage). An AI's (any Fighter without Rage) does `aiDamage` (0.5) of the numbers below: an AI's Special is free, and a Player should survive it. The effects last a Player twice as long as below (Flurry 10 s, Life Link 16, Aegis 8, Hellfire 16), and an AI as long as before (`aiSeconds` 0.5).
+
 Every Weapon gets its own Special (Q / R1, paid for with Rage: docs/plans/rage.md). Which Weapon has which is Tuning Data only, so the design can change
 without code.
 

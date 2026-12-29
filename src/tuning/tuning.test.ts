@@ -207,14 +207,16 @@ describe('Tuning Data', () => {
     const t = loadTuningData();
     expect(t.specials).toEqual({
       unarmed: 'Suplex',
+      aiDamage: 0.5,
+      aiSeconds: 0.5,
       specials: {
         Whirlwind: { name: 'Whirlwind', kind: 'whirlwind', cost: 50, aiRestSeconds: 10 },
         'Primed Blade': { name: 'Primed Blade', kind: 'primed', cost: 50, aiRestSeconds: 4 },
         'Crescent Wave': { name: 'Crescent Wave', kind: 'wave', cost: 50, aiRestSeconds: 10, chargeSeconds: 1, projectile: 'Crescent' },
-        Flurry: { name: 'Flurry', kind: 'effect', cost: 50, aiRestSeconds: 22, seconds: 5, swingSpeed: 1.8, noRecovery: true },
-        'Life Link': { name: 'Life Link', kind: 'effect', cost: 50, aiRestSeconds: 14, seconds: 8, lifeSteal: 0.5 },
-        Aegis: { name: 'Aegis', kind: 'effect', cost: 50, aiRestSeconds: 16, seconds: 4, invulnerable: true },
-        Hellfire: { name: 'Hellfire', kind: 'effect', cost: 50, aiRestSeconds: 20, seconds: 8, unblockable: true, fullSpinUp: true },
+        Flurry: { name: 'Flurry', kind: 'effect', cost: 50, aiRestSeconds: 22, seconds: 10, swingSpeed: 1.8, noRecovery: true },
+        'Life Link': { name: 'Life Link', kind: 'effect', cost: 50, aiRestSeconds: 14, seconds: 16, lifeSteal: 0.5 },
+        Aegis: { name: 'Aegis', kind: 'effect', cost: 50, aiRestSeconds: 16, seconds: 8, invulnerable: true },
+        Hellfire: { name: 'Hellfire', kind: 'effect', cost: 50, aiRestSeconds: 20, seconds: 16, unblockable: true, fullSpinUp: true },
         Earthshaker: { name: 'Earthshaker', kind: 'cast', cost: 50, startCost: 10, aiRestSeconds: 12, motion: 'Earthshaker', walk: 0.4, shock: { radius: 4, damage: 60, height: 0.5, slide: 1.5, slideTicks: 24 } },
         'Fan of Knives': { name: 'Fan of Knives', kind: 'cast', cost: 50, aiRestSeconds: 12, motion: 'FanThrow', walk: 0.6, shots: { projectile: 'Fan Knife', count: 5, spread: 60, rounds: 3, roundTicks: 15 } },
         'Hook and Fling': { name: 'Hook and Fling', kind: 'hold', cost: 50, startCost: 10, aiRestSeconds: 12, motion: 'Hook', by: 'weapon', chargeSeconds: 0.2, reach: 2.2, arc: 35, lunge: 0, walk: 0.4, carrySeconds: 0, throwForward: -4, throwUp: 2, landDamage: 60 },

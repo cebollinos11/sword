@@ -157,6 +157,10 @@ export type SpecialKind = SpecialTuning['kind'];
 export interface SpecialsTuning {
   /** The Special of a Fighter with no Weapon in hand (Sheathed, Disarmed or Weaponless). Absent: it has its Weapon's still (`specialOf`). */
   readonly unarmed?: string;
+  /** The share of its damage a Special does from a Fighter without Rage, an AI's, whose Specials are free (`specialShare`). Absent: all of it. */
+  readonly aiDamage?: number;
+  /** The share of its `seconds` an effect lasts on such a Fighter, above 0 (`effectSeconds`). Absent: all of them. */
+  readonly aiSeconds?: number;
   /** Every Special, keyed by name, in file order. */
   readonly specials: Readonly<Record<string, SpecialTuning>>;
 }
@@ -293,5 +297,5 @@ export function parseSpecials(raw: unknown, maxRage: number): SpecialsTuning {
       return [name, { name, cost, aiRestSeconds: nonNegativeNumber(s, 'aiRestSeconds', where), ...KINDS[kind as SpecialKind](s, where) }];
     }),
   );
-  return { ...(r.unarmed === undefined ? {} : { unarmed: nonEmptyString(r, 'unarmed', 'specials') }), specials };
+  return { ...(r.unarmed === undefined ? {} : { unarmed: nonEmptyString(r, 'unarmed', 'specials') }), ...(r.aiDamage === undefined ? {} : { aiDamage: nonNegativeNumber(r, 'aiDamage', 'specials') }), ...(r.aiSeconds === undefined ? {} : { aiSeconds: positiveNumber(r, 'aiSeconds', 'specials') }), specials };
 }

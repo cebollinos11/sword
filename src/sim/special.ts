@@ -56,3 +56,9 @@ export function withoutSpecial(f: FighterState): FighterState {
   const { special: _off, ...rest } = f;
   return rest;
 }
+
+/** The share of its damage a Special of `f`'s does: all of a Player's, `specials.aiDamage` of an AI's (one without a Rage meter), a party's AI too. */
+export const specialShare = (f: Pick<FighterState, 'rage'>, tuning: Pick<TuningData, 'specials'>): number => (f.rage === undefined ? (tuning.specials.aiDamage ?? 1) : 1);
+
+/** How long `effect` lasts on `f`: its `seconds` on a Player, `specials.aiSeconds` of them on an AI (one without a Rage meter). */
+export const effectSeconds = (f: Pick<FighterState, 'rage'>, effect: Pick<EffectSpecial, 'seconds'>, tuning: Pick<TuningData, 'specials'>): number => effect.seconds * (f.rage === undefined ? (tuning.specials.aiSeconds ?? 1) : 1);

@@ -11,7 +11,7 @@
  * (as `whirlwindView.ts`), so a scrub, a Rollback or a replay draws the same; the heals are looked up by the Tick they fell on, as the strikes are.
  */
 import * as THREE from 'three';
-import { effectOn, secondsToTicks, swingingBlade, TICK_SECONDS, type FighterState, type SimState, type Vec3 } from '../sim';
+import { effectOn, effectSeconds, secondsToTicks, swingingBlade, TICK_SECONDS, type FighterState, type SimState, type Vec3 } from '../sim';
 import type { ArenaGeometry, EffectSpecial, TuningData } from '../tuning';
 import { CastViews } from './castView';
 import { carriesWave, sendingWave, WaveViews } from './waveView';
@@ -33,7 +33,7 @@ export function effectShown(f: FighterState | undefined, tick: number, tuning: T
   if (!f || !effect) return null;
   const left = f.special!.until! - tick;
   const strength = left < ENDING_TICKS && Math.floor(Math.max(0, left)) % FLICKER_TICKS >= FLICKER_TICKS / 2 ? 0.25 : 1;
-  const flare = Math.min(1, Math.max(0, 1 - (secondsToTicks(effect.seconds) - left) / FLARE_TICKS));
+  const flare = Math.min(1, Math.max(0, 1 - (secondsToTicks(effectSeconds(f, effect, tuning)) - left) / FLARE_TICKS));
   return { effect, strength, flare };
 }
 
