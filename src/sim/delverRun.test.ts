@@ -152,7 +152,8 @@ describe('a Delver Run', { timeout: 60_000 }, () => {
     const r = delver({ relics });
     expect(r.duel.fighters[0]!.inventory).toEqual(withStartingRelics(startingInventory(r.config.weapons[0]!), ['Health Potion', ...relics], tuning));
     expect(r.duel.fighters[0]!.inventory!.belt[0]).toEqual(gradeOneItem('Health Potion'));
-    expect(r.duel.fighters[1]!.inventory).toBeUndefined();
+    // An AI ally: its Weapon alone (docs/plans/ally-inventory.md).
+    expect(r.duel.fighters[1]!.inventory).toEqual(startingInventory(r.config.weapons[1]!));
     expect(() => delver({ relics: ['No such relic'] })).toThrow(RangeError);
   });
 
@@ -453,7 +454,7 @@ describe('the fires of a Delver Run', { timeout: 60_000 }, () => {
 
   it('revives a fallen AI ally at the fire when the Player arrives, at restRevive of max HP, weapon kept', () => {
     const ally = m.duel.fighters[1]!;
-    const r0 = withFighters(m, (f, i) => (i === 1 ? { ...fell(f), weapon: 'Dagger' } : f));
+    const r0 = withFighters(m, (f, i) => (i === 1 ? { ...fell(f), weapon: 'Dagger', inventory: startingInventory('Dagger') } : f));
     const r = tick(at(r0, 0));
     const back = r.duel.fighters[1]!;
     expect(back.death).toBeUndefined();

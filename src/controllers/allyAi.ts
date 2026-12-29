@@ -3,12 +3,13 @@
  * AI, else follows the nearest living Player, so the party goes on together. Once a living Player stands in the Stairs zone, or with no Player
  * alive, it walks into the Stairs zone: the whole living party must stand there to take them (`stairsCounters`). With no Player alive and a Boss Floor's Stairs
  * locked, the party's AI Fighter nearest the Exit Key lying fetches it first (`keyFetcher`, docs/plans/keys.md), and carries it into the zone. A Player an AI Takeover has taken (`SimDelver.away`)
- * is no Player to it: not followed. It Sheathes to run while no enemy is near, and Draws as one comes near.
+ * is no Player to it: not followed. It Sheathes to run while no enemy is near, and Draws as one comes near. Hurt, it drinks a potion it holds (`potionAsked`);
+ * everything else it holds is the Players' to change (docs/plans/ally-inventory.md).
  *
  * It decides from the state alone, and walks with its AI's own navmesh routing (`AiController.walkTo`), so its memory
  * is its AI's memory and Rollback needs nothing more.
  */
-import { EXIT_KEY, gateOpen, holdsKey, IDLE_INTENT, inDuel, inStairs, type Intent, type SimState, weaponless } from '../sim';
+import { canUseConsumable, consumableOf, EXIT_KEY, gateOpen, holdsKey, IDLE_INTENT, inDuel, inStairs, type FighterState, type Intent, type InventoryRef, type SimState, weaponless } from '../sim';
 import { floorOf, floorTroops } from '../sim/delver';
 import { DEFAULT_STYLE, type TuningData } from '../tuning';
 import { createAiController, type AiController } from './ai';
@@ -87,6 +88,22 @@ export function keyFetcher(tuning: TuningData, state: SimState, players: readonl
   return best < 0 ? null : { fighter: best, at: key.at };
 }
 
+/** At or under this share of its max HP an AI ally drinks. */
+export const DRINK_AT = 0.5;
+
+/**
+ * The slot of the potion (a `heal` Consumable) AI ally `f` drinks now, or null: it may use one, its HP is at or under `DRINK_AT` of its max, and it holds
+ * one; the belt's first, then the bag's, in slot order. Its other Consumables it leaves for the Players to use.
+ */
+export function potionAsked(tuning: Pick<TuningData, 'consumables'>, f: FighterState): InventoryRef | null {
+  if (!canUseConsumable(f) || f.hp > DRINK_AT * f.maxHp) return null;
+  for (const kind of ['belt', 'bag'] as const) {
+    const slot = f.inventory![kind].findIndex((item) => item !== null && consumableOf(tuning, item.name)?.effect === 'heal');
+    if (slot >= 0) return { kind, slot };
+  }
+  return null;
+}
+
 /** Where the j-th living Team 0 Fighter stands from the Stairs zone's centre (m) when no Player lives. */
 const STAIRS_DX = [-1, 1, -1, 1];
 const STAIRS_DZ = [-1, -1, 1, 1];
@@ -111,7 +128,9 @@ class AllyAi implements Controller {
    * once one comes near.
    */
   private onFloor(state: SimState, fighter: number): Intent {
-    const intent = this.floorIntent(state, fighter);
+    const potion = state.delver!.phase === 'Exploring' ? potionAsked(this.tuning, state.fighters[fighter]!) : null;
+    const asked = this.floorIntent(state, fighter);
+    const intent = potion ? { ...asked, use: potion } : asked;
     return this.sheatheToggle(state, fighter) ? { ...intent, sheathe: true, attack: false, block: false } : intent;
   }
 

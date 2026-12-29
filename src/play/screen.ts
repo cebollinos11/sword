@@ -34,6 +34,7 @@ import type { MatchDriver } from './driver';
 import type { Hud } from './hud';
 import type { Menu } from './menu';
 import type { InventoryScreen } from './inventoryScreen';
+import { alliesOf } from './allyView';
 import { delverContextOf } from './inventoryView';
 import type { PlayerTags } from './playerTags';
 import type { DamageNumbers } from './damageNumbers';
@@ -130,14 +131,16 @@ export function tickEffects(shell: Shell, match: MatchState, me: number, tuning:
 
 /**
  * What every Match's screen draws over its frame, once the camera is placed: the damage numbers and spotted marks (not in `shot`, the Final Blow Shot), the local
- * Player's inventory if it is open (a Run's with its context, `delverContextOf`), and the touch controls' sheathe button as the Weapon is.
+ * Player's inventory if it is open (a Run's with its context, `delverContextOf`, and its AI allies', named by `nameOf`), and the touch controls' sheathe button as the Weapon is.
  */
-export function drawOverlays({ renderer, damageNumbers, spottedMarks, inventoryScreen, touchInput }: Shell, curr: MatchState, me: number, tuning: TuningData, seconds: number, shot = false): void {
+export function drawOverlays({ renderer, damageNumbers, spottedMarks, inventoryScreen, touchInput }: Shell, curr: MatchState, me: number, tuning: TuningData, seconds: number, shot = false, nameOf: (fighter: number) => string = (f) => `Ally ${f + 1}`): void {
   const project = (p: { readonly x: number; readonly y: number; readonly z: number }) => renderer.toScreen(p);
   damageNumbers.root.hidden = spottedMarks.root.hidden = shot;
   damageNumbers.update(seconds, project);
   spottedMarks.update(seconds, curr.duel, tuning, project);
   const mine = curr.duel.fighters[me];
   if (touchInput) touchInput.sheathed = mine?.sheathed ?? false;
-  inventoryScreen.update(mine, tuning, delverContextOf(curr, tuning, me));
+  if (!inventoryScreen.open) return;
+  const delver = delverContextOf(curr, tuning, me);
+  inventoryScreen.update(mine, tuning, delver, alliesOf(curr, tuning, me, delver, nameOf));
 }

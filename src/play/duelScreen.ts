@@ -23,7 +23,7 @@ import { warmArena, arenaToWarm, floorsAhead } from './arenaWorlds';
 import { playerVsAi, type MatchDriver } from './driver';
 import { matchSession, playerVsPlayer } from './online';
 import { playerName, runBuilds } from './runBuilds';
-import { floorFade, playerResults, runResultLine, runResultsView, traitorWatchLine, type RunResult } from './hud';
+import { fighterLabel, floorFade, playerResults, runResultLine, runResultsView, traitorWatchLine, type RunResult } from './hud';
 import { MatchAnnouncer } from './announcer';
 import { LoadingBar, WARM_UP_DETAIL } from './loadingBar';
 import { fighterBodies, fightCentre, lerpPosition } from './framing';
@@ -304,7 +304,7 @@ export class DuelScreen implements MatchScreen {
     const watching = traitor && !shot ? traitorWatchLine(curr, me) : null;
     if (watching) hud.announce(watching, 0.3);
     hud.update(curr, { localFighter: me, lineup: driver.lineup, ping: driver.ping ?? null, tagged: driver.ping !== undefined && curr.delver !== undefined, names: this.names, tuning: matchTuning, project: (p) => renderer.toScreen(p), pickups });
-    drawOverlays(shell, curr, me, matchTuning, seconds, shot !== null);
+    drawOverlays(shell, curr, me, matchTuning, seconds, shot !== null, (f) => fighterLabel(driver.lineup ?? null, f, me, this.names));
     // The Warbands' view cones round the local Fighter (or the camera, for a traitor waiting for its next Soldier): a dev view, and what Thief's Goggles show.
     const goggles = mine?.inventory !== undefined && inventorySees(matchTuning, mine.inventory, 'viewCones');
     if ((menu.viewCones || goggles) && !shot) renderer.viewCones.update(curr.duel, matchTuning, mine?.position.x ?? renderer.camera.position.x, mine?.position.z ?? renderer.camera.position.z, mine?.size?.height, mine?.crouch);

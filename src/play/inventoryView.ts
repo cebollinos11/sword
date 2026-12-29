@@ -104,10 +104,10 @@ const mayChangeItems = (f: FighterState | undefined, delver: DelverContext | und
  * Why the Fighter may not use a Consumable of `effect` now, or null when it may. Mirrors the Simulation (`useConsumables`: while Exploring, a Fighter
  * that still fights and lives, in any Action; refused when the use would do nothing).
  */
-export function consumableLock(f: FighterState, effect: ConsumableEffect, delver?: DelverContext): string | null {
+export function consumableLock(f: FighterState, effect: ConsumableEffect, delver?: DelverContext, ally = false): string | null {
   if (!delver) return 'Only in a Run';
   if (delver.phase === 'Descending') return 'Descending';
-  if (!canUseConsumable(f)) return 'You have fallen';
+  if (!canUseConsumable(f)) return ally ? 'It has fallen' : 'You have fallen';
   if (effect === 'heal' && f.hp >= f.maxHp) return 'Already at full HP';
   if (effect === 'revealFloor' && delver.mapped) return 'Floor already mapped';
   if (effect === 'reviveFallen' && !delver.fallen) return 'Nobody has fallen';
@@ -119,14 +119,14 @@ export function consumableLock(f: FighterState, effect: ConsumableEffect, delver
  * `place` while Exploring, not while Descending, and `canChangeSlots`: the Fighter has an inventory, still fights, lives, is Idle and on
  * the ground); the order of the reasons is the order a player would clear them in. `delver` is the Run's phase; absent outside a Run, where
  * only a plain inventory may change.
- * `slots` are the ones it would change, if any are named: with its Weapon lost, not a Weapon slot (`canChangeSlots`).
+ * `slots` are the ones it would change, if any are named: with its Weapon lost, not a Weapon slot (`canChangeSlots`). `ally`: worded for an AI ally's Fighter, not the player's own.
  */
-export function inventoryLock(f: FighterState, delver?: DelverContext, slots: Parameters<typeof canChangeSlots>[1] = []): string | null {
+export function inventoryLock(f: FighterState, delver?: DelverContext, slots: Parameters<typeof canChangeSlots>[1] = [], ally = false): string | null {
   if (!mayChangeItems(f, delver)) return 'Only in a Run';
   if (delver?.phase === 'Descending') return 'Descending';
-  if (!inDuel(f) || f.hp <= 0) return 'You have fallen';
-  if (f.action.kind !== 'Idle') return 'Finish your move';
-  if (f.air) return 'Land first';
+  if (!inDuel(f) || f.hp <= 0) return ally ? 'It has fallen' : 'You have fallen';
+  if (f.action.kind !== 'Idle') return ally ? 'It is mid-move' : 'Finish your move';
+  if (f.air) return ally ? 'It is in the air' : 'Land first';
   // The rule itself, should it grow a condition this list does not name yet.
   return canChangeSlots(f, slots) ? null : 'Not now';
 }
@@ -250,20 +250,24 @@ function itemView(tuning: ItemTuning, kind: ItemKind, item: Item, marked: boolea
 
 /**
  * The inventory screen for `fighter` (the local Player's), in a Run (`delver` its phase) or with a plain inventory, or null when it holds none. Slots
- * are sized by `slotSizes` (`dungeon.inventory` and the slot Upgrades), each listed in slot order.
+ * are sized by `slotSizes` (`dungeon.inventory` and the slot Upgrades), each listed in slot order. `ally`: `fighter` is the AI ally of that Fighter index
+ * (docs/plans/ally-inventory.md), so each slot is named as its (`InventoryRef.of`), with no keys, and the notes say what it does itself.
  */
 export function inventoryView(
   fighter: FighterState | undefined,
   tuning: Pick<TuningData, 'relics' | 'consumables' | 'dungeon' | 'dagger' | 'throwables' | 'weapons' | 'upgrades'>,
   delver?: DelverContext,
+  ally?: number,
 ): InventoryView | null {
   const inv = fighter?.inventory;
   if (!fighter || !inv) return null;
   const sizes = slotSizes(tuning, inv);
-  const lock = inventoryLock(fighter, delver);
+  const isAlly = ally !== undefined;
+  const lock = inventoryLock(fighter, delver, [], isAlly);
+  const keyed = (label: string | undefined): string => (label && !isAlly ? ` · ${label}` : '');
   const slots = (kind: SlotArea, held: readonly (Item | null)[], size: number, caption: (slot: number) => string): SlotView[] =>
     Array.from({ length: size }, (_, slot) => {
-      const ref: InventoryRef = { kind, slot };
+      const ref: InventoryRef = { kind, slot, ...(isAlly && { of: ally }) };
       const item = held[slot];
       const base = { ref, accepts: ACCEPTS[kind], caption: caption(slot), placeholder: null };
       if (!item) return { ...base, item: null };
@@ -271,21 +275,22 @@ export function inventoryView(
       const notes: string[] = [];
       if (k === 'consumable' && (kind === 'belt' || kind === 'bag')) {
         const consumable = tuning.consumables.find((c) => c.name === item.name)!;
-        const why = consumableLock(fighter, consumable.effect, delver);
-        const key = kind === 'belt' && BELT_KEY_LABELS[slot] ? `Press ${BELT_KEY_LABELS[slot]} or right-click to use` : 'Right-click to use';
+        const why = consumableLock(fighter, consumable.effect, delver, isAlly);
+        const key = isAlly ? (consumable.effect === 'heal' ? 'Drinks it when hurt · right-click: drink now' : 'Right-click: use it now') : kind === 'belt' && BELT_KEY_LABELS[slot] ? `Press ${BELT_KEY_LABELS[slot]} or right-click to use` : 'Right-click to use';
         notes.push(why ? `Cannot use now: ${why}` : key);
         // A part-drunk potion says how much it has left (docs/plans/potion-tiers.md).
         if (item.hp !== undefined) notes.push(hpLeftWords(tuning, { ...item, hp: item.hp }));
       }
+      if (isAlly && kind === 'weapon' && slot !== inv.weapon) notes.push('Right-click: take it in hand');
       if (kind === 'bag' && k !== 'consumable') notes.push('Carried: drag it to an equipped slot to use it');
       return { ...base, item: itemView(tuning, k, item, kind === 'weapon' && slot === inv.weapon, notes, inv.plain) };
     });
 
-  const weapons = slots('weapon', inv.weapons, sizes.weapons, (k) => `${k === 0 ? 'Main' : k === 1 ? 'Secondary' : 'Weapon'}${WIELD_KEY_LABELS[k] ? ` · ${WIELD_KEY_LABELS[k]}` : ''}`);
+  const weapons = slots('weapon', inv.weapons, sizes.weapons, (k) => `${k === 0 ? 'Main' : k === 1 ? 'Secondary' : 'Weapon'}${keyed(WIELD_KEY_LABELS[k])}`);
   const relics = slots('relic', inv.relics, sizes.relics, () => 'Relic');
   const daggers = itemView(tuning, 'throwable', { name: THROWING_DAGGERS, grade: 1 }, false, [inv.plain ? 'Always with you' : 'Always with you: drag a Throwing Spear, Fuma Shuriken, Grappling Hook or Fireworks Cannon here to swap']);
   const throwable: SlotView = { ...slots('throwable', [inv.throwable ?? null], 1, () => 'Ranged')[0]!, placeholder: daggers };
-  const belt = slots('belt', inv.belt, sizes.belt, (k) => `Belt${BELT_KEY_LABELS[k] ? ` · ${BELT_KEY_LABELS[k]}` : ''}`);
+  const belt = slots('belt', inv.belt, sizes.belt, (k) => `Belt${keyed(BELT_KEY_LABELS[k])}`);
   const bag = slots('bag', inv.bag, sizes.bag, () => '');
 
   return {
@@ -317,8 +322,8 @@ export function canPlace(
 }
 
 /** Each Slot area's name in a sentence. */
-const AREA_WORDS: Readonly<Record<InventoryRef['kind'], string>> = { weapon: 'Weapon slot', relic: 'Relic slot', throwable: 'Throwable slot', belt: 'belt', bag: 'bag' };
-const KIND_WORDS: Readonly<Record<ItemKind, string>> = { weapon: 'A Weapon', relic: 'A Relic', consumable: 'A Consumable', throwable: 'A Throwable', key: 'A Key' };
+export const AREA_WORDS: Readonly<Record<InventoryRef['kind'], string>> = { weapon: 'Weapon slot', relic: 'Relic slot', throwable: 'Throwable slot', belt: 'belt', bag: 'bag' };
+export const KIND_WORDS: Readonly<Record<ItemKind, string>> = { weapon: 'A Weapon', relic: 'A Relic', consumable: 'A Consumable', throwable: 'A Throwable', key: 'A Key' };
 
 /**
  * Why `canPlace` would refuse `place`, in a short sentence, or null when it would not. The same checks, in the order a player would clear them: the
@@ -329,13 +334,14 @@ export function placeRefusal(
   tuning: Pick<TuningData, 'dungeon' | 'upgrades' | 'weapons' | 'consumables' | 'throwables'>,
   delver: DelverContext | undefined,
   place: InventoryPlace,
+  ally = false,
 ): string | null {
   const inv = fighter?.inventory;
   if (!fighter || !inv) return 'No inventory';
   if (!mayChangeItems(fighter, delver) || (inv.plain && typeof place.to === 'string')) return 'Only in a Run';
   if (delver && delver.phase !== 'Exploring') return "Can't change items now";
   if (!bagOnly(place)) {
-    const lock = inventoryLock(fighter, delver, [place.from, place.to]);
+    const lock = inventoryLock(fighter, delver, [place.from, place.to], ally);
     if (lock !== null) return `${lock}: can't change equipment now`;
   }
   const kindOf = (name: string): ItemKind => itemKind(tuning, name);
@@ -551,7 +557,7 @@ const SLOT_WORDS: Readonly<Record<NonNullable<UpgradeTuning['slot']>, (n: number
 };
 
 /** The reasons that grey every Buy alike (they do not depend on the Upgrade): the tab's status line says them once. */
-const SHARED_REFUSALS: readonly (BuyRefusal | 'outside')[] = ['outside', 'phase', 'player', 'busy', 'fire'];
+const SHARED_REFUSALS: readonly (BuyRefusal | 'outside')[] = ['outside', 'phase', 'player', 'ally', 'busy', 'fire'];
 
 /** Why a Buy is greyed, in words: `balance` and `cost` for a short balance. */
 export function buyRefusalWords(why: BuyRefusal | 'outside', cost: number | null, balance: number): string {
@@ -562,6 +568,8 @@ export function buyRefusalWords(why: BuyRefusal | 'outside', cost: number | null
       return 'Not while descending';
     case 'player':
       return 'Only a Player at the keys can buy';
+    case 'ally':
+      return 'Not while either of you has fallen';
     case 'upgrade':
       return 'No such Upgrade';
     case 'busy':
@@ -605,12 +613,13 @@ function upgradeRankWords(tuning: Pick<TuningData, 'dungeon' | 'upgrades'>, u: U
 
 /**
  * The Upgrades tab for `fighter` (the local Player's), or null when it holds no inventory, or a plain one (ADR 0042). Readable anywhere; each Buy is greyed by `delver.buy` (the
- * Simulation's `buyRefusal`) with its reason in words. The balance is the Run's XP less what this Player spent (`xpSpent`). Pure and render only.
+ * Simulation's `buyRefusal`) with its reason in words. The balance is the Run's XP less what this Player spent (`xpSpent`). For an AI ally's ranks, `payer` is the
+ * local Player's Fighter, whose balance it is (docs/plans/ally-inventory.md). Pure and render only.
  */
-export function upgradesView(fighter: FighterState | undefined, tuning: Pick<TuningData, 'dungeon' | 'upgrades'>, delver?: DelverContext): UpgradesView | null {
+export function upgradesView(fighter: FighterState | undefined, tuning: Pick<TuningData, 'dungeon' | 'upgrades'>, delver?: DelverContext, payer = fighter): UpgradesView | null {
   const inv = fighter?.inventory;
   if (!fighter || !inv || inv.plain) return null;
-  const balance = Math.max(0, Math.floor((delver?.xp ?? 0) - xpSpent(tuning, inv)));
+  const balance = Math.max(0, Math.floor((delver?.xp ?? 0) - xpSpent(tuning, payer?.inventory ?? inv)));
   let lock: string | null = null;
   const rows = tuning.upgrades.upgrades.map((u, k): UpgradeView => {
     const rank = upgradeRank(inv, k);

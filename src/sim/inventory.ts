@@ -80,6 +80,13 @@ export interface Inventory {
   readonly upgrades?: readonly number[];
   /** The XP got back by destroying items (`upgrades.xp.destroy`); absent while none was. */
   readonly salvage?: number;
+  /** The XP this Player spent on its AI allies' Upgrades (docs/plans/ally-inventory.md), whose ranks the ally's own inventory holds; absent while none was. */
+  readonly gifted?: number;
+  /**
+   * A Companion's only (docs/plans/ally-inventory.md): what it is by birth, whatever it holds. Its max HP before Mods, and its Troop's Mods (`troopMods`),
+   * folded in before its items' (`inventoryMods`). Absent for everyone else, whose max HP is `fighter.maxHp`.
+   */
+  readonly born?: { readonly maxHp: number; readonly mods: StoredMods };
   /**
    * Present on a Player's inventory in Duels and in a Battle (ADR 0042): its Items are plain gear. They give no Mods at all (`inventoryMods`: not even a
    * Weapon's own `loot.effects`), so a Player fights there on the same terms as everyone else, and none can be dropped or destroyed. Absent in a Run.
@@ -94,15 +101,15 @@ export type SlotSizes = TuningData['dungeon']['inventory'];
 export const upgradeRank = (inv: Pick<Inventory, 'upgrades'>, k: number): number => inv.upgrades?.[k] ?? 0;
 
 /**
- * The XP `inv` has spent, net: the sum of the costs of every Upgrade rank held, less the XP it got back by destroying items (`salvage`). A Player's balance
+ * The XP `inv` has spent, net: the sum of the costs of every Upgrade rank held and what it spent on its allies' (`gifted`), less the XP it got back by destroying items (`salvage`). A Player's balance
  * is the Run's XP less this, so it can be negative (a Player who destroyed more than it bought).
  */
-export function xpSpent(tuning: Pick<TuningData, 'upgrades'>, inv: Pick<Inventory, 'upgrades' | 'salvage'>): number {
+export function xpSpent(tuning: Pick<TuningData, 'upgrades'>, inv: Pick<Inventory, 'upgrades' | 'salvage' | 'gifted'>): number {
   let spent = 0;
   tuning.upgrades.upgrades.forEach((u, k) => {
     for (let r = 0; r < upgradeRank(inv, k); r++) spent += u.costs[r] ?? 0;
   });
-  return spent - (inv.salvage ?? 0);
+  return spent + (inv.gifted ?? 0) - (inv.salvage ?? 0);
 }
 
 /** The inventory's slot sizes: `dungeon.inventory` with each `slot` Upgrade's ranks added (`perRank` slots a rank). Every equip, pickup and the inventory screen read this. */
@@ -291,7 +298,7 @@ export function inventorySees(tuning: Pick<TuningData, 'relics'>, inv: Inventory
 }
 
 /**
- * The Mods of an inventory, folded (`foldMods`) in one fixed order so every peer multiplies the same way: the Relics in slot order, each scaled by
+ * The Mods of an inventory, folded (`foldMods`) in one fixed order so every peer multiplies the same way: a Companion's own by birth (`born`); the Relics in slot order, each scaled by
  * its Grade (`scaleEffects`); then the wielded Weapon's `loot.effects`, scaled by its Grade; then its enchantments in the order added, each scaled
  * by its own Grade (docs/plans/delver.md, "Enchanting Weapons"); then the Weapon's Grade damage (`damageMultiplier`, on `damage` only, so
  * a Grade 1 Weapon adds exactly 1); then the Throwable's Grade damage; then the Upgrades (`upgradeEffects`, docs/plans/delver-xp.md), only when some are bought.
@@ -302,6 +309,7 @@ export function inventoryMods(tuning: Pick<TuningData, 'relics' | 'dungeon' | 'w
   const { grade } = tuning.dungeon.loot;
   const weapon = bare ? null : wieldedItem(inv);
   return foldMods([
+    ...(inv.born ? [{ effects: inv.born.mods }] : []),
     ...equippedRelics(inv).map((item) => ({ effects: scaleEffects(relicOf(tuning, item.name).effects, effectMultiplier(grade, item.grade)) })),
     ...(!weapon
       ? []
@@ -369,7 +377,7 @@ export function holdInventory(f: FighterState, inventory: Inventory, tuning: Tun
   const weapon = held ?? f.weapon;
   const sheathed = held === null || f.sheathed;
   const holding = { ...carryThrowable(f, inventory.throwable?.name, tuning), inventory, weapon, sheathed };
-  const modded = inventory.plain ? holding : setMods(holding, inventoryMods(tuning, inventory), tuning.fighter.maxHp);
+  const modded = inventory.plain ? holding : setMods(holding, inventoryMods(tuning, inventory), inventory.born?.maxHp ?? tuning.fighter.maxHp);
   const armed = withWeaponSpecial(modded, wieldedItem(inventory)?.special, tuning);
   return weapon === f.weapon && sheathed === f.sheathed ? armed : withPose(armed, tuning);
 }
@@ -646,7 +654,8 @@ export interface CombineUse {
  * Relics that overflowed a two-Weapon combine past the bag (`dropped`) are the caller's to lay down at the Fighter's feet, as for a drop.
  */
 export function useCombine(f: FighterState, combine: InventoryCombine | undefined, tuning: TuningData): CombineUse {
-  if (!combine || !canChangeSlots(f, [combine.a, combine.b])) return { fighter: f, combined: null };
+  // (Only the Player's own Items are combined: never an ally's.)
+  if (!combine || combine.a.of !== undefined || combine.b.of !== undefined || !canChangeSlots(f, [combine.a, combine.b])) return { fighter: f, combined: null };
   const inv = f.inventory!;
   const kindOf = (name: string): ItemKind => itemKind(tuning, name);
   const sizes = slotSizes(tuning, inv);
@@ -686,6 +695,37 @@ export function addItem(inv: Inventory, item: Dropped, sizes: SlotSizes, equip =
   return b < 0 ? null : withItem(inv, { kind: 'bag', slot: b }, item.item);
 }
 
+/** Whether `place` names a slot of another Fighter's: an ally's, for `manageAllies` to act on. */
+export const crossesFighters = (place: InventoryPlace): boolean => place.from.of !== undefined || (typeof place.to !== 'string' && place.to.of !== undefined);
+
+/**
+ * Whether the item in slot `from` of `giver` may move to slot `to` of `taker`, swapped with what that holds: not with no such slot or item, an item that
+ * does not fit where it would go (`fits`), or a Fighter that holds no inventory (or a `plain` one), has fallen, or may not change its slot now
+ * (`canChangeSlots`; a bag slot may always change). Pure.
+ */
+export function canHandOver(giver: FighterState, from: InventoryRef, taker: FighterState, to: InventoryRef, tuning: Pick<TuningData, 'dungeon' | 'upgrades' | 'weapons' | 'consumables' | 'throwables'>): boolean {
+  const open = (f: FighterState, ref: InventoryRef): boolean =>
+    f.inventory !== undefined && !f.inventory.plain && inDuel(f) && f.hp > 0 && isSlot(ref, slotSizes(tuning, f.inventory)) && (ref.kind === 'bag' || canChangeSlots(f, [ref]));
+  if (!open(giver, from) || !open(taker, to)) return false;
+  const a = itemAt(giver.inventory!, from);
+  const b = itemAt(taker.inventory!, to);
+  return a !== null && fits(to.kind, itemKind(tuning, a.name)) && (b === null || fits(from.kind, itemKind(tuning, b.name)));
+}
+
+/** The two Fighters after that move, each holding what it has now (`holdInventory`), or null when it is refused (`canHandOver`). Pure. */
+export function handOver(giver: FighterState, from: InventoryRef, taker: FighterState, to: InventoryRef, tuning: TuningData): { readonly giver: FighterState; readonly taker: FighterState } | null {
+  if (!canHandOver(giver, from, taker, to, tuning)) return null;
+  const a = itemAt(giver.inventory!, from);
+  const b = itemAt(taker.inventory!, to);
+  return {
+    giver: holdInventory(giver, keepWielding(withItem(giver.inventory!, from, b)), tuning),
+    taker: holdInventory(taker, keepWielding(withItem(taker.inventory!, to, a)), tuning),
+  };
+}
+
+/** Every Item `inv` holds, equipped first: its Weapons, Relics, Throwable, belt and bag, in slot order. */
+export const allItems = (inv: Inventory): readonly Item[] => [...inv.weapons, ...inv.relics, inv.throwable ?? null, ...inv.belt, ...inv.bag].filter((s): s is Item => s !== null);
+
 /** What `useInventory` did: the Fighter after it, and the item dropped or destroyed, if any. */
 export interface InventoryUse {
   readonly fighter: FighterState;
@@ -695,17 +735,18 @@ export interface InventoryUse {
 
 /**
  * Act on a Fighter's Intent `wield` then `place`. `wield` needs `canChangeSlots`; so does a `place`, unless it stays in the bag (`bagOnly`), which needs only
- * that the Fighter has an inventory. A drop leaves the item for the caller to lay down; a destroy adds its `upgrades.xp.destroy` XP to the inventory's `salvage`.
+ * that the Fighter has an inventory. What is for an ally (`wieldFor`, a `place` with an `of`) is not acted on here (`manageAllies`). A drop leaves the item for the caller to lay down; a destroy adds its `upgrades.xp.destroy` XP to the inventory's `salvage`.
  */
-export function useInventory(f: FighterState, intent: { readonly wield?: number; readonly place?: InventoryPlace }, tuning: TuningData): InventoryUse {
+export function useInventory(f: FighterState, intent: Pick<Intent, 'wield' | 'wieldFor' | 'place'>, tuning: TuningData): InventoryUse {
   const none: InventoryUse = { fighter: f, dropped: null, destroyed: null };
-  if (!f.inventory || (intent.wield === undefined && !intent.place)) return none;
+  const wields = intent.wield !== undefined && intent.wieldFor === undefined;
+  const place = intent.place && !crossesFighters(intent.place) ? intent.place : undefined;
+  if (!f.inventory || (!wields && !place)) return none;
   let fighter = f;
-  if (intent.wield !== undefined && canChangeSlots(fighter, [{ kind: 'weapon', slot: intent.wield }])) {
-    const next = wieldSlot(fighter.inventory!, intent.wield);
+  if (wields && canChangeSlots(fighter, [{ kind: 'weapon', slot: intent.wield! }])) {
+    const next = wieldSlot(fighter.inventory!, intent.wield!);
     if (next) fighter = holdInventory(fighter, next, tuning);
   }
-  const place = intent.place;
   if (!place || !(bagOnly(place) || canChangeSlots(fighter, [place.from, place.to]))) return { ...none, fighter };
   const placed = placeItem(fighter.inventory!, place, slotSizes(tuning, fighter.inventory!), (name) => itemKind(tuning, name));
   if (!placed) return { ...none, fighter };

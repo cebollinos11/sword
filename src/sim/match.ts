@@ -314,6 +314,8 @@ export interface UpgradeBoughtEvent {
   readonly upgrade: number;
   readonly rank: number;
   readonly cost: number;
+  /** The AI ally whose rank it is (docs/plans/ally-inventory.md); absent: the Player's own. */
+  readonly of?: number;
 }
 
 /**

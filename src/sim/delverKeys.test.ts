@@ -126,7 +126,7 @@ describe('the AI and the Exit Key', { timeout: 60_000 }, () => {
     // The Player down: the ally takes it into its key bag.
     r = tick(withFighters(onKey, (f, i) => (i === 0 ? fell(f) : f)));
     expect(r.duel.fighters[1]!.keyBag).toEqual([gradeOneItem(EXIT_KEY)]);
-    expect(r.duel.fighters[1]!.inventory).toBeUndefined();
+    expect(r.duel.fighters[1]!.inventory!.bag).toEqual([]);
     expect(exitKeyOf(r)).toBeUndefined();
     expect(r.events).toContainEqual(expect.objectContaining({ type: 'ItemTaken', fighter: 1, kind: 'key' }));
     // It carries it into the Stairs zone: the Stairs unlock, and the fallen Player is brought back there.

@@ -120,6 +120,11 @@ export interface Intent {
    */
   readonly wield?: number;
   /**
+   * The AI ally (a Fighter index) this Tick's `wield` is for, in place of the Player's own Fighter (absent; docs/plans/ally-inventory.md): it takes the
+   * Weapon in that slot of its own in hand. Refused for any Fighter that is no `managedAllies`.
+   */
+  readonly wieldFor?: number;
+  /**
    * Move an inventory item (absent = nothing): from a slot to another (swapped with what it holds), or out to be dropped (a shared pickup at the Fighter's
    * feet) or destroyed (for `upgrades.xp.destroy` XP). Acted on after `wield`, with the same conditions, except that a move inside the bag (or from it to
    * destroy) is never refused for the Fighter being busy; refused when an item would not fit its slot (`placeItem`).
@@ -137,6 +142,8 @@ export interface Intent {
    * (`canChangeInventory`) and stands at one of the Floor's fires; refused when the Upgrade is maxed or the Player's XP does not cover it (`buyUpgrade`).
    */
   readonly buy?: number;
+  /** The AI ally (a Fighter index) whose rank this Tick's `buy` raises, in place of the Player's own (absent), for the Player's own XP: either of them may stand at the fire. */
+  readonly buyFor?: number;
   /**
    * Combine the two Items of the same name in these slots, at any Grades, into one at the higher Grade + 1 (absent = nothing; docs/plans/item-grades.md):
    * a Weapon, Relic or Throwable, equipped or not (a failure that loses the Weapon in hand wields the other Weapon slot's, or leaves the Fighter its fists). Acted on in a Run while Exploring, after `wield` and `place` and before `buy`, by a Player's Fighter that may change
@@ -166,10 +173,12 @@ export interface Intent {
 /** The slots of an inventory (`Inventory`): the Weapon slots, the Relic slots, the Throwable slot (one, slot 0), the belt and the bag. */
 export type SlotArea = 'weapon' | 'relic' | 'throwable' | 'belt' | 'bag';
 
-/** A slot of the Player's inventory, by area and index. */
+/** A slot of an inventory, by area and index: the Player's own, or an AI ally's (`of`). */
 export interface InventoryRef {
   readonly kind: SlotArea;
   readonly slot: number;
+  /** Whose slot, a Fighter index: an AI ally's the Player manages (docs/plans/ally-inventory.md; Intent `place` and `use` only). Absent: the Player's own. */
+  readonly of?: number;
 }
 
 /** Where an item placed goes: a slot, or out of the inventory (`drop`: to the floor; `destroy`: gone, for XP). */
