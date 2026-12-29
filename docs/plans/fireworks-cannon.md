@@ -10,7 +10,7 @@ A Throwable that is a rocket launcher: a rocket flies straight, blows up on what
 - **The direct hit** does 40 (times the Hit Zone); everyone else within 2.5 m of the explosion takes 18. The one struck takes only the first.
 - **Everybody caught is knocked down away from the explosion** (2.5 m): enemies, the thrower's teammates, and the thrower. Whoever was struck goes on along the rocket's flight.
 - **A shield softens it**: one raised in time and facing it takes the direct hit; the rocket still blows up on it, so its holder takes the 18 and goes down. Any other Block does nothing.
-- **Shoulder cannon**: a red and gold tube swung up onto the left shoulder over a 1.2 s Wind-up (the `FireCannon` Motion), its fuse spitting sparks; it kicks as it fires.
+- **Shoulder cannon**: a red and gold tube swung up onto the left shoulder over a 1.2 s Wind-up (the `ThrowCannon` Motion), its fuse spitting sparks; it kicks as it fires.
 - **Refill as the Fuma's**: 1 carried; back with a kill, or with 6 in a Delve.
 - **Everywhere**: the Lobby, Delver loot, and an enemy: the Jester (rare).
 - _(default)_ A Wall or a floor between the explosion and a body shelters it. Poise does not soak it; a Buckler Rim may keep its bearer's feet; the invulnerable feel nothing.

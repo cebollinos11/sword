@@ -82,7 +82,7 @@
     "maxTicks": 90,
     "damage": 40,
     "blockImpact": 1,
-    "motion": "FireCannon",
+    "motion": "ThrowCannon",
     "onHit": "knockdown",
     "knockdownSlide": 2.5,
     "knockdownSlideTicks": 24,
