@@ -4,7 +4,7 @@ import { floorOf } from '../sim/delver';
 import { gradeOneItem, createMatch, IDLE_INTENT, MAX_TEAM_SIZE, secondsToTicks, stepMatch, type MatchState } from '../sim';
 import { beltItems, buildXpLine, canSpendXp, delverScore, floorFade, hpText, hudBarFighters, hudTeam, killDots, poiseBroke, poiseGauge, runResultLine, runTime, stairsHint, statsText, throwableLook, throwablePipClass, xpBalance } from './hud';
 import { disarmedLine } from './disarmedLine';
-import { flatFloors } from '../sim/delver/flat.testdata';
+import { flatFloors, noStairsGuard } from '../sim/delver/flat.testdata';
 
 describe('the Run’s HUD text', () => {
   it('gives the Run time as m:ss', () => {
@@ -15,7 +15,8 @@ describe('the Run’s HUD text', () => {
 });
 
 describe('the fade between a Delver Run’s Floors', () => {
-  const base = flatFloors(loadTuningData());
+  // No guard at the Stairs: the Player is put on them, and a guard there would keep them from counting.
+  const base = noStairsGuard(flatFloors(loadTuningData()));
   const tuning: TuningData = { ...base, delver: { ...base.delver, tiers: 1, floorsPerTier: 3 } };
   const idle = (m: MatchState) => m.duel.fighters.map(() => IDLE_INTENT);
   const start = () => createMatch(tuning, { format: 'Gauntlet', arena: 'gen:greybox:4242', bestOf: 1, seed: 7, teams: [0, ...Array<number>(MAX_TEAM_SIZE).fill(1)] });
