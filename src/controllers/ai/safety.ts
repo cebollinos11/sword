@@ -205,6 +205,12 @@ export function carryIsSafe(ctx: AiContext, state: SimState, self: FighterState,
   return length <= 0 || pathIsSafe(arena, tuning, self.position, self.y, dir, length);
 }
 
+/** Whether its Weapon's lunge along `dir` (unit) stays on safe ground; true for a Weapon with none. */
+export function lungeIsSafe(ctx: AiContext, state: SimState, self: FighterState, dir: Vec2): boolean {
+  const { lunge } = weaponByName(ctx.tuning, self.weapon);
+  return !lunge || carryIsSafe(ctx, state, self, dir, lunge.distance);
+}
+
 /**
  * `intent` without a lunge (`WeaponTuning.lunge`) off safe ground, whatever asked for the Thrust: pressed toward Lava, Water or a drop it is another
  * of its Weapon's Attacks, and one winding up is Feinted into that. Any other intent is returned as it is.
@@ -217,7 +223,7 @@ export function lungeKeep(ctx: AiContext, state: SimState, self: FighterState, i
   const thrusts = winding && !intent.attack ? self.action.kind === 'Attack' && self.action.direction === 'Thrust' && !intent.block : intent.attack && intent.direction === 'Thrust';
   if (!thrusts) return intent;
   const yaw = intent.face ?? self.facing;
-  if (carryIsSafe(ctx, state, self, { x: Math.sin(yaw), z: Math.cos(yaw) }, lunge.distance)) return intent;
+  if (lungeIsSafe(ctx, state, self, { x: Math.sin(yaw), z: Math.cos(yaw) })) return intent;
   const other = attacksOf(ctx, self).find((d) => d !== 'Thrust');
   return other ? { ...intent, attack: true, direction: other } : { ...intent, attack: false, block: winding };
 }

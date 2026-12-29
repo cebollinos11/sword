@@ -9,7 +9,7 @@ import type { Observation, Sighting, Strafe, Tactic } from './types';
 import { DEFEND_LEVEL, THREAT_REACH, ZERO } from './constants';
 import { committedFor } from './specialSeen';
 import { throwableTuning } from '../../tuning';
-import { type AiContext, chance, isThreat, random, swingReach } from './context';
+import { type AiContext, chance, carriedReach, isThreat, random } from './context';
 
 /** An effect's glow flickers for this many Ticks before it ends: its last second. */
 const FLICKER = secondsToTicks(1);
@@ -201,7 +201,7 @@ export function seenTimings(ctx: AiContext, o: Sighting, direction: Direction): 
 
 export function landsInTime(ctx: AiContext, self: FighterState, target: Sighting, dist: number, direction: Direction): boolean {
   const { windUpEnd } = ownTimings(ctx, self, direction);
-  const walk = Math.ceil(Math.max(0, dist - swingReach(ctx, self)) / (ctx.tuning.fighter.walkSpeed * TICK_SECONDS));
+  const walk = Math.ceil(Math.max(0, dist - carriedReach(ctx, self, direction)) / (ctx.tuning.fighter.walkSpeed * TICK_SECONDS));
   return Math.max(windUpEnd, walk) <= openingLeft(ctx, target);
 }
 

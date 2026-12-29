@@ -204,9 +204,9 @@ import type { Controller } from './controller';
 import type { AiMemory, Ally, Enemy, Mode, Observation, Sighting, TeamView, Turn } from './ai/types';
 import { DEFEND_LEVEL, HOVER_MARGIN, LEVEL, SWING_IN, THREAT_REACH, ZERO } from './ai/constants';
 import { aiDifficulty, aiQuirk, aiStyle, controllerSkill } from './ai/skill';
-import { type AiContext, chance, aimedAt, defenceless, inSight, isKickThreat, isPunchThreat, isThreat, type Memory, random, swingReach, tickRng, unit, world } from './ai/context';
+import { type AiContext, chance, aimedAt, defenceless, inSight, isKickThreat, isPunchThreat, isThreat, guardOf, lungeReach, type Memory, random, swingReach, tickRng, unit, world } from './ai/context';
 import { forget, landsInTime, NEUTRAL, NO_STRAFE, observe, sight } from './ai/sight';
-import { edgeKeep, lungeKeep, pathIsSafe, retreat, safeMove, sidestep } from './ai/safety';
+import { edgeKeep, lungeIsSafe, lungeKeep, pathIsSafe, retreat, safeMove, sidestep } from './ai/safety';
 import { chooseFocus, narrowLine, teamView, turnOf } from './ai/team';
 import { kites, throwAim, toss } from './ai/throwing';
 import { aim, footwork, idleLife, keepClear, pincerOf, unpinch, waitAtRing } from './ai/footwork';
@@ -313,9 +313,13 @@ interface Moment {
   readonly fetch: Intent | null;
 }
 
-/** How it may attack its focus this Tick from Idle (`fromIdle`): both reaches, its team's turn (`turnOf`), and how readily it presses. */
+/** How it may attack its focus this Tick from Idle (`fromIdle`): its reaches, its team's turn (`turnOf`), and how readily it presses. */
 interface Odds {
   readonly myReach: number;
+  /** How far it strikes from where it stands: `myReach`, or its lunge's (`WeaponTuning.lunge`) where that is safe and its target does not guard against it. */
+  readonly strike: number;
+  /** How far off it may start an Attack at all, stepping in through the Wind-up. */
+  readonly startAt: number;
   readonly theirReach: number;
   readonly turn: Turn;
   readonly aggression: number;
@@ -624,7 +628,7 @@ function fromIdle(ctx: AiContext, m: Moment): Intent {
   const acted = attack(ctx, m, odds) ?? reposition(ctx, m, odds) ?? fromSpacing(ctx, m, odds);
   if (acted) return acted;
   // Footwork; with a shield, its guard up as it goes (`guardUp`).
-  const stand = { ...base, move: footwork(ctx, state, self, dist, toward, odds.myReach, odds.theirReach, team, target) };
+  const stand = { ...base, move: footwork(ctx, state, self, dist, toward, odds.strike, odds.theirReach, team, target) };
   return guardUp(ctx, self, target, dist, open(ctx, target) || defenceless(target), stand) ?? stand;
 }
 
@@ -678,30 +682,33 @@ function getThere(ctx: AiContext, m: Moment): Intent | null {
   return null;
 }
 
-/** Both reaches, its turn (`turnOf`, which may roll it), and how readily it presses: its aggression, by its tactic and its team's turns. */
+/** Its reaches and its target's, its turn (`turnOf`, which may roll it), and how readily it presses: its aggression, by its tactic and its team's turns. */
 function oddsOf(ctx: AiContext, m: Moment): Odds {
   const myReach = swingReach(ctx, m.self);
   const theirReach = swingReach(ctx, m.target);
-  const turn = turnOf(ctx, m.state.tick, m.self, m.team, m.toward, myReach);
+  const lunge = lungeReach(ctx, m.self);
+  const lunges = lunge !== null && guardOf(m.target.action) !== 'Thrust' && lungeIsSafe(ctx, m.state, m.self, m.toward);
+  const strike = lunges ? lunge : myReach;
+  const turn = turnOf(ctx, m.state.tick, m.self, m.team, m.toward, strike);
   // Taking turns, it presses as often in its own window as the team would between them.
   const turns = ctx.memory.turn === true && m.team !== null ? m.team.on.length : 1;
   const aggression = ctx.skill.aggression * turns * (ctx.memory.tactic.mode === 'Pressure' ? 2.5 : ctx.memory.tactic.mode === 'Disengage' ? 0.2 : 1);
-  return { myReach, theirReach, turn, aggression };
+  return { myReach, strike, startAt: Math.max(myReach + SWING_IN, strike), theirReach, turn, aggression };
 }
 
 /**
  * An Attack it has a reason for: Drawing its Weapon, an enemy who cannot Block, an opening, a back turned on an ally; and
  * the plain AI's whole game (no `footwork`: walk in, attack in range, back off when crowded).
  */
-function attack(ctx: AiContext, m: Moment, { myReach, theirReach, turn, aggression }: Odds): Intent | null {
+function attack(ctx: AiContext, m: Moment, { myReach, strike, startAt, theirReach, turn, aggression }: Odds): Intent | null {
   const { state, self, target, targetIndex, dist, level, base, toward } = m;
   if (ctx.skill.aggression > 0 && level) {
     // Its own Weapon Sheathed (it took over a Sheathed Fighter): Draw it once the enemy is near. It never Punches (`drawFirst`).
     if (self.sheathed && dist <= Math.max(myReach, theirReach) + SWING_IN + 1.5) return { ...base, sheathe: true };
     // An enemy who cannot Block: no spacing or Feints, close in and swing (rolled once, like an opening, at `punish`).
     if (defenceless(target) && !turn.line && goesFor(ctx, targetIndex, m.seen.tick)) {
-      if (dist <= myReach) return startAttack(ctx, state.tick, self, target, dist, base);
-      if (dist <= myReach + SWING_IN) return startAttack(ctx, state.tick, self, target, dist, { ...base, move: toward }, { swingIn: true });
+      if (dist <= strike) return startAttack(ctx, state.tick, self, target, dist, base, { swingIn: dist > myReach });
+      if (dist <= startAt) return startAttack(ctx, state.tick, self, target, dist, { ...base, move: toward }, { swingIn: true });
       return { ...base, ...approach(ctx, state, self, target) };
     }
   }
@@ -711,21 +718,21 @@ function attack(ctx: AiContext, m: Moment, { myReach, theirReach, turn, aggressi
   }
 
   // An opening, near enough to step in on: punish it (unless the AI never attacks, aggression 0).
-  if (ctx.skill.aggression > 0 && open(ctx, target) && dist <= myReach + SWING_IN && !turn.line && goesFor(ctx, targetIndex, m.seen.tick)) {
-    const punish = { ...base, move: dist > myReach ? toward : ZERO };
+  if (ctx.skill.aggression > 0 && open(ctx, target) && dist <= startAt && !turn.line && goesFor(ctx, targetIndex, m.seen.tick)) {
+    const punish = { ...base, move: dist > strike ? toward : ZERO };
     if (!ctx.memory.opening!.fits) return startAttack(ctx, state.tick, self, target, dist, punish, { swingIn: dist > myReach });
     // Only an opening its own Wind-up Releases inside; else space out, out of the counter.
     const { direction, sweep } = chooseSwing(ctx, self, target, dist, narrowLine(ctx, self));
     if (landsInTime(ctx, self, target, dist, direction)) return startAttack(ctx, state.tick, self, target, dist, punish, { swingIn: dist > myReach, direction, sweep });
-    return { ...base, move: footwork(ctx, state, self, dist, toward, myReach, theirReach, m.team, target) };
+    return { ...base, move: footwork(ctx, state, self, dist, toward, strike, theirReach, m.team, target) };
   }
 
   // A shield seen turned away from it, in its reach (`shieldFlank`): swing at the open flank now.
   if (ctx.skill.aggression > 0 && level && !turn.line && swingsAtFlank(ctx, self, target, dist)) return startAttack(ctx, state.tick, self, target, dist, base);
 
   // Its target's back turned on an ally: swing at it now (stepping in, if need be).
-  if (turn.back && ctx.skill.aggression > 0 && level && dist <= myReach + SWING_IN) {
-    return startAttack(ctx, state.tick, self, target, dist, dist > myReach ? { ...base, move: toward } : base, { swingIn: dist > myReach });
+  if (turn.back && ctx.skill.aggression > 0 && level && dist <= startAt) {
+    return startAttack(ctx, state.tick, self, target, dist, dist > strike ? { ...base, move: toward } : base, { swingIn: dist > myReach });
   }
 
   if (ctx.skill.footwork <= 0) {
@@ -746,7 +753,7 @@ function attack(ctx: AiContext, m: Moment, { myReach, theirReach, turn, aggressi
  * A move to a better place: a hop (`hopStep`), closing in from far off, meeting a walk into its reach or leaping in from just
  * out of it, and, Disengaging, a jump Link away or a hop back out of reach.
  */
-function reposition(ctx: AiContext, m: Moment, { myReach, theirReach, turn }: Odds): Intent | null {
+function reposition(ctx: AiContext, m: Moment, { myReach, startAt, theirReach, turn }: Odds): Intent | null {
   const { state, self, target, dist, base, toward, away } = m;
   // A hop to reposition: out of a pincer, round to its flank slot, or to its spacing.
   const hop = hopStep(ctx, state, self, m.enemies, m.focused, m.team, base);
@@ -758,7 +765,7 @@ function reposition(ctx: AiContext, m: Moment, { myReach, theirReach, turn }: Od
 
   // Meet an opponent walking into reach with an Attack already on the way.
   const closing = -(target.velocity.x * toward.x + target.velocity.z * toward.z) / (ctx.tuning.fighter.walkSpeed * TICK_SECONDS);
-  if (target.action.kind === 'Idle' && closing > 0.5 && dist > myReach && dist <= myReach + SWING_IN && !turn.wait && chance(ctx, ctx.skill.preempt * 0.3)) {
+  if (target.action.kind === 'Idle' && closing > 0.5 && dist > myReach && dist <= startAt && !turn.wait && chance(ctx, ctx.skill.preempt * 0.3)) {
     return startAttack(ctx, state.tick, self, target, dist, base, { swingIn: true });
   }
 
@@ -799,26 +806,26 @@ function reposition(ctx: AiContext, m: Moment, { myReach, theirReach, turn }: Od
 }
 
 /** From its spacing: step in and swing (or swing from where it stands, in reach), on its beat (`rhythm`) or at a coin flip every Tick. */
-function fromSpacing(ctx: AiContext, m: Moment, { myReach, turn, aggression }: Odds): Intent | null {
+function fromSpacing(ctx: AiContext, m: Moment, { myReach, strike, startAt, turn, aggression }: Odds): Intent | null {
   if (turn.wait) return null;
   const { state, self, target, dist, base, toward } = m;
   const beat = ctx.skill.rhythm > 0 ? beatOf(ctx) : null;
   if (beat?.timed) {
     // The pace the coin flip would press at here: its aggression in reach, less stepping in, none beyond.
-    const pace = dist <= myReach ? aggression : dist <= myReach + SWING_IN ? aggression * 0.6 : 0;
+    const pace = dist <= strike ? aggression : dist <= startAt ? aggression * 0.6 : 0;
     const done = beat.done + pace;
     ctx.memory.beat = { ...beat, done };
     // Its beat come, it swings (only this uses the beat up: an Attack for another reason keeps the pace it has spent).
     if (done >= beat.need && (pace > 0 || (beat.wild && chance(ctx, aggression)))) {
       ctx.memory.beat = null;
-      if (dist <= myReach) return startAttack(ctx, state.tick, self, target, dist, base, { double: beat.double });
-      if (dist <= myReach + SWING_IN) return startAttack(ctx, state.tick, self, target, dist, { ...base, move: toward }, { swingIn: true, double: beat.double });
+      if (dist <= strike) return startAttack(ctx, state.tick, self, target, dist, base, { swingIn: dist > myReach, double: beat.double });
+      if (dist <= startAt) return startAttack(ctx, state.tick, self, target, dist, { ...base, move: toward }, { swingIn: true, double: beat.double });
       return startAttack(ctx, state.tick, self, target, dist, base);
     }
   } else {
-    if (dist <= myReach && chance(ctx, aggression)) return startAttack(ctx, state.tick, self, target, dist, base);
-    if (dist <= myReach + SWING_IN && chance(ctx, aggression * 0.6)) return startAttack(ctx, state.tick, self, target, dist, { ...base, move: toward }, { swingIn: true });
-    if (dist > myReach + SWING_IN && chance(ctx, aggression * ctx.skill.mistakeRate)) return startAttack(ctx, state.tick, self, target, dist, base);
+    if (dist <= strike && chance(ctx, aggression)) return startAttack(ctx, state.tick, self, target, dist, base, { swingIn: dist > myReach });
+    if (dist <= startAt && chance(ctx, aggression * 0.6)) return startAttack(ctx, state.tick, self, target, dist, { ...base, move: toward }, { swingIn: true });
+    if (dist > startAt && chance(ctx, aggression * ctx.skill.mistakeRate)) return startAttack(ctx, state.tick, self, target, dist, base);
   }
   return null;
 }

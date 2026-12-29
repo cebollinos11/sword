@@ -4,9 +4,8 @@
  */
 import { type Action, type Direction, type FighterState, type Intent, mirrorDirection, type SimState, TICK_SECONDS, type Vec2 } from '../../sim';
 import type { Ally, Beat, Sighting, TeamView } from './types';
-import { weaponByName } from '../../tuning';
-import { SWING_IN, SWING_IN_HOLD, THRUST_REACH, ZERO } from './constants';
-import { type AiContext, attacksOf, blend, chance, circling, closeStep, defenceless, guardOf, pick, random, randomAttack, swingReach, thrustReach } from './context';
+import { LUNGE_POKE, SWING_IN, SWING_IN_HOLD, THRUST_REACH, ZERO } from './constants';
+import { type AiContext, attacksOf, blend, chance, circling, closeStep, defenceless, guardOf, lungeReach, pick, random, randomAttack, swingReach, thrustReach } from './context';
 import { ownTimings } from './sight';
 import { hazardBehind, safeMove, wallBehind } from './safety';
 import { allyBehind, allyInLine, narrowLine } from './team';
@@ -104,7 +103,7 @@ export interface Swing {
 /**
  * How to attack `target`: around the Direction it guards (a shield guards them all: any), Overhead or Thrust against a Crouch or
  * a Fighter in the air (or `narrow`, with an ally beside its line), often a Thrust (the longest reach) from the edge of
- * its reach; a random one on a mistake. Now and then, when one suits (`sweepOdds`), a leg sweep: a Left or Right it does not guard. With a
+ * its reach; with a Weapon that lunges, the lunge from beyond a poke's reach and mostly the poke within it; a random one on a mistake. Now and then, when one suits (`sweepOdds`), a leg sweep: a Left or Right it does not guard. With a
  * shaft, at `headKeep`, one whose Head lands from where it stands (`headLands`).
  */
 export function chooseSwing(ctx: AiContext, self: FighterState, target: Sighting, dist: number, narrow = false): Swing {
@@ -119,8 +118,11 @@ export function chooseSwing(ctx: AiContext, self: FighterState, target: Sighting
   const sides = options.filter((d) => d === 'Left' || d === 'Right');
   if (sides.length > 0 && chance(ctx, sweepOdds(ctx, self, target, dist))) return swing(pick(ctx, sides), true);
   if (hasShaft(ctx.tuning, self.weapon) && chance(ctx, ctx.skill.headKeep)) options = headLands(ctx, self, options, dist);
-  // Beyond a poke's reach only its lunge gets there.
-  if (options.includes('Thrust') && weaponByName(ctx.tuning, self.weapon).lunge && dist > swingReach(ctx, self) + THRUST_REACH) return swing('Thrust');
+  if (options.length > 1 && options.includes('Thrust') && lungeReach(ctx, self) !== null) {
+    // Beyond a poke's reach only its lunge gets there; within it, mostly the poke (LUNGE_POKE).
+    const poke = dist <= swingReach(ctx, self) + THRUST_REACH && random(ctx) < LUNGE_POKE;
+    return swing(poke ? pick(ctx, options.filter((d) => d !== 'Thrust')) : 'Thrust');
+  }
   if (options.includes('Thrust') && dist > swingReach(ctx, self) - 0.1 && random(ctx) < 0.6) return swing('Thrust');
   return swing(pick(ctx, options));
 }

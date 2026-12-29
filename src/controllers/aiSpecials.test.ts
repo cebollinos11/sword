@@ -614,4 +614,39 @@ describe("the Rapier's lunge (docs/plans/rapier.md)", () => {
     expect(fights(1.5)).toEqual({ released: new Set(['Overhead']), fell: false });
     expect(fights(-1.5)).toEqual({ released: new Set(['Overhead', 'Thrust']), fell: false });
   });
+
+  /** Each Attack it Releases at one standing still `z` m off within `ticks`: its Direction, and how far off it was then. */
+  const strikes = (z: number, ticks: number, foe: Controller = idle) => {
+    const out: { direction: string; far: number }[] = [];
+    for (let seed = 1; seed <= 20; seed++) {
+      const start = scene(tuning, [{ x: 0, z, f: { hp: 1e6, maxHp: 1e6 } }], { weapon: 'Rapier', seed });
+      const run = runControllers(tuning, start, [createAiController(tuning, calm({ aggression: 1, specialRate: 0 })), foe], ticks);
+      const e = run.events.find((o) => o.type === 'AttackPhase' && o.fighter === 0 && o.phase === 'Release');
+      if (e?.type !== 'AttackPhase') continue;
+      const [a, b] = run.states.find((o) => o.tick === e.tick)!.fighters;
+      out.push({ direction: e.direction, far: Math.hypot(a!.position.x - b!.position.x, a!.position.z - b!.position.z) });
+    }
+    return out;
+  };
+
+  it('covers the ground itself: from beyond a poke it lunges from there, rather than walk in first', () => {
+    const from = strikes(2.4, 40);
+    expect(from).toHaveLength(20);
+    expect(new Set(from.map((s) => s.direction))).toEqual(new Set(['Thrust']));
+    for (const { far } of from) expect(far).toBeGreaterThan(2);
+  });
+
+  it('is not thrust from out there into a Block held against it: it comes in for the high thrust', () => {
+    const from = strikes(4, 150, always({ block: true, direction: 'Thrust' }));
+    expect(from.length).toBeGreaterThan(0);
+    expect(new Set(from.map((s) => s.direction))).toEqual(new Set(['Overhead']));
+    for (const { far } of from) expect(far).toBeLessThan(2);
+  });
+
+  it('in close is the rarer of the two thrusts', () => {
+    const from = strikes(1.2, 40);
+    const low = from.filter((s) => s.direction === 'Thrust').length;
+    expect(low).toBeGreaterThan(0);
+    expect(low).toBeLessThan(from.length / 2);
+  });
 });
