@@ -843,8 +843,8 @@ function dropChain(f: FighterState): FighterState {
 /**
  * A Whirlwind's blade meets a Fighter (ADR 0029). Blocked (the Block rule, as for a swing in the Whirlwind's Direction): no damage, the Block
  * Impact at the Weapon's reference speed (a Block Break as usual), else the defender is pushed back `whirlwind.blockSlide`; the spinner is not
- * Staggered. A teammate: no damage, a Stagger (not in Knockdown) and a push aside, off the heading's line, `whirlwind.allySlide`. An enemy: half
- * a Hit's damage (`whirlwind.damageFactor`, the Hit Zone and the `mods` as ever) and a Knockdown pushed `whirlwind.knockdownSlide` away (a Fighter
+ * Staggered. A teammate: no damage, a Stagger (not in Knockdown) and a push aside, off the heading's line, `whirlwind.allySlide`. An enemy: a
+ * Hit's damage (times `whirlwind.damageFactor`, the Hit Zone and the `mods` as ever) and a Knockdown pushed `whirlwind.knockdownSlide` away (a Fighter
  * already down is pushed again, its Knockdown not restarted); never a Heavy Blow, and the blade is not lodged. Every outcome adds the defender
  * to the spinner's hit set for that turn.
  */

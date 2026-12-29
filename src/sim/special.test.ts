@@ -64,7 +64,9 @@ describe('specialOf', () => {
  * kind needs its own here before anything compiles.
  */
 const PLAYS: Readonly<Record<SpecialKind, (t: TuningData, weapon: string, cost: number) => void>> = {
-  whirlwind: (t, weapon, cost) => {
+  whirlwind: (standard, weapon, cost) => {
+    // More HP than a whole Spin takes, so the victim lives to go through its Knockdown.
+    const t = { ...standard, fighter: { ...standard.fighter, maxHp: 1000 } };
     const { armTicks, spinTicks, recoveryTicks } = whirlwindTimings(t);
     const seen: SimEvent[] = [];
     let m = run(t, start(t, weapon, cost, 1.6), armTicks + 2, { ...G, direction: 'Right' }, IDLE_INTENT, seen);

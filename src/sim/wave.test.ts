@@ -282,7 +282,7 @@ describe('what it cuts', () => {
     }
   });
 
-  it('cuts one its swing cuts too: more than either, never a kill from full health', () => {
+  it('cuts one its swing cuts too: more than either, but no kill from full health by a blow to the body', () => {
     for (const weapon of Object.keys(tuning.weapons)) {
       const t = withWeapon(tuning, { special: 'Crescent Wave' }, weapon);
       for (const z of [1, 1.4]) {
@@ -290,7 +290,7 @@ describe('what it cuts', () => {
         expect(cut(run), weapon).toEqual([1]);
         expect(lost(run), weapon).toBeGreaterThanOrEqual(wave.damage);
         expect(run.final.fighters[1]!.death, weapon).toBeUndefined();
-        expect(run.final.fighters[1]!.hp, weapon).toBeGreaterThan(0.2 * HP);
+        expect(run.final.fighters[1]!.hp, weapon).toBeGreaterThan(0);
       }
     }
   });

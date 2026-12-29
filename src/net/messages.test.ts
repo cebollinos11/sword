@@ -230,7 +230,7 @@ describe('Peer message validation', () => {
     const [reaching, lifting, carrying, throwing] = ['Wind-up', 'Lift', 'Carry', 'Throw'].map((p) => caught((s) => phase(s, p))) as [MatchState, MatchState, MatchState, MatchState];
     const flying = caught((s) => s.duel.fighters[1]!.thrown !== undefined);
     for (const state of [reaching, lifting, carrying, throwing, flying]) expect(parseNetMessage(resync(state))).toEqual(resync(state));
-    expect(flying.duel.fighters[1]!.thrown).toEqual({ by: 0, damage: 20, from: 0 });
+    expect(flying.duel.fighters[1]!.thrown).toEqual({ by: 0, damage: 60, from: 0 });
     const bad = (state: MatchState, i: number, more: object) => {
       const copy = JSON.parse(JSON.stringify(state)) as { duel: { fighters: { action: object }[] } };
       Object.assign(copy.duel.fighters[i]!.action, more);

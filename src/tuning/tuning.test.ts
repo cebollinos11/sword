@@ -215,11 +215,11 @@ describe('Tuning Data', () => {
         'Life Link': { name: 'Life Link', kind: 'effect', cost: 50, aiRestSeconds: 14, seconds: 8, lifeSteal: 0.5 },
         Aegis: { name: 'Aegis', kind: 'effect', cost: 50, aiRestSeconds: 16, seconds: 4, invulnerable: true },
         Hellfire: { name: 'Hellfire', kind: 'effect', cost: 50, aiRestSeconds: 20, seconds: 8, unblockable: true, fullSpinUp: true },
-        Earthshaker: { name: 'Earthshaker', kind: 'cast', cost: 50, startCost: 10, aiRestSeconds: 12, motion: 'Earthshaker', walk: 0.4, shock: { radius: 4, damage: 10, height: 0.5, slide: 1.5, slideTicks: 24 } },
+        Earthshaker: { name: 'Earthshaker', kind: 'cast', cost: 50, startCost: 10, aiRestSeconds: 12, motion: 'Earthshaker', walk: 0.4, shock: { radius: 4, damage: 60, height: 0.5, slide: 1.5, slideTicks: 24 } },
         'Fan of Knives': { name: 'Fan of Knives', kind: 'cast', cost: 50, aiRestSeconds: 12, motion: 'FanThrow', walk: 0.6, shots: { projectile: 'Fan Knife', count: 5, spread: 60, rounds: 3, roundTicks: 15 } },
-        'Hook and Fling': { name: 'Hook and Fling', kind: 'hold', cost: 50, startCost: 10, aiRestSeconds: 12, motion: 'Hook', by: 'weapon', chargeSeconds: 0.2, reach: 2.2, arc: 35, lunge: 0, walk: 0.4, carrySeconds: 0, throwForward: -4, throwUp: 2, landDamage: 25 },
-        Suplex: { name: 'Suplex', kind: 'hold', cost: 50, startCost: 10, aiRestSeconds: 12, motion: 'Suplex', by: 'hands', reach: 1.1, arc: 45, lunge: 0.5, walk: 0.35, carrySeconds: 3, throwForward: 5, throwUp: 3, landDamage: 20 },
-        Fleche: { name: 'Fleche', kind: 'cast', cost: 50, aiRestSeconds: 12, motion: 'Fleche', walk: 0.3, dash: { distance: 5, damage: 30, halfWidth: 0.6, reach: 1 } },
+        'Hook and Fling': { name: 'Hook and Fling', kind: 'hold', cost: 50, startCost: 10, aiRestSeconds: 12, motion: 'Hook', by: 'weapon', chargeSeconds: 0.2, reach: 2.2, arc: 35, lunge: 0, walk: 0.4, carrySeconds: 0, throwForward: -4, throwUp: 2, landDamage: 60 },
+        Suplex: { name: 'Suplex', kind: 'hold', cost: 50, startCost: 10, aiRestSeconds: 12, motion: 'Suplex', by: 'hands', reach: 1.1, arc: 45, lunge: 0.5, walk: 0.35, carrySeconds: 3, throwForward: 5, throwUp: 3, landDamage: 60 },
+        Fleche: { name: 'Fleche', kind: 'cast', cost: 50, aiRestSeconds: 12, motion: 'Fleche', walk: 0.3, dash: { distance: 5, damage: 60, halfWidth: 0.6, reach: 1 } },
       },
     });
     expect(Object.fromEntries(Object.values(t.weapons).map((w) => [w.name, w.special]))).toEqual({
@@ -291,7 +291,7 @@ describe('Tuning Data', () => {
   it('loads the projectiles of casts, no Throwables among them, and rejects a bad one', () => {
     const t = loadTuningData();
     const knife = t.projectiles['Fan Knife']!;
-    expect(knife).toMatchObject({ damage: 8, homingCone: 12, homingRange: 12, homingTurn: 60, onHit: 'slow', slow: { factor: 0.6, ticks: 90 }, perVictim: 2, look: 'dagger' });
+    expect(knife).toMatchObject({ damage: 12, homingCone: 12, homingRange: 12, homingTurn: 60, onHit: 'slow', slow: { factor: 0.6, ticks: 90 }, perVictim: 2, look: 'dagger' });
     expect(throwableNames(t)).toEqual(['Throwing Daggers', 'Throwing Spear', 'Fuma Shuriken', 'Grappling Hook', 'Fireworks Cannon']);
     const raw = (projectiles: object) => ({ ...t, weapons: Object.values(t.weapons), motions: Object.values(t.motions), motionOverrides: {}, projectiles });
     const crescent = t.projectiles.Crescent!;
@@ -311,7 +311,7 @@ describe('Tuning Data', () => {
   it('loads a wave: a projectile with an arc, looking like one, that cuts on through and knows nothing of gravity', () => {
     const t = loadTuningData();
     const { Crescent: crescent, 'Fan Knife': knife } = t.projectiles;
-    expect(crescent).toMatchObject({ damage: 20, shieldOnly: true, pierces: true, onHit: 'stagger', look: 'crescent', arc: { width: 2.4, bow: 0.45, tilt: 5, high: 1.52, low: 0.38, staggerPace: 2 } });
+    expect(crescent).toMatchObject({ damage: 60, shieldOnly: true, pierces: true, onHit: 'stagger', look: 'crescent', arc: { width: 2.4, bow: 0.45, tilt: 5, high: 1.52, low: 0.38, staggerPace: 2 } });
     const raw = (more: object, specials: object = t.specials) => () => parseTuningData({ ...t, weapons: Object.values(t.weapons), motions: Object.values(t.motions), motionOverrides: {}, projectiles: { 'Fan Knife': knife, Crescent: { ...crescent, ...more } }, specials });
     expect(raw({})).not.toThrow();
     for (const wrong of [{ look: 'dagger' }, { arc: undefined }, { pierces: false }, { gravity: 9 }, { loft: 2 }, { arc: { ...crescent!.arc, width: 0 } }, { arc: { ...crescent!.arc, staggerPace: 0 } }]) expect(raw(wrong), JSON.stringify(wrong)).toThrow(/Crescent/);
@@ -330,7 +330,7 @@ describe('Tuning Data', () => {
 
   it('loads the Whirlwind Tuning Data and its hold Motions, and rejects bad Whirlwind data', () => {
     const t = loadTuningData();
-    expect(t.whirlwind).toEqual({ armSeconds: 1, holdWalkFactor: 0.4, turns: 5, turnSeconds: 0.3, driveSpeed: 3, steerSpeed: 90, damageFactor: 0.7, knockdownSlide: 1.5, knockdownSlideTicks: 24, blockSlide: 0.4, blockSlideTicks: 8, allySlide: 0.5, allySlideTicks: 12, recoverySeconds: 0.5 });
+    expect(t.whirlwind).toEqual({ armSeconds: 1, holdWalkFactor: 0.4, turns: 5, turnSeconds: 0.3, driveSpeed: 3, steerSpeed: 90, damageFactor: 1, knockdownSlide: 1.5, knockdownSlideTicks: 24, blockSlide: 0.4, blockSlideTicks: 8, allySlide: 0.5, allySlideTicks: 12, recoverySeconds: 0.5 });
     expect(t.motions.WhirlwindHoldLeft).toBeDefined();
     expect(t.motions.WhirlwindHoldRight).toBeDefined();
     const good = goodRaw();
