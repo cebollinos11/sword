@@ -1,5 +1,5 @@
-import { defaultWeaponName, hasShield, projectileTuning, sizedTuning, storedSize, throwableTuning, weaponByName, weaponMotion, type ArenaGeometry, type Size, type TuningData, type WallSegment } from '../tuning';
-import { advanceBlockImpact, backflip, kickTimings, stompsOver, stompSpot, castOf, dashOf, roundIn, cartwheel, cartwheelPlayback, cartwheelSide, atRelease, holdOf, holdTimings, ropeOut, rightOf, BACKFLIP_MAX_CROUCH, fall, spinFacing, IDLE_MOTION, IDLE_ACTION, idleMotionFor, LAND_SOFT_MOTION, SHEATHED_IDLE_MOTION, SHEATHED_RUN_MOTION, updateAction, advancePunchSlow, punchSlowed, ROLL_MOTIONS, shieldLowering, sheatheTimings, type ActionUpdate } from './actions';
+import { defaultWeaponName, hasShield, projectileTuning, sizedTuning, storedSize, throwableTuning, weaponByName, type ArenaGeometry, type Size, type TuningData, type WallSegment } from '../tuning';
+import { advanceBlockImpact, backflip, kickTimings, stompsOver, stompSpot, castOf, dashOf, roundIn, cartwheel, cartwheelPlayback, cartwheelSide, atRelease, holdOf, holdTimings, ropeOut, BACKFLIP_MAX_CROUCH, fall, spinFacing, IDLE_MOTION, IDLE_ACTION, idleMotionFor, LAND_SOFT_MOTION, SHEATHED_IDLE_MOTION, SHEATHED_RUN_MOTION, updateAction, advancePunchSlow, punchSlowed, rollSlideTo, shieldLowering, sheatheTimings, type ActionUpdate } from './actions';
 import { advanceSlide, startSlide } from './slide';
 import { resolveChambers } from './chamber';
 import { advanceDaggers, kindOf, launchDagger, launchShots, sightTarget } from './dagger';
@@ -331,10 +331,7 @@ function drive(f: FighterState, action: Action, tuning: TuningData): FighterStat
  */
 function rollSlide(f: FighterState, action: Action, tuning: TuningData): FighterState['slide'] {
   if (action.kind !== 'Knockdown' || action.phase !== 'Roll' || (f.action.kind === 'Knockdown' && f.action.phase === 'Roll')) return undefined;
-  const right = rightOf(f.facing);
-  const sign = action.side === 'Left' ? -1 : 1;
-  const motion = weaponMotion(tuning, f.weapon, ROLL_MOTIONS[action.side ?? 'Right'])!;
-  return startSlide(right.x * sign, right.z * sign, tuning.kick.rollDistance, Math.max(1, secondsToTicks(motion.duration)));
+  return rollSlideTo(f, action.side ?? 'Right', tuning);
 }
 
 /**
