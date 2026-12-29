@@ -11,7 +11,7 @@ import { CENTRE_CLEAR, DECK_MIN, GALLERY_APPROACH, GALLERY_DEPTH, GALLERY_RAMP, 
 import { apartBy, boundsOf, passagePieces, shapeOf, type Edge, type PassageRoute, type Pt } from '../geometry';
 import { latticeOf, lineOfCell, limX, limZ, offDots, opposite, SIDES, spiralWall, stepCell, type Lattice } from '../lattice';
 import type { DelverCover, DelverFeature, DelverGallery, DelverHallKind, DelverLava, DelverPassage, HallShape, PassagePiece, PillarLayout, PillarShape, SetPieceDrops } from '../plan';
-import type { ThemeName } from '../theme';
+import { tierTheme, type ThemeName } from '../theme';
 import { attemptSeed, SALT } from './salt';
 
 /** Where a Passage may leave a Hall: a side, the lattice cell it is on, and the centre line it runs on (an x for n or s, a z for e or w). */
@@ -199,7 +199,7 @@ export class FloorBuilder {
     this.reserved = new Array<boolean>(this.cells).fill(false);
     this.rectCache = new Array<Rect | undefined>(this.cells).fill(undefined);
     this.gallery = t.gallery;
-    this.theme = t.themes?.[Math.min(tier, t.themes.length) - 1];
+    this.theme = tierTheme(t.themes, tier);
     this.grows = boss && t.great.count[1] === 0;
   }
 

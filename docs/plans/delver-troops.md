@@ -35,9 +35,23 @@ Agreed with the user, who asked for a new roster now that there are more Bodies,
 - **The same enemy with other Weapons** is another Prefab (one Body and one Weapon per atlas): three Goblins, two Old Bones, two of the mercenary, two Orks.
 - **Height and thickness** tell them apart from afar: Goblins 0.7, the Snowman 1.25 × 1.4, the Bosses 1.3 to 1.4.
 - **Warbands stay random by rarity.** Rares lead only elites in tier 1, some Warbands in tier 2 and most in tier 3. A template's first row, which a bigger party adds to, is never the rare one. `rarityMix` is 2 common, 3 uncommon, 3 rare.
-- **The palace's own** (2026-12-29): the Sultan's Guard (common) and the Palace Dancer (uncommon) have `minTier` and `maxTier` 2, the tier whose Floors are the sultan's palace. They are dealt like the others, so a palace Floor may have both, one or neither.
-- **The frozen keep's own** (2026-12-29): the Keep Warden (common) and the Gaoler (uncommon) have `minTier` 3, the tier whose Floors are the frozen keep. They are dealt the same way.
+- **Each theme has its own Troops** (2026-12-29): see "Themed Troops" below.
 - **A freed Prisoner is always a rare** (`prisonerTroop`).
+
+### Themed Troops (2026-12-29)
+The user asked for Troops that go with the Floors' themes, sure to be met on each Floor. A Prefab may name a `theme` (`castle`, `palace`, `frostkeep`; `delver.floor.themes` gives each tier's):
+
+| Theme | Common | Uncommon |
+|---|---|---|
+| Castle (Floors 1 to 3) | Old Bones or Old Bones Guard | Crusader or Flagellant (the templars) |
+| Palace (4 to 6) | Sultan's Guard | Palace Dancer |
+| Frozen keep (7 to 9) | Keep Warden | Gaoler |
+
+- **Only at home.** A themed Prefab is fielded in template rows only on a Floor of its theme. It goes by the theme, not the tier: give a tier another theme and its Troops follow. A Tuning with no themes treats it as any other.
+- **Always drawn.** Such a Floor fields one themed Prefab of each Troop Rarity its theme has, picked by the seed where it has several (the castle's pairs), and not the other. It is one of the `rarityMix`'s count, so a Floor still has 8 Prefabs (`themedPrefabs`, `floorPrefabs`).
+- **At least one Soldier of each.** Being drawn does not put one on the Floor, above all on tier 1's short Floors. Where the picks gave a themed Prefab no Soldier, one Soldier is swapped for it (`themedSwaps`): of a row of the nearest rarity, a rare last, never the only one of the other themed Prefab. A bigger party's extras do not count, so the party's size moves no swap.
+- **Equal odds beyond that**: about half of a Floor's commons and a third of its uncommons are themed.
+- `PROTOCOL_VERSION` 104. No Floor plan moved.
 
 ### Common
 | Troop | Body, height × thickness | Weapon + Special | Style + Quirks | Throws | HP | Damage | Relics, tiers |
@@ -45,10 +59,10 @@ Agreed with the user, who asked for a new roster now that there are more Bodies,
 | Goblin | goblin 0.7 × 0.7 | Arming Sword | Tricky + Dumb | no | 25 | ×0.5 |  |
 | Goblin Halberdier | goblin 0.7 × 0.7 | Halberd | Tricky + Dumb | no | 25 | ×0.45 |  |
 | Goblin Knifer | goblin 0.7 × 0.7 | Dagger | Tricky + Dumb | no | 22 | ×0.45 |  |
-| Old Bones | bones 1 × 0.8 | Arming Sword | Aggressive + Dumb | no | 30 | ×0.5 |  |
-| Old Bones Guard | bones 1 × 0.8 | Sword and Shield | Defensive | no (its hands are full) | 30 | ×0.5 |  |
-| Sultan's Guard | guard 1.15 × 1.15 | Halberd | Defensive + Slow | no | 38 | ×0.5 | only tier 2 (the palace) |
-| Keep Warden | warden 1 × 1 | Quarterstaff | Defensive | no | 35 | ×0.5 | only tier 3 (the frozen keep) |
+| Old Bones | bones 1 × 0.8 | Arming Sword | Aggressive + Dumb | no | 30 | ×0.5 | only the castle |
+| Old Bones Guard | bones 1 × 0.8 | Sword and Shield | Defensive | no (its hands are full) | 30 | ×0.5 | only the castle |
+| Sultan's Guard | guard 1.15 × 1.15 | Halberd | Defensive + Slow | no | 38 | ×0.5 | only the palace |
+| Keep Warden | warden 1 × 1 | Quarterstaff | Defensive | no | 35 | ×0.5 | only the frozen keep |
 
 ### Uncommon
 | Troop | Body, height × thickness | Weapon + Special | Style + Quirks | Throws | HP | Damage | Relics, tiers |
@@ -57,15 +71,15 @@ Agreed with the user, who asked for a new roster now that there are more Bodies,
 | Mercenary | female 1 × 1 | Longsword | Balanced | Throwing Daggers | 50 | ×0.5 |  |
 | Ork Smasher | uruk 1.05 × 1.15 | Sledge Hammer | Reckless + Slow | no | 75 | ×0.53 |  |
 | Ork | uruk 1.05 × 1.15 | Halberd | Aggressive | no | 70 | ×0.46 |  |
-| Crusader | templar 1 × 1.1 | Sword and Shield | Defensive + Armored | no (its hands are full) | 60 | ×0.5 |  |
-| Flagellant | templar 1 × 0.9 | Flail | Aggressive | no | 60 | ×0.47 |  |
+| Crusader | templar 1 × 1.1 | Sword and Shield | Defensive + Armored | no (its hands are full) | 60 | ×0.5 | only the castle |
+| Flagellant | templar 1 × 0.9 | Flail | Aggressive | no | 60 | ×0.47 | only the castle |
 | Acolyte | monk 0.95 × 1 | Quarterstaff | Defensive + Hopper | no | 55 | ×0.5 |  |
 | Cutthroat | snake 1 × 0.85 | Dagger | Skirmisher | Fuma Shuriken | 42 | ×0.45 | Throwable Bandolier |
 | Halberdier | asturian 1.1 × 1.1 | Halberd | Balanced | Throwing Spear | 60 | ×0.46 | Throwable Bandolier |
 | Ranger | ranger 1.05 × 0.9 | Twin Swords | Skirmisher + Watchful | no (its hands are full) | 50 | ×0.5 |  |
 | Pugilist | brawler 1.1 × 1.15 | none (unarmed) | Aggressive + Armored | no | 70 | ×0.4 | Steel Boots |
-| Palace Dancer | dancer 1 × 0.9 | Twin Swords | Showoff + Quick | no (its hands are full) | 42 | ×0.4 | only tier 2 (the palace) |
-| Gaoler | gaoler 1.15 × 1.2 | Sledge Hammer | Aggressive + Slow, Armored | no | 75 | ×0.53 | only tier 3 (the frozen keep) |
+| Palace Dancer | dancer 1 × 0.9 | Twin Swords | Showoff + Quick | no (its hands are full) | 42 | ×0.4 | only the palace |
+| Gaoler | gaoler 1.15 × 1.2 | Sledge Hammer | Aggressive + Slow, Armored | no | 75 | ×0.53 | only the frozen keep |
 
 ### Rare
 | Troop | Body, height × thickness | Weapon + Special | Style + Quirks | Throws | HP | Damage | Relics, tiers |

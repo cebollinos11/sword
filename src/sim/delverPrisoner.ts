@@ -7,9 +7,9 @@
  * and drops one item per present Player at its exit instead (`cageDrops`). The Companion goes down the Stairs with the party, heals at a fire as a
  * Player does, and is never revived: once it falls it is gone (`RunState.companion` cleared), and a later cage may free another. Pure.
  */
-import { fieldedIn, THROWING_DAGGERS, type ArenaGeometry, type TuningData } from '../tuning';
+import { THROWING_DAGGERS, type ArenaGeometry, type TuningData } from '../tuning';
 import { arenaOf } from './arena';
-import { floorTroops, tierOf, troopMods, troopSize } from './delver/troops';
+import { fieldedPrefabs, floorTroops, tierOf, troopMods, troopSize } from './delver/troops';
 import type { DelverPrisoner, FloorPlan } from './delver/plan';
 import { dropSpots } from './delverLoot';
 import { inDuel } from './duel';
@@ -46,14 +46,13 @@ const PICK_SLOT = 0;
 export const companionSlot = (config: Pick<MatchConfig, 'teams' | 'traitors'>): number => config.teams.length + (config.traitors?.length ?? 0);
 
 /**
- * The Prisoner of Floor `floor` of the Run of `seed` (docs/plans/prisoner.md): one of the rare Prefabs the Floor's tier may field (`fieldedIn`, in
+ * The Prisoner of Floor `floor` of the Run of `seed` (docs/plans/prisoner.md): one of the rare Prefabs the Floor's tier may field (`fieldedPrefabs`, in
  * `delver.troops` order; of all it fields when none is rare), picked by `runPick`, as its Variant of PRISONER_DIFFICULTY (absent: its last non-Boss Variant). An index into the Floor
  * Troops (`floorTroops(delver).troops`). Every peer picks the same with nothing sent. Pure.
  */
 export function prisonerTroop(tuning: Pick<TuningData, 'delver'>, seed: number, floor: number): number {
   const { delver } = tuning;
-  const tier = tierOf(delver, floor);
-  const fielded = delver.troops.flatMap((p, i) => (fieldedIn(p, tier) ? [i] : []));
+  const fielded = fieldedPrefabs(delver, floor);
   const rares = fielded.filter((i) => delver.troops[i]!.rarity === 'rare');
   const prefabs = rares.length > 0 ? rares : fielded;
   const prefab = prefabs[runPick(seed, floor, PICK_SLOT, PICK_SALT, prefabs.length)]!;
