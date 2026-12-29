@@ -70,7 +70,8 @@
         "pirate": { "pack": "boots", "pitch": 1.08 },
         "dancer": { "pack": "rubber", "pitch": 1.15, "volume": 0.75 },
         "guard": { "pack": "rubber", "pitch": 0.82, "volume": 1.2 },
-        "warden": { "pack": "boots", "pitch": 1.02 }
+        "warden": { "pack": "boots", "pitch": 1.02 },
+        "gaoler": { "pack": "boots", "pitch": 0.82, "volume": 1.25, "armour": true }
       },
       "rate": { "crouch": 0.94, "walk": 1, "run": 1.06 },
       "muffle": { "crouch": 1800, "walk": 0, "run": 0 },
@@ -157,7 +158,8 @@
       "pirate": { "pack": "female", "pitch": 0.97 },
       "dancer": { "pack": "female", "pitch": 1.08 },
       "guard": { "pack": "male", "pitch": 0.84 },
-      "warden": { "pack": "male", "pitch": 0.94 }
+      "warden": { "pack": "male", "pitch": 0.94 },
+      "gaoler": { "pack": "male", "pitch": 0.76 }
     }
   },
   "music": {
