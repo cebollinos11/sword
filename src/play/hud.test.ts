@@ -287,6 +287,12 @@ describe('the HUD’s belt bar', () => {
     expect(items[0]!.icon).toContain('<svg');
   });
 
+  it('gives the HP left of a part-drunk potion only', () => {
+    const r = run(['Health Potion', 'Health Potion']);
+    const part: MatchState = { ...r, duel: { ...r.duel, fighters: r.duel.fighters.map((f, i) => (i === 0 ? { ...f, inventory: { ...f.inventory!, belt: [{ name: 'Health Potion', grade: 1, hp: 10 }, f.inventory!.belt[1]!] } } : f)) } };
+    expect(beltItems(part, tuning, 0).map((b) => b.hp)).toEqual([10, undefined]);
+  });
+
   it('is empty with nothing on the belt, and for a Fighter with no inventory', () => {
     expect(beltItems(run([]), tuning, 0)).toEqual([]);
     expect(beltItems(run(['Map']), tuning, 1)).toEqual([]);

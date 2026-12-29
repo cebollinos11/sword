@@ -1,6 +1,6 @@
 /**
- * Grade as Tuning Data (`dungeon.loot.grade`, docs/plans/item-grades.md): how good a found Weapon, Relic or Throwable is, a whole number from 1 with no
- * upper bound (a Consumable and a Key are always Grade 1). Power grows linearly with it: the multiplier a Relic's or Weapon's effects scale by
+ * Grade as Tuning Data (`dungeon.loot.grade`, docs/plans/item-grades.md): how good a found Weapon, Relic, Consumable or Throwable is, a whole number from 1 with no
+ * upper bound (a Key is always Grade 1). Power grows linearly with it: the multiplier a Relic's or Weapon's effects scale by
  * (`scaleEffects`, `src/sim/mods.ts`) and the damage a Weapon's Grade adds to its own Hit; Grades 1 to 3 are the old Common, Rare and Legendary.
  * Combining two Items of the same name makes one at the higher Grade + 1, if the Player lands every hammer strike in the forge,
  * in a window that shrinks with that Grade (`strike`). A drop rolls a base Grade by

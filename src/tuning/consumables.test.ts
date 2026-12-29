@@ -6,7 +6,7 @@ describe('Consumables Tuning Data (data/consumables.json)', () => {
 
   it('loads the repo file, and parsing its own output gives it back', () => {
     expect(tuning.consumables).toEqual([
-      { name: 'Health Potion', icon: 'potion', effect: 'healFull' },
+      { name: 'Health Potion', icon: 'potion', effect: 'heal', hpPerGrade: 100 },
       { name: 'Map', icon: 'map', effect: 'revealFloor' },
       { name: 'Resurrection Stone', icon: 'stone', effect: 'reviveFallen' },
     ]);
@@ -14,7 +14,7 @@ describe('Consumables Tuning Data (data/consumables.json)', () => {
   });
 
   it('refuses an unknown effect, a missing name or icon, a duplicate, and a Relic\'s name', () => {
-    const one = (patch: object) => [{ name: 'Elixir', icon: 'potion', effect: 'healFull', ...patch }];
+    const one = (patch: object) => [{ name: 'Elixir', icon: 'potion', effect: 'heal', hpPerGrade: 50, ...patch }];
     expect(() => parseConsumables(one({ effect: 'fly' }))).toThrow(/consumables\[0\]\.effect/);
     expect(() => parseConsumables(one({ effect: undefined }))).toThrow(/effect/);
     expect(() => parseConsumables(one({ name: '' }))).toThrow(/name/);
@@ -22,6 +22,14 @@ describe('Consumables Tuning Data (data/consumables.json)', () => {
     expect(() => parseConsumables([...one({}), ...one({})])).toThrow(/duplicate Consumable "Elixir"/);
     expect(() => parseConsumables(one({ name: 'Whetstone' }), ['Whetstone'])).toThrow(/Relic's name/);
     expect(() => parseConsumables({})).toThrow(/consumables/);
+  });
+
+  it('needs a whole, positive hpPerGrade for a heal, and refuses one on any other effect', () => {
+    const one = (patch: object) => [{ name: 'Elixir', icon: 'potion', effect: 'heal', hpPerGrade: 50, ...patch }];
+    expect(() => parseConsumables(one({ hpPerGrade: undefined }))).toThrow(/consumables\[0\]\.hpPerGrade/);
+    expect(() => parseConsumables(one({ hpPerGrade: 0 }))).toThrow(/consumables\[0\]\.hpPerGrade/);
+    expect(() => parseConsumables(one({ hpPerGrade: 2.5 }))).toThrow(/consumables\[0\]\.hpPerGrade/);
+    expect(() => parseConsumables(one({ effect: 'revealFloor' }))).toThrow(/hpPerGrade is only for a "heal" effect/);
   });
 
   it('is optional in raw Tuning Data (none), and refuses one named like a Relic there', () => {

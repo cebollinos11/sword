@@ -70,14 +70,17 @@ export const weaponTrait = (weapon: Pick<WeaponTuning, 'heavyBlow' | 'special'>)
   [specialLine(weapon.special), weapon.heavyBlow.legSweep && weapon.heavyBlow.speed > 0 ? 'Leg sweep: a left or right swing to the legs knocks down' : ''].filter(Boolean).join(' · ');
 
 /** What each Consumable effect does, in words. */
-const CONSUMABLE_WORDS: Readonly<Record<ConsumableEffect, string>> = {
-  healFull: 'heal to full HP',
+const CONSUMABLE_WORDS: Readonly<Record<Exclude<ConsumableEffect, 'heal'>, string>> = {
   revealFloor: 'reveal the whole Floor on the map',
   reviveFallen: 'bring back every fallen ally',
 };
 
-/** A Consumable's effect in words, with "once" so it reads apart from a Relic's. */
-export const consumableWords = (effect: ConsumableEffect): string => `Use once: ${CONSUMABLE_WORDS[effect]}`;
+/**
+ * A Consumable's effect in words, so it reads apart from a Relic's: a heal drinks up to `capacity` HP (its Grade's, docs/plans/potion-tiers.md),
+ * the rest "Use once".
+ */
+export const consumableWords = (effect: ConsumableEffect, capacity = 0): string =>
+  effect === 'heal' ? `Drink: heals up to ${capacity} HP` : `Use once: ${CONSUMABLE_WORDS[effect]}`;
 
 /** An enchanted Weapon's sockets in words (docs/plans/item-grades.md, "Weapon Relic sockets"): `count` used of `cap` ("3/7 Relics", "1/1 Relic"). */
 export const relicCount = (count: number, cap: number): string => `${count}/${cap} Relic${cap === 1 ? '' : 's'}`;

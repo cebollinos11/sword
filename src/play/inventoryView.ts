@@ -3,7 +3,7 @@
  * and belt slots, and the bag), what each item is and does in words (shown on hover), and whether the Simulation would act
  * on a drag now (`canPlace`). Pure and render only (ADR 0001): the screen (`inventoryScreen.ts`) draws it, and a drag becomes the Local Controller's `place`.
  */
-import { bagOnly, EXIT_KEY, isKey, fits, buyRefusal, canChangeSlots, canUseConsumable, combineWindow, combineItems, combineRefusal, enchantParts, enchantsOf, mainSlot, specialChoice, inDuel, isEnchant, itemAt, itemKind, placeItem, slotSizes, upgradeEffects, upgradeRank, wieldedItem, xpSpent, type BuyRefusal, type DelverPhase, type CombineRefusal, type FighterState, type InventoryCombine, type InventoryPlace, type InventoryRef, type Item, type ItemKind, type MatchState, type SlotArea } from '../sim';
+import { bagOnly, EXIT_KEY, isKey, fits, buyRefusal, canChangeSlots, canUseConsumable, consumableCapacity, consumableHp, consumableOf, potionPour, combineWindow, combineItems, combineRefusal, enchantParts, enchantsOf, mainSlot, specialChoice, inDuel, isEnchant, itemAt, itemKind, placeItem, slotSizes, upgradeEffects, upgradeRank, wieldedItem, xpSpent, type BuyRefusal, type DelverPhase, type CombineRefusal, type FighterState, type InventoryCombine, type InventoryPlace, type InventoryRef, type Item, type ItemKind, type MatchState, type SlotArea } from '../sim';
 import { floorOf } from '../sim/delver';
 import { fullReveal } from '../sim/delver/reveal';
 import { scaleEffects } from '../sim/mods';
@@ -108,7 +108,7 @@ export function consumableLock(f: FighterState, effect: ConsumableEffect, delver
   if (!delver) return 'Only in a Run';
   if (delver.phase === 'Descending') return 'Descending';
   if (!canUseConsumable(f)) return 'You have fallen';
-  if (effect === 'healFull' && f.hp >= f.maxHp) return 'Already at full HP';
+  if (effect === 'heal' && f.hp >= f.maxHp) return 'Already at full HP';
   if (effect === 'revealFloor' && delver.mapped) return 'Floor already mapped';
   if (effect === 'reviveFallen' && !delver.fallen) return 'Nobody has fallen';
   return null;
@@ -208,7 +208,7 @@ export function itemInfo(tuning: ItemTuning, kind: ItemKind, name: string, grade
     return { kind: 'Weapon', label, damage: weapon.damage, trait: weaponTrait({ ...weapon, special: own }), ...(own !== undefined && { special: own }), words: [effects, damage].filter(Boolean).join(', '), enchants: lines };
   }
   const consumable = tuning.consumables.find((c) => c.name === name);
-  if (consumable) return { kind: 'Consumable', label, damage: null, words: consumableWords(consumable.effect), enchants: [] };
+  if (consumable) return { kind: 'Consumable', label, damage: null, words: consumableWords(consumable.effect, consumableCapacity(tuning, { name, grade })), enchants: [] };
   const relic = tuning.relics.find((r) => r.name === name);
   const words = relic ? [relicWords(scaleEffects(relic.effects, effectMultiplier(grades, grade))), sightWords(relic.sees)].filter(Boolean).join(', ') : '';
   return { kind: 'Relic', label, damage: null, words, enchants: [] };
@@ -226,6 +226,9 @@ export function pickupInfoLines(tuning: ItemTuning, kind: ItemKind, name: string
   const what = [info.kind, info.damage === null ? '' : `${info.damage} damage`].filter(Boolean).join(' · ');
   return [what, ...(info.trait ? [info.trait] : []), ...(info.words && (perks || kind !== 'weapon') ? [info.words] : []), ...info.enchants];
 }
+
+/** How much a part-drunk potion has left of what its Grade holds (docs/plans/potion-tiers.md): "70 of 100 HP left". */
+export const hpLeftWords = (tuning: Pick<TuningData, 'consumables'>, item: Item & { readonly hp: number }): string => `${item.hp} of ${consumableCapacity(tuning, item)} HP left`;
 
 const action = (label: string, reason: string | null): ActionView => ({ label, available: reason === null, reason });
 
@@ -270,6 +273,8 @@ export function inventoryView(
         const why = consumableLock(fighter, consumable.effect, delver);
         const key = kind === 'belt' && BELT_KEY_LABELS[slot] ? `Press ${BELT_KEY_LABELS[slot]} or right-click to use` : 'Right-click to use';
         notes.push(why ? `Cannot use now: ${why}` : key);
+        // A part-drunk potion says how much it has left (docs/plans/potion-tiers.md).
+        if (item.hp !== undefined) notes.push(hpLeftWords(tuning, { ...item, hp: item.hp }));
       }
       if (kind === 'bag' && k !== 'consumable') notes.push('Carried: drag it to an equipped slot to use it');
       return { ...base, item: itemView(tuning, k, item, kind === 'weapon' && slot === inv.weapon, notes, inv.plain) };
@@ -364,7 +369,7 @@ export function stageRefusal(fighter: FighterState | undefined, tuning: Pick<Tun
 const COMBINE_WORDS: Readonly<Record<CombineRefusal, string>> = {
   slot: 'Put two items of the same name, or a Weapon and a Relic, here',
   different: 'The two items differ in name',
-  consumable: "Consumables can't be combined",
+  consumable: 'Of the Consumables, only potions can be combined',
   full: 'The Weapon holds all the enchantments it can',
   key: "Keys can't be combined",
 };
@@ -381,6 +386,8 @@ export function combineLock(
 ): string | null {
   const inv = fighter?.inventory;
   if (!fighter || !inv) return 'No inventory';
+  const pour = potionPour(inv, combine, tuning);
+  if (pour) return inventoryLock(fighter, delver, [combine.a, combine.b]) ?? (pour.hp === 0 ? 'Both potions are full' : null);
   const why = combineRefusal(inv, combine, slotSizes(tuning, inv), (name) => itemKind(tuning, name));
   // A combine not yet put together says so before anything else.
   if (why === 'slot') return COMBINE_WORDS.slot;
@@ -391,13 +398,13 @@ export function combineLock(
 
 /**
  * Whether the item in `ref` may be put in a Combine slot, beside the item in `other` (null: the other Combine slot is empty): it holds a Weapon, Relic or
- * Throwable, and has the other's name (and not the same slot), at any Grades; or (an enchant, docs/plans/delver.md, "Enchanting Weapons") it is a
+ * Throwable or a potion (poured, not forged: `potionPour`), and has the other's name (and not the same slot), at any Grades; or (an enchant, docs/plans/delver.md, "Enchanting Weapons") it is a
  * Weapon or Relic and the other an item of the other of the two kinds. Not whether the Fighter may act now: the Combine button says that (`combineLock`).
  */
 export function canStageCombine(fighter: FighterState | undefined, tuning: Pick<TuningData, 'weapons' | 'consumables' | 'throwables'>, ref: InventoryRef, other: InventoryRef | null): boolean {
   const inv = fighter?.inventory;
   const item = inv && itemAt(inv, ref);
-  if (!inv || !item || itemKind(tuning, item.name) === 'consumable' || itemKind(tuning, item.name) === 'key') return false;
+  if (!inv || !item || (itemKind(tuning, item.name) === 'consumable' && consumableOf(tuning, item.name)?.effect !== 'heal') || itemKind(tuning, item.name) === 'key') return false;
   const enchanting = ['weapon', 'relic'].includes(itemKind(tuning, item.name));
   if (!other) return true;
   const twin = itemAt(inv, other);
@@ -411,13 +418,13 @@ export function canStageCombine(fighter: FighterState | undefined, tuning: Pick<
  * and the slot the made Item goes to (`combineItems`), where the inventory screen marks it new.
  */
 export interface CombineOutcome {
-  /** `Raise`: a Relic raised in the socket of the Weapon's Relic of its name (docs/plans/item-grades.md, "Weapon Relic sockets"). */
-  readonly verb: 'Combine' | 'Enchant' | 'Raise';
+  /** `Raise`: a Relic raised in the socket of the Weapon's Relic of its name (docs/plans/item-grades.md, "Weapon Relic sockets"). `Pour`: one potion refilled from another, with no forge. */
+  readonly verb: 'Combine' | 'Enchant' | 'Raise' | 'Pour';
   /** The made Item's label; for a socket raise, the Relic's as raised. */
   readonly label: string;
   /** The made Item's Grade; for a socket raise, the Relic's as raised (the Weapon's stays). */
   readonly grade: Grade;
-  /** How long each hammer strike's window is, in ms (`combineWindow`): the smaller, the harder. */
+  /** How long each hammer strike's window is, in ms (`combineWindow`): the smaller, the harder. 0 for a `Pour`: it has no strikes. */
   readonly windowMs: number;
   readonly to: InventoryRef;
   /**
@@ -428,6 +435,8 @@ export interface CombineOutcome {
   /** A two-Weapon combine: the Relics that would overflow to the bag (`bagged`) and to the floor (`dropped`); each absent when none would. */
   readonly bagged?: readonly Item[];
   readonly dropped?: readonly Item[];
+  /** A `Pour`: the HP that would move, and the HP left in the potion poured from (0: used up). */
+  readonly poured?: { readonly hp: number; readonly left: number };
 }
 
 /**
@@ -440,6 +449,12 @@ export function combineOutcome(fighter: FighterState | undefined, tuning: Pick<T
   const x = inv && itemAt(inv, combine.a);
   const y = inv && itemAt(inv, combine.b);
   if (!inv || !x || !y) return null;
+  const pour = potionPour(inv, combine, tuning);
+  if (pour) {
+    const { result, rest, hp, to } = pour;
+    const label = `${labelOf(result.name, result.grade)} ${consumableHp(tuning, result)}/${consumableCapacity(tuning, result)} HP`;
+    return { verb: 'Pour', label, grade: result.grade, windowMs: 0, to, poured: { hp, left: rest ? consumableHp(tuning, rest) : 0 } };
+  }
   const windowMs = combineWindow(inv, combine, tuning);
   const kindOf = (name: string): ItemKind => itemKind(tuning, name);
   // The Weapon in hand at risk: what a failure leaves wielded.
@@ -489,6 +504,7 @@ export function specialOptions(fighter: FighterState | undefined, tuning: Pick<T
  */
 export function combineNote(outcome: CombineOutcome | null): string {
   if (!outcome) return '';
+  if (outcome.poured) return `Moves ${outcome.poured.hp} HP, never fails · ${outcome.poured.left > 0 ? `${outcome.poured.left} HP stays in the other` : 'the other is used up'}`;
   const lost = outcome.verb === 'Raise' ? 'the Weapon and all its Relics are lost' : 'both are lost';
   const switched = outcome.fallback ? `: you'd switch to your ${outcome.fallback.name}` : outcome.fallback === null ? ": you'd have only your fists" : '';
   const names = (items: readonly Item[]): string => items.map((r) => labelOf(r.name, r.grade)).join(', ');

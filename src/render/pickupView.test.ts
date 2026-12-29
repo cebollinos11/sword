@@ -75,6 +75,11 @@ describe('the labels the HUD draws', () => {
     expect(labels[0]).toEqual({ id: 1, at: { x: 1.12, y: LABEL_HEIGHT, z: 0 }, text: 'Arming Sword', kind: 'weapon', grade: 1 });
   });
 
+  it('carry the HP left of a part-drunk potion', () => {
+    const label = pickupLabels([pickupView(pickup(0, 0, { kind: 'consumable', item: { name: 'Health Potion', grade: 1, hp: 5 } }), 0, eye(0))])[0]!;
+    expect(label).toMatchObject({ text: 'Health Potion', hp: 5 });
+  });
+
   it('are none for a view that is hidden or unlabelled', () => {
     expect(pickupLabels([{ ...pickupView(pickup(0, 0), 0, eye(0)), shown: false }])).toEqual([]);
     expect(pickupLabels([{ ...pickupView(pickup(0, 0), 0, eye(0)), label: false }])).toEqual([]);

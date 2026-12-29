@@ -14,7 +14,7 @@ import { delverMapStatus, viewReveal } from './floorMap';
 import { FloorMapView } from './floorMapView';
 import { iconSpan } from './dom';
 import { itemIcon, specialIcon, upgradeIcon, weaponIcon } from './icons';
-import { BELT_KEY_LABELS, itemLabel, itemSpecial, pickupInfoLines, TRAIT_LINE } from './inventoryView';
+import { BELT_KEY_LABELS, itemLabel, itemSpecial, hpLeftWords, pickupInfoLines, TRAIT_LINE } from './inventoryView';
 import { daggerCapacity, playerName, type RunBuild } from './runBuilds';
 import { disarmedLine, showLine } from './disarmedLine';
 import { ChargeRing } from './chargeRing';
@@ -320,6 +320,8 @@ export interface BeltItem {
   readonly name: string;
   readonly grade: Item['grade'];
   readonly icon: string;
+  /** A part-drunk potion's HP left (docs/plans/potion-tiers.md); absent while full. */
+  readonly hp?: number;
 }
 
 /**
@@ -332,7 +334,7 @@ export function beltItems(match: MatchState, tuning: TuningData, me: number): Be
   const size = slotSizes(tuning, inv).belt;
   const out: BeltItem[] = [];
   inv.belt.slice(0, size).forEach((it, k) => {
-    if (it) out.push({ key: BELT_KEY_LABELS[k] ?? '', name: itemName(it), grade: it.grade, icon: itemIcon(tuning, it.name) });
+    if (it) out.push({ key: BELT_KEY_LABELS[k] ?? '', name: itemName(it), grade: it.grade, icon: itemIcon(tuning, it.name), ...(it.hp === undefined ? {} : { hp: it.hp }) });
   });
   return out;
 }
@@ -779,7 +781,7 @@ export class Hud {
   private updateBelt(match: MatchState, me: number, tuning: TuningData): void {
     const items = match.status.status === 'Over' ? [] : beltItems(match, tuning, me);
     this.belt.hidden = items.length === 0;
-    const key = items.map((b) => `${b.key}|${b.name}|${b.grade}`).join('\n');
+    const key = items.map((b) => `${b.key}|${b.name}|${b.grade}|${b.hp ?? ''}`).join('\n');
     if (key === this.beltKey) return;
     this.beltKey = key;
     this.belt.replaceChildren(
@@ -796,6 +798,13 @@ export class Hud {
           k.className = 'hud-belt-key';
           k.textContent = b.key;
           slot.append(k);
+        }
+        // A part-drunk potion's HP left; a full one shows none.
+        if (b.hp !== undefined) {
+          const left = document.createElement('span');
+          left.className = 'hud-belt-hp';
+          left.textContent = String(b.hp);
+          slot.append(left);
         }
         return slot;
       }),
@@ -834,13 +843,13 @@ export class Hud {
       const at = mark && view.project!(mark.at);
       tag.hidden = !at;
       if (!mark || !at) return;
-      const key = `${mark.kind}|${mark.text}|${mark.grade}|${(mark.enchants ?? []).map((e) => `${e.name}:${e.grade}`).join(',')}|${mark.special ?? ''}`;
+      const key = `${mark.kind}|${mark.text}|${mark.grade}|${(mark.enchants ?? []).map((e) => `${e.name}:${e.grade}`).join(',')}|${mark.special ?? ''}|${mark.hp ?? ''}`;
       if (slot.key !== key) {
         slot.key = key;
         slot.name.textContent = itemLabel(mark.text, mark.grade, mark.enchants?.length ?? 0);
         const special = itemSpecial(tuning, mark.kind, mark.text, mark.special);
         slot.info.replaceChildren(
-          ...pickupInfoLines(tuning, mark.kind, mark.text, mark.grade, mark.enchants, mark.special).map((line, i) => {
+          ...[...pickupInfoLines(tuning, mark.kind, mark.text, mark.grade, mark.enchants, mark.special), ...(mark.hp === undefined ? [] : [hpLeftWords(tuning, { name: mark.text, grade: mark.grade, hp: mark.hp })])].map((line, i) => {
             const el = document.createElement('div');
             el.textContent = line;
             // A Weapon's special move: its icon before the words.

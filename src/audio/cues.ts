@@ -1007,7 +1007,7 @@ export function matchCues(events: readonly MatchEvent[], fighters: readonly Pick
     if (e.type === 'DuelStart') cues.push({ sound: 'DuelStart', duelNumber: e.duelNumber });
     else if (e.type === 'MatchEnd') cues.push({ sound: 'MatchEnd', winner: e.winner });
     else if (e.type === 'ItemCombined') cues.push({ sound: 'Forge', failed: e.result === null, at: e.at });
-    else if (e.type === 'Rested' || (e.type === 'ItemUsed' && e.effect === 'healFull')) cues.push({ sound: 'Heal', fighter: e.fighter, ...whereStands(fighters[e.fighter]) });
+    else if (e.type === 'Rested' || (e.type === 'ItemUsed' && e.effect === 'heal')) cues.push({ sound: 'Heal', fighter: e.fighter, ...whereStands(fighters[e.fighter]) });
     else if (e.type === 'Revived') cues.push({ sound: 'Revive', fighter: e.fighter, ...whereStands(fighters[e.fighter]) });
     else if (e.type === 'ItemTaken') cues.push({ sound: 'PickUp', fighter: e.fighter, ...whereStands(fighters[e.fighter]) });
     else if (e.type === 'DoorMoved') cues.push({ sound: 'Door', opens: e.opens, at: e.at });
