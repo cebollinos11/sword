@@ -9,18 +9,20 @@ import type { MapSource } from '../map/source';
 
 const tuning = loadTuningData();
 
-/** The blank map with a Wall 40 m long across its middle (z = 0) and a 4 x 4 m Block at (30, 30). */
-const walled = (): MapSource => {
+/** The blank map with a Wall `half` m each way across its middle (z = 0; 40 m long) and a 4 x 4 m Block at (30, 30). */
+const walled = (half = 20): MapSource => {
   const s = blankSource('walled');
   return {
     ...s,
     brushes: [
       ...s.brushes,
-      { kind: 'wall', id: 'across', a: { x: -20, z: 0 }, b: { x: 20, z: 0 }, bottom: -1, top: 3 },
+      { kind: 'wall', id: 'across', a: { x: -half, z: 0 }, b: { x: half, z: 0 }, bottom: -1, top: 3 },
       { kind: 'block', id: 'box', rect: { x0: 28, z0: 28, x1: 32, z1: 32 }, top: 3 },
     ],
   };
 };
+/** Half the blank map's field (m). */
+const FIELD = blankSource().size / 2;
 const at = (label: string, x: number, z: number, y = 0): NavTarget => ({ label, x, z, y });
 
 describe('the navmesh probe', { timeout: 60_000 }, () => {
@@ -65,9 +67,16 @@ describe('the AI walk', { timeout: 60_000 }, () => {
     expect(walkIssues(legs).filter((i) => i.severity !== 'note')).toEqual([]);
   });
 
-  it('finds a Wall the navmesh does not see (one Walk Surface across it) as stuck, and walks on to the next target', () => {
+  it('walks round a Wall the navmesh does not see (one Walk Surface across it)', () => {
     const d = compileDraft(walled(), tuning.battle);
-    const w = new AiWalk(tuning, d.arena, at('start', 0, -10), [at('beyond the Wall', 0, 10), at('back on this side', -40, -10)]);
+    const legs = walkAll(tuning, d.arena, at('start', 0, -10), [at('beyond the Wall', 0, 10), at('back on this side', -40, -10)]);
+    expect(legs.map((l) => l.outcome)).toEqual(['arrived', 'arrived']);
+    expect(walkIssues(legs).filter((i) => i.severity !== 'note')).toEqual([]);
+  });
+
+  it('finds such a Wall with no way round (it crosses the whole field) as stuck, and walks on to the next target', () => {
+    const d = compileDraft(walled(FIELD), tuning.battle);
+    const w = new AiWalk(tuning, d.arena, at('start', 0, -10), [at('beyond the Wall', 0, 10), at('further on that side', -40, 10)]);
     while (!w.step(600));
     expect(w.legs.map((l) => l.outcome)).toEqual(['stuck', 'arrived']);
     const stuck = w.legs[0]!;

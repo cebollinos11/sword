@@ -985,7 +985,7 @@ class RuleAi implements AiController {
   }
 
   /**
-   * Instead of `intent` (the Ally AI in a cleared Hall): walk to `to` the way it closes on an enemy, and stand once
+   * Instead of `intent` (the Ally AI in a cleared Hall): walk to `to` the way it closes on an enemy (and round a Wall in its way), and stand once
    * within `stop` m of it. A Fighter standing in its way on its level it steps round (`sidestep`), unless `shove`. It keeps
    * watching (so its memory stays as `intent` would keep it) but plans no fight. Disarmed, it walks to its Lost Weapon first, whatever `to`.
    */
@@ -1004,7 +1004,7 @@ class RuleAi implements AiController {
       ctx.memory.route = null;
       return edgeKeep(ctx, state, self, flying(ctx, state, self, IDLE_INTENT));
     }
-    const way = approach(ctx, state, self, { position: { x: to.x, z: to.z }, y: to.y, airborne: false });
+    const way = approach(ctx, state, self, { position: { x: to.x, z: to.z }, y: to.y, airborne: false }, true);
     const move = ctx.memory.jumpRun || shove ? way.move : sidestep(ctx, state, self, fighter, way.move);
     const held = holdForLanding(ctx, state, self, fighter, move);
     return edgeKeep(ctx, state, self, flying(ctx, state, self, { ...IDLE_INTENT, ...way, move: held, face: move.x === 0 && move.z === 0 ? null : Math.atan2(move.x, move.z) }));

@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { loadTuningData, type TuningData } from "../tuning";
+import { loadTuningData, projectileTuning, type TuningData } from "../tuning";
 import {
   arenaOf,
   battleMapOf,
@@ -2257,6 +2257,7 @@ type LavaCause =
   | "disarm"
   | "chain"
   | "shock"
+  | "blast"
   | "throw"
   | "knockdown"
   | "walked";
@@ -2267,6 +2268,7 @@ const LAVA_CAUSES: readonly LavaCause[] = [
   "disarm",
   "chain",
   "shock",
+  "blast",
   "throw",
   "knockdown",
   "walked",
@@ -2408,7 +2410,7 @@ interface LavaFloorCache {
 
 /**
  * A `RunOptions.watch` for the Stage 7d checks, on every Tick of a Delver Floor: each Floor's lava by tier and kind; each Death by Lava classified by
- * what pushed the victim in the 3 s before (a Kick, a heavy blow's Slide (a Hit's, or a Block's or a Block Break's), a Whirlwind blow (a Hit or a Block), a Bind's Disarm, a Chain Knockdown, an Earthshaker's shock, a throw (from its Grab on), a Knockdown of unknown start, else it
+ * what pushed the victim in the 3 s before (a Kick, a heavy blow's Slide (a Hit's, or a Block's or a Block Break's), a Whirlwind blow (a Hit or a Block), a Bind's Disarm, a Chain Knockdown, an Earthshaker's shock, an explosion (of a Throwable with a `blast`), a throw (from its Grab on), a Knockdown of unknown start, else it
  * walked in) and by who died; the ground under every living unpromoted Soldier (never lava) and the Soldier-Ticks in lava Halls; each Pickup added
  * and each Revived spot (never on lava or within `LAVA_KEEP`); and the party's Fighter-Ticks on a bridge, a pit's ring and beside a trough.
  */
@@ -2592,6 +2594,15 @@ function lavaWatcher(): {
           source: e.attacker,
           text: `ShockHit ${e.attacker}->${e.defender} ${f(e.damage, 0)} dmg`,
         });
+      // An explosion knocks down whom it struck and whom it caught (docs/plans/fireworks-cannon.md); any other thrown thing's Hit is no push, nor is one an armour absorbed.
+      else if (e.type === "DaggerHit" && !e.absorbed && projectileTuning(tuning, e.kind).blast)
+        recent.push({
+          tick: next.tick,
+          kind: "blast",
+          target: e.defender,
+          source: e.thrower,
+          text: `Blast ${e.thrower}->${e.defender} ${f(e.damage, 0)} dmg`,
+        });
       else if (e.type === "Grab")
         recent.push({
           tick: next.tick,
@@ -2644,6 +2655,7 @@ function lavaWatcher(): {
           p.kind === "disarm" ||
           p.kind === "chain" ||
           p.kind === "shock" ||
+          p.kind === "blast" ||
           p.kind === "throw",
       );
       const cause: LavaCause =
@@ -5103,7 +5115,7 @@ describe("lava", { timeout: 60 * 60_000 }, () => {
   // victim, the promoted Soldiers among them (docs/plans/delver.md, Stage 7d's Result). Even that is rare: the soak saw one at most (a party
   // Player by chain), and a roster change that reshuffled the seeded fights took it away (2026-12-03). So the count is reported, not asserted:
   // lavaScenes.slow.test.ts is what proves a kick and a Slide into lava kill.
-  it("reports: Fighters who died in lava by a push (a kick, a Slide, a Knockdown, a Whirlwind, a Disarm, a shock or a throw), with the count by cause and by victim", () => {
+  it("reports: Fighters who died in lava by a push (a kick, a Slide, a Knockdown, a Whirlwind, a Disarm, a shock, an explosion or a throw), with the count by cause and by victim", () => {
     const t = report();
     const pushed = t.deaths.filter((d) => d.cause !== "walked");
     const promoted = pushed.filter((d) => d.who === "promoted Soldier").length;

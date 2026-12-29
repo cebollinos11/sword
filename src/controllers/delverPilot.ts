@@ -1,6 +1,6 @@
 /**
  * The Delver pilot: a Player's Fighter on an AI for tests and the dev `?autopilot` on a Delver Run (docs/plans/delver.md, Stage 2). On a
- * Floor it walks to the Rest fires nearest first, one after another, then into the Stairs zone, so the Run takes the party down (on a Boss Floor
+ * Floor it walks to the Rest fires nearest first, one after another (keeping to the one it chose), then into the Stairs zone, so the Run takes the party down (on a Boss Floor
  * whose gate is shut, to the Boss's post first: Stage 7c's throne stands away from the Stairs zone). While
  * the Run is Descending, or its Fighter has fallen, it stands. A promoted enemy near (`promotedNear`) it fights with its AI before it walks its
  * route: it does not go round Warbands, it walks through, and fights those the Bubble promotes beside it. Its route done, while a chasing Warband
@@ -10,7 +10,7 @@
  * Before its fires it walks to the nearest pickup it sees and has room for (a wiped Warband's drop, a pedestal, a Key), its fight rule still first: so
  * on a Boss Floor it takes the Exit Key the Boss drops and carries it into the Stairs zone, which unlocks them (docs/plans/keys.md).
  *
- * Its memory (the Floor and which fires it has reached) is plain data in `save`, with its AI's, so Rollback and the Editor sandbox
+ * Its memory (the Floor, which fires it has reached and what it is on its way to) is plain data in `save`, with its AI's, so Rollback and the Editor sandbox
  * give the same Intents again.
  */
 import { addItem, IDLE_INTENT, inDuel, isKey, pickupVisibleTo, slotSizes, type Dropped, type FighterState, type Intent, type Inventory, type SimState } from '../sim';
@@ -59,14 +59,23 @@ function chaseToJoin(state: SimState, self: FighterState): FighterState | null {
   return best;
 }
 
-/** The pilot's memory: the Floor it is on and the fires (plan order) it has reached. */
+/**
+ * The pilot's memory: the Floor it is on, the fires (plan order) it has reached, and the pickup (id) or fire it is on its way to (-1: none). It keeps
+ * to that one until it is done with it, or a fight takes it elsewhere: "the nearest" is a straight line, so choosing again every Tick, two about as far off whose
+ * ways lead opposite ways had it turn on the spot for ever.
+ */
 interface PilotMemory {
   floor: number;
   reached: number[];
+  loot: number;
+  fire: number;
 }
 
+/** Its memory as it comes to Floor `floor`. */
+const freshMemory = (floor: number): PilotMemory => ({ floor, reached: [], loot: -1, fire: -1 });
+
 class DelverPilot implements Controller {
-  private memory: PilotMemory = { floor: 0, reached: [] };
+  private memory: PilotMemory = freshMemory(0);
 
   constructor(
     private readonly tuning: TuningData,
@@ -77,29 +86,35 @@ class DelverPilot implements Controller {
     const run = state.delver;
     const self = state.fighters[fighter]!;
     if (!run || run.phase === 'Descending' || !inDuel(self)) return IDLE_INTENT;
-    if (this.memory.floor !== run.floor) this.memory = { floor: run.floor, reached: [] };
+    if (this.memory.floor !== run.floor) this.memory = freshMemory(run.floor);
     const { markers } = floorOf(this.tuning, state.arena)!.plan;
     const dist = (p: { readonly x: number; readonly z: number }): number => Math.hypot(p.x - self.position.x, p.z - self.position.z);
     // A fire it fights at counts as reached, so this comes before it turns to a promoted enemy near.
     markers.fires.forEach((fire, k) => {
       if (!this.memory.reached.includes(k) && dist(fire) <= FIRE_REACH) this.memory.reached.push(k);
     });
-    if (promotedNear(this.tuning, state, fighter)) return this.ai.intent(state, fighter);
+    if (promotedNear(this.tuning, state, fighter)) {
+      this.memory.loot = this.memory.fire = -1;
+      return this.ai.intent(state, fighter);
+    }
     // Loot it sees (its own and shared ones) and has room for comes before its fires: the nearest in a straight line, the lower id on a tie.
     const inventory = self.inventory;
-    let loot: (typeof run.pickups)[number] | undefined;
-    if (inventory)
-      for (const p of run.pickups)
-        if (pickupVisibleTo(p, fighter) && hasRoom(inventory, p, slotSizes(this.tuning, inventory)) && (!loot || dist(p.at) < dist(loot.at))) loot = p;
+    const wanted = inventory ? run.pickups.filter((p) => pickupVisibleTo(p, fighter) && hasRoom(inventory, p, slotSizes(this.tuning, inventory))) : [];
+    let loot = wanted.find((p) => p.id === this.memory.loot);
+    if (!loot) for (const p of wanted) if (!loot || dist(p.at) < dist(loot.at)) loot = p;
+    this.memory.loot = loot?.id ?? -1;
+    if (loot) this.memory.fire = -1;
     if (loot) return this.ai.walkTo(state, fighter, { x: loot.at.x, y: loot.at.y, z: loot.at.z }, PICKUP_STOP);
     // A Key lying that its full bag has no room for (docs/plans/keys.md): it destroys a bag item that is no Key to make room, and goes on.
     const key = inventory && run.pickups.find((p) => p.kind === 'key' && pickupVisibleTo(p, fighter));
     const spare = inventory && key ? inventory.bag.findIndex((s) => s !== null && !isKey(s.name)) : -1;
     if (spare >= 0) return { ...IDLE_INTENT, place: { from: { kind: 'bag', slot: spare }, to: 'destroy' } };
-    let target = -1;
-    markers.fires.forEach((fire, k) => {
-      if (!this.memory.reached.includes(k) && (target < 0 || dist(fire) < dist(markers.fires[target]!))) target = k;
-    });
+    let target = this.memory.reached.includes(this.memory.fire) ? -1 : this.memory.fire;
+    if (target < 0)
+      markers.fires.forEach((fire, k) => {
+        if (!this.memory.reached.includes(k) && (target < 0 || dist(fire) < dist(markers.fires[target]!))) target = k;
+      });
+    this.memory.fire = target;
     if (target >= 0) {
       const fire = markers.fires[target]!;
       return this.ai.walkTo(state, fighter, { x: fire.x, y: fire.y, z: fire.z }, FIRE_STOP);
@@ -114,12 +129,12 @@ class DelverPilot implements Controller {
   }
 
   save(): unknown {
-    return { floor: this.memory.floor, reached: [...this.memory.reached], ai: this.ai.save() };
+    return { ...this.memory, reached: [...this.memory.reached], ai: this.ai.save() };
   }
 
   load(saved: unknown): void {
-    const { floor, reached, ai } = saved as PilotMemory & { ai: unknown };
-    this.memory = { floor, reached: [...reached] };
+    const { floor, reached, loot = -1, fire = -1, ai } = saved as PilotMemory & { ai: unknown };
+    this.memory = { floor, reached: [...reached], loot, fire };
     this.ai.load(ai);
   }
 }

@@ -2,7 +2,7 @@
  * Routes and Jumps: following the navmesh and its jump Links (`routeTo`, `approach`, `takeJump`, `flying`), escaping
  * by one (`escapeLink`), meeting a Landing (`meetLanding`), jumping Attacks (`leapAttack`) and hops (`hopStep`).
  */
-import { battlefieldOf, type Direction, type FighterState, findPath, inDuel, type Intent, JITTER_POS, JUMP_HOLDS, jumpArc, jumpArcFrom, jumpIsSafe, type JumpLink, JUMP_RUNUP, levelJump, mirrorDirection, navMesh, navPolygon, type PathOptions, seesBody, type SightBody, type SimState, steer, TICK_SECONDS, type Vec2 } from '../../sim';
+import { battlefieldOf, type Direction, type FighterState, findPath, inDuel, type Intent, JITTER_POS, JUMP_HOLDS, jumpArc, jumpArcFrom, jumpIsSafe, type JumpLink, JUMP_RUNUP, levelJump, mirrorDirection, navMesh, navPolygon, type PathOptions, roundWalls, seesBody, type SightBody, type SimState, steer, TICK_SECONDS, type Vec2 } from '../../sim';
 import { arenaTuning } from '../../sim/delver';
 import { atan2Angle } from '../../math';
 import type { TuningData } from '../../tuning';
@@ -142,9 +142,10 @@ export function walledOff(ctx: AiContext, state: SimState, self: FighterState, t
 /**
  * Which way to walk to `target` (and when to Jump): straight at it on the same Walk Surface (or off the navmesh),
  * else towards the next corner of its route there, or through the jump Link its route takes next (`takeJump`); with
- * no way there, as near as it safely can.
+ * no way there, as near as it safely can. With `round` (walking to a spot, `walkTo`) it goes round a Wall standing on a Walk Surface in its way
+ * (`roundWalls`); a fight has its own answer to one between it and its enemy (`walledOff`).
  */
-export function approach(ctx: AiContext, state: SimState, self: FighterState, target: Waypoint): Pick<Intent, 'move' | 'jump' | 'jumpHeld'> {
+export function approach(ctx: AiContext, state: SimState, self: FighterState, target: Waypoint, round = false): Pick<Intent, 'move' | 'jump' | 'jumpHeld'> {
   const { tuning: tn, arena } = world(ctx, state);
   const run = ctx.memory.jumpRun;
   if (run?.escape && run.stage !== 'Fly') return takeJump(ctx, state, self, run.link, navMesh(arena, tn).links[run.link] as JumpLink);
@@ -162,7 +163,8 @@ export function approach(ctx: AiContext, state: SimState, self: FighterState, ta
   // Lining up it may step back onto the Walk Surface before its takeoff's: it carries on, or the two would swap for good.
   if (run && run.stage !== 'Fly' && first && links![1] === run.link && !target.airborne) return takeJump(ctx, state, self, run.link, navMesh(arena, tn).links[run.link] as JumpLink);
   if (ctx.memory.jumpRun?.stage !== 'Fly') ctx.memory.jumpRun = null;
-  const goal = links ? steer(arena, tn, links, self.position, target.position) : target.position;
+  const next = links ? steer(arena, tn, links, self.position, target.position) : target.position;
+  const goal = round && !self.air ? roundWalls(arena, tn, self.position, self.y, next) : next;
   const move = unit({ x: goal.x - self.position.x, z: goal.z - self.position.z });
   // No way there it can take: go as near as it safely can, never off a ledge or into Lava or Water.
   return { move: ctx.memory.route && !ctx.memory.route.links ? safeMove(ctx, state, self, move) : move };
