@@ -314,7 +314,7 @@ export function flurry(ctx: AiContext, f: Fight): Intent | null {
   const a = self.action;
   if (a.kind !== 'Idle' && a.kind !== 'Attack' && a.kind !== 'Block') return null;
   const reach = swingReach(ctx, self);
-  if (dist > reach + SWING_IN || turnOf(ctx, state.tick, self, team, toward, reach).line) return null;
+  if (dist > reach + SWING_IN || turnOf(ctx, state.tick, self, team, toward, dist, reach).line) return null;
   ctx.memory.attackPlan = null;
   ctx.memory.feintPlan = null;
   const direction = a.kind === 'Attack' && a.phase === 'Wind-up' ? a.direction : chooseDirection(ctx, self, target, dist, narrowLine(ctx, self));

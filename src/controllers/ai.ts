@@ -178,6 +178,7 @@
  *  - In a Battle, as a promoted Soldier (`FighterState.soldier.role`): holding an Attack Slot it chases without giving
  *    up (never Disengages); Waiting (no Attack Slot) it fights only promoted allies, never a Player, and with none on it
  *    walks to its spot on the waiting ring (`waitAtRing`) and stands there facing the Player.
+ *    On a Delver Floor, where it stays a Fighter while it waits, it sees the party there and defends itself, but starts no Attack or throw.
  *
  * A Style (Tuning Data `ai.styles`) scales its difficulty's chances (`skillOf`); the default Style changes nothing.
  *
@@ -341,7 +342,9 @@ function decide(ctx: AiContext, state: SimState, fighter: number, posted = false
   if (last && (last.noWeapon === true) !== weaponless(self)) ctx.memory.defencePlan = ctx.memory.attackPlan = null;
   // A Battle's promoted Fighter: what it holds in its Bubble (a Waiting one fights promoted allies only, and a Player's Fighter an AI took over, never a Player).
   const role = state.crowd ? self.soldier?.role : undefined;
-  const { enemies, allies, mates } = lookAround(ctx, state, seen, fighter, role);
+  // On a Delver Floor it stays a Fighter while it waits, before the party: it sees them all, and defends itself (below).
+  const onRing = role === 'Waiting' && state.crowd?.warbands !== undefined;
+  const { enemies, allies, mates } = lookAround(ctx, state, seen, fighter, onRing ? undefined : role);
   keepRest(ctx, state.tick, self);
   readSpecials(ctx, state, self, seen, enemies);
   // A hold of its own is committed: whom it holds is no enemy to it while it does, so before anything else.
@@ -391,6 +394,15 @@ function decide(ctx: AiContext, state: SimState, fighter: number, posted = false
   // Posted with its Weapon back in its slot (it was Disarmed): it Draws it where it stands.
   if (posted && self.sheathed && self.action.kind === 'Idle' && !weaponless(self)) return { ...m.base, sheathe: true };
   if (posted) return recoveryRoll(ctx, m) ?? shieldSwing(ctx, m) ?? defence(ctx, m) ?? inProgress(ctx, { ...m, level: true }) ?? tossFrom(ctx, m, true) ?? m.base;
+  // Waiting on a Floor: it meets what comes at it and finishes what it is doing, but starts nothing; else it keeps its spot on the ring, on guard.
+  if (onRing) {
+    const did = recoveryRoll(ctx, m) ?? shieldSwing(ctx, m) ?? defence(ctx, m) ?? inProgress(ctx, m);
+    if (did) return did;
+    // (Not its defence plan: what it means to do about a blow it rolls once.) A Jump in the air is carried through.
+    ctx.memory.attackPlan = ctx.memory.throwPlan = ctx.memory.route = null;
+    if (ctx.memory.jumpRun?.stage !== 'Fly') ctx.memory.jumpRun = null;
+    return m.fetch ?? { ...m.base, move: waitAtRing(ctx, state, self).move };
+  }
   // Swinging without Recovery it swings on, whatever comes; invulnerable, it lets it come.
   return switchOn(ctx, m, recoveryRoll(ctx, m) ?? flurry(ctx, m) ?? shieldSwing(ctx, m) ?? (shrugsOff(ctx, state, self) ? null : defence(ctx, m)) ?? inProgress(ctx, m) ?? fromIdle(ctx, m));
 }
@@ -435,7 +447,7 @@ function recoveryRoll(ctx: AiContext, m: Moment): Intent | null {
 }
 
 /**
- * The others as seen: the enemies (nearest in 3D first; a Battle's Waiting Fighter leaves the Players out), its allies
+ * The others as seen: the enemies (nearest in 3D first; a Battle's Waiting Fighter leaves the Players out, a Floor's does not), its allies
  * (only with `teamwork`: without it, it never looks at them) and every teammate standing.
  */
 function lookAround(ctx: AiContext, state: SimState, seen: Observation, fighter: number, role: string | undefined): { enemies: Enemy[]; allies: Ally[]; mates: Ally[] } {
@@ -471,7 +483,7 @@ function orient(ctx: AiContext, state: SimState, seen: Observation, fighter: num
 
   think(ctx, state.tick, self, focused.o, role === 'Attack');
   const team = allies.length > 0 ? teamView(seen, self, fighter, focused, enemies, allies) : null;
-  if (team) ctx.view = { team, toward: unit({ x: focused.o.position.x - self.position.x, z: focused.o.position.z - self.position.z }) };
+  if (team) ctx.view = { team, toward: unit({ x: focused.o.position.x - self.position.x, z: focused.o.position.z - self.position.z }), dist: focused.flat };
 
   const { o: target, i: targetIndex, flat: dist, level } = focused;
   const toward: Vec2 = dist > 0 ? { x: (target.position.x - self.position.x) / dist, z: (target.position.z - self.position.z) / dist } : ZERO;
@@ -689,7 +701,7 @@ function oddsOf(ctx: AiContext, m: Moment): Odds {
   const lunge = lungeReach(ctx, m.self);
   const lunges = lunge !== null && guardOf(m.target.action) !== 'Thrust' && lungeIsSafe(ctx, m.state, m.self, m.toward);
   const strike = lunges ? lunge : myReach;
-  const turn = turnOf(ctx, m.state.tick, m.self, m.team, m.toward, strike);
+  const turn = turnOf(ctx, m.state.tick, m.self, m.team, m.toward, m.dist, strike);
   // Taking turns, it presses as often in its own window as the team would between them.
   const turns = ctx.memory.turn === true && m.team !== null ? m.team.on.length : 1;
   const aggression = ctx.skill.aggression * turns * (ctx.memory.tactic.mode === 'Pressure' ? 2.5 : ctx.memory.tactic.mode === 'Disengage' ? 0.2 : 1);

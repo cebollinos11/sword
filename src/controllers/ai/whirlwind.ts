@@ -167,7 +167,7 @@ export function answerWhirlwind(ctx: AiContext, state: SimState, self: FighterSt
     const direction = chooseDirection(ctx, self, o, dist, narrowLine(ctx, self));
     const { windUpEnd, releaseEnd } = ownTimings(ctx, self, direction);
     const walk = Math.ceil(Math.max(0, dist - myReach) / (ctx.tuning.fighter.walkSpeed * TICK_SECONDS));
-    if (Math.max(windUpEnd, walk) + Math.ceil((releaseEnd - windUpEnd) / 2) < left && !turnOf(ctx, state.tick, self, team, toward, myReach).line) {
+    if (Math.max(windUpEnd, walk) + Math.ceil((releaseEnd - windUpEnd) / 2) < left && !turnOf(ctx, state.tick, self, team, toward, dist, myReach).line) {
       return startAttack(ctx, state.tick, self, o, dist, dist > myReach ? { ...base, move: toward } : base, { swingIn: dist > myReach, direction, timed: true });
     }
     if (dist <= R + WHIRL_CLEAR) return { ...base, move: retreat(ctx, state, self, away) };
@@ -178,7 +178,7 @@ export function answerWhirlwind(ctx: AiContext, state: SimState, self: FighterSt
   const heading = spin.heading ?? 0;
   const closing = Math.max(0.3, Math.sin(heading) * -toward.x + Math.cos(heading) * -toward.z);
   const reachIn = dist <= R ? 0 : (dist - R) / (ctx.tuning.whirlwind.driveSpeed * TICK_SECONDS * closing);
-  if (attacksOf(ctx, self).includes('Thrust') && dist <= myReach + thrustReach(ctx, self) && dist > R && !turnOf(ctx, state.tick, self, team, toward, myReach + thrustReach(ctx, self)).line) {
+  if (attacksOf(ctx, self).includes('Thrust') && dist <= myReach + thrustReach(ctx, self) && dist > R && !turnOf(ctx, state.tick, self, team, toward, dist, myReach + thrustReach(ctx, self)).line) {
     const { windUpEnd, releaseEnd } = ownTimings(ctx, self, 'Thrust');
     if (windUpEnd + Math.ceil((releaseEnd - windUpEnd) / 2) + ctx.reactionTicks < reachIn) return startAttack(ctx, state.tick, self, o, dist, base, { direction: 'Thrust', timed: true });
   }

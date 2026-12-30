@@ -26,6 +26,13 @@ export const LINE_NARROW = 30 * DEG;
 export const LINE_CLOSE = 135 * DEG;
 
 /**
+ * ...but not one behind its target, this much (m) further along the line and no more than this far (m) off it (about a body's width): a blow lands once,
+ * so the target's body stops the blade first.
+ */
+const BEHIND_FAR = 0.3;
+const BEHIND_WIDE = 0.6;
+
+/**
  * Taking turns: the Duel's Ticks run in windows of TURN_TICKS, one for each of the team on a target in Fighter-index
  * order; it starts an Attack from its spacing only in the first TURN_OPEN Ticks of its own. The rest (longer than any
  * Reaction Time) lets the next one see a late Wind-up before its own window opens.
@@ -322,9 +329,9 @@ export function ownWindow(tick: number, team: TeamView): boolean {
  * it waits while an ally is in its swing line or an ally on its target is seen swinging; swings at once at a back
  * turned on an ally; and otherwise starts one from its spacing only in its own turn window (TURN_TICKS).
  */
-export function turnOf(ctx: AiContext, tick: number, self: FighterState, team: TeamView | null, toward: Vec2, myReach: number): Turn {
+export function turnOf(ctx: AiContext, tick: number, self: FighterState, team: TeamView | null, toward: Vec2, dist: number, myReach: number): Turn {
   if (!team || !teamRoll(ctx)) return FREE;
-  const line = allyInLine(ctx, self, team, toward, myReach);
+  const line = allyInLine(ctx, self, team, toward, dist, myReach);
   if (line) return { wait: true, line: true, back: false };
   if (team.attacking) return { wait: true, line: false, back: false };
   if (team.exposed) return { wait: false, line: false, back: true };
@@ -334,7 +341,7 @@ export function turnOf(ctx: AiContext, tick: number, self: FighterState, team: T
 /** Played as one of a team with an ally beside its line (where a Left or Right would sweep), it cuts along the line (an Overhead or a Thrust), not across it. */
 export function narrowLine(ctx: AiContext, self: FighterState): boolean {
   const v = ctx.view;
-  return ctx.memory.turn === true && v !== null && allyInLine(ctx, self, v.team, v.toward, swingReach(ctx, self), 'Left');
+  return ctx.memory.turn === true && v !== null && allyInLine(ctx, self, v.team, v.toward, v.dist, swingReach(ctx, self), 'Left');
 }
 
 /** Whether it plays its next Attack as one of a team: rolled at `teamwork` (once, kept in `turn` until it starts one). Only asked with allies standing. */
@@ -348,9 +355,9 @@ export function teamRoll(ctx: AiContext): boolean {
  * since) stands where its blade would sweep in `direction` (any Direction: the narrowest, an Overhead's): within
  * LINE_MARGIN beyond `myReach`, and LINE_WIDE (a Left or Right, LINE_CLOSE for an ally within CROWD) or LINE_NARROW
  * (an Overhead or a Thrust, LINE_WIDE for an ally within CROWD: that close, one step puts it in the blade's way) of
- * the line `toward` its target.
+ * the line `toward` its target. Not one seen right behind its target, `dist` (m) away (BEHIND_FAR, BEHIND_WIDE).
  */
-export function allyInLine(ctx: AiContext, self: FighterState, team: TeamView, toward: Vec2, myReach: number, direction?: Direction): boolean {
+export function allyInLine(ctx: AiContext, self: FighterState, team: TeamView, toward: Vec2, dist: number, myReach: number, direction?: Direction): boolean {
   const sweeps = direction === 'Left' || direction === 'Right';
   const inLine = (x: number, z: number) => {
     const d = Math.hypot(x, z);
@@ -360,6 +367,7 @@ export function allyInLine(ctx: AiContext, self: FighterState, team: TeamView, t
   return team.allies.some(({ o }) => {
     const x = o.position.x - self.position.x;
     const z = o.position.z - self.position.z;
+    if (x * toward.x + z * toward.z > dist + BEHIND_FAR && Math.abs(x * toward.z - z * toward.x) < BEHIND_WIDE) return false;
     return inLine(x + o.velocity.x * ctx.reactionTicks, z + o.velocity.z * ctx.reactionTicks) || inLine(x, z);
   });
 }

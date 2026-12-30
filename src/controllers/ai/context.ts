@@ -74,8 +74,8 @@ export interface AiContext {
   holds: readonly number[] | undefined;
   leapFar: number | undefined;
   standardLength: number | undefined;
-  /** This Tick's view of its team around its target and the way to it (`decide` sets it; never carried between Ticks). */
-  view: { readonly team: TeamView; readonly toward: Vec2 } | null;
+  /** This Tick's view of its team around its target, and the way to it and how far it is (flat, m) (`decide` sets it; never carried between Ticks). */
+  view: { readonly team: TeamView; readonly toward: Vec2; readonly dist: number } | null;
   /** This Tick's pincer, if it is in one and keeps its enemies in view (`pincerOf`; `decide` sets it; never carried between Ticks). */
   pinch: Pinch | null;
   /** How it fights each enemy whose Special it has read, this Tick (`readSpecials`; `decide` sets it; never carried between Ticks). */
