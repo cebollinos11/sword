@@ -147,6 +147,8 @@ export class FloorBuilder {
   mainPath: number[] = [];
   onMain: boolean[] = [];
   kind: (DelverHallKind | null)[] = [];
+  /** docs/plans/delver-big-rooms.md: the vast halls rolled for a gallery and a pit at once (`rollGreat`). */
+  vastBoth: boolean[] = [];
   /** docs/plans/prisoner.md: the Halls kept plain for the Prisoner Hall (`reservePrisoner`): no set piece, gallery, split or pit. */
   prisonerRes: boolean[] = [];
   /** docs/plans/prisoner.md: the Prisoner Hall's cage (`choosePrisoner`), undefined for every other Hall. */
@@ -394,11 +396,11 @@ export class FloorBuilder {
     return f?.kind === 'split' && this.outerEnds(f).includes(d);
   };
 
-  /** How many levels a door of Hall `h` on side `d` stands over the Hall's level: a gallery wall +1, an outer tier's end wall -1 (a deep one's -2), a pit's every wall half its depth. */
+  /** How many levels a door of Hall `h` on side `d` stands over the Hall's level: a gallery wall +1 (over a pit's rim, in a vast hall that has both), an outer tier's end wall -1 (a deep one's -2), a pit's every wall half its depth. */
   readonly lift = (h: number, d: number): number => {
     const { isGalWall, feat, isOuterEnd } = this;
-    if (isGalWall(h, d)) return 1;
     const f = feat[h];
+    if (isGalWall(h, d)) return 1 + (f?.kind === 'pit' ? f.depth / 2 : 0);
     if (f?.kind === 'pit') return f.depth / 2;
     // An Uphill's high end is the Hall's level and its low end `rise` under it; a Spiral's walls climb a level each from its base.
     if (f?.kind === 'uphill') return d === opposite(f.up) ? -f.rise : 0;

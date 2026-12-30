@@ -16,5 +16,14 @@ The biggest rooms were the flattest. A great hall (two lattice cells) could take
 
 Without `vast` and `features` no pick is made, and a Floor is that of version 49 (`noBigRooms`).
 
+## Both at once, and more Warbands (2026-12-30, `DELVER_VERSION` 51)
+Asked for after the first build: vast halls had one feature each and no more enemies than a small Hall.
+- **Gallery round a pit** (`vast.both`, 60, 75 and 85% by tier): the Deck stands along one to three walls a level over the pit's rim, the rim runs 4 m wide before it, and the pit lies 2 or 4 m under that with its columns: three heights in one Hall. Its Ramp is straight and its corners square, so the rim stays open. Where the gallery does not fit it is a pit alone. About half the vast halls have both.
+- **More Warbands** (`vast.posts`, 1, 2 and 2 by tier): posts beyond the Hall's own in a vast Fight or Stairs Hall, always filled (`postFill` does not thin them), 12 m apart, out of the spawns' sight, each on a height no other Warband of the Hall holds while there is one. Those on the Deck or the rim take it as high ground. About 47 Soldiers a Floor for a party of three, from 43; 92 at most in 162 Floors, from 76 in 63.
+- **Vast halls are for fighting**: a Rest or the Treasure goes elsewhere where it can, and one in line with the Entrance is a Fight too, not Empty. About 9 in 10 are Fights.
+- `vast.half` is 24 to 26 (was 20 to 26), so a gallery clears the doorways near the corners.
+
+Without `both` and `posts` (and with the old `half`) a Floor is that of version 50 (`noVastBoth`).
+
 ## Kept
 A great hall's long sides stay level (its Passages there do not slope), and so do all four sides of a vast hall. No Hall over another, no slope over 1 in 2, no jump that is needed.

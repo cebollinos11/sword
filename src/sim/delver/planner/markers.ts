@@ -7,7 +7,7 @@ import { floorRects, insetBy } from '../geometry';
 import type { Rect } from '../../../map/source';
 import type { DelverHall, DelverHallKind, DelverMarkers, DelverPatrol, DelverPrisoner, MarkerPoint } from '../plan';
 import type { FloorBuilder, WorkHall } from './builder';
-import { groundPost } from './posts';
+import { extraPosts, groundPost } from './posts';
 import { SALT } from './salt';
 
 /** 9. Markers. */
@@ -58,12 +58,25 @@ export function placeMarkers(b: FloorBuilder, patrols: readonly DelverPatrol[]):
     const exit = wall === 'n' ? { x: mx, z: cage.z0 - CAGE_EXIT } : wall === 's' ? { x: mx, z: cage.z1 + CAGE_EXIT } : wall === 'e' ? { x: cage.x0 - CAGE_EXIT, z: mz } : { x: cage.x1 + CAGE_EXIT, z: mz };
     return { hall: h, cage, wall, exit: { hall: h, x: exit.x, y: hy(h), z: exit.z }, post: at(h) };
   });
+  const crate = (h: number) => (cache[h] ? cacheSpot(b, h) : null);
+  // docs/plans/delver-big-rooms.md: a vast Fight Hall in line with the Entrance has its Warband where no spawn sees it.
+  const unseen = (h: number): MarkerPoint | null => {
+    const found = b.isInLine[h] ? extraPosts(b, h, 1, [], spawns, crate(h))[0] : undefined;
+    if (!found) return null;
+    const { extra: _, ...own } = found;
+    return own;
+  };
+  const posts = hallsOfKind('Fight').map((h) => groundPost(b, h, spawns, crate(h)) ?? unseen(h) ?? postOf(h));
+  const per = b.t.great.vast?.posts;
+  const more = per ? per[Math.min(b.tier, per.length) - 1]! : 0;
+  // Its extra posts, and the Stairs Hall's beside its guard, after every Hall's own.
+  const extras = more === 0 ? [] : [...posts, ...hallsOfKind('Stairs').map((h) => at(h))].flatMap((p) => extraPosts(b, p.hall, more, [p], spawns, crate(p.hall)));
   return {
     spawns,
     stairs: { hall: stairs, zone: { x0: st.cx - STAIRS_HALF, z0: st.cz - STAIRS_HALF, x1: st.cx + STAIRS_HALF, z1: st.cz + STAIRS_HALF }, y: hy(stairs) },
     fires: hallsOfKind('Rest').map((h) => at(h)),
     pedestals: hallsOfKind('Treasure').flatMap((h) => (onDais(h) ? [onDais(h, -PEDESTAL_GAP)!, onDais(h)!, onDais(h, PEDESTAL_GAP)!] : [at(h, -PEDESTAL_GAP), at(h), at(h, PEDESTAL_GAP)])),
-    posts: hallsOfKind('Fight').map((h) => groundPost(b, h, spawns, cache[h] ? cacheSpot(b, h) : null) ?? postOf(h)),
+    posts: [...posts, ...extras],
     patrols,
     ...(bossHall ? { boss: onDais(stairs) ?? at(stairs) } : {}),
     ...(prisoners.length > 0 ? { prisoners } : {}),
@@ -146,7 +159,7 @@ export function finishHalls(b: FloorBuilder): DelverHall[] {
     return {
       id: `hall${k}`, i: h.i, j: h.j, cells: h.cells, great: h.great, cx: h.cx, cz: h.cz, rect: h.rect, shape: hallShape[k]!, rects: floorRects(h.rect, hallSolids[k]!), ...(hallOutline[k] ? { outline: hallOutline[k] } : {}),
       solids: hallSolids[k]!, pillars: hallPillars[k]!, ...(hallLayout[k] ? { layout: hallLayout[k] } : {}), ...(hallPillarShape[k] ? { pillarShape: hallPillarShape[k] } : {}), ...(hallCover[k] ? { cover: hallCover[k] } : {}), doors: ordered, kind: kind[k]!, depth: depth[k]!,
-      level: level[k]!, y: hy(k), top: hy(k) + raise(h, k) + (gallery ? GALLERY_STOREY : feature?.kind === 'pit' ? feature.depth + HALL_STOREY : feature?.kind === 'spiral' ? 3 * LEVEL_RISE + HALL_STOREY : feature?.kind === 'room' ? feature.top : HALL_STOREY), ...(gallery ? { gallery } : {}),
+      level: level[k]!, y: hy(k), top: hy(k) + raise(h, k) + (gallery ? GALLERY_STOREY + (feature?.kind === 'pit' ? feature.depth : 0) : feature?.kind === 'pit' ? feature.depth + HALL_STOREY : feature?.kind === 'spiral' ? 3 * LEVEL_RISE + HALL_STOREY : feature?.kind === 'room' ? feature.top : HALL_STOREY), ...(gallery ? { gallery } : {}),
       ...(feature ? { feature } : {}),
       ...(lava ? { lava } : {}),
     };

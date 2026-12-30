@@ -76,7 +76,7 @@ import { cellAt, distanceTo, inSight, nodeIn, type DestinationFields } from '../
 import { buildFloor, type BuiltFloor } from './build';
 import { APRON_DEEP, ARM_WIDE, CROSS_HALF, FREE_HALL_SHAPES, hallBase, ISLAND_HALF, ISLAND_STAIRS_HALF, LEDGE_WIDE, spiralOrder, UPHILL_FOOT, UPHILL_TOP } from './plan';
 import { centreDry, lavaDepth } from './edges';
-import { ANGLED_HALF, DIAG_SIDE, PASSAGE_CLEAR, BRIDGE_MIN, CENTRE_CLEAR, DIAGONAL_PATH, DAIS_RISE, DOOR_SIDE, DOOR_LANE, HALL_SIDES, LAVA_BAND, LAVA_CENTRE, LAVA_KEEP, LAVA_LANE, LAVA_MIN, LEVEL_RISE, MAX_SLOPE, OUTLINE_KEEP, PIT_RIM, RIVER_BANK, SEAM_KEEP, SPLIT_CUT, TIER_MIN, type DelverCover, type DelverHall, type DelverPassage, type FloorPlan, type PassagePiece, type PostGround } from './plan';
+import { ANGLED_HALF, DIAG_SIDE, PASSAGE_CLEAR, BRIDGE_MIN, CENTRE_CLEAR, DIAGONAL_PATH, DAIS_RISE, DOOR_SIDE, DOOR_LANE, HALL_SIDES, LAVA_BAND, LAVA_CENTRE, LAVA_KEEP, LAVA_LANE, LAVA_MIN, LEVEL_RISE, MAX_SLOPE, OUTLINE_KEEP, PIT_RIM, pitInset, RIVER_BANK, SEAM_KEEP, SPLIT_CUT, TIER_MIN, type DelverCover, type DelverHall, type DelverPassage, type FloorPlan, type PassagePiece, type PostGround } from './plan';
 import { apartBy, anticlockwise, flatOf, insetBy, isConvex, keepsOff, offSeams, outlinePieces, polygonsApart, rectCorners } from './geometry';
 import { coverId, highId, landingId, lavaId, pieceId, pillarId, solidId, stepId } from './source';
 import { floorTuningOf } from './troops';
@@ -634,7 +634,7 @@ function judgeFeatures(plan: FloorPlan): string[] {
     const f = h.feature;
     // An Uphill and a Spiral are set pieces, judged by `setPieces`.
     if (!f || f.kind === 'uphill' || f.kind === 'spiral' || f.kind === 'room') continue;
-    const plain = (h.shape === 'rect' || (f.kind === 'dais' && h.outline)) && !h.gallery && h.solids.length === 0 && (h.pillars.length === 0 || f.kind === 'dais' || (f.kind === 'pit' && !f.round));
+    const plain = (h.shape === 'rect' || (f.kind === 'dais' && h.outline)) && (!h.gallery || (f.kind === 'pit' && !f.round && h.cells.length === 4)) && h.solids.length === 0 && (h.pillars.length === 0 || f.kind === 'dais' || (f.kind === 'pit' && !f.round));
     if (!plain) out.push(`features: ${h.id}'s ${f.kind} is not on a rect Hall without a gallery`);
     // Each part's rect, named, for the odd-metre rule.
     const parts: { id: string; rect: Rect }[] = [];
@@ -676,8 +676,10 @@ function judgeFeatures(plan: FloorPlan): string[] {
       }
       f.tiers.forEach((t, n) => parts.push({ id: t.level === h.level ? `${h.id}-tier` : `${h.id}-tier${n}`, rect: t.rect }));
     } else if (f.kind === 'pit') {
-      const want: Rect = { x0: r.x0 + PIT_RIM, z0: r.z0 + PIT_RIM, x1: r.x1 - PIT_RIM, z1: r.z1 - PIT_RIM };
-      if (!(eq(f.pit.x0, want.x0) && eq(f.pit.z0, want.z0) && eq(f.pit.x1, want.x1) && eq(f.pit.z1, want.z1))) out.push(`features: ${h.id}'s pit is not its rect less ${PIT_RIM} m`);
+      const inset = pitInset(h.gallery !== undefined);
+      const want: Rect = { x0: r.x0 + inset, z0: r.z0 + inset, x1: r.x1 - inset, z1: r.z1 - inset };
+      if (h.gallery && (h.gallery.base !== f.rim || !eq(h.gallery.y, f.rim + LEVEL_RISE) || h.gallery.spiral || h.gallery.ring)) out.push(`features: ${h.id}'s gallery does not stand a level over its pit's rim`);
+      if (!(eq(f.pit.x0, want.x0) && eq(f.pit.z0, want.z0) && eq(f.pit.x1, want.x1) && eq(f.pit.z1, want.z1))) out.push(`features: ${h.id}'s pit is not its rect less ${inset} m`);
       const cut = [...f.rims, f.pit];
       const rimsTile = f.rims.every((q) => inside(q, r)) && cut.every((q, i) => cut.every((o, j) => j <= i || !overlap(q, o))) && eq(f.rims.reduce((a, q) => a + area(q), 0), area(r) - area(f.pit));
       if (!rimsTile) out.push(`features: ${h.id}'s rims do not tile its rect less its pit`);
@@ -1337,7 +1339,7 @@ function judgeTiers({ field, fields, halls, out, centre, to, fromEntrance, field
     if (!f || f.kind === 'uphill' || f.kind === 'spiral' || f.kind === 'room') return;
     const mid = (r: Rect) => ({ x: (r.x0 + r.x1) / 2, z: (r.z0 + r.z1) / 2 });
     const parts = f.kind === 'split' ? f.tiers.map((t, n) => ({ name: `tier ${n}`, ...mid(t.rect), y: t.y }))
-      : f.kind === 'pit' ? [{ name: 'floor', ...mid(f.pit), y: h.y }, { name: 'rim', ...mid(f.rims[0]!), y: f.rim }]
+      : f.kind === 'pit' ? [{ name: 'floor', ...mid(f.pit), y: h.y }, { name: 'rim', ...(h.gallery ? { x: (f.pit.x0 + f.pit.x1) / 2, z: f.pit.z0 - PIT_RIM / 2 } : mid(f.rims[0]!)), y: f.rim }]
       : [{ name: 'dais', ...mid(f.rect), y: f.y }];
     for (const part of parts) {
       const at = `tiers: ${h.id}'s ${part.name} (${m(part.x)}, ${m(part.z)}) at ${m(part.y)}`;

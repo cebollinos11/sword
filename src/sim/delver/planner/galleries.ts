@@ -32,7 +32,10 @@ function wrapCovers(b: FloorBuilder, h: number, d: number, trimLo: boolean, trim
 function rollGreat(b: FloorBuilder): void {
   const { t, halls, pick, byWeight, setPieceHall } = b;
   const f = t.great.features;
+  const both = t.great.vast?.both;
+  b.vastBoth = halls.map((hall, h) => both !== undefined && hall.cells.length === 4 && !setPieceHall(h) && pick(h, SALT.vastBoth, 100) < both[Math.min(b.tier, both.length) - 1]!);
   b.greatWants = halls.map((hall, h) => {
+    if (b.vastBoth[h]) return ['gallery', 'pit'];
     if (!f || !hall.great || setPieceHall(h) || pick(h, SALT.greatFeature, 100) >= (b.startGreat && h === 0 ? f.bossPercent : f.percent)) return null;
     const weights = GREAT_FEATURES.map((k) => f.weights[k]);
     const first = byWeight(h, SALT.greatFeatureKind, weights);
@@ -104,7 +107,7 @@ function gallery(b: FloorBuilder, h: number, sides: readonly number[]): void {
  * (`SALT.galleryRing`) for a ring, its Decks filling each corner they turn to a quarter round (`ringOf`). With none (or 0) no pick is made.
  */
 export function cutGalleries(b: FloorBuilder): void {
-  const { t, tier, pick, halls, gal, level, galWalls, hasOn } = b;
+  const { t, tier, pick, halls, gal, feat, level, galWalls, hasOn } = b;
   const sp = t.galleries.spiralPercent;
   const spiralP = sp ? sp[Math.min(tier, sp.length) - 1]! : 0;
   const rg = t.galleries.ringPercent;
@@ -144,13 +147,16 @@ export function cutGalleries(b: FloorBuilder): void {
       if (w2 !== undefined) decks.push(strip(w2, 0, 0));
     }
     const wrap = w1 !== undefined ? { walls: g.wraps.map((x) => SIDES[x]!), decks } : undefined;
-    const y = level[h]! * LEVEL_RISE + LEVEL_RISE;
+    // docs/plans/delver-big-rooms.md: in a vast hall with a pit too it stands over the pit's rim, its Ramp on it: straight and with square corners, so the rim before it stays wide.
+    const f = feat[h];
+    const base = f?.kind === 'pit' ? level[h]! * LEVEL_RISE + f.depth : undefined;
+    const y = (base ?? level[h]! * LEVEL_RISE) + LEVEL_RISE;
     // A wrapped gallery keeps its straight Ramp: its first Deck must stay `GALLERY_DEPTH` deep to meet the wrap's.
-    const spiral = spiralP > 0 && pick(h, SALT.gallerySpiral, 100) < spiralP && !wrap ? spiralOf(b, h, g.d, g.end, y) : null;
+    const spiral = spiralP > 0 && pick(h, SALT.gallerySpiral, 100) < spiralP && !wrap && base === undefined ? spiralOf(b, h, g.d, g.end, y) : null;
     // The remainder of Stage 8: a wrapped gallery may be a ring, its corners filled round (`ringOf`); one whose fills do not fit keeps square corners.
-    const ring = ringP > 0 && wrap && pick(h, SALT.galleryRing, 100) < ringP ? ringOf(b, h, [g.d, ...g.wraps]) : null;
+    const ring = ringP > 0 && wrap && base === undefined && pick(h, SALT.galleryRing, 100) < ringP ? ringOf(b, h, [g.d, ...g.wraps]) : null;
     galleryOf[h] = {
-      side, end: g.end, y, deck: spiral ? spiral.deck : rect(d0, d1), ramp: spiral ? spiral.bounds : rect(r0, r1), up, high: galWalls(h).some((x) => hasOn(h, x)),
+      side, end: g.end, y, ...(base !== undefined ? { base } : {}), deck: spiral ? spiral.deck : rect(d0, d1), ramp: spiral ? spiral.bounds : rect(r0, r1), up, high: galWalls(h).some((x) => hasOn(h, x)),
       ...(wrap ? { wrap } : {}), ...(spiral ? { spiral: { left: spiral.left, right: spiral.right, core: spiral.core, pier: spiral.pier } } : {}), ...(ring ? { ring } : {}),
     };
   });

@@ -306,6 +306,8 @@ export function shapeHalls(b: FloorBuilder): void {
     const f = featureOf[h];
     const lava = lavaOf[h];
     const g = galleryOf[h];
+    // docs/plans/delver-big-rooms.md: a vast hall's gallery round a pit: the pit's columns.
+    if (g && f?.kind === 'pit') return greatColumns(h, f);
     if (g) {
       // docs/plans/delver-heights.md: pillars across the floor from a gallery on one wall.
       if (t.pairs && !(t.great.features && hall.great) && !g.wrap && !g.spiral && !lava) stand(h, t.pairs.galleryPillars, SALT.pairPillars, [g.deck, g.ramp]);

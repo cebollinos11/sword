@@ -310,13 +310,16 @@ export function deployWarbands(tuning: TuningData, plan: FloorPlan, field: Battl
   const first = (template: WarbandTemplate, eliteSet = -1): PlannedRow => rowOf(template, template.troops[0]!, eliteSet);
 
   // The deepest filled posts (their Hall's `depth`, the lower post on a tie) hold the elites, when the tier has any.
-  const guards = filled(seed, floor, posts.length, delver.postFill, WARBAND_SALT.postOrder);
+  // A vast hall's extra posts (docs/plans/delver-big-rooms.md, last in the list) are always filled, with plain guards, on a Floor that has guards.
+  const own = posts.filter((p) => !p.extra).length;
+  const guards = filled(seed, floor, own, delver.postFill, WARBAND_SALT.postOrder);
   const elitePool = pools.elite ?? [];
   const elites = new Set<number>();
   if (elitePool.length > 0) {
     const deepest = guards.slice().sort((a, b) => plan.halls[posts[b]!.hall]!.depth - plan.halls[posts[a]!.hall]!.depth || a - b);
     for (const k of deepest.slice(0, delver.elitePosts)) elites.add(k);
   }
+  if (delver.postFill > 0) posts.forEach((p, k) => void (p.extra && guards.push(k)));
 
   const planned: Planned[] = [];
   for (const k of guards) {

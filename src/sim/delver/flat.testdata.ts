@@ -85,6 +85,12 @@ export function noHold(tuning: TuningData): TuningData {
   return { ...tuning, delver: { ...tuning.delver, floor: { ...tuning.delver.floor, posts } } };
 }
 
+/** `tuning` with vast halls as `DELVER_VERSION` 50 had them (docs/plans/delver-big-rooms.md): no gallery and pit at once, no extra Warbands and the old sizes, so a Floor is that version's byte for byte. */
+export function noVastBoth(tuning: TuningData): TuningData {
+  const { floor } = tuning.delver;
+  return { ...tuning, delver: { ...tuning.delver, floor: { ...floor, great: { ...floor.great, vast: { percent: floor.great.vast!.percent, half: [20, 26] } } } } };
+}
+
 /** `tuning` without `delver.floor.great.vast` and `features` and with the great halls' old lengths and the old climbs (docs/plans/delver-big-rooms.md): flat great halls over two cells, so a Floor is the one of `DELVER_VERSION` 49 byte for byte. */
 export function noBigRooms(tuning: TuningData): TuningData {
   const { floor } = tuning.delver;

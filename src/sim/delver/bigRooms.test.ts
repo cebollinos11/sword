@@ -1,13 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import { loadTuningData, type TuningData } from '../../tuning';
 import { DOOR_LANE, GALLERY_DEPTH } from './dims';
-import { noBigRooms, noRooms } from './flat.testdata';
+import { noBigRooms, noRooms, noVastBoth } from './flat.testdata';
 import { delverFloor } from './index';
+import { arenaTuning, floorArenaName } from './world';
+import { deployWarbands } from './warbands';
 import { planFloor, type DelverHall, type FloorPlan } from './plan';
 import { floorTuningOf, isBossFloor, tierOf } from './troops';
 
 /** docs/plans/delver-big-rooms.md: vast halls over 2 x 2 cells, and height features in every great hall. */
 const shipped = loadTuningData();
+/** A gallery and a pit at once in every vast hall that has room for both. */
+const both: TuningData = { ...shipped, delver: { ...shipped.delver, floor: { ...shipped.delver.floor, great: { ...shipped.delver.floor.great, vast: { ...shipped.delver.floor.great.vast!, percent: [100], both: [100] } } } } };
 const only = (kind: 'split' | 'pit' | 'gallery'): TuningData => {
   const { floor } = shipped.delver;
   const great = { ...floor.great, vast: { percent: [100], half: floor.great.vast!.half }, features: { percent: 100, bossPercent: 100, weights: { split: 0, pit: 0, gallery: 0, [kind]: 1 } } };
@@ -76,6 +80,53 @@ describe('big rooms', () => {
     const pits = great(plans(only('pit'), [1, 5])).filter((h) => h.feature?.kind === 'pit');
     expect(pits.filter((h) => h.cells.length === 4).length).toBeGreaterThan(5);
     for (const h of pits.filter((o) => o.cells.length === 4)) expect(h.pillars.length).toBeGreaterThanOrEqual(8);
+  });
+
+  it('a vast hall may have a gallery round a pit: its Deck a level over the rim, the rim as wide again before it', () => {
+    const halls = great(plans(both, [1, 5, 8])).filter((h) => h.gallery && h.feature);
+    expect(halls.length).toBeGreaterThan(30);
+    for (const h of halls) {
+      const f = h.feature!;
+      expect(h.cells.length).toBe(4);
+      if (f.kind !== 'pit') throw new Error(f.kind);
+      expect([h.gallery!.base, h.gallery!.y, f.rim]).toEqual([h.y + f.depth, h.y + f.depth + 2, h.y + f.depth]);
+      expect(f.pit).toEqual({ x0: h.rect.x0 + 8, z0: h.rect.z0 + 8, x1: h.rect.x1 - 8, z1: h.rect.z1 - 8 });
+    }
+    expect(great(plans(noVastBoth(shipped), [1, 5, 8])).filter((h) => h.gallery && h.feature)).toEqual([]);
+  });
+
+  it('a vast hall is mostly a Fight, with Warbands apart and on more than one height; each extra one is always there', () => {
+    let [vasts, fights, extras, tall] = [0, 0, 0, 0];
+    for (const p of plans(shipped, [1, 5, 8])) {
+      p.halls.forEach((h, k) => {
+        if (h.cells.length !== 4) return;
+        vasts++;
+        const posts = p.markers.posts.filter((o) => o.hall === k);
+        if (h.kind === 'Fight') fights++;
+        extras += posts.filter((o) => o.extra).length;
+        if (new Set(posts.map((o) => o.y)).size > 1) tall++;
+        for (const [n, o] of posts.entries()) for (const q of posts.slice(n + 1)) expect(Math.hypot(o.x - q.x, o.z - q.z)).toBeGreaterThanOrEqual(12);
+      });
+      for (const o of p.markers.posts) if (o.extra) expect(p.halls[o.hall]!.cells.length).toBe(4);
+    }
+    expect(fights).toBeGreaterThan(vasts * 0.75);
+    expect(extras).toBeGreaterThan(vasts);
+    expect(tall).toBeGreaterThan(vasts / 2);
+    let checked = 0;
+    for (const seed of [1, 2, 3, 4, 5, 6]) {
+      const d = delverFloor(both, seed, 5);
+      const crowd = deployWarbands(arenaTuning(both, floorArenaName(seed, 5)), d.plan, d.field, seed, 5, 1);
+      d.plan.markers.posts.forEach((o, k) => {
+        if (!o.extra) return;
+        checked++;
+        expect(crowd.warbands!.post).toContain(k);
+      });
+    }
+    expect(checked).toBeGreaterThan(5);
+  });
+
+  it('Floors whose vast halls all have both pass the judge', () => {
+    for (const floor of [1, 5, 8]) for (const seed of [1, 2, 3]) expect(delverFloor(both, seed, floor).judgement.reasons).toEqual([]);
   });
 
   for (const kind of ['split', 'pit', 'gallery'] as const)
