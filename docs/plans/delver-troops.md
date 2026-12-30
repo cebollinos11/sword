@@ -88,9 +88,9 @@ The user asked for it: a Prefab now has one skill, so a tint by skill said littl
 | Snowman | scarf red | `#d62828` |
 | Croc | swamp gold | `#a89a30` |
 | Tin Man | copper | `#c8824a` |
-| Hamster | pink | `#ff94b8` |
+| Hamster | black | `#141418` |
 | Vampiress | dark red | `#980018` |
-| Wizard | ultramarine | `#3040d8` |
+| Wizard | grey | `#8e9096` |
 | Fortune Teller | cyan | `#10b0b0` |
 | Wraith | ghostly mint | `#88e8c0` |
 | Wraith Lord (Boss) | crimson | `#c01030` |
