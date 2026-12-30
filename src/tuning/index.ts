@@ -196,6 +196,11 @@ export interface FallTuning {
   readonly jumpBoostTime: number;
   /** How fast (m/s²) an airborne Fighter can steer its horizontal velocity toward where its Intent walks. */
   readonly airControl: number;
+  /**
+   * The same for a Player in its own Jump (an AI's stays at `airControl`, which its jump Links are worked out with). Such a Jump also takes
+   * off with the whole walk it had, a Sheathed run included, and loses what is over the drawn walk speed at `airControl`.
+   */
+  readonly playerAirControl: number;
   /** Seconds airborne (without jumping) before the Fall Action takes over, so a step off a low ledge does not. */
   readonly fallDelay: number;
   /** The highest drop (m, from the top of the arc to the ground) that lands softly. */
@@ -1699,6 +1704,7 @@ function parseFall(fa: Record<string, unknown>): TuningData['fall'] {
     jumpBoostDelay: finiteNumber(fa, 'jumpBoostDelay', 'fall'),
     jumpBoostTime: finiteNumber(fa, 'jumpBoostTime', 'fall'),
     airControl: finiteNumber(fa, 'airControl', 'fall'),
+    playerAirControl: finiteNumber(fa, 'playerAirControl', 'fall'),
     fallDelay: finiteNumber(fa, 'fallDelay', 'fall'),
     safeHeight: finiteNumber(fa, 'safeHeight', 'fall'),
     damagePerMetre: finiteNumber(fa, 'damagePerMetre', 'fall'),

@@ -250,6 +250,7 @@ export function addTuningPanels(pane: Pane, session: EditorSession, onApplied: (
     on(f.addBinding(fl, 'jumpBoostDelay', { min: 0, max: 0.5, step: 0.01, label: 'held jump boost delay (s)' }));
     on(f.addBinding(fl, 'jumpBoostTime', { min: 0, max: 2, step: 0.01, label: 'held jump boost time (s)' }));
     on(f.addBinding(fl, 'airControl', { min: 0, max: 20, step: 0.5, label: 'air control (m/s²)' }));
+    on(f.addBinding(fl, 'playerAirControl', { min: 0, max: 40, step: 0.5, label: 'player air control (m/s²)' }));
     on(f.addBinding(fl, 'fallDelay', { min: 0, max: 1, step: 0.01, label: 'fall delay (s)' }));
     on(f.addBinding(fl, 'safeHeight', { min: 0, max: 10, step: 0.1, label: 'safe height (m)' }));
     on(f.addBinding(fl, 'damagePerMetre', { min: 0, max: 100, step: 1, label: 'damage per metre' }));

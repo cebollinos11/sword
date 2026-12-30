@@ -198,7 +198,7 @@
  * every AI decides exactly as it would working it all out alone, so its Intents and its memory are the same either way.
  */
 import { pow } from '../math';
-import { type Action, arenaOf, bubblePlayer, canThrow, createRng, type FighterState, IDLE_INTENT, type Intent, jumpIsSafe, type JumpLink, navMesh, poiseLeft, rightOf, roundIn, type RollSide, secondsToTicks, type SimState, TICK_SECONDS, type Vec2, weaponless } from '../sim';
+import { type Action, arenaOf, bubblePlayer, canThrow, createRng, drawnTakeOffShare, type FighterState, IDLE_INTENT, type Intent, jumpIsSafe, type JumpLink, navMesh, poiseLeft, rightOf, roundIn, type RollSide, secondsToTicks, type SimState, TICK_SECONDS, type Vec2, weaponless } from '../sim';
 import { arenaTuning } from '../sim/delver';
 import { type AiDifficulty, type AiQuirk, type AiStyle, DEFAULT_STYLE, hasShield, type TuningData } from '../tuning';
 import type { Controller } from './controller';
@@ -991,7 +991,7 @@ class RuleAi implements AiController {
     ctx.pinch = null;
     observe(ctx, state);
     const self = state.fighters[fighter]!;
-    return drawFirst(self, lungeKeep(ctx, state, self, edgeKeep(ctx, state, self, flying(ctx, state, self, holdingJump(ctx, state.tick, self, keepClear(ctx, state.tick, self, decide(ctx, state, fighter)))), true)));
+    return jumpAtDrawnPace(ctx, self, drawFirst(self, lungeKeep(ctx, state, self, edgeKeep(ctx, state, self, flying(ctx, state, self, holdingJump(ctx, state.tick, self, keepClear(ctx, state.tick, self, decide(ctx, state, fighter)))), true))));
   }
 
   /** Instead of `intent` (a Soldier of a guard that stands on its ground): keep its place, on guard. A Recovery Roll keeps its own way; nothing else moves it off. */
@@ -1032,8 +1032,18 @@ class RuleAi implements AiController {
     const way = approach(ctx, state, self, { position: { x: to.x, z: to.z }, y: to.y, airborne: false }, true);
     const move = ctx.memory.jumpRun || shove ? way.move : sidestep(ctx, state, self, fighter, way.move);
     const held = holdForLanding(ctx, state, self, fighter, move);
-    return edgeKeep(ctx, state, self, flying(ctx, state, self, { ...IDLE_INTENT, ...way, move: held, face: move.x === 0 && move.z === 0 ? null : Math.atan2(move.x, move.z) }));
+    return jumpAtDrawnPace(ctx, self, edgeKeep(ctx, state, self, flying(ctx, state, self, { ...IDLE_INTENT, ...way, move: held, face: move.x === 0 && move.z === 0 ? null : Math.atan2(move.x, move.z) })));
   }
+}
+
+/**
+ * Driving a Player's Fighter (an autopilot), it takes off no faster than its drawn walk speed: such a Fighter's Jump carries a Sheathed run,
+ * which would overshoot the arc its jump Link or `jumpIsSafe` reckoned (ADR 0017). An AI's own Fighter always takes off so.
+ */
+function jumpAtDrawnPace(ctx: AiContext, self: FighterState, intent: Intent): Intent {
+  if (!intent.jump || intent.cartwheel || self.air) return intent;
+  const share = drawnTakeOffShare(self, ctx.tuning);
+  return share === 1 ? intent : { ...intent, move: { x: intent.move.x * share, z: intent.move.z * share } };
 }
 
 /**
