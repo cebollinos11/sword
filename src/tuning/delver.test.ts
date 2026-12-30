@@ -75,10 +75,9 @@ describe('Delver Tuning Data (data/delver.json)', () => {
   });
 
   it('the bundled delver parses to the file values', () => {
-    const { warbands, troops, prefabsPerFloor, rarityMix, skillTints, ...keys } = bundled.delver;
+    const { warbands, troops, prefabsPerFloor, rarityMix, ...keys } = bundled.delver;
     expect(prefabsPerFloor).toBe(8);
     expect(rarityMix).toEqual({ common: 2, uncommon: 3, rare: 3 });
-    expect(skillTints).toEqual({ Easy: 0x8e8e8e, Beginner: 0x8e8e8e, Normal: 0xb3261e, Skilled: 0xb3261e, Hard: 0x1c1c1c, Expert: 0x1c1c1c });
     expect(keys).toEqual({
       tiers: 3,
       floorsPerTier: 3,
@@ -566,8 +565,8 @@ describe('Delver Tuning Data (data/delver.json)', () => {
     ['Prefab size off the step', withPrefab(0, { size: [1, 1.03] }), /^delver\.troops\[0\]\.size /],
     ['Variant size of one part', withPrefab(0, {}, 0, { size: [1] }), /^delver\.troops\[0\]\.variants\[0\]\.size /],
     ['Variant size too big', withPrefab(0, {}, 0, { size: [1, 1.5] }), /^delver\.troops\[0\]\.variants\[0\]\.size /],
-    ['skillTints of no difficulty', withKey({ skillTints: { Godlike: '#ffffff' } }), /^delver\.skillTints\.Godlike /],
-    ['skillTints not a colour', withKey({ skillTints: { Expert: 'black' } }), /^delver\.skillTints\.Expert /],
+    ['Prefab tint not a colour', withPrefab(0, { tint: 'black' }), /^delver\.troops\[0\]\.tint /],
+    ['Variant tint not a colour', withPrefab(0, {}, 0, { tint: '#fff' }), /^delver\.troops\[0\]\.variants\[0\]\.tint /],
     ['boss guard empty', withBossGuard([]), /^delver\.warbands\[2\]\.boss\.guard /],
     ['boss guard plus the Boss above squad.size', withBossGuard([levy(tuning.battle.squad.size)]), /^delver\.warbands\[2\]\.boss\.guard\[0\]\.troops /],
     ['relics key on a boss guard template', withBossGuard([{ ...levy(1), relics: ['Whetstone'] }]), /^delver\.warbands\[2\]\.boss\.guard\[0\]\.relics /],
@@ -814,13 +813,18 @@ describe('Delver Tuning Data (data/delver.json)', () => {
 
   it('accepts a Prefab whose Variants are only a Boss\'s (it fills no row), and a tint left out', () => {
     const d = raw();
-    const tints = { ...(d.skillTints as Record<string, unknown>) };
-    delete tints.Expert;
-    d.skillTints = tints;
     d.troops = [...(d.troops as unknown[]), { name: 'Dragon', body: 'goblin', weapon: 'Flail', variants: [{ name: 'Dragon Lord', boss: true, difficulty: 'Expert', hp: 400 }] }];
     const parsed = parse(d);
     expect(parsed.troops.at(-1)!.variants[0]).toMatchObject({ name: 'Dragon Lord', boss: true, style: 'Balanced', relics: [] });
-    expect(parsed.skillTints.Expert).toBeUndefined();
+    expect(parsed.troops.at(-1)!.variants[0]!.tint).toBeUndefined();
+  });
+
+  it("a Variant wears its Prefab's tint unless it names its own", () => {
+    const d = raw();
+    const lord = { name: 'Dragon Lord', boss: true, difficulty: 'Expert', hp: 400 };
+    const tintOf = (variant: object) => parse({ ...d, troops: [...(d.troops as unknown[]), { name: 'Dragon', body: 'goblin', weapon: 'Flail', tint: '#ff0000', variants: [variant] }] }).troops.at(-1)!.variants[0]!.tint;
+    expect(tintOf(lord)).toBe(0xff0000);
+    expect(tintOf({ ...lord, tint: '#00ff00' })).toBe(0x00ff00);
   });
 
   it('refuses a Tuning whose Floor Troops exceed MAX_FLOOR_TROOPS, and accepts one at it', () => {

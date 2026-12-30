@@ -281,11 +281,14 @@ class Ground {
   readonly mesh: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
   private readonly at = new THREE.BufferAttribute(new Float32Array(RAYS * (RINGS + 1) * 3), 3);
   private readonly polar = new THREE.BufferAttribute(new Float32Array(RAYS * (RINGS + 1) * 2), 2);
+  /** Written over each time it is laid: a new one each Tick would be a new buffer on the graphics card each Tick, and the old ones are not freed. */
+  private readonly index = new THREE.BufferAttribute(new Uint16Array(RAYS * RINGS * 6), 1);
 
   constructor() {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', this.at);
     g.setAttribute('polar', this.polar);
+    g.setIndex(this.index);
     this.mesh = new THREE.Mesh(g, groundMaterial());
     this.mesh.frustumCulled = false;
     // Its cracks lie under all that glows.
@@ -295,7 +298,8 @@ class Ground {
 
   /** Lays it over `field`: no more than the shock reaches. */
   lay(field: readonly (readonly number[])[], from: Vec3, radius: number): void {
-    const index: number[] = [];
+    const index = this.index.array;
+    let n = 0;
     const id = (ray: number, ring: number) => (ray % RAYS) * (RINGS + 1) + ring;
     field.forEach((heights, ray) => {
       const [x, z] = way(ray);
@@ -305,10 +309,18 @@ class Ground {
         this.polar.setXY(id(ray, ring), r, (ray / RAYS) * 2 * Math.PI);
       }
       const next = field[(ray + 1) % RAYS]!;
-      for (let ring = 1; ring < Math.min(heights.length, next.length); ring++) index.push(id(ray, ring - 1), id(ray, ring), id(ray + 1, ring), id(ray, ring - 1), id(ray + 1, ring), id(ray + 1, ring - 1));
+      for (let ring = 1; ring < Math.min(heights.length, next.length); ring++) {
+        const [a, b, c, d] = [id(ray, ring - 1), id(ray, ring), id(ray + 1, ring), id(ray + 1, ring - 1)];
+        index[n++] = a;
+        index[n++] = b;
+        index[n++] = c;
+        index[n++] = a;
+        index[n++] = c;
+        index[n++] = d;
+      }
     });
-    this.at.needsUpdate = this.polar.needsUpdate = true;
-    this.mesh.geometry.setIndex(index);
+    this.at.needsUpdate = this.polar.needsUpdate = this.index.needsUpdate = true;
+    this.mesh.geometry.setDrawRange(0, n);
     this.mesh.material.uniforms.radius!.value = radius;
   }
 

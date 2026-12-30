@@ -374,8 +374,7 @@ export interface WarbandTemplate {
 }
 
 /**
- * A Variant of a Delver Prefab (docs/plans/delver-troops.md): everything about a Soldier that is not drawn. Its tint is not its own: it
- * follows its difficulty (`delver.skillTints`).
+ * A Variant of a Delver Prefab (docs/plans/delver-troops.md): everything about a Soldier that is not drawn.
  */
 export interface DelverVariant {
   /** Its name, for people and for a tier's Boss to name it; unique over every Prefab's Variants. */
@@ -389,6 +388,11 @@ export interface DelverVariant {
    * its HP. Each part from MIN_SIZE to MAX_SIZE, on SIZE_STEP.
    */
   readonly size: readonly [number, number];
+  /**
+   * The colour (0xRRGGBB) of its team-coloured part, on its impostor and its promoted Fighter alike: its own (a Boss's), else its Prefab's.
+   * Absent: its Team's. Render-only.
+   */
+  readonly tint?: number;
   /** The AI Style it plays (a name from `ai.styles`). */
   readonly style: string;
   /** The Relics (0 to MAX_ENEMY_RELICS names) its promoted Fighter wears; an elite Soldier of it wears its template's set on top. */
@@ -559,8 +563,6 @@ export interface DelverTuning {
    * the mix leaves. Absent: the Floor's Prefabs are drawn whatever their rarity.
    */
   readonly rarityMix?: Readonly<Record<TroopRarity, number>>;
-  /** The colour (0xRRGGBB) of a Soldier's team-coloured part by its skill (its AI difficulty); a difficulty not named wears Team 1's colour. Render-only. */
-  readonly skillTints: Readonly<Record<string, number>>;
   /** The traitors' rules (docs/plans/delver.md, Stage 8a): Players on Team 1 who take over Warband Soldiers. */
   readonly traitor: TraitorTuning;
   /** How a guard strolls round its post while it sees no one (`delver.wander`). */
@@ -905,6 +907,7 @@ function parsePrefabs(raw: unknown, battle: Pick<BattleTuning, 'crowd' | 'soldie
       throwable: throwableOf(p, where, names.throwables, THROWING_DAGGERS),
       special: specialName(p, where, names.specials, unarmed),
       size: p.size === undefined ? STANDARD_PAIR : sizeOf(p.size, `${where}.size`),
+      tint: p.tint === undefined ? undefined : colour(p.tint, `${where}.tint`),
     };
     const variantList = array(p.variants, `${where}.variants`);
     if (variantList.length === 0) fail(`${where}.variants`, 'a non-empty array', p.variants);
@@ -923,11 +926,13 @@ function parsePrefabs(raw: unknown, battle: Pick<BattleTuning, 'crowd' | 'soldie
       if (rarity === 'common' && !boss && (names.quirks ?? []).includes(NO_THROW) && !quirks.includes(NO_THROW)) fail(`${w}.quirks`, `the ${NO_THROW} Quirk (a common Prefab's Soldiers never throw)`, quirks);
       const throwable = throwableOf(v, w, names.throwables, base.throwable);
       const special = specialName(v, w, names.specials, unarmed) ?? base.special;
+      const tint = v.tint === undefined ? base.tint : colour(v.tint, `${w}.tint`);
       return {
         name: vname,
         hp: positive(v, 'hp', w),
         difficulty,
         size: v.size === undefined ? base.size : sizeOf(v.size, `${w}.size`),
+        ...(tint === undefined ? {} : { tint }),
         style: oneOf(v, 'style', w, names.styles, 'one of the AI Styles', base.style),
         relics: v.relics === undefined ? [] : relicList(v.relics, `${w}.relics`, names.relics, 0),
         ...(quirks.length > 0 ? { quirks } : {}),
@@ -1082,12 +1087,6 @@ function parseRoster(root: Record<string, unknown>, tiers: number, battle: Pick<
     const sum = TROOP_RARITIES.reduce((n, r) => n + rarityMix![r], 0);
     if (sum > prefabsPerFloor) fail('delver.rarityMix', `counts summing to at most prefabsPerFloor (${prefabsPerFloor})`, root.rarityMix);
   }
-  const tintRaw = record(root.skillTints, 'delver.skillTints');
-  const skillTints: Record<string, number> = {};
-  for (const k of Object.keys(tintRaw)) {
-    if (!names.difficulties.includes(k)) fail(`delver.skillTints.${k}`, `absent (the keys are AI difficulties: ${names.difficulties.join(', ')})`, tintRaw[k]);
-    skillTints[k] = colour(tintRaw[k], `delver.skillTints.${k}`);
-  }
   const tierList = array(root.warbands, 'delver.warbands');
   if (tierList.length !== tiers) fail('delver.warbands', `${tiers} tiers (one per tier)`, root.warbands);
   const warbands = tierList.map((item, i): DelverTier => {
@@ -1108,7 +1107,7 @@ function parseRoster(root: Record<string, unknown>, tiers: number, battle: Pick<
   });
   const floorTroops = floorTroopCount({ troops, warbands });
   if (floorTroops > MAX_FLOOR_TROOPS) fail('delver.troops', `at most ${MAX_FLOOR_TROOPS} Floor Troops (every Variant, and each non-Boss Variant again per distinct elite Relic set), got ${floorTroops}`, floorTroops);
-  return { troops, prefabsPerFloor, rarityMix, skillTints, warbands };
+  return { troops, prefabsPerFloor, rarityMix, warbands };
 }
 
 /** Checks that every tier's template rows can be filled on Floors of its theme (`fieldedIn`), once the roster and `delver.floor.themes` are both read. */
@@ -1426,7 +1425,7 @@ export function parseDelver(raw: unknown, fieldSize: number, battle: Pick<Battle
   const { tiers, flowCell } = run;
   const senses = parseSenses(root);
   const fill = parseFill(root, tiers, battle);
-  const { troops, prefabsPerFloor, rarityMix, skillTints, warbands } = parseRoster(root, tiers, battle, names);
+  const { troops, prefabsPerFloor, rarityMix, warbands } = parseRoster(root, tiers, battle, names);
   const f = record(root.floor, 'delver.floor');
   const w = 'delver.floor';
   const lattice = parseLattice(f, w, fieldSize, flowCell);
@@ -1469,7 +1468,6 @@ export function parseDelver(raw: unknown, fieldSize: number, battle: Pick<Battle
     troops,
     prefabsPerFloor,
     ...(rarityMix ? { rarityMix } : {}),
-    skillTints,
     traitor: parseTraitor(root.traitor),
     wander: parseWander(root.wander),
     ...(root.doors === undefined ? {} : { doors: parseDoors(root.doors)! }),

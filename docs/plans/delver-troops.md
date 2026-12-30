@@ -16,7 +16,7 @@ A Run baked 10 atlases at its start. Four of them were Team 0 looks (templar and
 - **Only what exists now**: the Weapons, Bodies, AI difficulties, Styles, Size and Relics. No new behaviours and no new art.
 - **A Prefab is one Body and one Weapon**, so one atlas. A Prefab has **Variants**, which change everything that is not drawn: HP, AI difficulty, Style, Relics, Mods and the Crowd stats.
 - **Size is set per Troop.** A Prefab or a Variant names its Size as `size: [height, thick]` (a Variant's over its Prefab's; absent: the standard body, `[1, 1]`). Every Soldier of it is that size whatever its HP. The Goblins and the Hamster are 0.7, the Ork and Crusader 0.9, the Uruk and Tin Man 1.1, the Bosses 1.2. (It once followed the Soldier's final HP, `delver.sizeHp`; that is gone.)
-- **Tint follows skill** (the AI difficulty): grey for Beginner, red for Skilled, black for Expert (`delver.skillTints`). It is worn on the team-coloured part, by the impostor and by the promoted full model alike.
+- **Tint follows skill** (replaced 2026-12-30 by a tint per Troop, see "A tint per Troop") (the AI difficulty): grey for Beginner, red for Skilled, black for Expert (`delver.skillTints`). It is worn on the team-coloured part, by the impostor and by the promoted full model alike.
 - **Mixed pool, a few per Floor.** Each Floor fields `delver.prefabsPerFloor` (8) Prefabs, all different, picked from the Run seed and the Floor. A Prefab may come back on the next Floor. A Boss Floor's Boss's Prefab comes on top.
 - **Low Floors are weaker** (2026-11-17, after review): `delver.tierHp` is `[0.6, 1, 1.5]`, so tier 1's Soldiers have 60% of their Variant's HP. A Prefab may name a `minTier` (default 1): it is fielded in template rows only from that tier on. Bruiser and Uruk, the heaviest, have `minTier` 2. A Prefab's Boss Variant is its tier's Boss whatever its `minTier` (the Warden, tier 1's Boss, is an uruk with a Flail).
 - **Troop Rarity and `maxTier`** (2026-11-27): a Prefab may name a `maxTier` (default `tiers`): it is fielded in template rows only up to that tier, so weak enemies leave the deep Floors. A Prefab has a Troop Rarity (`rarity`: `common`, `uncommon` or `rare`; default common). A template row may name one (`{ skill, count, rarity }`): its Soldiers are then of the Floor's Prefabs of that rarity, else of the nearest rarity the Floor drew (a step away, the commoner first: a rare row with no rare Prefab takes uncommon, then common), so a row is always filled (`rarityPrefabs`). A row naming none takes any of the Floor's Prefabs, as before. The parser refuses a row of a rarity its tier fields no Prefab of. A Floor's draw follows `delver.rarityMix` (3 common, 3 uncommon, 2 rare of the 8): each rarity's count is taken first from that rarity's Prefabs in the seeded order, and the slots left (a rarity its tier fields too few of) from the rest (`floorPrefabs`). The templates are tagged by role (the user's answers, 2026-11-27): a template's rank and file common, its leader (its highest-skill row, when it has more than one) uncommon, an elite's leader rare and its rank and file common, and a Boss's guard uncommon. Since tier 1's only common Prefab is the Goblin and tier 3's the Ork, their rank and file are mostly Goblins and Orks (the user agreed). The Goblin, Ranger, Tin Man and Ork join the roster (below). (2026-12-03) The Goblin Halberdier joins too: the Goblin with a Halberd (common, `maxTier` 2), so tier 1 fields two common Prefabs; the mix becomes 3 common, 3 uncommon, 2 rare of 8.
@@ -28,7 +28,7 @@ A Run baked 10 atlases at its start. Four of them were Team 0 looks (templar and
 ## The roster by rarity (data/delver.json, 2026-12-27)
 Agreed with the user, who asked for a new roster now that there are more Bodies, Throwables and a Special for every Weapon. It replaces the first roster (below, kept for its history).
 
-- **Troop Rarity decides everything.** A Prefab has one Variant, of its rarity's skill, so a template row names only a rarity and a count (`{ "count": 2, "rarity": "common" }`; a `skill` is still taken) and the tint (`skillTints`) shows the rarity.
+- **Troop Rarity decides everything.** A Prefab has one Variant, of its rarity's skill, so a template row names only a rarity and a count (`{ "count": 2, "rarity": "common" }`; a `skill` is still taken).
   - **Common** (7): Beginner, dies in seconds, never throws (NoThrow), and hardly ever uses its Weapon's Special (the Dabbler Quirk).
   - **Uncommon** (13): Skilled, an even fight, with its Weapon's own Special.
   - **Rare** (15): Expert, one hand-picked Weapon that fits its Body, with a Special that is **not** its Weapon's own.
@@ -52,6 +52,54 @@ The user asked for Troops that go with the Floors' themes, sure to be met on eac
 - **At least one Soldier of each.** Being drawn does not put one on the Floor, above all on tier 1's short Floors. Where the picks gave a themed Prefab no Soldier, one Soldier is swapped for it (`themedSwaps`): of a row of the nearest rarity, a rare last, never the only one of the other themed Prefab. A bigger party's extras do not count, so the party's size moves no swap.
 - **Equal odds beyond that**: about half of a Floor's commons and a third of its uncommons are themed.
 - `PROTOCOL_VERSION` 104. No Floor plan moved.
+
+### A tint per Troop (2026-12-30)
+The user asked for it: a Prefab now has one skill, so a tint by skill said little. Each Troop has a colour of its own, to be known and remembered by.
+
+- **`tint`** (`"#rrggbb"`) on a Prefab, and on a Variant to replace it (the Wraith Lord and the Grand Duelist: a Boss does not look like its rare). It replaces `delver.skillTints`. Absent: Team 1's colour. An elite wears its Troop's.
+- **All different** (a test holds it). Troops sharing a Body (the Goblins, the Orks, the templars, Old Bones, the mercenary) are far apart in hue, since only the tint and the Weapon tell them apart. None is the party's yellow.
+- Render-only: no plan, pick or fight changes.
+
+| Troop | Tint | |
+|---|---|---|
+| Goblin | red | `#c23b22` |
+| Goblin Halberdier | blue | `#2f6fd0` |
+| Goblin Knifer | purple | `#8a3fc0` |
+| Old Bones | brown | `#8a5a34` |
+| Old Bones Guard | teal | `#2f8f88` |
+| Sultan's Guard | turquoise | `#12a89a` |
+| Keep Warden | ice blue | `#7fc4e8` |
+| Sellsword | olive | `#6f8f2a` |
+| Mercenary | wine | `#8a2350` |
+| Ork Smasher | blood red | `#a01818` |
+| Ork | violet | `#5f3a8c` |
+| Crusader | white | `#f0ece0` |
+| Flagellant | dark crimson | `#7d1420` |
+| Acolyte | saffron | `#d0661a` |
+| Cutthroat | venom green | `#8ad01f` |
+| Halberdier | royal blue | `#2558c8` |
+| Ranger | forest green | `#2c7a3c` |
+| Pugilist | bright red | `#e02a30` |
+| Palace Dancer | magenta | `#e8489c` |
+| Gaoler | iron grey | `#33373f` |
+| Cinder | ember orange | `#ff5a1a` |
+| Jester | bright violet | `#a838e0` |
+| Pirate Queen | deep sea teal | `#146a78` |
+| Snowman | scarf red | `#d62828` |
+| Croc | swamp gold | `#a89a30` |
+| Tin Man | copper | `#c8824a` |
+| Hamster | black | `#141418` |
+| Vampiress | dark red | `#980018` |
+| Wizard | grey | `#8e9096` |
+| Fortune Teller | cyan | `#10b0b0` |
+| Wraith | ghostly mint | `#88e8c0` |
+| Wraith Lord (Boss) | crimson | `#c01030` |
+| Prince | royal purple | `#6a30b8` |
+| Duelist | black | `#24262c` |
+| Grand Duelist (Boss) | ivory | `#f4f0e6` |
+| Librarian | leather brown | `#7a5230` |
+| Dancing Swords | lavender | `#c8a0ff` |
+| Warden (Boss) | black | `#1c1c1c` |
 
 ### Common
 | Troop | Body, height × thickness | Weapon + Special | Style + Quirks | Throws | HP | Damage | Relics, tiers |
