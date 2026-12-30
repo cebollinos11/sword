@@ -196,6 +196,11 @@ export interface FallTuning {
   readonly jumpBoostTime: number;
   /** How fast (m/s²) an airborne Fighter can steer its horizontal velocity toward where its Intent walks. */
   readonly airControl: number;
+  /**
+   * The same for a Player in its own Jump (an AI's stays at `airControl`, which its jump Links are worked out with). Such a Jump also takes
+   * off with the whole walk it had, a Sheathed run included, and loses what is over the drawn walk speed at `airControl`.
+   */
+  readonly playerAirControl: number;
   /** Seconds airborne (without jumping) before the Fall Action takes over, so a step off a low ledge does not. */
   readonly fallDelay: number;
   /** The highest drop (m, from the top of the arc to the ground) that lands softly. */
@@ -760,7 +765,7 @@ export interface AiDifficulty {
    * it: an effect, a cast or a hold (a Whirlwind is `whirlwindRate`'s, a Primed Blade `primeRate`'s). 0 = it uses none.
    */
   readonly specialRate?: number;
-  /** 0..1: the chance, rolled once per use it sees of an enemy's effect, cast, hold or Primed Blade, that it plays round it. 0 = it plays on as if it had none. */
+  /** 0..1: the chance, rolled once per use it sees of an enemy's effect, cast, hold or Primed Blade (an effect it missed: again each second), that it plays round it. 0 = it plays on as if it had none. */
   readonly specialRead?: number;
   /** 0..1: the chance, rolled once per jumping Attack, that it swings Left or Right (or Overhead) in the air instead of always Overhead. 0 = always Overhead. */
   readonly leapSides?: number;
@@ -1699,6 +1704,7 @@ function parseFall(fa: Record<string, unknown>): TuningData['fall'] {
     jumpBoostDelay: finiteNumber(fa, 'jumpBoostDelay', 'fall'),
     jumpBoostTime: finiteNumber(fa, 'jumpBoostTime', 'fall'),
     airControl: finiteNumber(fa, 'airControl', 'fall'),
+    playerAirControl: finiteNumber(fa, 'playerAirControl', 'fall'),
     fallDelay: finiteNumber(fa, 'fallDelay', 'fall'),
     safeHeight: finiteNumber(fa, 'safeHeight', 'fall'),
     damagePerMetre: finiteNumber(fa, 'damagePerMetre', 'fall'),

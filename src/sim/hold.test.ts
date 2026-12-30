@@ -98,6 +98,54 @@ function sound(s: SimState, t: TuningData, was?: SimState): void {
 }
 const allSound = (run: ScriptRun, t = tuning): void => run.states.forEach((s, k) => sound(s, t, run.states[k - 1]));
 
+describe('a hold begun in a Jump', () => {
+  /** A Jump, a tapped one or held for all it gives, the Special pressed `after` Ticks into it. */
+  const leap = (after: number, jumpHeld = false): Track => [...hold(1, { jump: true, jumpHeld }), ...hold(after, { jumpHeld }), ...hold(1, { special: true, jumpHeld }), ...hold(40, { jumpHeld })];
+  const catchState = (run: ScriptRun) => run.states[of(run, 'Grab')[0]!.tick]!;
+
+  it.each(both)('%s: catches in the air, flies on with its victim and throws it for the same damage', (_name, play, _tick, near) => {
+    const run = play({ others: [at(0, near)], tracks: [play === hook ? leap(54, true) : leap(2)] });
+    expect(caught(run)).toEqual([[0, 1]]);
+    expect(catchState(run).fighters[0]!.air?.jumped).toBe(true);
+    expect(of(run, 'HoldEnd')).toMatchObject([{ dropped: false }]);
+    expect(of(run, 'Slam')).toMatchObject([{ attacker: 0, defender: 1, damage: play === hook ? HOOK.landDamage : SUPLEX.landDamage }]);
+    expect(run.final.fighters[0]).toMatchObject({ y: 0, hp: MAX, action: { kind: 'Idle' } });
+    allSound(run);
+  });
+
+  it.each(both)('%s: whenever in the Jump it is pressed, it runs to its end', (_name, play, _tick, near) => {
+    for (const held of [false, true]) {
+      for (let after = 1; after < 40; after += 6) {
+        const run = play({ others: [at(0, near)], tracks: [leap(after, held)], ticks: 520 });
+        expect(phases(run)[0], `${after}`).toBe('Wind-up');
+        expect(run.final.fighters.map((f) => f.action.kind)).toEqual(['Idle', 'Idle']);
+        allSound(run);
+      }
+    }
+  });
+
+  it('drops its victim unhurt on the ground when its Holder is struck in the air', () => {
+    const run = suplex({ others: [at(0, 1), at(0, -4, 0)], tracks: [leap(2), wait(1), [...wait(4), ...hold(1, { throw: true })]] });
+    const end = of(run, 'HoldEnd')[0];
+    expect(end).toMatchObject({ dropped: true });
+    expect(run.final.fighters[1]).toMatchObject({ hp: MAX, y: 0, action: { kind: 'Idle' } });
+    allSound(run);
+  });
+
+  it('is sound under a low roof and at the edge of a cliff', () => {
+    for (const [arena, y] of [['low', 0], ['cliff', 4], ['ahead', 0], ['behind', 0]] as const) {
+      for (const [, play, , near] of both) allSound(play({ arena, y, others: [at(0, near)], tracks: [play === hook ? leap(54, true) : leap(2)] }));
+    }
+  });
+
+  it('does not begin in a fall off a ledge', () => {
+    for (const [, play, , near] of both) {
+      const run = play({ others: [at(0, near)], ticks: 10, change: (f, i) => (i === 0 ? { ...f, y: 2, air: { vx: 0, vz: 0, vy: 0, peakY: 2, ticks: 0, jumped: false } } : f) });
+      expect(phases(run)).toEqual([]);
+    }
+  });
+});
+
 describe('what a hold catches', () => {
   it('can be seen coming: a Wind-up of two thirds of a second for the hook, its tell first, and a third for the hands', () => {
     expect(T.hook.windUpEnd).toBeGreaterThanOrEqual(38);

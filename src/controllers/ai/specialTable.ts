@@ -16,6 +16,8 @@ export interface Look {
   readonly gap: number;
   /** Its focus stands in a Block. */
   readonly blocks: boolean;
+  /** ...and with a shield, which no Direction gets round. */
+  readonly shields: boolean;
   /** The two are closing in on each other. */
   readonly closing: boolean;
   /** Enemies near enough to strike it, about. */
@@ -28,9 +30,9 @@ export interface Look {
 
 /** How right the moment is (0 not at all, 1 fully) for each thing an effect can do. */
 const FLAG_WORTH: { readonly [F in keyof EffectFlags]-?: (l: Look) => number } = {
-  // Every Tick of it counts: only with someone in reach to swing at.
-  swingSpeed: (l) => (l.gap <= 0.2 ? 1 : 0),
-  noRecovery: (l) => (l.gap <= 0.2 ? 1 : 0),
+  // Every Tick of it counts: only with someone in reach to swing at, and not into a raised shield, which stops the first blow and Staggers it.
+  swingSpeed: (l) => (l.gap <= 0.2 && !l.shields ? 1 : 0),
+  noRecovery: (l) => (l.gap <= 0.2 && !l.shields ? 1 : 0),
   // Wounded, and about to fight.
   lifeSteal: (l) => (l.hp <= 0.65 && l.gap <= 1 ? 1 : 0),
   // In danger: a big blow on its way, nearly dead with someone on it, or too many of them.

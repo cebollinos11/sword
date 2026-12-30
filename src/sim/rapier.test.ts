@@ -187,8 +187,28 @@ describe('the Flèche', () => {
     expect(run.final.fighters[0]!.y).toBeCloseTo(0, 5);
   });
 
-  it('needs the ground under it', () => {
-    const run = scene({ tracks: [[...hold(1, { jump: true }), ...wait(3), ...press]], ticks: 40 });
+  /** A Jump, a tapped one or held for all it gives (some 4 m up), the Special pressed `after` Ticks into it. */
+  const leap = (after: number, jumpHeld = false): Track => [...hold(1, { jump: true, jumpHeld }), ...hold(after, { jumpHeld }), ...hold(1, { special: true, jumpHeld })];
+
+  it('begins in a Jump and dashes as far, through the air, striking whom it meets', () => {
+    const run = scene({ tracks: [leap(62, true)], others: [at(0, 2.5)], ticks: 200 });
+    expect(of(run, 'CastPhase').map((e) => e.phase)).toEqual(['Wind-up', 'Release', 'Recovery']);
+    const dashing = run.states.filter((s) => s.fighters[0]!.action.kind === 'Cast' && s.fighters[0]!.action.phase === 'Release');
+    expect(dashing.some((s) => s.fighters[0]!.air)).toBe(true);
+    // It does not fly on at the dash's speed.
+    expect(travelled(run)).toBeCloseTo(DASH.distance, 1);
+    expect(of(run, 'Hit').map((e) => e.defender)).toEqual([1]);
+    expect(run.final.fighters[0]).toMatchObject({ y: 0, action: { kind: 'Idle' } });
+  });
+
+  it('begun in a Jump is stopped by a Wall', () => {
+    const run = scene({ tracks: [leap(1)], arena: 'wall', others: [at(0, 2.8)] });
+    expect(run.states.every((s) => s.fighters[0]!.position.z < 2)).toBe(true);
+    expect(of(run, 'Hit')).toHaveLength(0);
+  });
+
+  it('does not begin in a fall off a ledge', () => {
+    const run = scene({ arena: 'drop', others: [at(20, -20)], change: (f, i) => (i === 0 ? { ...f, y: 3, air: { vx: 0, vz: 0, vy: 0, peakY: 3, ticks: 0, jumped: false } } : f), ticks: 10 });
     expect(of(run, 'CastPhase')).toHaveLength(0);
   });
 
