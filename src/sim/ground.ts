@@ -247,14 +247,25 @@ export function wallCrossing(a: Vec3, b: Vec3, arena: Pick<ArenaGeometry, 'walls
   return hit && { t: hit.t, point: hit.point };
 }
 
-/** `wallCrossing`, also naming the Wall crossed (for a render-only effect that needs its face's direction). */
+/** A segment no longer than this (m) along x and z is only tried against the Walls about its start: half of `WALLS_AROUND`, so none it could cross is ever left out. */
+const SHORT = 0.5;
+
+/** `wallsAround`, for whatever Walls a segment is tried against: null too where they are no indexed Arena's. */
+const wallsAbout = (arena: Pick<ArenaGeometry, 'walls' | 'doors'>, x: number, z: number): readonly number[] | null => (indexes.has(arena as ArenaGeometry) ? wallsAround(arena as ArenaGeometry, x, z) : null);
+
+/**
+ * `wallCrossing`, also naming the Wall crossed (for a render-only effect that needs its face's direction). A short segment (a step of a shock, a Tick of a
+ * Throwable's flight) only looks at the Walls near it, in file order, so it finds what a look at every one would: a deep Delver Floor has over 600.
+ */
 export function wallHit(a: Vec3, b: Vec3, arena: Pick<ArenaGeometry, 'walls' | 'doors'>): { t: number; point: Vec3; wall: WallSegment } | null {
   let best: { t: number; point: Vec3; wall: WallSegment } | null = null;
   const dx = b.x - a.x;
   const dz = b.z - a.z;
-  const count = arena.walls.length + (arena.doors?.length ?? 0);
+  const near = Math.abs(dx) <= SHORT && Math.abs(dz) <= SHORT ? wallsAbout(arena, a.x, a.z) : null;
+  const walls = near ? near.length : arena.walls.length;
+  const count = walls + (arena.doors?.length ?? 0);
   for (let k = 0; k < count; k++) {
-    const w = arena.walls[k] ?? arena.doors![k - arena.walls.length]!;
+    const w = k < walls ? arena.walls[near ? near[k]! : k]! : arena.doors![k - walls]!;
     const ex = w.b.x - w.a.x;
     const ez = w.b.z - w.a.z;
     const denom = dx * ez - dz * ex;
