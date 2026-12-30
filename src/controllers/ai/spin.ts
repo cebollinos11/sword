@@ -101,7 +101,7 @@ export function spinUnder(ctx: AiContext, state: SimState, self: FighterState, a
   if (self.motion.tick < mine.windUpEnd || flat > ballBand(ctx, self, own.direction).hi) return null;
   // Played as one of a team, it lets no spin go with an ally in its swing line.
   const toward = unit({ x: seen.position.x - self.position.x, z: seen.position.z - self.position.z });
-  if (team !== null && teamRoll(ctx) && allyInLine(ctx, self, team, toward, swingReach(ctx, self), own.direction)) return null;
+  if (team !== null && teamRoll(ctx) && allyInLine(ctx, self, team, toward, flat, swingReach(ctx, self), own.direction)) return null;
   ctx.memory.defencePlan = { attacker, attackStart: seen.attackStart!, kind: 'Outpace', direction: mirrorDirection(atk.direction), pressAt: -1 };
   return base;
 }
@@ -128,7 +128,7 @@ export function readSpin(ctx: AiContext, state: SimState, self: FighterState, se
     if (kind !== 'Outpace') ctx.memory.attackPlan = null;
   };
   const toward = unit({ x: seen.position.x - self.position.x, z: seen.position.z - self.position.z });
-  const swings = team === null || !teamRoll(ctx) || !allyInLine(ctx, self, team, toward, swingReach(ctx, self), 'Left');
+  const swings = team === null || !teamRoll(ctx) || !allyInLine(ctx, self, team, toward, flat, swingReach(ctx, self), 'Left');
   const theirs = seenTimings(ctx, seen, atk.direction);
   const theirRelease = Math.max(0, theirs.windUpEnd - seen.motionTick - ctx.reactionTicks);
   const own = self.action;

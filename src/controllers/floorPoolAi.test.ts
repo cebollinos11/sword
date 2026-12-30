@@ -10,7 +10,11 @@ import type { CrowdState } from '../sim/crowd';
 import type { SimState } from '../sim/state';
 import { standingFighter } from '../sim/step';
 import { BOSS, ELITE } from '../sim/warband';
+import { IDLE_INTENT } from '../sim';
+import { createAiController } from './ai';
+import { runControllers, type Controller } from './index';
 import { createPoolAi } from './poolAi';
+import { immortal } from './testFixtures';
 import { flatFloors } from '../sim/delver/flat.testdata';
 
 const plain = flatFloors(loadTuningData());
@@ -115,5 +119,34 @@ describe("the Pool AI on a Floor", { timeout: TIMEOUT }, () => {
     const unbound = { ...boss.state, fighters: boss.state.fighters.map((f, k) => (k === boss.k ? unboundSlot(boss.t, boss.state.arena) : f)) };
     ai.intent(unbound, boss.k);
     expect(ai.save!()).toBeNull();
+  });
+
+  describe('Waiting (no Attack Slot)', () => {
+    const tough = immortal(plain);
+    /** The guard's first Soldier Waiting beside the Player, `player` driving it, for 20 s (no Bubbles step, so it keeps waiting). */
+    const waiting = (player: Controller, role: 'Waiting' | 'Attack' = 'Waiting') => {
+      const { t, state, k } = promotedFirstOf(ELITE, 1, 1, tough);
+      const fighters = state.fighters.map((f, i) => (i === k ? { ...f, hp: 1e9, maxHp: 1e9, soldier: { ...f.soldier!, role } } : f));
+      const ais = fighters.map((_, i) => (i === 0 ? player : createPoolAi(tough)));
+      return { run: runControllers(t, { ...state, fighters }, ais, 1200), k, t };
+    };
+    const still: Controller = { intent: () => IDLE_INTENT };
+
+    it('starts no Attack or throw at a Player that lets it be, and keeps to the ring facing it', () => {
+      const { run, k, t } = waiting(still);
+      expect(run.states.every((s) => ['Idle', 'Block'].includes(s.fighters[k]!.action.kind))).toBe(true);
+      const [p, f] = [run.final.fighters[0]!, run.final.fighters[k]!];
+      const [dx, dz] = [p.position.x - f.position.x, p.position.z - f.position.z];
+      expect(Math.abs(Math.hypot(dx, dz) - t.battle.ring.radius)).toBeLessThan(0.5);
+      expect(Math.cos(Math.atan2(dx, dz) - f.facing)).toBeGreaterThan(0.95);
+      // Holding an Attack Slot it does attack.
+      const fights = waiting(still, 'Attack');
+      expect(fights.run.states.some((s) => s.fighters[fights.k]!.action.kind === 'Attack')).toBe(true);
+    });
+
+    it('defends itself against a Player that comes for it', () => {
+      const { run, k } = waiting(createAiController(tough, 'Skilled'));
+      expect(run.events.filter((e) => e.type === 'Block' && e.defender === k).length).toBeGreaterThan(0);
+    });
   });
 });

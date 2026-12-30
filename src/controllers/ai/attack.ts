@@ -194,7 +194,7 @@ export function pressOn(ctx: AiContext, state: SimState, self: FighterState, tar
   const closeIn = dist > swingAt(ctx, self, a.direction) ? toward : ZERO;
   // Its step through its Wind-up and Release: to where its Head lands, or walking in and then across the line.
   const stride = (): Vec2 => safeMove(ctx, state, self, headStride(ctx, state, self, a.direction, target, toward, team !== null) ?? (closeIn === ZERO ? closeStepOf(ctx, state, self, a.direction, dist, myReach, toward, team !== null) : closeIn));
-  const inLine = plan?.team === true && team !== null && allyInLine(ctx, self, team, toward, myReach);
+  const inLine = plan?.team === true && team !== null && allyInLine(ctx, self, team, toward, dist, myReach);
   if (a.phase === 'Wind-up') {
     // At one it now wastes no blow on (an Aegis raised under its swing): let it go into a Block.
     if (answerTo(ctx, target)?.spare) return { ...base, block: true, direction: a.direction };

@@ -47,7 +47,9 @@
  *  - an enemy under an open ledge, whose walk back up is long, is near while it is within reach across the ground (`bubbleReach`), and nobody
  *    is lost while it or the Player is in the air;
  *  - a slot-holder past its Bubble's share goes over to another Bubble near it with room (a fight that moves between two Players) before it lets its
- *    slot go (`shareAttackSlots`), and one that is `Waiting` never demotes inside a Player's `bubble.hold`: it backs off to the ring first.
+ *    slot go (`shareAttackSlots`), and one that is `Waiting` never demotes inside a Player's `bubble.hold`: it backs off to the ring first;
+ *  - a `Waiting` one whose Warband still chases stays a Fighter at the ring, on guard, while the Pool has a free slot for every open Attack Slot
+ *    (`stayWaiting`); when it has not, the farthest go back first.
  * Pure.
  */
 import { bubbleSlots, sizedTuning, type BattleTuning, type BubbleSlots, type Size, type TroopTuning, type TuningData } from '../tuning';
@@ -70,7 +72,7 @@ import type { FighterState, SimState, SoldierRole } from './state';
 import { plainInventory, withoutInventory } from './inventory';
 import { unmetered } from './rage';
 import { standingFighter } from './step';
-import { alertWarband, soldierPosted, warbandStands, warbandUnaware } from './warband';
+import { alertWarband, CHASE, soldierPosted, warbandStands, warbandUnaware } from './warband';
 
 /** Whether two Sizes are the same body (absent: the standard one). */
 const sameSize = (a: Size | undefined, b: Size | undefined): boolean => (a?.height ?? 1) === (b?.height ?? 1) && (a?.thick ?? 1) === (b?.thick ?? 1);
@@ -334,6 +336,8 @@ interface BubbleStep {
   readonly writeBack: (c: CrowdEdit, s: number, f: FighterState) => void;
   /** An unbound slot's Fighter (the same one all step). */
   readonly free: () => FighterState;
+  /** How many slots are unbound and free to promote into. */
+  readonly freeSlots: () => number;
   /** Slot `k`'s Fighter goes back to the Crowd: its Soldier takes its place, heading and HP, and the slot is unbound. */
   readonly demote: (k: number) => void;
   /** The Boss's Soldier, or -1. */
@@ -438,12 +442,11 @@ function bubbleStep(duel: SimState, before: CrowdState, players: number, lone: n
   const isBoss = (f: FighterState) => bossSoldier >= 0 && f.soldier?.index === bossSoldier;
   const held = (f: FighterState) => boss?.hold === true && isBoss(f);
   const demotesNow = (f: FighterState) => tick - f.soldier!.since >= minTicks && demotable(f) && !held(f);
-  /** The first unbound (Benched) slot after the Players', or -1. A Player's corpse is neither bound nor Benched: never free. */
-  const openSlot = () => {
-    const p = pool();
-    for (let k = players; k < p.length; k++) if (p[k]!.benched && !isBound(p[k]!) && !reserved.includes(k)) return k;
-    return -1;
-  };
+  /** Whether slot `k` is unbound (Benched), after the Players' and not reserved. A Player's corpse is neither bound nor Benched: never free. */
+  const isFree = (f: FighterState, k: number): boolean => k >= players && f.benched === true && !isBound(f) && !reserved.includes(k);
+  /** The first free slot, or -1. */
+  const openSlot = () => pool().findIndex(isFree);
+  const freeSlots = () => pool().filter(isFree).length;
   const fighterOf = (c: CrowdEdit, s: number, size?: Size | null): FighterState => {
     const at = { x: c.x[s]!, z: c.z[s]! };
     const geometry = arenaOf(tuning, duel.arena);
@@ -458,7 +461,7 @@ function bubbleStep(duel: SimState, before: CrowdState, players: number, lone: n
   };
   const troopMods = troopModsOf(tuning);
   const modded = (c: CrowdState, s: number) => troopMods[c.troop[s] ?? 0] ?? troopMods[0]!;
-  const step: BubbleStep = { duel, before, players, lone, tick, tuning, field, edit, pool, soldiers, writeBack, free, demote, bossSoldier, isBoss, demotesNow, openSlot, fighterOf, resized, modded };
+  const step: BubbleStep = { duel, before, players, lone, tick, tuning, field, edit, pool, soldiers, writeBack, free, demote, bossSoldier, isBoss, demotesNow, openSlot, freeSlots, fighterOf, resized, modded };
   return { step, done: () => (fighters ? { ...duel, fighters, crowd: crowd! } : duel) };
 }
 
@@ -675,10 +678,46 @@ function fillBubbles(step: BubbleStep, reach: BubbleReach): void {
   for (const k of promoted()) if (roleOf(k) === 'Attack' && engagedByAlly(k)) assign(k, 'Waiting');
   shareAttackSlots(step, reach, ss);
   fillAttackSlots(step, reach, ss);
-  // A Waiting Fighter with no slot and no ally on it goes back to the Crowd as soon as it may, to wait at the ring (on a Floor once it is out of every Player's `hold`).
+  // A Waiting Fighter with no slot and no ally on it goes back to the Crowd as soon as it may, to wait at the ring (on a Floor once it is out of every
+  // Player's `hold`, and only where it cannot stay a Fighter there: `stayWaiting`).
   const inHold = (f: FighterState): boolean => reach.floor && reach.centres.some((c) => c.team !== f.team && Math.hypot(c.x - f.position.x, c.z - f.position.z) < tuning.battle.bubble.hold && Math.abs(c.y - f.y) < tuning.battle.levels.height);
-  for (const k of promoted()) if (roleOf(k) === 'Waiting' && demotesNow(pool()[k]!) && !engagedByAlly(k) && !inHold(pool()[k]!)) demote(k);
+  const idle = promoted().filter((k) => roleOf(k) === 'Waiting' && demotesNow(pool()[k]!) && !engagedByAlly(k) && !inHold(pool()[k]!));
+  const staying = new Set(stayWaiting(step, reach, ss, idle));
+  for (const k of idle) if (!staying.has(k)) demote(k);
   fillAllies(step, reach, ss);
+}
+
+/** A Fighter whose walk to a Player is this much (m) longer than the straight way is round a corner from it (or a Wall is between them): it does not stay a Fighter there. */
+const ROUND_ABOUT = 3;
+
+/**
+ * Which of the Waiting Fighters `idle` stay Fighters, at the ring, rather than go back to the Crowd in the party's sight: on a Floor, one whose Warband
+ * still chases, within `promote` of a Player by a walk about as short as the straight way (`ROUND_ABOUT`). They only take what the Pool can spare: a
+ * free slot is left for every open Attack Slot, and when there are fewer the farthest go back first (the higher slot on a tie).
+ */
+function stayWaiting(step: BubbleStep, reach: BubbleReach, ss: SlotStep, idle: readonly number[]): number[] {
+  const { tuning, pool, soldiers, freeSlots } = step;
+  const { centres, budget, floor, awayFighter } = reach;
+  const { warbands, squad } = soldiers();
+  if (!floor || !warbands || idle.length === 0) return [];
+  const { promoted, roleOf } = ss;
+  const near: { k: number; d: number }[] = [];
+  for (const k of idle) {
+    const f = pool()[k]!;
+    if (warbands.mode[squad[f.soldier!.index]!] !== CHASE) continue;
+    const b = nearestCentre(centres, f.team, false, (i) => awayFighter(i, f));
+    if (b < 0) continue;
+    const d = awayFighter(b, f);
+    if (d <= tuning.battle.bubble.promote && d <= Math.hypot(centres[b]!.x - f.position.x, centres[b]!.z - f.position.z) + ROUND_ABOUT) near.push({ k, d });
+  }
+  const held = promoted().filter((k) => roleOf(k) === 'Attack' || roleOf(k) === 'Unaware').length;
+  const open = Math.max(0, budget.enemies * centres.length - held);
+  // Those that do not stay leave their slots free too.
+  const over = Math.max(0, open - freeSlots() - (idle.length - near.length));
+  return near
+    .sort((p, q) => p.d - q.d || p.k - q.k)
+    .slice(0, Math.max(0, near.length - over))
+    .map((n) => n.k);
 }
 
 function slotStep(step: BubbleStep, reach: BubbleReach): SlotStep {

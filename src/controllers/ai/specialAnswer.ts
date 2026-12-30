@@ -113,7 +113,7 @@ function strikesFirst(ctx: AiContext, t: Threat, left: number): Intent | null {
     return Math.max(windUpEnd - done, walk) + Math.ceil((releaseEnd - windUpEnd) / 2) < left;
   };
   if (own.kind === 'Attack') return lands(own.direction, self.motion.tick) ? { ...base, direction: own.direction, move: flat > reach ? toward : ZERO } : null;
-  if (own.kind !== 'Idle' || turnOf(ctx, state.tick, self, team, toward, reach).line) return null;
+  if (own.kind !== 'Idle' || turnOf(ctx, state.tick, self, team, toward, flat, reach).line) return null;
   const direction = chooseDirection(ctx, self, o, flat, narrowLine(ctx, self));
   return lands(direction, 0) ? startAttack(ctx, state.tick, self, o, flat, flat > reach ? { ...base, move: toward } : base, { swingIn: flat > reach, direction, timed: true }) : null;
 }

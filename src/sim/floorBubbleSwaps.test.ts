@@ -10,7 +10,7 @@ import { sameLevel, trace } from './levels';
 import { deadly } from './ground';
 import type { FighterState, SimState } from './state';
 import { standingFighter } from './step';
-import { CHASE } from './warband';
+import { CHASE, RETURN } from './warband';
 
 /** Promotions and Demotions a Player sees: nobody near one swaps to or from the Crowd for a ledge, a jump, a wall hugged or another Player near. */
 const tuning = loadTuningData();
@@ -168,12 +168,46 @@ describe('swaps on a Floor', { timeout: 120_000 }, () => {
     expect(roles(next).every(([, r]) => r === 'Attack')).toBe(true);
   });
 
-  it('never sends a Waiting Fighter back to the Crowd inside a Player\'s hold, but does at the ring', () => {
-    const wide = { ...s.t, battle: { ...s.b, slots: { ...s.b.slots, enemies: 2 } } };
-    const narrow = { ...s.t, battle: { ...s.b, slots: { ...s.b.slots, enemies: 1 } } };
-    const after = (far: number) => stepBubbles(stepBubbles(s.duel([at(0)], s.standing([at(1.5), at(far)])), 1, 1, wide), 1, LATE, narrow);
-    expect(roles(after(-2)).sort()).toEqual([[0, 'Attack'], [1, 'Waiting']]);
-    expect(roles(after(-(s.b.bubble.hold + 0.5)))).toEqual([[0, 'Attack']]);
+  const share = (enemies: number) => ({ ...s.t, battle: { ...s.b, slots: { ...s.b.slots, enemies, shared: [{ enemies, allies: 0 }] } } });
+  /** Soldier 0 at 1.5 m and the others at `spots`, all promoted, then the share cut to 1: Soldier 0 holds the slot and the others wait. */
+  const cut = (spots: readonly At[], party: readonly At[] = [at(0)]) => stepBubbles(s.duel(party, s.standing([at(1.5), ...spots])), party.length, 1, share(1 + spots.length));
+  const back = (state: SimState): SimState => ({ ...state, crowd: { ...state.crowd!, warbands: { ...state.crowd!.warbands!, mode: state.crowd!.warbands!.mode.map(() => RETURN) } } });
+  const ring = s.b.bubble.hold + 0.5;
+
+  it('keeps Waiting Fighters as Fighters at the ring while the Pool has room, their Warband chasing', () => {
+    const first = cut([at(-ring), at(0, ring), at(0, -ring)]);
+    expect(roles(first).length).toBe(4);
+    let state = first;
+    for (let tick = LATE; tick < LATE + 120; tick++) state = stepBubbles(state, 1, tick, share(1));
+    expect(roles(state).sort()).toEqual([[0, 'Attack'], [1, 'Waiting'], [2, 'Waiting'], [3, 'Waiting']]);
+    // The same Fighters throughout: none was swapped out and in again.
+    expect(state.fighters.flatMap((f) => (f.soldier ? [f.soldier.since] : []))).toEqual([1, 1, 1, 1]);
+  });
+
+  it('sends a Waiting Fighter whose Warband gave the chase up back to the Crowd, but never inside a Player\'s hold', () => {
+    const after = (far: number) => stepBubbles(back(cut([at(-far)])), 1, LATE, share(1));
+    expect(roles(after(2)).sort()).toEqual([[0, 'Attack'], [1, 'Waiting']]);
+    expect(roles(after(ring))).toEqual([[0, 'Attack']]);
+  });
+
+  it('sends one that is far from the Player back to the Crowd', () => {
+    const first = cut([at(-ring)]);
+    const spots = Array.from({ length: 200 }, (_, k) => at(-10 + (k % 20), -10 + Math.floor(k / 20) * 2));
+    const { promote, demote } = s.b.bubble;
+    const far = spots.find((p) => s.on(p) >= 0 && s.walk(at(0), p) > promote + 0.5 && s.walk(at(0), p) < demote)!;
+    const gone: SimState = { ...first, fighters: first.fighters.map((f) => (f.soldier?.index === 1 ? { ...f, position: { x: far.x, z: far.z }, y: s.height(far) } : f)) };
+    expect(roles(stepBubbles(gone, 1, LATE, share(1)))).toEqual([[0, 'Attack']]);
+  });
+
+  it('leaves a free Pool slot for every open Attack Slot, the farthest Waiting Fighters going back first', () => {
+    // A second Player far off with nobody on it: its Bubble's one Attack Slot is open.
+    const other = s.plan.halls.map((h) => ({ x: h.cx, z: h.cz, y: h.y })).find((p) => s.on(p) >= 0 && s.walk(at(0), p) > 2 * s.b.bubble.demote)!;
+    const first = cut([at(-ring - 1), at(0, -ring)], [at(0), other]);
+    expect(roles(first).length).toBe(3);
+    const unbound = first.fighters.flatMap((f, k) => (k >= 2 && !f.soldier ? [k] : []));
+    const after = (reserved: readonly number[]) => indices(stepBubbles(first, 2, LATE, share(1), [], undefined, reserved));
+    expect(after(unbound.slice(1))).toEqual([0, 1, 2]);
+    expect(after(unbound)).toEqual([0, 2]);
   });
 
   it('gives a Waiting Fighter past `promote` the free slot rather than send it back', () => {

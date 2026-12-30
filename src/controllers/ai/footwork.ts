@@ -8,6 +8,7 @@ import type { Enemy, Pinch, Sighting, Strafe, TeamView } from './types';
 import { AIM_HEIGHT, CROWD, DISENGAGE_MARGIN, HOVER_MARGIN, ZERO } from './constants';
 import { type AiContext, attacksOf, chance, random, swingReach, unit, world, thrustReach } from './context';
 import { hasLava, safe, safeMove } from './safety';
+import { ownTimings } from './sight';
 import { allyInLine } from './team';
 import { ballBand, spinAim } from './spin';
 import { shieldBlock } from './shield';
@@ -19,7 +20,7 @@ const LYING_AIM = 0.3;
 /** It sweeps a standing Fighter's legs this high (m): about the knee. */
 const SWEEP_AIM = 0.4;
 
-/** It holds a Wind-up for an ally in its swing line for at most this many Ticks, then Feints into a Block. */
+/** It holds a Wind-up for an ally in its swing line for at most this many Ticks past the Wind-up's end, then Feints into a Block. */
 const LINE_HOLD = 30;
 
 /** Once it holds for an ally, the ally must stand this much (m) further out before it lets go. */
@@ -54,6 +55,7 @@ const RING_ARRIVE = 0.3;
  * Played as one of a team (its Attack's roll, or for a Chamber its next one's), it never lets a Wind-up go with an ally
  * in its swing line (for the Wind-up's Direction), nor while an ally on its target is seen Kicking it, whichever plan pressed it: it holds the
  * Wind-up for LINE_HOLD Ticks (until the ally stands LINE_SLACK clear beyond the line and its Kick is done), then Feints into a Block.
+ * It holds only once the blow is about to Release: whoever is in its line before that may be out of it by then, and its patience is not spent on the Wind-up.
  */
 export function keepClear(ctx: AiContext, tick: number, self: FighterState, intent: Intent): Intent {
   const a = self.action;
@@ -63,11 +65,12 @@ export function keepClear(ctx: AiContext, tick: number, self: FighterState, inte
   }
   const v = ctx.view;
   if (!v || self.air || intent.block || !(ctx.memory.attackPlan?.team ?? ctx.memory.turn)) return intent;
+  if (self.motion.tick < ownTimings(ctx, self, a.direction).windUpEnd - 1) return intent;
   const holding = ctx.memory.lineHold >= 0;
   const reach = swingReach(ctx, self) + (a.direction === 'Thrust' ? thrustReach(ctx, self) : 0) + (holding ? LINE_SLACK : 0);
   // An ally Kicking its target reaches its leg to it, where this blade comes down, and the Kick may send the target out from under it.
   const kicking = v.team.allies.some(({ o, i }) => o.action.kind === 'Kick' && v.team.on.includes(i));
-  if (!kicking && !allyInLine(ctx, self, v.team, v.toward, reach, a.direction)) return intent;
+  if (!kicking && !allyInLine(ctx, self, v.team, v.toward, v.dist, reach, a.direction)) return intent;
   if (!holding) ctx.memory.lineHold = tick + LINE_HOLD;
   return tick < ctx.memory.lineHold ? { ...intent, attack: true, direction: a.direction } : { ...intent, attack: false, block: true, direction: a.direction };
 }
@@ -75,13 +78,15 @@ export function keepClear(ctx: AiContext, tick: number, self: FighterState, inte
 /**
  * A Battle's Waiting Fighter (no Attack Slot) with no promoted ally to fight: it walks to its spot on the waiting ring
  * round the nearest enemy Player's Fighter (`battle.ring.radius` out, on its own bearing from it), facing it, and stands
- * there until it is given a slot or demotes.
+ * there until it is given a slot or demotes. On a Delver Floor (where it stays a Fighter while it waits, and an AI may drive every party Fighter)
+ * the nearest enemy Fighter, never stepping off a ledge or into Lava.
  */
 export function waitAtRing(ctx: AiContext, state: SimState, self: FighterState): Intent {
+  const floor = state.crowd?.warbands !== undefined;
   let player: FighterState | null = null;
   let near = Infinity;
   for (const [i, o] of state.fighters.entries()) {
-    if (!inDuel(o) || o.team === self.team || !bubblePlayer(state, i)) continue;
+    if (!inDuel(o) || o.team === self.team || !(floor || bubblePlayer(state, i))) continue;
     const d = Math.hypot(o.position.x - self.position.x, o.position.z - self.position.z);
     if (d < near) [player, near] = [o, d];
   }
@@ -90,7 +95,7 @@ export function waitAtRing(ctx: AiContext, state: SimState, self: FighterState):
   const { radius } = ctx.tuning.battle.ring;
   const to = { x: player.position.x + from.x * radius - self.position.x, z: player.position.z + from.z * radius - self.position.z };
   const face = Math.atan2(player.position.x - self.position.x, player.position.z - self.position.z);
-  return { ...IDLE_INTENT, face, move: Math.hypot(to.x, to.z) > RING_ARRIVE ? (hasLava(world(ctx, state).arena) ? safeMove(ctx, state, self, unit(to)) : unit(to)) : ZERO };
+  return { ...IDLE_INTENT, face, move: Math.hypot(to.x, to.z) > RING_ARRIVE ? (floor || hasLava(world(ctx, state).arena) ? safeMove(ctx, state, self, unit(to)) : unit(to)) : ZERO };
 }
 
 /** Idle life for its next while of circling (`idleLife`, rolled with the side): a spacing of its own, maybe no circling, maybe a short pause first. */

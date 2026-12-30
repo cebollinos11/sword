@@ -326,7 +326,7 @@ export function defend(ctx: AiContext, state: SimState, self: FighterState, atta
   if (fresh) {
     // Played as one of a team, it swings into no Attack (a Chamber, an Outpace) with an ally in its swing line.
     const toward = unit({ x: seen.position.x - self.position.x, z: seen.position.z - self.position.z });
-    const swings = team === null || !teamRoll(ctx) || !allyInLine(ctx, self, team, toward, swingReach(ctx, self), 'Left');
+    const swings = team === null || !teamRoll(ctx) || !allyInLine(ctx, self, team, toward, flat, swingReach(ctx, self), 'Left');
     ctx.memory.defencePlan = planDefence(ctx, state, self, attacker, seen, flat, attackStart, meets, swings);
     const kind = ctx.memory.defencePlan.kind;
     ctx.memory.attackPlan = kind === 'Outpace' || kind === 'None' || kind === 'Soak' ? ctx.memory.attackPlan : null;
