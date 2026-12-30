@@ -1,0 +1,20 @@
+# Bigger rooms, and height in the big ones
+
+Date: 2026-12-29. Status: built (`DELVER_VERSION` 50). From players' reports: they want sometimes bigger rooms in Delve, and more verticality in the rooms themselves. Follows `docs/plans/delver-heights.md`.
+
+## What was wrong
+The biggest rooms were the flattest. A great hall (two lattice cells) could take no gallery, split or pit, only a dais or lava: on Floors 1 and 2, 70% of them held nothing at all, a bare floor of 36 to 44 by 28 m. And nothing was bigger than that.
+
+## What changed (`delver.floor.great`)
+- **Vast halls** (`vast`): on 35, 45 and 60% of Floors by tier, where the lattice has room, one great hall stands over 2 x 2 cells, 40 to 52 m a side. One a Floor at most, never the Boss Hall. It has two doorways to a side, one on each cell's line; a hub's Floor may have it for its hub. Every rule for a great hall is its rule too (`great` is true, `cells` has four).
+- **Longer great halls**: `half` 20 to 26 (was 18 to 22).
+- **Height in them** (`features`): 80% of the great halls (35% of the great Boss Halls, `bossPercent`: one with a feature has no throne) are rolled for one of three; one that does not fit gives way to the next.
+  - **Split**: across the short axis only, so it is a causeway down the length over a sunken aisle on one side or both, 2 or 4 m down. The short ends' doorways open on the causeway, the long sides' on the aisles. Its steps keep clear of every doorway. Not in a vast hall, whose doorways are off the centre on every side.
+  - **Pit**: 2 or 4 m, its rim holding every doorway, with columns on a grid over its floor. Never a round one: at that size its corner fills are too sharp for the compiler.
+  - **Gallery**: turning one corner or two wherever that fits, with pillars on the floor inside. Its strip keeps clear of the doorways near the Hall's corners.
+- **Between Halls** (`heights`): `changePercent` 80 (was 60) and `dropPercent` 65 (was 50), so more Passages climb, and more of them 4 or 6 m.
+
+Without `vast` and `features` no pick is made, and a Floor is that of version 49 (`noBigRooms`).
+
+## Kept
+A great hall's long sides stay level (its Passages there do not slope), and so do all four sides of a vast hall. No Hall over another, no slope over 1 in 2, no jump that is needed.

@@ -3,52 +3,98 @@
  * an Uphill, a Spiral, a drawn room) from its Hall's final rect.
  */
 import { stripFault, type GroundPoint, type Rect, type Side } from '../../../map/source';
-import { DEEP_ACROSS, DEEP_TIER, LEVEL_RISE, PIER_LEAN, PIT_APPROACH, PIT_LONG, PIT_RIM, PIT_ROUND_MIN, PIT_STEP_WIDE, PIT_WIDE, STEP_WIDTH, TIER_MIN } from '../dims';
+import { DEEP_ACROSS, DEEP_TIER, DOOR_LANE, DOOR_SIDE, LEVEL_RISE, PIER_LEAN, PIT_APPROACH, PIT_LONG, PIT_RIM, PIT_ROUND_MIN, PIT_STEP_WIDE, PIT_WIDE, STEP_WIDTH, TIER_MIN } from '../dims';
 import { lavaDepth } from '../edges';
 import { anticlockwise, cornerFills, floorRects, onStep, roomFeature, round16, spiralGeometry, uphillGeometry } from '../geometry';
 import { cutsAt, SIDES } from '../lattice';
 import type { DelverFeature, DelverLanding, DelverPit, DelverStep, DelverTier } from '../plan';
-import type { FloorBuilder } from './builder';
+import type { Feat, FloorBuilder } from './builder';
+import { greatGallery } from './galleries';
 import { SALT } from './salt';
 
 /**
- * 3b'. Splits and pits (Stage 7c): each Hall that is not great and has no gallery, in index order, is picked for one with `features.percent`'s chance;
+ * 3b'. Splits and pits (Stage 7c): each Hall that has no gallery, in index order (a great hall by its own roll, `rollGreat`), is picked for one with `features.percent`'s chance;
  * its kind is a weighted pick, and a kind that does not fit leaves the Hall plain. The fit is tested on the rect as it stands (a Boss Hall's growth
  * only enlarges it); the geometry is cut in step 7 from the final rect.
  */
 export function pickFeatures(b: FloorBuilder): void {
-  const { t, tier, halls, gal, feat, pick, byWeight, setPieceHall } = b;
+  const { t, halls, gal, pick, byWeight, setPieceHall } = b;
   if (t.features.percent > 0) {
     halls.forEach((hall, h) => {
       if (hall.great || gal[h] !== null || setPieceHall(h) || pick(h, SALT.feature, 100) >= t.features.percent) return;
       const kindOf = (['split', 'pit'] as const)[byWeight(h, SALT.featureKind, [t.features.weights.split, t.features.weights.pit])]!;
-      const r = hall.rect;
-      const halfX = (r.x1 - r.x0) / 2;
-      const halfZ = (r.z1 - r.z0) / 2;
-      if (kindOf === 'split') {
-        const fits = (['x', 'z'] as const).filter((k) => {
-          const [c, hf] = k === 'x' ? [hall.cx, halfX] : [hall.cz, halfZ];
-          return hf - (cutsAt(c)[1] - c) >= TIER_MIN;
-        });
-        if (fits.length === 0) return;
-        const axis = fits.length === 1 ? fits[0]! : (['x', 'z'] as const)[pick(h, SALT.splitAxis, 2)]!;
-        const three = pick(h, SALT.splitTiers, 100) < t.features.threePercent;
-        const side = three ? 0 : (pick(h, SALT.splitSide, 2) as 0 | 1);
-        // `edges.deepSplit`: outer tiers two levels down, where the Hall is long and wide enough for their stairs round the corner (`cutFeatures`).
-        const e = t.edges?.deepSplit;
-        const [c, hf, wide] = axis === 'x' ? [hall.cx, halfX, halfZ] : [hall.cz, halfZ, halfX];
-        const deep = e !== undefined && pick(h, SALT.splitDeep, 100) < e[Math.min(tier, e.length) - 1]! && hf - (cutsAt(c)[1] - c) >= DEEP_TIER && wide >= DEEP_ACROSS;
-        feat[h] = { kind: 'split', axis, three, side, s: pick(h, SALT.splitStep, 2) as 0 | 1, ...(deep ? { deep } : {}) };
-      } else {
-        const v: 'x' | 'z' = halfX > halfZ ? 'x' : 'z';
-        const [hv, hu] = v === 'x' ? [halfX, halfZ] : [halfZ, halfX];
-        if (hv < PIT_WIDE || hu < PIT_LONG) return;
-        // A 4 m pit's 8 m step leaves PIT_APPROACH of pit floor before its foot: along u the pit must be at least 10 m (a half of 9), else it is 2 m deep.
-        const deep = pick(h, SALT.pitDeep, 100) < t.features.deepPercent[Math.min(tier, t.features.deepPercent.length) - 1]! && 2 * (hu - PIT_RIM) >= 2 * 4 + PIT_APPROACH;
-        feat[h] = { kind: 'pit', depth: deep ? 4 : 2, turn: pick(h, SALT.pitTurn, 2) as 0 | 1, v };
-      }
+      if (kindOf === 'split') split(b, h);
+      else pit(b, h);
     });
   }
+  // docs/plans/delver-big-rooms.md: a great hall takes the first kind it was rolled for that fits.
+  b.greatWants.forEach((wants, h) => {
+    if (wants && gal[h] === null) wants.some((k) => (k === 'split' ? split(b, h) : k === 'pit' ? pit(b, h) : greatGallery(b, h)));
+  });
+}
+
+/** Whether a split of Hall `h` along `axis` with its first step at end `s` keeps that step (a deep one's stairs) clear of every doorway its outer tiers' end walls may hold: a great hall's stand off the centre. */
+function stepClear(b: FloorBuilder, h: number, axis: 'x' | 'z', s: 0 | 1, ends: readonly [number, number], deep: boolean): boolean {
+  const { halls, half } = b;
+  const { rect: r, slots, cx, cz } = halls[h]!;
+  const [lo, hi, a0, a1, c] = axis === 'x' ? [r.x0, r.x1, r.z0, r.z1, cx] : [r.z0, r.z1, r.x0, r.x1, cz];
+  const size = deep ? 2 * STEP_WIDTH : STEP_WIDTH;
+  const [cutLo, cutHi] = cutsAt(c);
+  return ends.every((d, n) => {
+    if (d < 0 || (n === 0 ? cutLo - lo : hi - cutHi) - size >= DOOR_LANE) return true;
+    const [q0, q1] = (n === 0) === (s === 0) ? [a0, a0 + size] : [a1 - size, a1];
+    return slots.every((sl) => sl.d !== d || sl.line + half + DOOR_SIDE <= q0 || sl.line - half - DOOR_SIDE >= q1);
+  });
+}
+
+/**
+ * Hall `h` split in tiers, where it fits; whether it was. A great hall is split only across its short axis, so its long sides' doorways open on its outer tiers and its short
+ * ends' on its main one: a causeway down its length over sunken aisles. A vast hall, with doorways off the centre on every side, never.
+ */
+function split(b: FloorBuilder, h: number): boolean {
+  const { t, tier, halls, feat, pick, outerEnds } = b;
+  const hall = halls[h]!;
+  const r = hall.rect;
+  const halfX = (r.x1 - r.x0) / 2;
+  const halfZ = (r.z1 - r.z0) / 2;
+  const fits = (['x', 'z'] as const).filter((k) => {
+    const [c, hf] = k === 'x' ? [hall.cx, halfX] : [hall.cz, halfZ];
+    return hf - (cutsAt(c)[1] - c) >= TIER_MIN && !hall.slots.some((sl) => sl.long && sl.d % 2 === (k === 'x' ? 0 : 1));
+  });
+  if (fits.length === 0) return false;
+  const axis = fits.length === 1 ? fits[0]! : (['x', 'z'] as const)[pick(h, SALT.splitAxis, 2)]!;
+  const three = pick(h, SALT.splitTiers, 100) < t.features.threePercent;
+  const side = three ? 0 : (pick(h, SALT.splitSide, 2) as 0 | 1);
+  // `edges.deepSplit`: outer tiers two levels down, where the Hall is long and wide enough for their stairs round the corner (`cutFeatures`).
+  const e = t.edges?.deepSplit;
+  const [c, hf, wide] = axis === 'x' ? [hall.cx, halfX, halfZ] : [hall.cz, halfZ, halfX];
+  const deep = e !== undefined && pick(h, SALT.splitDeep, 100) < e[Math.min(tier, e.length) - 1]! && hf - (cutsAt(c)[1] - c) >= DEEP_TIER && wide >= DEEP_ACROSS;
+  const s = pick(h, SALT.splitStep, 2) as 0 | 1;
+  const as = (at: 0 | 1, down: boolean): Feat & { kind: 'split' } => ({ kind: 'split', axis, three, side, s: at, ...(down ? { deep: true } : {}) });
+  if (!hall.great) {
+    feat[h] = as(s, deep);
+    return true;
+  }
+  const other = (1 - s) as 0 | 1;
+  const tries = [...(deep ? [as(s, true), as(other, true)] : []), as(s, false), as(other, false)];
+  const found = tries.find((f) => stepClear(b, h, axis, f.s, outerEnds(f), f.deep === true));
+  if (found) feat[h] = found;
+  return found !== undefined;
+}
+
+/** Hall `h` with a pit, where it fits; whether it has one. Its rim holds every doorway, wherever a great hall's stand. */
+function pit(b: FloorBuilder, h: number): boolean {
+  const { t, tier, halls, feat, pick } = b;
+  const r = halls[h]!.rect;
+  const halfX = (r.x1 - r.x0) / 2;
+  const halfZ = (r.z1 - r.z0) / 2;
+  const v: 'x' | 'z' = halfX > halfZ ? 'x' : 'z';
+  const [hv, hu] = v === 'x' ? [halfX, halfZ] : [halfZ, halfX];
+  if (hv < PIT_WIDE || hu < PIT_LONG) return false;
+  // A 4 m pit's 8 m step leaves PIT_APPROACH of pit floor before its foot: along u the pit must be at least 10 m (a half of 9), else it is 2 m deep.
+  const deep = pick(h, SALT.pitDeep, 100) < t.features.deepPercent[Math.min(tier, t.features.deepPercent.length) - 1]! && 2 * (hu - PIT_RIM) >= 2 * 4 + PIT_APPROACH;
+  feat[h] = { kind: 'pit', depth: deep ? 4 : 2, turn: pick(h, SALT.pitTurn, 2) as 0 | 1, v };
+  return true;
 }
 
 /** 7b'. Each split's and pit's geometry from its Hall's final rect (the Boss Hall's grown), the cuts recomputed from the Hall's centre. */
@@ -160,9 +206,10 @@ export function roundPits(b: FloorBuilder): void {
   const rp = t.features.pitRound;
   const percent = rp ? rp[Math.min(tier, rp.length) - 1]! : 0;
   if (percent <= 0) return;
-  halls.forEach((_, h) => {
+  halls.forEach((hall, h) => {
     const f = featureOf[h];
-    if (f?.kind !== 'pit' || pick(h, SALT.pitRound, 100) >= percent) return;
+    // A great hall's stays square: as wide as that, the corners filled outside the round wall end too sharp for the compiler.
+    if (hall.great || f?.kind !== 'pit' || pick(h, SALT.pitRound, 100) >= percent) return;
     if (f.depth !== 2 || h === entrance || h === stairs || kind[h] === 'Treasure') return;
     const round = roundPit(f, pick(h, SALT.pitCurve, 8));
     if (round) featureOf[h] = { ...f, steps: [], round };

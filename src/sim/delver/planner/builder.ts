@@ -80,6 +80,9 @@ export type Feat =
   | { kind: 'spiral'; base: number; turn: 0 | 1 }
   | { kind: 'room'; room: DrawnRoom; frame: number; lifts: Partial<Record<Side, number>>; high: number; shift: [number, number] };
 
+/** What a great hall may be rolled for (`great.features`). */
+export type GreatFeature = 'split' | 'pit' | 'gallery';
+
 /** A gallery as picked: its first wall's side index, its Deck's end, and the side indices of the walls it wraps onto (none, or an L's, or a U's two). */
 export type Gal = { d: number; end: 0 | 1; wraps: number[] };
 
@@ -126,6 +129,8 @@ export class FloorBuilder {
   feat: (Feat | null)[] = [];
   crossRes: boolean[] = [];
   gal: (Gal | null)[] = [];
+  /** docs/plans/delver-big-rooms.md: what height feature each great hall is rolled for (`greatFeature`), the kinds after it tried in turn when it does not fit; null: none. */
+  greatWants: (readonly GreatFeature[] | null)[] = [];
   level: number[] = [];
 
   // cutPassages: the doors and the planned Passages.
@@ -363,7 +368,10 @@ export class FloorBuilder {
   readonly roomFor = (h: number, d: number, stairwell: boolean): boolean => {
     const { across, par } = this.spanOf(h, d);
     if (across < GALLERY_DEPTH + CENTRE_CLEAR || par < (GALLERY_RAMP + GALLERY_APPROACH + DECK_MIN) / 2) return false;
-    return !stairwell || par - GALLERY_RAMP - GALLERY_APPROACH >= this.w / 2 + 1;
+    // Every slot on the side, as a loop may still take one: at the side's centre, or (a great hall's long side) off it.
+    const { halls } = this;
+    const mid = d % 2 === 0 ? halls[h]!.cx : halls[h]!.cz;
+    return !stairwell || halls[h]!.slots.every((sl) => sl.d !== d || par - GALLERY_RAMP - GALLERY_APPROACH >= Math.abs(sl.line - mid) + this.w / 2 + 1);
   };
   /** Whether Hall `h` has a Passage leaving by its side `d`. */
   readonly hasOn = (h: number, d: number): boolean => this.halls[h]!.slots.some((sl) => sl.d === d && sl.p !== -1);

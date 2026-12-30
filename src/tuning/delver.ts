@@ -298,6 +298,16 @@ export interface DelverGreatTuning {
   readonly count: readonly [number, number];
   /** [min, max] of a great hall's half length along its two cells (whole m; min above `halfSize[1]`). */
   readonly half: readonly [number, number];
+  /**
+   * docs/plans/delver-big-rooms.md: the chance (0 to 100, one per tier, the last for the tiers after it) that one great hall of a Floor (never the Boss Hall) is vast, over
+   * 2 x 2 cells, and [min, max] of its half on each axis. Absent: none, and no pick is made.
+   */
+  readonly vast?: { readonly percent: readonly number[]; readonly half: readonly [number, number] };
+  /**
+   * docs/plans/delver-big-rooms.md: the chance (0 to 100) that a great hall has a height feature, the chance (`bossPercent`) that a great Boss Hall has one (it then has no throne), and the weights of the kinds; one that does not fit gives way to the
+   * next. Absent: a great hall's floor is flat, and no pick is made.
+   */
+  readonly features?: { readonly percent: number; readonly bossPercent: number; readonly weights: { readonly split: number; readonly pit: number; readonly gallery: number } };
 }
 
 /** How a Floor grows levels: Halls at whole levels of `LEVEL_RISE` (2 m), sloped Passages and galleries. `max` 0 and `galleryPercent` 0 make every Floor flat. */
@@ -1365,7 +1375,24 @@ function parseGreat(f: Record<string, unknown>, w: string, lattice: { readonly h
   // A great hall's long half may move one metre up to dodge an even-metre Wall and must keep `minPassage` from the cells beyond it (plan.ts).
   const greatMax = minGap / 2 + Math.min(Math.floor((minGap - minPassage) / 2), halfSize[1]);
   if (greatHalf[1] + 1 > greatMax) fail(`${gw}.half[1]`, `at most min(gaps) / 2 + min(floor((min(gaps) - minPassage) / 2), halfSize[1]) - 1 (${greatMax - 1}), so a great hall can always take its size and dodge an even-metre Wall`, greatHalf[1]);
-  return { count: greatCount, half: greatHalf };
+  let vast: DelverGreatTuning['vast'];
+  if (gt.vast !== undefined) {
+    const v = record(gt.vast, `${gw}.vast`);
+    const half = range(v, 'half', `${gw}.vast`, 0);
+    if (half[0] <= halfSize[1]) fail(`${gw}.vast.half[0]`, `above halfSize[1] (${halfSize[1]}), so a vast hall is larger than any Hall`, half[0]);
+    if (half[1] + 1 > greatMax) fail(`${gw}.vast.half[1]`, `at most ${greatMax - 1}, as great.half[1]`, half[1]);
+    vast = { percent: tierPercents(v, 'percent', `${gw}.vast`), half };
+  }
+  let features: DelverGreatTuning['features'];
+  if (gt.features !== undefined) {
+    const fw = `${gw}.features`;
+    const v = record(gt.features, fw);
+    const wt = record(v.weights, `${fw}.weights`);
+    const weights = { split: whole(wt, 'split', `${fw}.weights`, 0), pit: whole(wt, 'pit', `${fw}.weights`, 0), gallery: whole(wt, 'gallery', `${fw}.weights`, 0) };
+    if (weights.split + weights.pit + weights.gallery === 0) fail(`${fw}.weights`, 'at least one above 0', wt);
+    features = { percent: percent(v, 'percent', fw), bossPercent: percent(v, 'bossPercent', fw), weights };
+  }
+  return { count: greatCount, half: greatHalf, ...(vast ? { vast } : {}), ...(features ? { features } : {}) };
 }
 
 /** `floor.themes`: one per tier, each a theme a Floor can be built in, and with rooms of its own when the Tuning counts any. */

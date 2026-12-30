@@ -92,6 +92,9 @@ Work on the Floor generator (`src/sim/delver/`: the plan, the source, the judge)
 - **Play every set piece in one go**: the Options' **Set Piece Gallery (dev)** button (with `?dev=1`) starts a solo Run of as many Floors as the pieces need, at most 5 a Floor (`GALLERY_FLOOR_PIECES`, `galleryFloors`), Floor F Arena `battle:delver<F>g<S>` (`galleryFloorTuning`): the Entrance, a plain Hall, then a Lava Bridge, an Uphill, a Spiral and each drawn room in `data/delver/rooms/` file order, snaking over the lattice to the Stairs. Each set piece is a Fight Hall with its Warband; the plain Halls (where the snake turns) are Empty. A new room file joins it with no code change. Add `&immortal=1` or `&autopilot=1` as for any Run.
 - The judge's soak (`src/sim/delver/delverGen.slow.test.ts`) and the tests stay as they are. Play a Run only to judge what the editor cannot show: how a Floor feels, fights and Warbands.
 
+## Bigger rooms, and height in them (2026-12-29)
+Vast halls over 2 x 2 cells, and splits, pits and galleries in the great halls: `docs/plans/delver-big-rooms.md`.
+
 ## Three AI walking bugs (2026-12-29)
 All three were older than the Sultan's Guard and the Palace Dancer. `PROTOCOL_VERSION` is 102 (no new bytes, but an AI plays differently).
 - **A walk into a waist-high table for ever.** The navmesh links Walk Surfaces and knows no Wall that stands inside one (`greathall`'s tables are rails on one floor), so the route to a spot across it was "same surface: straight on". `walkTo` (the Ally AI, the Companion, the Delver and traitor pilots, the AI check) now asks `roundWalls` (`src/sim/nav.ts`) for the first corner of the shortest way round the Walls its next leg meets. The fighting AI is as it was: it has `walledOff`. And `dropSpots` keeps drops `DROP_MARGIN` clear of a drawn room's rails and walls, as it did of its Blocks. `src/controllers/walkRoundWalls.test.ts`.

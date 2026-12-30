@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest';
 import { loadTuningData, type TuningData } from '../tuning';
 import { createMatch, IDLE_INTENT, secondsToTicks } from '../sim';
+import { noBigRooms } from '../sim/delver/flat.testdata';
 import { arenaTuning, floorArenaName, floorOf } from '../sim/delver/world';
 import { battleMapOf } from '../sim/destinations';
 import { deadly, surfaceHeight } from '../sim/ground';
@@ -52,7 +53,8 @@ it('no join of a Floor\'s field nodes from one Walk Surface onto another goes th
 });
 
 it('a patrol past a slanted baffle walks its loop round again', { timeout: 120_000 }, () => {
-  const base = loadTuningData();
+  // The Floor that showed it, from before the big rooms (docs/plans/delver-big-rooms.md).
+  const base = noBigRooms(loadTuningData());
   // The Warband soak's Run of one tier (`warbandSoak.slow.test.ts`): Run 2026, Floor 2, Warband 1, with the party left at the Entrance.
   const { tierHp, warbands } = base.delver;
   const tuning: TuningData = { ...base, delver: { ...base.delver, tiers: 1, floorsPerTier: 3, tierHp: tierHp.slice(0, 1), warbands: warbands.slice(0, 1).map(({ boss: _boss, ...tier }) => tier) } };

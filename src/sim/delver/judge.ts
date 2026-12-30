@@ -17,7 +17,7 @@
  *     split, pit, set piece or drawn room, and everything it does hold (pillars, cover, a dais, lava) in it by its box and `OUTLINE_KEEP` from each slanted Wall; every marker 1 m in.
  *     A cavern's outline (Stage 11c) is concave: at most `HALL_SIDES` corners, not crossing itself, its pieces (`outlinePieces`, one Enclosure each) convex and tiling it, no seam between them within `SEAM_KEEP` of what it holds, and its flat
  *     centred on the doorway of a Passage that slopes down from it.
- *     And `features` (plan-only, after `shapes`): a split or pit stands on a one-cell Hall that is no great hall, any feature on a rect Hall (a dais: or a free one) with no gallery, solid or pillar;
+ *     And `features` (plan-only, after `shapes`): any feature stands on a rect Hall (a dais: or a free one) with no gallery, solid or pillar;
  *     a split's tiers tile its rect along its axis (one main tier at the Hall's level holding the centre, each other a level under it (a deep split's two, with a landing on its stairs), at least `TIER_MIN` deep, each cut at least `SPLIT_CUT`
  *     from the centre); a pit's floor is the rect less `PIT_RIM` and its rims tile the rest (depth 2 or 4, rim at `y + depth`); a dais lies against a wall no Passage leaves by; every tier, rim,
  *     pit, dais and step edge is on an odd metre; each step lies in its Hall, between its two floors, at most `MAX_SLOPE`; each Passage's door height at a Hall is the height of that Hall's floor at
@@ -635,7 +635,7 @@ function judgeFeatures(plan: FloorPlan): string[] {
     // An Uphill and a Spiral are set pieces, judged by `setPieces`.
     if (!f || f.kind === 'uphill' || f.kind === 'spiral' || f.kind === 'room') continue;
     const plain = (h.shape === 'rect' || (f.kind === 'dais' && h.outline)) && !h.gallery && h.solids.length === 0 && (h.pillars.length === 0 || f.kind === 'dais' || (f.kind === 'pit' && !f.round));
-    if (f.kind === 'dais' ? !plain : !(plain && h.cells.length === 1 && !h.great)) out.push(`features: ${h.id}'s ${f.kind} is not on a ${f.kind === 'dais' ? '' : 'one-cell '}rect Hall without a gallery`);
+    if (!plain) out.push(`features: ${h.id}'s ${f.kind} is not on a rect Hall without a gallery`);
     // Each part's rect, named, for the odd-metre rule.
     const parts: { id: string; rect: Rect }[] = [];
     const r = h.rect;
