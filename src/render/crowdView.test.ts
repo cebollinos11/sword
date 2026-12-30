@@ -173,10 +173,10 @@ describe("A Delver Soldier's impostor (docs/plans/delver-troops.md)", () => {
     const geometry = meshes[1]!.geometry;
     const tint = geometry.getAttribute('aTint') as THREE.InstancedBufferAttribute;
     const size = geometry.getAttribute('aSize') as THREE.InstancedBufferAttribute;
-    const red = new THREE.Color().setHex(tuning.delver.skillTints.Skilled!);
-    expect(tint.getX(0)).toBeCloseTo(red.r, 6);
-    expect(tint.getY(0)).toBeCloseTo(red.g, 6);
-    expect(tint.getZ(0)).toBeCloseTo(red.b, 6);
+    const own = new THREE.Color().setHex(battle.troops[skilled]!.tint!);
+    expect(tint.getX(0)).toBeCloseTo(own.r, 6);
+    expect(tint.getY(0)).toBeCloseTo(own.g, 6);
+    expect(tint.getZ(0)).toBeCloseTo(own.b, 6);
     expect(size.getX(0)).toBeGreaterThan(0);
     expect([size.getX(1), size.getY(1)]).toEqual([0, 0]);
     expect(view.meshOf(two, 1)).toBeNull();
@@ -189,7 +189,7 @@ describe("A Delver Soldier's impostor (docs/plans/delver-troops.md)", () => {
     const { plain } = floorTroops(tuning.delver);
     const skilled = plain[tuning.delver.troops.findIndex((p) => p.rarity === 'uncommon')]![0]!;
     const troop = skilled;
-    // The same Troops, but this one's tint dropped (a skill `delver.skillTints` does not name).
+    // The same Troops, but this one's tint dropped.
     const battle = { ...tinted, troops: tinted.troops.map((t, k) => (k === troop ? { ...t, tint: undefined } : t)) };
     const view = new CrowdView(floorAtlases(battle, [tuning.delver.troops.findIndex((p) => p.rarity === 'uncommon')], [atlas]), battle, new THREE.Texture());
     const crowd = createMatch(tuning, { format: 'Battle', bestOf: 1, seed: 2 }).duel.crowd!;

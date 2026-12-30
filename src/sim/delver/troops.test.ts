@@ -37,7 +37,7 @@ describe('floorTroops', () => {
       );
   });
 
-  it('a Troop is its Prefab\'s look and its Variant\'s stats, tinted by its skill', () => {
+  it('a Troop is its Prefab\'s look and its Variant\'s stats, in its own tint', () => {
     const at = delver.troops.findIndex((p) => p.name === 'Pirate Queen');
     const p = delver.troops[at]!;
     const v = p.variants[0]!;
@@ -59,11 +59,16 @@ describe('floorTroops', () => {
       engageReach: v.engageReach,
       mods: v.mods,
       prefab: at,
-      tint: 0x1c1c1c,
+      tint: 0x146a78,
     });
-    const tint = (rarity: string) => ft.troops[ft.plain[delver.troops.findIndex((x) => x.rarity === rarity)]![0]!]!.tint;
-    expect(tint('common')).toBe(0x8e8e8e);
-    expect(tint('uncommon')).toBe(0xb3261e);
+    // An elite of it is the same colour: the tint says who it is.
+    expect(ft.troops[ft.elite[0]![at]![0]!]!.tint).toBe(0x146a78);
+  });
+
+  it('every Troop has a tint no other has', () => {
+    const tints = delver.troops.flatMap((p) => p.variants.map((v) => v.tint));
+    expect(tints).not.toContain(undefined);
+    expect(new Set(tints).size).toBe(tints.length);
   });
 
   it('an elite Troop wears its Variant\'s Relics and then its set\'s', () => {

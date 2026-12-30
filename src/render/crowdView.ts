@@ -1,7 +1,7 @@
 /**
  * The Crowd drawn (docs/plans/big-battle.md, Stage 2): every Soldier an impostor, one instanced billboard draw per Team and look
  * (a Troop's Body and Weapon, each from its own baked atlas, `bakeImpostorAtlases`), tinted in the shader with its Team's colour, or its
- * Troop's own (`TroopTuning.tint`: a Delver Soldier's skill), in a shade of its own (`soldierShade`, so an army is not one flat colour), and a
+ * Troop's own (`TroopTuning.tint`: a Delver Soldier's own), in a shade of its own (`soldierShade`, so an army is not one flat colour), and a
  * blob shadow under each (one more draw for all). A Soldier whose look has no atlas (`ImpostorAtlases.index` -1: not baked) is not drawn.
  * Each look's draw holds a billboard for every place of its army; a Soldier of another look is drawn there at no size (no pixels). Each frame a Soldier's billboard turns about the vertical to face the camera
  * (in the shader), shows the atlas cell of the direction the camera sees it from (`directionCell`) and of the clip and
