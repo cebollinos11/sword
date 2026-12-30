@@ -110,9 +110,9 @@ export function spinUnder(ctx: AiContext, state: SimState, self: FighterState, a
  * Reading the spin of `seen`'s Attack (a Weapon with a Spin-up): once the charge it sees reaches `ai.spinThreat` of full in
  * the Wind-up, it rolls once (`spinRespect`) to read it. Read, rather than stand and Block a Heavy Blow, it hits first if its
  * own Wind-up Releases before the spin could land (Outpace), Chambers a Wind-up still rising to its held pose (a spin Feinted
- * into a new Direction) if its Weapon can answer it, and otherwise steps out of the spinner's reach (Back).
+ * into a new Direction, or one full from its first Tick) if its Weapon can answer it, `press` Ticks into its Release, and otherwise steps out of the spinner's reach (Back).
  */
-export function readSpin(ctx: AiContext, state: SimState, self: FighterState, seen: Sighting, flat: number, meets: Direction, team: TeamView | null): void {
+export function readSpin(ctx: AiContext, state: SimState, self: FighterState, seen: Sighting, flat: number, meets: Direction, team: TeamView | null, press: () => number = () => CHAMBER_AT): void {
   const plan = ctx.memory.defencePlan!;
   const atk = seen.action as Extract<Action, { kind: 'Attack' }>;
   if (plan.spinRead !== undefined || ctx.skill.spinRespect <= 0 || atk.phase !== 'Wind-up') return;
@@ -142,8 +142,8 @@ export function readSpin(ctx: AiContext, state: SimState, self: FighterState, se
   }
   const canChamber = attackDirection(weaponByName(ctx.tuning, self.weapon), meets) === meets;
   if (seen.motionTick < theirs.windUpEnd && own.kind === 'Idle' && !self.air && !self.sheathed && swings && canChamber) {
-    const pressAt = state.tick - ctx.reactionTicks + theirs.windUpEnd + CHAMBER_AT - 1 - seen.motionTick;
-    if (pressAt > state.tick) return read('Chamber', pressAt);
+    const release = state.tick - ctx.reactionTicks + theirs.windUpEnd - 1 - seen.motionTick;
+    if (release + CHAMBER_AT > state.tick) return read('Chamber', Math.max(state.tick + 1, release + press()));
   }
   read('Back');
 }

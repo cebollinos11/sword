@@ -4,10 +4,18 @@ import { answerFor, effectWorth, GOOD_THROW, holdWorth, type Look, shockWorth, s
 
 const { specials } = loadTuningData().specials;
 /** Facing one standing enemy a step out of reach, unhurt. */
-const calm: Look = { hp: 1, gap: 1.5, blocks: false, closing: false, near: 0, bigBlow: false, spins: false };
+const calm: Look = { hp: 1, gap: 1.5, blocks: false, shields: false, closing: false, near: 0, bigBlow: false, spins: false };
 const worth = (flags: EffectFlags, look: Partial<Look> = {}) => effectWorth(flags, { ...calm, ...look });
 
 describe('when a Special is worth using, by its kind and its flags', () => {
+  it('no Flurry into a raised shield, but Hellfire is', () => {
+    const { Flurry, Hellfire } = specials as Record<string, EffectFlags>;
+    const shield = { gap: 0, blocks: true, shields: true };
+    expect(worth(Flurry!, { gap: 0 })).toBe(1);
+    expect(worth(Flurry!, shield)).toBe(0);
+    expect(worth(Hellfire!, shield)).toBeGreaterThan(0.5);
+  });
+
   it('has a rate for every kind of Special there is', () => {
     for (const special of Object.values(specials)) expect(USE_RATE[special.kind], special.name).toBeDefined();
   });
