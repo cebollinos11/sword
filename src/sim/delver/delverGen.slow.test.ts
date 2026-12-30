@@ -43,7 +43,7 @@
  * hall, a Spiral on each base, and a share of Halls with a set piece of 7 to 13 % on every tier.
  *
  * Stage 6 (levels): per Floor the Hall levels, galleries (balconies and stairwells), sloped Passages and Deck posts are counted, and the
- * rerolls by rule printed; on the 20 navmesh Floors every Deck must hold a shortcut jump Link onto it from its Hall's floor and no other
+ * rerolls by rule printed; on the 20 navmesh Floors every Deck must hold a shortcut jump Link onto it from the floor its gallery stands on (its Hall's, or its pit's rim) and no other
  * jump Link may exist. The budgets of the Design: the passing attempt's plan, build and judge average at most 600 ms and none passes 2 s;
  * the navmesh averages at most 300 ms. The test fails unless it exercised Floors of 3 or more Hall levels, balconies, stairwells, sloped
  * Passages and Deck posts.
@@ -153,7 +153,7 @@ function deal(k: number, wantNav: boolean): Dealt {
           const mesh = navMesh(built.field.arena, { ...tuning, battle: built.battle });
           const ms = performance.now() - n0;
           const jumps = mesh.links.filter((l): l is JumpLink => l.kind === 'jump');
-          // Every Deck holds a shortcut jump Link onto it from its Hall's floor (cut into pieces round the gallery), and every jump Link is a shortcut onto a Deck.
+          // Every Deck holds a shortcut jump Link onto it from the floor its gallery stands on (cut into pieces round the gallery), and every jump Link is a shortcut onto a Deck.
           let decks = 0;
           let decksLinked = 0;
           for (const h of plan.halls) {
@@ -162,7 +162,9 @@ function deal(k: number, wantNav: boolean): Dealt {
             if (!g || (h.lava?.kind === 'trough' && h.lava.walls.includes(g.side))) continue;
             decks++;
             const deck = groundOf(built.battle, built.field, (g.deck.x0 + g.deck.x1) / 2, (g.deck.z0 + g.deck.z1) / 2, g.y);
-            const onFloor = (j: number) => built.field.arena.walk[j]!.id.startsWith(`WALK_${h.id}_`) && !built.field.arena.walk[j]!.roof;
+            // The floor the gallery stands on: the Hall's, or the rim of its pit (a huge hall's balcony round one, `base`).
+            const floorId = new RegExp(g.base === undefined || g.base === h.y ? `^WALK_${h.id}_` : `^WALK_${h.id}-rim\\d+_`);
+            const onFloor = (j: number) => floorId.test(built.field.arena.walk[j]!.id) && !built.field.arena.walk[j]!.roof;
             if (jumps.some((l) => l.shortcut && l.to === deck && onFloor(l.from))) decksLinked++;
           }
           // Every jump Link is a shortcut rising at most SHORTCUT_RISE (from its surface's height at takeoff to where it lands), none takes off from a 4 m pit's floor, and each is counted by what it lands on.
