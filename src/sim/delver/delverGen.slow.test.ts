@@ -162,7 +162,9 @@ function deal(k: number, wantNav: boolean): Dealt {
             if (!g || (h.lava?.kind === 'trough' && h.lava.walls.includes(g.side))) continue;
             decks++;
             const deck = groundOf(built.battle, built.field, (g.deck.x0 + g.deck.x1) / 2, (g.deck.z0 + g.deck.z1) / 2, g.y);
-            const onFloor = (j: number) => built.field.arena.walk[j]!.id.startsWith(`WALK_${h.id}_`) && !built.field.arena.walk[j]!.roof;
+            // Round a pit (docs/plans/delver-big-rooms.md) the floor before it is the pit's rim.
+            const before = g.base === undefined ? `WALK_${h.id}_` : `WALK_${h.id}-rim`;
+            const onFloor = (j: number) => built.field.arena.walk[j]!.id.startsWith(before) && !built.field.arena.walk[j]!.roof;
             if (jumps.some((l) => l.shortcut && l.to === deck && onFloor(l.from))) decksLinked++;
           }
           // Every jump Link is a shortcut rising at most SHORTCUT_RISE (from its surface's height at takeoff to where it lands), none takes off from a 4 m pit's floor, and each is counted by what it lands on.
