@@ -12,8 +12,8 @@ export const FIRE_COLOUR = 0xff7a18;
 
 /** Earth lit from under it: a cast's `shock` (an Earthshaker). */
 export const QUAKE_COLOUR = 0xffc889;
-/** Cold steel: a cast's `shots` (a Fan of Knives). */
-export const KNIFE_COLOUR = 0xcfeaff;
+/** Ivory: a cast's `shots` (a Royal Flush's cards). */
+export const CARD_COLOUR = 0xfff0d8;
 
 /** Red hot steel: a cast's `dash` (a Flèche), in the Weapon, along the line it will run and behind it. */
 export const DASH_COLOUR = 0xff5236;

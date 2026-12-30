@@ -133,9 +133,9 @@ The user asked for it: a Prefab now has one skill, so a tint by skill said littl
 | Troop | Body, height × thickness | Weapon + Special | Style + Quirks | Throws | HP | Damage | Relics, tiers |
 |---|---|---|---|---|---|---|---|
 | Cinder | cinder 1.15 × 1.1 | Sledge Hammer + **Hellfire** | Reckless + Armored | no | 95 | ×0.65 |  from tier 2 |
-| Jester | jester 0.85 × 0.8 | Dagger + **Fan of Knives** | Tricky + Quick, Hopper | Throwing Daggers | 60 | ×0.55 |  |
+| Jester | jester 0.85 × 0.8 | Dagger + **Royal Flush** | Tricky + Quick, Hopper | Throwing Daggers | 60 | ×0.55 |  |
 | Pirate Queen | pirate 1 × 1 | Arming Sword + **Hook and Fling** | Aggressive | Grappling Hook | 80 | ×0.6 |  |
-| Snowman | snowman 1.25 × 1.4 | Sledge Hammer + **Fan of Knives** | Reckless + Slow, Armored | no | 130 | ×0.95 |  from tier 2 |
+| Snowman | snowman 1.25 × 1.4 | Sledge Hammer + **Royal Flush** | Reckless + Slow, Armored | no | 130 | ×0.95 |  from tier 2 |
 | Croc | croc 1.2 × 1.2 | Halberd + **Whirlwind** | Aggressive + Armored | no | 120 | ×0.85 |  from tier 2 |
 | Tin Man | tinman 1.2 × 1.3 | Halberd + **Earthshaker** | Defensive + Slow, Armored | no | 130 | ×1.2 |  from tier 2 |
 | Hamster | hamster 0.7 × 0.8 | Longsword + **Flurry** | Showoff + Quick, Hopper, Thrower | Fuma Shuriken | 50 | ×0.4 |  |

@@ -62,7 +62,7 @@ it.skipIf(!process.env.MEASURE_AI_ANSWERS)('each tier against each Special', { t
   }
   rows.push('', '| Special used at it | tier | weapon | dist | caught |', '|---|---|---|---|---|');
   for (const weapon of WEAPONS) {
-    for (const [special, dist] of [['Earthshaker', 2], ['Fleche', 3.5], ['Fan of Knives', 3], ['Hook and Fling', 1.7], ['Suplex', 1.3], ['Crescent Wave', 6], ['Whirlwind', 2.2]] as const) {
+    for (const [special, dist] of [['Earthshaker', 2], ['Fleche', 3.5], ['Royal Flush', 3], ['Hook and Fling', 1.7], ['Suplex', 1.3], ['Crescent Wave', 6], ['Whirlwind', 2.2]] as const) {
       if (process.env.EFFECTS) continue;
       const t = withWeapon(tuning, { special }, 'Longsword');
       for (const tier of TIERS) {

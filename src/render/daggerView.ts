@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { castOf, fighterPose, groundBelow, roundIn, throwTimings, TICK_SECONDS, wallCrossing, type DaggerState, type FighterState, type SimState, type SkeletonPose, type Vec3 } from '../sim';
-import { projectileTuning, type ArenaGeometry, type ThrowableLook, type TuningData } from '../tuning';
-import { KNIFE_COLOUR } from './effectColours';
+import { projectileTuning, type ArenaGeometry, type ProjectileLook, type TuningData } from '../tuning';
+import { CARD_LENGTH, cardAt, cardMesh, cardSpin, fannedCard, orientCard, placeFanned } from './cards';
+import { CARD_COLOUR } from './effectColours';
 import type { FireworkEffects } from './fireworks';
 import { bladeSteel } from './steel';
 import { ROPE_SAG, RopeLine } from './ropeLine';
@@ -15,7 +16,6 @@ import {
   cannonHold,
   cannonMesh,
   DAGGER_BLADE as BLADE,
-  DAGGER_HANDLE as HANDLE,
   fumaFlightBank,
   fumaFlightNormal,
   fumaTilt,
@@ -38,6 +38,9 @@ import {
   type ThrowableMaterials,
 } from './throwableLooks';
 
+/** How what flies is drawn here: every look but a wave's (`waveView.ts`). */
+export type DrawnLook = Exclude<ProjectileLook, 'crescent'>;
+
 /** How long (s) a dagger that stuck in a Wall or the floor stays drawn there. Render-only: the Simulation has already dropped it. */
 export const STUCK_SECONDS = 2;
 /** How long (s) a Fuma lodged in a Wall or the floor stays there: long enough to see where it ended up. */
@@ -57,17 +60,16 @@ const SPENT_SPIN_DRAG = 0.8;
 /** The ribbon a dagger in flight leaves, swept by its spinning blade: longer-lived than a swing's, as a dagger is small and fast. */
 const TRAIL_STYLE: RibbonStyle = { life: 0.22, tipAlpha: 0.6, innerAlpha: 0.2, colour: new THREE.Color(0xf4f8ff) };
 /** A Spear's: a thin streak off its butt. A Fuma's: a flat wake as wide as the star, fainter. */
-const TRAIL_STYLES: Readonly<Record<ThrowableLook, RibbonStyle>> = {
+const TRAIL_STYLES: Readonly<Record<DrawnLook, RibbonStyle>> = {
   dagger: TRAIL_STYLE,
   spear: { life: 0.18, tipAlpha: 0.45, innerAlpha: 0.45, colour: new THREE.Color(0xf4f8ff) },
   hook: { life: 0.1, tipAlpha: 0.3, innerAlpha: 0.3, colour: new THREE.Color(0xf4f8ff) },
   fuma: { life: 0.16, tipAlpha: 0.22, innerAlpha: 0.22, colour: new THREE.Color(0xf4f8ff) },
   // (Its sparks and smoke: `fireworks.ts`.)
   rocket: { life: 0.3, tipAlpha: 0.9, innerAlpha: 0.9, colour: new THREE.Color(0xffc050) },
+  // A cast's (a Royal Flush): a thin bright line behind it (its light: `castView.ts`).
+  card: { life: 0.3, tipAlpha: 0.7, innerAlpha: 0.7, colour: new THREE.Color(CARD_COLOUR) },
 };
-
-/** A knife's of a cast's shots (a Fan of Knives): flung point first, not spinning, a thin bright line off its handle (its light: `castView.ts`). */
-const SHOT_STYLE: RibbonStyle = { life: 0.3, tipAlpha: 0.7, innerAlpha: 0.7, colour: new THREE.Color(KNIFE_COLOUR) };
 
 /** Over how many Ticks a rocket settles from the line of its cannon's bore onto its flight. */
 const BORE_TICKS = 10;
@@ -162,23 +164,6 @@ export function heldShots(f: FighterState, tuning: TuningData): number {
   return shots.count;
 }
 
-/** How far apart (radians) knives fanned out in a hand stand, and the whole fan at most. */
-const FAN_STEP = 0.32;
-const FAN_MAX = 1.9;
-/** Knife `k` of `n` fanned out in the left hand of `pose`: held by its handle, its point standing up out of the fist, the fan spread across the forearm. */
-export function fannedKnife(pose: SkeletonPose, k: number, n: number): { origin: Vec3; tip: Vec3 } {
-  const { leftHand: h, leftElbow: e } = pose.joints;
-  const arm = new THREE.Vector3(h.x - e.x, h.y - e.y, h.z - e.z).normalize();
-  // Up as far as it can be, square to the forearm.
-  const up = new THREE.Vector3(0, 1, 0).addScaledVector(arm, -arm.y);
-  if (up.lengthSq() < 1e-6) up.set(0, 0, 1);
-  up.normalize();
-  const turn = n < 2 ? 0 : (k / (n - 1) - 0.5) * Math.min(FAN_MAX, FAN_STEP * (n - 1));
-  const tip = up.applyAxisAngle(new THREE.Vector3().crossVectors(arm, up).normalize(), turn);
-  const reach = 0.07;
-  return { origin: { x: h.x + tip.x * reach, y: h.y + tip.y * reach, z: h.z + tip.z * reach }, tip: { x: tip.x, y: tip.y, z: tip.z } };
-}
-
 /**
  * The velocity a dagger Blocked while flying at `incoming` flies off with: knocked back the way it came, up, and randomly to one side
  * (`random` gives numbers in [0, 1)). Render-only, so it need not match between peers.
@@ -217,40 +202,33 @@ export function placeByCentre(mesh: THREE.Object3D, centre: { x: number; y: numb
 }
 
 /** Place a Throwable's mesh, already turned, at the Simulation's point: a dagger's centre of mass, a Spear's grip, a Fuma's ring. */
-function placeAt(look: ThrowableLook, mesh: THREE.Object3D, centre: Vec3): void {
+function placeAt(look: DrawnLook, mesh: THREE.Object3D, centre: Vec3): void {
   if (look === 'dagger') placeByCentre(mesh, centre);
   else mesh.position.set(centre.x, centre.y, centre.z);
 }
 
 /**
  * The ribbon edge a Throwable's mesh sweeps: a dagger's from where its blade meets the handle out to its tip; a Spear's a short upright
- * edge at its butt, a rocket's a level one at its tail; a Fuma's across its width, level and square to its flight (`velocity`).
+ * edge at its butt, a rocket's a level one at its tail; a Fuma's across its width, and a card's a thin one through its middle, level and square to its flight (`velocity`).
  */
-function trailEdge(look: ThrowableLook, mesh: THREE.Object3D, velocity?: Vec3): { inner: Vec3; tip: Vec3 } {
+function trailEdge(look: DrawnLook, mesh: THREE.Object3D, velocity?: Vec3): { inner: Vec3; tip: Vec3 } {
   const at = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z).applyQuaternion(mesh.quaternion).add(mesh.position);
   if (look === 'spear') return { inner: at(0, -0.025, -SPEAR_BUTT), tip: at(0, 0.025, -SPEAR_BUTT) };
   if (look === 'rocket') return { inner: at(-0.045, 0, -0.18), tip: at(0.045, 0, -0.18) };
   if (look === 'hook') return { inner: at(-0.03, 0, 0), tip: at(0.03, 0, 0) };
-  if (look === 'fuma') {
+  if (look === 'fuma' || look === 'card') {
     const flat = velocity ? Math.hypot(velocity.x, velocity.z) : 0;
     const side = flat > 1e-6 ? { x: velocity!.z / flat, z: -velocity!.x / flat } : { x: 1, z: 0 };
-    const r = FUMA_REACH * 0.8;
+    const r = look === 'card' ? 0.022 : FUMA_REACH * 0.8;
     const p = mesh.position;
     return { inner: { x: p.x - side.x * r, y: p.y, z: p.z - side.z * r }, tip: { x: p.x + side.x * r, y: p.y, z: p.z + side.z * r } };
   }
   return { inner: mesh.position.clone(), tip: at(0, 0, BLADE) };
 }
 
-
-/** The edge a shot's thin ribbon is swept by: across its handle's end. */
-const shotEdge = (mesh: THREE.Object3D): { inner: Vec3; tip: Vec3 } => {
-  const at = (x: number) => new THREE.Vector3(x, 0, -HANDLE).applyQuaternion(mesh.quaternion).add(mesh.position);
-  return { inner: at(-0.022), tip: at(0.022) };
-};
-
 /** A Blocked dagger tumbling away under gravity until it lands (then it lies there for `STUCK_SECONDS`). */
 interface Deflected {
-  readonly look: ThrowableLook;
+  readonly look: DrawnLook;
   readonly mesh: THREE.Group;
   readonly trail: Ribbon;
   position: THREE.Vector3;
@@ -264,12 +242,12 @@ interface Deflected {
 
 /** A Throwable that ran out of Ticks in mid-air, falling on until it lodges (render-only). */
 interface Spent {
-  readonly look: ThrowableLook;
+  readonly look: DrawnLook;
   readonly mesh: THREE.Group;
   readonly trail: Ribbon;
   position: THREE.Vector3;
   velocity: THREE.Vector3;
-  /** Its spin (radians, as `fumaSpin` or `spinAngle`) and how fast it turns (radians per second). */
+  /** Its spin (radians, as `fumaSpin`, `cardSpin` or `spinAngle`) and how fast it turns (radians per second). */
   spin: number;
   spinRate: number;
   age: number;
@@ -292,7 +270,7 @@ export class DaggerViews {
   /** Who throws what: each kind's look, from the Tuning Data last drawn with (without it, every one is a dagger). */
   private tuning: TuningData | undefined;
   /** A Fuma's flight also keeps how it left the hand banked (`fumaTilt`), to level out from. */
-  private readonly flying = new Map<string, { look: ThrowableLook; mesh: THREE.Group; tilt?: FumaTilt; drawnAt?: Vec3 }>();
+  private readonly flying = new Map<string, { look: DrawnLook; mesh: THREE.Group; tilt?: FumaTilt; drawnAt?: Vec3 }>();
   /** What burns and sparks round a Fireworks Cannon and its rocket (none: nothing does). */
   fireworks: FireworkEffects | null = null;
   /** The Fighters whose cannon went off since the last draw: a burst at its muzzle, once it is placed. */
@@ -308,9 +286,9 @@ export class DaggerViews {
   /** Effect time, seconds, for the trails. */
   private clock = 0;
   /** Called when a Blocked dagger lands, with where, for its clatter. */
-  onClatter: ((point: Vec3) => void) | null = null;
+  onClatter: ((point: Vec3, look: DrawnLook) => void) | null = null;
   /** Called when a Throwable that ran out of Ticks lodges where it fell (render-only), with where and its look, for its sound and sparks. */
-  onLodge: ((point: Vec3, look: ThrowableLook) => void) | null = null;
+  onLodge: ((point: Vec3, look: DrawnLook) => void) | null = null;
   private readonly stuck: { mesh: THREE.Group; left: number }[] = [];
   private readonly spent: Spent[] = [];
   /** Daggers sticking out of a Fighter for as long as its Slow lasts (render-only, from `DaggerHit` and `slow`). */
@@ -318,8 +296,8 @@ export class DaggerViews {
   /** Spears in a Fighter for as long as it lies down (until it starts to rise), or dead (render-only, from a Spear's `DaggerHit`). */
   private readonly spears: { embed: SpearEmbed; mesh: THREE.Group }[] = [];
   /** The Throwable in each Fighter's hand, by Fighter index (made on first use and again for another look, hidden when it holds none). */
-  private readonly held: ({ look: ThrowableLook; mesh: THREE.Group; loaded?: THREE.Group } | undefined)[] = [];
-  /** The knives fanned out in each Fighter's hand (`heldShots`), as `held`. */
+  private readonly held: ({ look: DrawnLook; mesh: THREE.Group; loaded?: THREE.Group } | undefined)[] = [];
+  /** The cards fanned out in each Fighter's hand (`heldShots`), as `held`. */
   private readonly fans: THREE.Group[][] = [];
   /** The rope each Fighter has a hook on, and the hook in whom it caught, by Fighter index (made on first use, hidden when there is none). */
   private readonly ropes: ({ line: RopeLine; caught: THREE.Group } | undefined)[] = [];
@@ -372,7 +350,7 @@ export class DaggerViews {
       let flight = this.flying.get(k);
       if (!flight) {
         const held = look === 'fuma' ? this.heldNormals[d.owner] : undefined;
-        flight = { look, mesh: this.meshOf(look), ...(held && { tilt: fumaTilt(held, d.velocity) }) };
+        flight = { look, mesh: this.meshOf(look, d.shot), ...(held && { tilt: fumaTilt(held, d.velocity) }) };
         this.flying.set(k, flight);
         this.root.add(flight.mesh);
       }
@@ -384,8 +362,9 @@ export class DaggerViews {
       const v = was ? lerp(was.velocity, d.velocity, a) : d.velocity;
       if (look === 'dagger') {
         mesh.quaternion.setFromUnitVectors(FORWARD, new THREE.Vector3(d.velocity.x, d.velocity.y, d.velocity.z).normalize());
-        if (d.shot === undefined) mesh.quaternion.multiply(spin.setFromAxisAngle(SIDE, spinAngle(d.ticks, a - 1)));
-      } else if (look === 'spear' || look === 'hook' || look === 'rocket') orientAlong(mesh, v);
+        mesh.quaternion.multiply(spin.setFromAxisAngle(SIDE, spinAngle(d.ticks, a - 1)));
+      } else if (look === 'card') orientCard(mesh, v, cardSpin(d.ticks, a - 1));
+      else if (look === 'spear' || look === 'hook' || look === 'rocket') orientAlong(mesh, v);
       else {
         const tilt = flight.tilt;
         orientFuma(mesh, v, fumaSpin(d.ticks, a - 1), tilt && fumaFlightNormal(v, fumaFlightBank((d.ticks + a - 1) * TICK_SECONDS, tilt.bank), tilt));
@@ -401,11 +380,11 @@ export class DaggerViews {
       }
       let trail = this.trails.get(k);
       if (!trail) {
-        trail = new Ribbon(this.trailMaterial, d.shot === undefined ? TRAIL_STYLES[look] : SHOT_STYLE);
+        trail = new Ribbon(this.trailMaterial, TRAIL_STYLES[look]);
         this.trails.set(k, trail);
         this.root.add(trail.mesh);
       }
-      trail.update(d.shot === undefined ? trailEdge(look, mesh, v) : shotEdge(mesh), this.clock);
+      trail.update(trailEdge(look, mesh, v), this.clock);
     }
     for (const [k, { look, mesh }] of this.flying) {
       if (seen.has(k)) continue;
@@ -415,14 +394,14 @@ export class DaggerViews {
       if (was && trail && this.ranOut(was, curr)) {
         // Out of Ticks in mid-air: it falls on (its mesh and trail with it) until it lodges, rather than vanishing.
         this.trails.delete(k);
-        const rate = look === 'fuma' ? fumaSpin(1) : look === 'dagger' ? spinAngle(1) - spinAngle(0) : 0;
+        const rate = look === 'fuma' ? fumaSpin(1) : look === 'dagger' ? spinAngle(1) - spinAngle(0) : look === 'card' ? cardSpin(1) : 0;
         this.spent.push({
           look,
           mesh,
           trail,
           position: new THREE.Vector3(was.position.x, was.position.y, was.position.z),
           velocity: new THREE.Vector3(was.velocity.x, was.velocity.y, was.velocity.z),
-          spin: look === 'fuma' ? fumaSpin(was.ticks) : spinAngle(was.ticks),
+          spin: look === 'fuma' ? fumaSpin(was.ticks) : look === 'card' ? cardSpin(was.ticks) : spinAngle(was.ticks),
           spinRate: rate / TICK_SECONDS,
           age: 0,
         });
@@ -474,7 +453,8 @@ export class DaggerViews {
         const { centre, way } = whirledHook(pose, lerpAngle(g.facing, f.facing, alpha), f.action.kind === 'Throw' ? curr.tick - 1 - f.action.startTick : 0, alpha);
         orientAlong(mesh, way);
         mesh.position.set(centre.x, centre.y, centre.z);
-      } else if (look === 'rocket') this.shoulder(hand, pose, prev.fighters[i] ?? f, f, i, alpha, dt);
+      } else if (look === 'card') placeFanned(mesh, fannedCard(pose, 0, 1));
+      else if (look === 'rocket') this.shoulder(hand, pose, prev.fighters[i] ?? f, f, i, alpha, dt);
       else {
         const { centre, toward, normal } = heldFuma(pose);
         // Spinning up in the hand through the Wind-up, so its opponent sees the whirl coming.
@@ -586,6 +566,7 @@ export class DaggerViews {
         f.mesh.quaternion.setFromUnitVectors(FORWARD, f.velocity.clone().normalize());
         f.mesh.quaternion.multiply(spin.setFromAxisAngle(SIDE, f.spin));
       } else if (f.look === 'spear' || f.look === 'hook') orientAlong(f.mesh, v);
+      else if (f.look === 'card') orientCard(f.mesh, v, f.spin);
       else orientFuma(f.mesh, v, f.spin);
       placeAt(f.look, f.mesh, next);
       f.trail.update(trailEdge(f.look, f.mesh, v), this.clock);
@@ -605,7 +586,7 @@ export class DaggerViews {
   }
 
   /** The look of a Throwable of `kind` (absent: a dagger). */
-  private lookOf(kind: string | undefined): ThrowableLook {
+  private lookOf(kind: string | undefined): DrawnLook {
     const look = kind === undefined || !this.tuning ? 'dagger' : projectileTuning(this.tuning, kind).look;
     return look === 'crescent' ? 'dagger' : look;
   }
@@ -614,7 +595,9 @@ export class DaggerViews {
     return kind !== undefined && this.tuning !== undefined && projectileTuning(this.tuning, kind).arc !== undefined;
   }
 
-  private meshOf(look: ThrowableLook): THREE.Group {
+  /** (`card`: which one of the hand it is, for a card.) */
+  private meshOf(look: DrawnLook, card = 0): THREE.Group {
+    if (look === 'card') return cardMesh(card, this.materials.fittings);
     return throwableMesh(look, this.materials);
   }
 
@@ -679,7 +662,7 @@ export class DaggerViews {
     return { position, quaternion: new THREE.Quaternion().setFromUnitVectors(FORWARD, way) };
   }
 
-  /** Shows `n` knives fanned out in the hand of Fighter `i`. */
+  /** Shows `n` cards fanned out in the hand of Fighter `i`. */
   private fan(i: number, pose: SkeletonPose | undefined, n: number): void {
     const fan = (this.fans[i] ??= []);
     fan.forEach((mesh, k) => (mesh.visible = k < n));
@@ -687,20 +670,18 @@ export class DaggerViews {
     for (let k = 0; k < n; k++) {
       let mesh = fan[k];
       if (!mesh) {
-        mesh = fan[k] = this.meshOf('dagger');
+        mesh = fan[k] = this.meshOf('card', k);
         this.root.add(mesh);
       }
-      const { origin, tip } = fannedKnife(pose, k, n);
-      mesh.position.set(origin.x, origin.y, origin.z);
-      mesh.quaternion.setFromUnitVectors(FORWARD, new THREE.Vector3(tip.x, tip.y, tip.z));
+      placeFanned(mesh, fannedCard(pose, k, n));
     }
   }
 
-  /** A Throwable of `look` Hit `defender` at `point`, flying `incoming`: a dagger stays in it while the Slow lasts, a Spear while it is down; a Fuma cuts on through (a hook: `drawRopes`). */
-  private hit(look: ThrowableLook, defender: number, point: Vec3, incoming: Vec3, curr: SimState): void {
+  /** A Throwable of `look` Hit `defender` at `point`, flying `incoming`: a dagger or a card stays in it while the Slow lasts, a Spear while it is down; a Fuma cuts on through (a hook: `drawRopes`). */
+  private hit(look: DrawnLook, defender: number, point: Vec3, incoming: Vec3, curr: SimState): void {
     const fighter = curr.fighters[defender];
     if (!fighter) return;
-    if (look === 'dagger') return this.embed(embedAt(defender, point, fighter));
+    if (look === 'dagger' || look === 'card') return this.embed(embedAt(defender, point, fighter), this.meshOf(look, cardAt(point)));
     if (look !== 'spear' || !this.tuning) return;
     // Placed on the body as the Simulation posed it on the Tick of the Hit, so every frame drawing that Tick places it alike.
     const frame = bodyFrame(fighterPose(fighter, this.tuning));
@@ -709,9 +690,9 @@ export class DaggerViews {
     this.spears.push({ embed: spearEmbed(defender, point, incoming, frame), mesh });
   }
 
-  private deflect(look: ThrowableLook, point: Vec3, incoming: Vec3, random: () => number): void {
+  private deflect(look: DrawnLook, point: Vec3, incoming: Vec3, random: () => number): void {
     if (look === 'rocket') return;
-    const mesh = this.meshOf(look);
+    const mesh = this.meshOf(look, cardAt(point));
     const velocity = deflectVelocity(incoming, random);
     const axis = new THREE.Vector3(random() - 0.5, random() - 0.5, random() - 0.5);
     if (axis.lengthSq() < 1e-6) axis.set(1, 0, 0);
@@ -759,12 +740,12 @@ export class DaggerViews {
         if (lying.lengthSq() < 1e-6) lying.set(1, 0, 0);
         if (f.look === 'fuma') orientFuma(f.mesh, lying, 0);
         else f.mesh.quaternion.setFromUnitVectors(FORWARD, lying.normalize());
-        placeAt(f.look, f.mesh, { x: next.x, y: ground.y + (f.look === 'dagger' ? 0.015 : 0.025), z: next.z });
+        placeAt(f.look, f.mesh, { x: next.x, y: ground.y + (f.look === 'dagger' || f.look === 'card' ? 0.015 : 0.025), z: next.z });
         f.trail.update(null, this.clock);
         this.stuck.push({ mesh: f.mesh, left: STUCK_SECONDS });
         this.fading.push(f.trail);
         this.deflected.splice(i, 1);
-        this.onClatter?.({ x: next.x, y: ground.y, z: next.z });
+        this.onClatter?.({ x: next.x, y: ground.y, z: next.z }, f.look);
         continue;
       }
       f.position.copy(next);
@@ -785,14 +766,18 @@ export class DaggerViews {
     trail.dispose();
   }
 
-  private plant(look: ThrowableLook, point: Vec3, direction: Vec3): void {
+  private plant(look: DrawnLook, point: Vec3, direction: Vec3): void {
     if (look === 'rocket') return;
-    const mesh = this.meshOf(look);
+    const mesh = this.meshOf(look, cardAt(point));
     const dir = new THREE.Vector3(direction.x, direction.y, direction.z).normalize();
     if (look === 'dagger') {
       // Its tip is in the surface: back the mesh off so only the handle and some blade show.
       mesh.position.set(point.x, point.y, point.z).addScaledVector(dir, BLADE * 0.4);
       mesh.quaternion.setFromUnitVectors(FORWARD, dir);
+    } else if (look === 'card') {
+      // Its top edge cut in, most of it standing out, aslant.
+      mesh.position.set(point.x, point.y, point.z).addScaledVector(dir, -CARD_LENGTH * 0.3);
+      orientCard(mesh, dir, 0);
     } else {
       // A Spear's head, or a Fuma's leading blade, is driven in; the rest stands out along its flight.
       if (look === 'spear' || look === 'hook') orientAlong(mesh, dir);
@@ -804,8 +789,7 @@ export class DaggerViews {
     this.stuck.push({ mesh, left: look === 'fuma' ? FUMA_STUCK_SECONDS : STUCK_SECONDS });
   }
 
-  private embed(embed: Embed): void {
-    const mesh = this.meshOf('dagger');
+  private embed(embed: Embed, mesh: THREE.Group): void {
     this.root.add(mesh);
     this.embedded.push({ embed, mesh });
   }

@@ -11,13 +11,13 @@ import { castOf, castTimings, effectOn, spinSign, TICK_SECONDS, whirlwindTimings
 import { projectileTuning, type SpecialTuning, type TuningData } from '../tuning';
 import type { ShapePool, Spark, SparkPool } from './burstPool';
 import { reducedMotion } from './cameraShake';
-import { DASH_COLOUR, effectColour, HOOK_COLOUR, KNIFE_COLOUR, PRIMED_COLOUR, QUAKE_COLOUR, SUPLEX_COLOUR, WAVE_COLOUR, WHIRL_COLOUR } from './effectColours';
+import { DASH_COLOUR, effectColour, HOOK_COLOUR, CARD_COLOUR, PRIMED_COLOUR, QUAKE_COLOUR, SUPLEX_COLOUR, WAVE_COLOUR, WHIRL_COLOUR } from './effectColours';
 import type { DrawnPose } from './fighterView';
 import { GLOW_ORDER } from './motes';
 
 /**
  * One moment of a Special. `unleash`: it comes on or lets go, at its Fighter (`fighter`). `armed`: a hold is ready. `launch`: something leaves along `way` (a wave, a dash, a body).
- * `fan`: knives leave along `way`. `quake`: the ground is shaken, `radius` m round. `strike`: a blow of it lands. `grab`: a body is caught. `slam`: one comes down.
+ * `fan`: cards leave along `way`. `quake`: the ground is shaken, `radius` m round. `strike`: a blow of it lands. `grab`: a body is caught. `slam`: one comes down.
  */
 export interface SpecialMoment {
   readonly what: 'unleash' | 'armed' | 'launch' | 'fan' | 'quake' | 'strike' | 'grab' | 'slam';
@@ -45,7 +45,7 @@ export function specialColour(special: SpecialTuning | undefined): number {
     case 'effect':
       return effectColour(special);
     case 'cast':
-      return special.dash ? DASH_COLOUR : special.shock ? QUAKE_COLOUR : KNIFE_COLOUR;
+      return special.dash ? DASH_COLOUR : special.shock ? QUAKE_COLOUR : CARD_COLOUR;
     case 'hold':
       return special.by === 'weapon' ? HOOK_COLOUR : SUPLEX_COLOUR;
     default:
@@ -104,7 +104,7 @@ export function specialMoments(duel: Pick<SimState, 'events' | 'fighters'>, tuni
         break;
       }
       case 'DaggerThrown':
-        if (e.shots !== undefined) by(e.thrower, (f) => ({ what: 'fan', at: { ...waist(f), y: waist(f).y + 0.35 }, colour: KNIFE_COLOUR, power: 1, way: ahead(f) }));
+        if (e.shots !== undefined) by(e.thrower, (f) => ({ what: 'fan', at: { ...waist(f), y: waist(f).y + 0.35 }, colour: CARD_COLOUR, power: 1, way: ahead(f) }));
         break;
       case 'Shockwave': {
         const special = named(e.name);
@@ -126,7 +126,7 @@ export function specialMoments(duel: Pick<SimState, 'events' | 'fighters'>, tuni
       case 'SoldierHit': {
         if (e.damage <= 0 || e.kind === undefined || !Object.hasOwn(tuning.projectiles, e.kind)) break;
         const wave = projectileTuning(tuning, e.kind).arc !== undefined;
-        strike(e.point, wave ? WAVE_COLOUR : KNIFE_COLOUR, wave ? 1.4 : 0.7, e.thrower, e.type === 'DaggerHit' ? e.defender : undefined, e.travel);
+        strike(e.point, wave ? WAVE_COLOUR : CARD_COLOUR, wave ? 1.4 : 0.7, e.thrower, e.type === 'DaggerHit' ? e.defender : undefined, e.travel);
         break;
       }
       case 'Grab':
@@ -166,6 +166,8 @@ const somewhere = (): Vec3 => {
   const r = Math.sqrt(1 - y * y);
   return { x: r * Math.cos(a), y, z: r * Math.sin(a) };
 };
+/** The red in a spray of cards. */
+const HEARTS = 0xff3040;
 const DUST = [0xcdbb9c, 0xb8aa92, 0xa89f90] as const;
 const EMBERS = [0xffe08a, 0xffa030, 0xff5a14] as const;
 const pick = <T>(xs: readonly T[]): T => xs[Math.floor(Math.random() * xs.length)]!;
@@ -405,7 +407,7 @@ export class SpecialBursts {
     for (let k = 0; k < 22; k++) this.sparks.add({ look: 'smoke', at: ground, v: { x: -way.x * between(0.5, 5) + between(-1.6, 1.6), y: between(0.2, 1.4), z: -way.z * between(0.5, 5) + between(-1.6, 1.6) }, colour: pick(DUST), life: between(0.4, 0.9), size: between(0.35, 0.8), drag: 3.5 });
   }
 
-  /** Knives leave the hand: a cone of cold light, and an arc of it across. */
+  /** Cards leave the hand: a cone of ivory light with the red of their hearts in it, and an arc of it across. */
   private fan(at: Vec3, way: Vec3, colour: number, own: boolean, near: boolean): void {
     const hand = along(at, way, 0.45);
     if (!own) this.shapes.add({ look: 'star', at: hand, colour, life: 0.22, from: 1, to: 2.8 });
@@ -415,7 +417,7 @@ export class SpecialBursts {
       const turn = between(-0.62, 0.62);
       const speed = between(5, 19);
       const [c, s] = [Math.cos(turn), Math.sin(turn)];
-      return { v: { x: (way.x * c + way.z * s) * speed, y: between(-0.7, 1.6), z: (way.z * c - way.x * s) * speed }, colour: Math.random() < 0.4 ? 0xffffff : colour, life: between(0.2, 0.5), tail: 0.06, size: 0.055, drag: 4 };
+      return { v: { x: (way.x * c + way.z * s) * speed, y: between(-0.7, 1.6), z: (way.z * c - way.x * s) * speed }, colour: pick([0xffffff, 0xffffff, colour, colour, HEARTS]), life: between(0.2, 0.5), tail: 0.06, size: 0.055, drag: 4 };
     });
   }
 

@@ -4,7 +4,7 @@
  * - a `shock` (an Earthshaker) warns while it is wound up: a ring on the ground exactly as wide as it will fell, closed by the light that runs in to its
  *   wielder as the moment nears, and grit rising. At its moment a wave of light and dust runs out along the ground to that ring and no further, over
  *   cracks that stay a while, and stones jump. Both follow the ground as the shock itself does (`shockRay`): behind a Wall or over a ledge there is none.
- * - `shots` (a Fan of Knives) glint in the hand, fanned out, until they leave it, before each round (`daggerView.ts` draws the knives), each with a streak of cold light behind it.
+ * - `shots` (a Royal Flush) glint in the hand, fanned out, until they leave it, before each round (`daggerView.ts` draws the cards), each with a streak of ivory light behind it.
  * - a `dash` (a Flèche) heats its Weapon up as it is wound up and runs sparks out along the ground it will cross, then leaves a streak of light where it passed.
  * - a hold with a tell (a Hook and Fling's `chargeSeconds`) lights its Weapon up in venom green as it is wound up, flares, and burns until it reaches out.
  * - a Grappling Hook held back (`tether.chargeSeconds`; not a cast, but lit as a hold's tell is) gathers fire as it is whirled, flares as no Block can stop it any more, burns on, and trails fire as it flies.
@@ -15,7 +15,7 @@
 import * as THREE from 'three';
 import { castOf, castTimings, dashOf, groundBelow, hookCharge, secondsToTicks, tetherOf, holdOf, holdTimings, shockRay, slamWaits, TICK_SECONDS, type FighterState, type SimState, type Vec3 } from '../sim';
 import type { ArenaGeometry, CastShock, TuningData } from '../tuning';
-import { DASH_COLOUR, FIRE_COLOUR, HOOK_COLOUR, KNIFE_COLOUR, QUAKE_COLOUR } from './effectColours';
+import { DASH_COLOUR, FIRE_COLOUR, HOOK_COLOUR, CARD_COLOUR, QUAKE_COLOUR } from './effectColours';
 import { GLOW_ORDER, LIGHT_OVER, scatter, type Mote } from './motes';
 import { chargedBlade, litPath } from './waveView';
 import type { DrawnPose } from './fighterView';
@@ -40,7 +40,7 @@ const FULL_RADIUS = 4;
 const GRAVITY = 9.8;
 
 const rgb = (colour: number): [number, number, number] => [((colour >> 16) & 255) / 255, ((colour >> 8) & 255) / 255, (colour & 255) / 255];
-const KNIFE = rgb(KNIFE_COLOUR);
+const CARD = rgb(CARD_COLOUR);
 const VENOM = rgb(HOOK_COLOUR);
 const FIRE = rgb(FIRE_COLOUR);
 const DASH = rgb(DASH_COLOUR);
@@ -155,7 +155,7 @@ export function gathering(at: Vec3, head: Vec3, u: number, seconds: number): Mot
   return out;
 }
 
-/** The streak of cold light behind one knife at `at`, flying at `velocity`, `ticks` after it left the hand. */
+/** The streak of ivory light behind one card at `at`, flying at `velocity`, `ticks` after it left the hand. */
 export function streak(at: Vec3, velocity: Vec3, ticks: number): Mote[] {
   const N = 44;
   const long = Math.min(2.2, Math.hypot(velocity.x, velocity.y, velocity.z) * ticks * TICK_SECONDS);
@@ -164,7 +164,7 @@ export function streak(at: Vec3, velocity: Vec3, ticks: number): Mote[] {
     const back = (k / N) * long;
     return {
       at: { x: at.x - (velocity.x / speed) * back, y: at.y - (velocity.y / speed) * back, z: at.z - (velocity.z / speed) * back },
-      colour: KNIFE,
+      colour: CARD,
       size: (k === 0 ? 0.17 : 0.1) * (1 - 0.6 * (k / N)),
       alpha: 0.85 * (1 - k / N) ** 1.3,
       core: 0.25,
