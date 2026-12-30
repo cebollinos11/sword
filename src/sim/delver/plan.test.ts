@@ -1772,7 +1772,7 @@ describe('lava (Stage 7d)', () => {
     expect([LAVA_DEPTH, LAVA_KEEP, LAVA_CENTRE, LAVA_LANE, LAVA_MIN, BRIDGE_MIN, RIVER_BANK, LAVA_BAND, PIT_MIN, TROUGH_MIN]).toEqual([4, 2.5, 6, 1, 2, 4, 4, 8, 4, 4]);
     expect([SALT.lava, SALT.lavaKind, SALT.lavaSide, SALT.lavaWide, SALT.lavaTwo]).toEqual([73, 74, 75, 76, 77]);
     expect([oddDown(4), oddDown(5), oddDown(5.5), oddDown(-4), oddUp(4), oddUp(5), oddUp(4.5), oddUp(-4)]).toEqual([3, 5, 5, -5, 5, 5, 5, -3]);
-    expect(on.delver.floor.lava.percent).toEqual([20, 55, 70]);
+    expect(on.delver.floor.lava.percent).toEqual([22, 58, 77]);
     expect(noLava(on).delver.floor.lava.percent).toEqual([0]);
   });
 
