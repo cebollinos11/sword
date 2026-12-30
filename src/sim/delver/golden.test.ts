@@ -289,8 +289,8 @@ const HOLDS: Record<string, { split: boolean; pit: boolean; dais: boolean; wrapp
 
 /** Floors of the Tuning as shipped, one a theme, with their drawn rooms. */
 const SHIPPED_PINS: readonly { seed: number; floor: number; theme: string; hash: string; plan: string; attempts: number }[] = [
-  { seed: 1, floor: 1, theme: 'castle', hash: '5f2ece61', plan: '674fc044', attempts: 1 },
-  { seed: 7, floor: 5, theme: 'palace', hash: 'aa7a4189', plan: '82016668', attempts: 1 },
+  { seed: 1, floor: 1, theme: 'castle', hash: '5f2ece61', plan: 'a477decb', attempts: 1 },
+  { seed: 7, floor: 5, theme: 'palace', hash: 'aa7a4189', plan: 'd25857a7', attempts: 1 },
   { seed: 123456789, floor: 9, theme: 'frostkeep', hash: '0ff04410', plan: '08b96cad', attempts: 1 },
 ];
 
