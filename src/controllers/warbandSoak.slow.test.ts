@@ -3246,7 +3246,8 @@ describe("levelled Floors", { timeout: 60 * 60_000 }, () => {
       const run = `gen:greybox:${n}`;
       const plan = planOfRun(tuning, run);
       const post = plan.markers.posts.findIndex(
-        (p) => plan.halls[p.hall]!.gallery?.y === p.y,
+        // A vast hall's extra guard may stand on another Deck than the one walked to.
+        (p) => !p.extra && plan.halls[p.hall]!.gallery?.y === p.y,
       );
       if (post < 0) continue;
       const lay = layOf(tuning, floorArenaName(runSeed(run), 1));

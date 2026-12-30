@@ -162,9 +162,9 @@ function deal(k: number, wantNav: boolean): Dealt {
             if (!g || (h.lava?.kind === 'trough' && h.lava.walls.includes(g.side))) continue;
             decks++;
             const deck = groundOf(built.battle, built.field, (g.deck.x0 + g.deck.x1) / 2, (g.deck.z0 + g.deck.z1) / 2, g.y);
-            // The floor the gallery stands on: the Hall's, or the rim of its pit (a huge hall's balcony round one, `base`).
-            const floorId = new RegExp(g.base === undefined || g.base === h.y ? `^WALK_${h.id}_` : `^WALK_${h.id}-rim\\d+_`);
-            const onFloor = (j: number) => floorId.test(built.field.arena.walk[j]!.id) && !built.field.arena.walk[j]!.roof;
+            // Round a pit (docs/plans/delver-big-rooms.md) the floor before it is the pit's rim.
+            const before = g.base === undefined ? `WALK_${h.id}_` : `WALK_${h.id}-rim`;
+            const onFloor = (j: number) => built.field.arena.walk[j]!.id.startsWith(before) && !built.field.arena.walk[j]!.roof;
             if (jumps.some((l) => l.shortcut && l.to === deck && onFloor(l.from))) decksLinked++;
           }
           // Every jump Link is a shortcut rising at most SHORTCUT_RISE (from its surface's height at takeoff to where it lands), none takes off from a 4 m pit's floor, and each is counted by what it lands on.
@@ -569,8 +569,12 @@ describe('the Floor generator soak', () => {
     expect(lavaAll.filter((h) => h.kind === 'Boss').length, 'no lava in a Boss Hall').toBeGreaterThan(0);
     expect(lavaAll.filter((h) => h.kind === 'Stairs').length, 'no lava in a Stairs Hall').toBeGreaterThan(0);
     expect(lavaAll.filter((h) => h.great).length, 'no lava in a great hall').toBeGreaterThan(0);
-    // 4 %, not 5: the pits, the rarest, are 4.7 % here (the drawn rooms' lava counts in the whole), give or take half a point by the seeds.
-    for (const k of LAVA_KINDS) expect(lavaAll.filter((h) => h.lava!.kind === k).length / lavaAll.length, `${k} under 4 % of the lava Halls`).toBeGreaterThanOrEqual(0.04);
+    // 4 %, and 3 for the pits, the rarest: 3.8 % here, give or take half a point by the seeds. The vast halls with a gallery and a pit (docs/plans/delver-big-rooms.md) took
+    // them from 3.66 to 3.49 % of all lava over 27,000 Floors.
+    for (const k of LAVA_KINDS) {
+      const least = k === 'pit' ? 0.03 : 0.04;
+      expect(lavaAll.filter((h) => h.lava!.kind === k).length / lavaAll.length, `${k} under ${100 * least} % of the lava Halls`).toBeGreaterThanOrEqual(least);
+    }
     expect(nav.reduce((n, x) => n + x.ontoLava, 0), 'a Link onto or from lava').toBe(0);
     expect(nav.reduce((n, x) => n + x.nearLava, 0), 'a jump Link that takes off or lands near lava or passes over it').toBe(0);
     // Stage 7f: each kind on every tier, the cases the Design asks for, and about 1 Hall in 10 on every tier.
