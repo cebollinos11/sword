@@ -280,6 +280,13 @@ const wheelsOn = (action: Action): boolean => action.kind === 'Attack' || action
 const carriesRun = (f: FighterState): boolean => f.rage !== undefined;
 
 /**
+ * The share (0..1] of its walk with which `f`, Jumping this Tick, takes off at its drawn walk speed: under 1 for a Player's Fighter running faster
+ * than that (`carriesRun`). For an AI that drives one (the autopilots), whose jump Links and safety checks reckon every Jump at that speed.
+ */
+export const drawnTakeOffShare = (f: FighterState, tuning: TuningData): number =>
+  carriesRun(f) ? Math.min(1, 1 / (walkSpeedOf(f) * (1 + (tuning.fighter.sheathedWalkFactor - 1) * sheathedPace(f, tuning)))) : 1;
+
+/**
  * An airborne Fighter's flight this Tick (`flyBody`): it steers toward where its Intent walks, at its walk speed
  * (slowed by a dagger Hit), unless it is locked. A dash made in a Jump goes its way over the ground as it falls, and leaves the Jump's own speed as it was. `action` is the Action it has after this Tick (a Backflip or a Cartwheel flies from its take-off on). A Whirlwind's Spin neither steers nor slows in the air: its flight carries what it took off with.
  */

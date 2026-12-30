@@ -1067,6 +1067,27 @@ describe('AI Controller: follows onto every held-Jump spot', { timeout: 120_000 
   });
 });
 
+describe("AI Controller: driving a Player's Fighter (an autopilot)", { timeout: 120_000 }, () => {
+  // A Player's Jump carries its Sheathed run (ADR 0017), farther than the AI's jump Links reckon: it must take off at the drawn pace.
+  it('Sheathed, it follows onto every held-Jump spot without dying', () => {
+    for (const s of JUMP_SPOTS) {
+      const arena = repo.arenas[s.arena]!;
+      const y = groundBelow(arena, s.x, s.z, s.y + repo.fall.stepUp)!.y;
+      const lands = jumpArc(arena, repo, { at: { x: s.x, z: s.z }, y, heading: s.move, holdTicks: s.hold }).lands!;
+      const lid = groundBelow(arena, lands.x, lands.z, lands.y + 1e-6)!.surface;
+      const start = { x: s.x - s.move.x * 0.8, z: s.z - s.move.z * 0.8 };
+      const placed = createInitialState(repo, 1, [{ position: start, y, facing: 0 }, { position: lands, y: lands.y, facing: Math.PI }], [], [0, 1], s.arena);
+      const initial = { ...placed, fighters: placed.fighters.map((f, i) => (i === 0 ? { ...f, sheathed: true as const, rage: { points: 0 } } : f)) };
+      const run = runControllers(repo, initial, [createAiController(repo, 'Hard'), scriptedController(wait(1))], TICK_RATE * 10);
+      expect(run.states.every((st) => !st.fighters[0]!.death), `${s.arena} ${s.spot}: it died`).toBe(true);
+      expect(run.states.some((st) => {
+        const f = st.fighters[0]!;
+        return !f.air && groundBelow(arena, f.position.x, f.position.z, f.y + 1e-6)?.surface === lid;
+      }), `${s.arena} ${s.spot}: it never got there`).toBe(true);
+    }
+  });
+});
+
 describe('AI Controller: every Jump it makes is checked', { timeout: 120_000 }, () => {
   /** A floor and a ledge `h` high (x -3..3, z -3..1), walled up to its top; a Hard AI (jumpy) on the ledge, the enemy waiting on the floor in front of it. Its first Jump, and what came of it. */
   function leapDown(h: number, seed: number, enemyZ = 3.2) {

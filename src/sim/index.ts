@@ -108,7 +108,7 @@ export {
 export { corners, DROP_DAMAGE_LIMIT, findPath, JUMP_HOLDS, JUMP_RUNUP, navMesh, navPolygon, roundWalls, steer, type DropLink, type JumpLink, type NavLink, type NavMesh, type NavPoint, type PathOptions, type WalkLink } from './nav';
 export type { RngState } from './rng';
 export { createRng, nextFloat } from './rng';
-export { CENTRE_PLACEMENT, createInitialState, defaultTeam, duelPlacements, standingFighter, step, teamPlacements } from './step';
+export { CENTRE_PLACEMENT, createInitialState, defaultTeam, drawnTakeOffShare, duelPlacements, standingFighter, step, teamPlacements } from './step';
 export { cartwheelFlightTicks, ticksToLand } from './air';
 export {
   attackMotionName,
