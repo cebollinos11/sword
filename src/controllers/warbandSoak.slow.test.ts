@@ -3216,9 +3216,29 @@ describe("levelled Floors", { timeout: 60 * 60_000 }, () => {
 
   it("balcony promotion: a Deck post's guard stands on the Deck; the Player walks to the Hall floor in front of it and a Soldier standing on the Deck is promoted", () => {
     const tuning = scenarioTuning(100, 0);
+    /**
+     * The Hall floor 3 m in front of the Deck's front edge, opposite the post: in front of the part of the Deck the post stands on, for a wrapped Deck
+     * runs along two or three walls and the middle of its first part can be 25 m from a guard on another.
+     */
+    const inFront = (
+      g: DelverGallery,
+      p: { readonly x: number; readonly z: number },
+    ): { x: number; z: number } | null => {
+      const parts = [
+        { side: g.side, deck: g.deck },
+        ...(g.wrap?.walls.map((side, i) => ({ side, deck: g.wrap!.decks[i]! })) ?? []),
+      ];
+      const part = parts.find(
+        ({ deck: r }) => p.x >= r.x0 && p.x <= r.x1 && p.z >= r.z0 && p.z <= r.z1,
+      );
+      if (!part) return null;
+      const d = deckFront({ ...g, ...part });
+      return pointAt(d.along, p[d.along], d.edge + d.front * 3);
+    };
     let found: {
       run: string;
       post: number;
+      to: { x: number; z: number };
       start: { x: number; z: number };
       lay: Lay;
     } | null = null;
@@ -3232,6 +3252,16 @@ describe("levelled Floors", { timeout: 60 * 60_000 }, () => {
       const lay = layOf(tuning, floorArenaName(runSeed(run), 1));
       const p = plan.markers.posts[post]!;
       const hall = plan.halls[p.hall]!;
+      const to = inFront(hall.gallery!, p);
+      const under = to
+        ? groundOf(lay.tuning.battle, lay.map.field, to.x, to.z, hall.y)
+        : -1;
+      if (
+        !to ||
+        !lay.floor.has(under) ||
+        clearanceAt(lay.map.fields, to.x, to.z, under) < 0.5
+      )
+        continue;
       // The start: on the Hall's floor, in sight of the post, `promote` + 0.5 to + 2.5 m (flat) from every Soldier of its guard as dealt, so that it is seen
       // (and chased) before it is within the Bubble, and a little walking toward the Deck brings it in. The Soldiers are on the Deck: they have to drop to chase.
       const crowd0 = scenario(
@@ -3265,7 +3295,7 @@ describe("levelled Floors", { timeout: 60 * 60_000 }, () => {
           spots.push({ x, z, d: Math.abs(d - (promote + 1.5)) });
         }
       spots.sort((a, b) => a.d - b.d || a.x - b.x || a.z - b.z);
-      if (spots[0]) found = { run, post, start: spots[0], lay };
+      if (spots[0]) found = { run, post, start: spots[0], to, lay };
     }
     if (!found)
       throw new Error(
@@ -3276,9 +3306,7 @@ describe("levelled Floors", { timeout: 60 * 60_000 }, () => {
     const k = p.hall;
     const hall = lay.plan.halls[k]!;
     const g = hall.gallery!;
-    const d = deckFront(g);
-    // The Hall floor 3 m in front of the Deck's front edge, opposite the Deck's middle.
-    const to = { ...pointAt(d.along, d.mid, d.edge + d.front * 3), y: hall.y };
+    const to = { ...found.to, y: hall.y };
     const lineup: Lineup = partyLineup([]);
     const walker = createAiController(tuning, "Hard");
     const player: Controller = {
