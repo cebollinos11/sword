@@ -282,6 +282,8 @@ Result (the why is in ADR 0039):
   the press beats the hands. A Kick stops one that walks in; one that stands is only Shoved, and reaches on.
 - **Who:** the nearest enemy within the arc, on the same level, with no Wall or shut Door between. Not teammates, nor whoever is crouched under it, in a Bind or in a hold (this plan first let a hold break a Bind). One that
   swings, casts, reaches out or is Staggered can be caught, which ends what it did. So can one knocked down, in any phase of it: a throw still in the air is then the new Holder's (its first Landing never comes), and a Grappling Hook's rope lets go. Soldiers in the Crowd cannot. Two that reach for each other on the same Ticks both miss, and one that two reach for goes to the nearer.
+- **In a Jump** (2026-12-30; only from the ground until then): a hold begins as any Special does. The Holder flies on through the catch, the lift and the throw, its victim with it, and reaches a body's
+  height down as well as up. The throw's fall counts from the ground the Jump left. One that walked off a ledge still catches nobody, and drops whom it holds.
 - **What keeps its feet:** Poise left (spent as by a Heavy Blow; one that this breaks is lifted), a Buckler Rim by its chance, an Aegis always. Each is a miss for the Holder: Recovery, and no more Rage than its start cost.
 - **The Holder:** turns and walks at `walk` while it reaches and carries, stands for the rest. The Suplex walks at 0.35 of a bare-handed run, a bit under a drawn walk (0.6 would have outrun a Fighter with its Weapon out). Q again, or
   attack, throws at once. Nothing else does anything.

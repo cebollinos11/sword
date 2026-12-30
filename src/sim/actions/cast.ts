@@ -4,7 +4,7 @@
  * (`shock`, `src/sim/shock.ts`), its projectiles leave the off hand (`shots`, `launchShots`), or both. Shots in several `rounds` go on leaving through the Recovery, and
  * what breaks the cast off stops those still to come. What a cast does is all in its data, so any Weapon can have any.
  *
- * One with a `dash` (the Flèche) spends its Release running its wielder straight ahead, its facing held (`dashOf`, `src/sim/dash.ts`): only from the ground.
+ * One with a `dash` (the Flèche) spends its Release running its wielder straight ahead, its facing held (`dashOf`, `src/sim/dash.ts`): on the ground, or falling as it goes in a Jump (`fly`, `step.ts`).
  *
  * It starts from where a Whirlwind does: Idle, or the Fall of a Jump. One with a shock slams as
  * its Fighter lands (`slamTick`): in the air the Weapon stays raised until the ground is near, and it comes down on it; landing sooner than it is raised, the Wind-up just
@@ -84,8 +84,6 @@ export const startCast: ActionStarter = (f, intent, ctx) => {
   if (intent.special !== true || f.specialHeld || (f.sheathed && ctx.tuning.specials.unarmed === undefined)) return null;
   const special = specialOf(f, ctx.tuning);
   if (special?.kind !== 'cast' || !hasRageFor(f, ctx.tuning)) return null;
-  // A dash sets off from the ground.
-  if (special.dash && f.air) return null;
   const { name, motion } = special;
   ctx.emit({ type: 'CastPhase', fighter: ctx.fighter, name, phase: 'Wind-up' });
   return { action: { kind: 'Cast', phase: 'Wind-up', name, ...(special.shots && intent.sight && { sight: intent.sight }) }, motion: { name: motion, tick: 0 } };
