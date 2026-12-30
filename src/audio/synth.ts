@@ -1074,10 +1074,13 @@ export class WebAudioPlayer implements SoundPlayer {
     }
   }
 
-  /** Knives fanned out in the hand: a run of little clicks of steel, quick and rising. */
+  /** Cards fanned out in the hand: a riffle of stiff paper, quick and rising. */
   private fanOut(): void {
-    const out = this.bus(0.15, 0.7);
-    for (let k = 0; k < 5; k++) this.ring(out, { base: 2300 + 260 * k, partials: STEEL.slice(0, 2), at: 0.035 * k, peak: 0.1, decay: 0.12 });
+    const out = this.bus(0.12, 1);
+    for (let k = 0; k < 9; k++) {
+      this.hiss(out, { filter: 'bandpass', freq: (1900 + 230 * k) * vary(0.06), q: 1.6, at: 0.022 * k, dur: 0.018, peak: 0.55, attack: 0.001 });
+      this.tone(out, { type: 'triangle', freq: 420 + 45 * k, to: 260, at: 0.022 * k, dur: 0.02, peak: 0.12, attack: 0.001 });
+    }
   }
 
   /** A blade drawn back for a dash: thin steel singing up to a held note, over a breath drawn in. */
@@ -1101,18 +1104,17 @@ export class WebAudioPlayer implements SoundPlayer {
     this.ring(out, { base: 2300 * p, partials: STEEL.slice(0, 2), peak: 0.1, decay: 0.4 });
   }
 
-  /** `n` knives leaving the hand at once: one hard slash of air, each knife singing off a hair after the last. */
+  /** `n` cards leaving the hand at once: one hard slash of air, each card snapped off a hair after the last and fluttering away. */
   private throwFan(n: number): void {
     this.layer('swing', 1.2, { variant: 2, rate: 1.25, wet: 0.25 });
     this.layer('swing', 1, { variant: 1, rate: 1, at: 0.03, wet: 0.25 });
-    this.layer('clang', 0.45, { rate: 1.7, wet: 0.3 });
     this.thump(this.bus(0.15, 0.6), 170, 55, 0.24);
     const out = this.bus(0.15, 1.5);
     const p = vary(0.05);
     this.hiss(out, { filter: 'bandpass', freq: 1400 * p, to: 6200 * p, q: 1.6, dur: 0.2, peak: 0.95, attack: 0.02 });
     for (let k = 0; k < n; k++) {
-      this.hiss(out, { filter: 'bandpass', freq: (3200 + 700 * k) * p, to: 7400, q: 7, at: 0.02 + 0.018 * k, dur: 0.24, peak: 0.4, attack: 0.02 });
-      this.ring(out, { base: (2500 + 330 * k) * p, partials: STEEL.slice(0, 2), at: 0.02 + 0.018 * k, peak: 0.07, decay: 0.35 });
+      this.hiss(out, { filter: 'bandpass', freq: (3200 + 700 * k) * p, to: 7400, q: 5, at: 0.02 + 0.018 * k, dur: 0.3, peak: 0.45, attack: 0.02, flutter: 26 + 3 * k });
+      this.hiss(out, { filter: 'bandpass', freq: (1800 + 250 * k) * p, q: 1.4, at: 0.018 * k, dur: 0.02, peak: 0.6, attack: 0.001 });
     }
   }
 
@@ -1604,6 +1606,14 @@ export class WebAudioPlayer implements SoundPlayer {
   }
 
   private clink(look?: FlungLook): void {
+    if (look === 'card') {
+      // Stiff paper slapped aside, fluttering off.
+      const out = this.bus(0.2, 0.9);
+      this.hiss(out, { filter: 'bandpass', freq: 2100 * vary(0.08), q: 1.1, dur: 0.035, peak: 0.9, attack: 0.001 });
+      this.tone(out, { type: 'triangle', freq: 340 * vary(0.06), to: 160, dur: 0.05, peak: 0.35, attack: 0.001 });
+      this.hiss(out, { filter: 'bandpass', freq: 2600 * vary(0.08), to: 1500, q: 2.5, at: 0.04, dur: 0.35, peak: 0.3, attack: 0.02, flutter: 24 * vary(0.2) });
+      return;
+    }
     if (look) {
       // A Spear or a Fuma on a shield, or an iron hook: a heavy clank and the shield's boom.
       const out = this.bus(0.3, 0.9);
@@ -1681,6 +1691,13 @@ export class WebAudioPlayer implements SoundPlayer {
   }
 
   private thunk(cue: ThunkCue): void {
+    if (cue.look === 'card') {
+      // A card's edge in wood or stone, or its flat on the floor: a tick of stiff paper.
+      const out = this.bus(0.12, 0.6);
+      this.hiss(out, { filter: 'bandpass', freq: (cue.surface === 'snow' ? 900 : 2300) * vary(0.1), q: 1.3, dur: 0.03, peak: 0.6, attack: 0.001 });
+      this.tone(out, { type: 'triangle', freq: 380 * vary(0.08), to: 180, dur: 0.035, peak: 0.25, attack: 0.001 });
+      return;
+    }
     const heavy = cue.look === 'spear';
     const out = this.bus(0.15, heavy ? 0.85 : 0.6);
     // A Spear's head driven in: a deeper knock under the dagger's.

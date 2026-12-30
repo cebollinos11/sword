@@ -60,7 +60,7 @@ const SPECIAL_WORDS: Readonly<Record<string, string>> = {
   Fleche: 'dash 5 m straight ahead through everyone in the way, Blocking or not, and end up behind them',
   'Hook and Fling': 'hook an enemy, Blocking or not, and heave them over your head to crash down behind you',
   Suplex: 'grab an enemy, Blocking, jumping or not (but not one who ducks), carry them for up to 3 seconds and throw them',
-  'Fan of Knives': 'fling three fans of five knives, one after another; what they hit is Slowed',
+  'Royal Flush': 'fling three hands of five razor-edged playing cards, one after another; whoever they cut is Slowed',
 };
 
 /** What Special `name` does, in words (one without words: its name alone); empty for none. */

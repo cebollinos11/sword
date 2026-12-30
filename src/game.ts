@@ -54,10 +54,13 @@ export function startGame(container: HTMLElement, given: TuningData): void {
   const { audio, music } = createBrowserSound(tuning.audio, tuning);
   /** The interface's sounds (docs/plans/ui-sounds.md): the menus' and the inventory's. */
   const ui = new UiSounds((cue) => audio.playCue(cue));
-  renderer.onDaggerClatter = (point, arena) => audio.playCue({ sound: 'Clatter', point, surface: arenaSurface(arena), at: point });
+  renderer.onDaggerClatter = (point, look, arena) => {
+    const surface = arenaSurface(arena);
+    audio.playCue(look === 'card' ? { sound: 'Thunk', point, surface, look, at: point } : { sound: 'Clatter', point, surface, at: point });
+  };
   renderer.onThrowableLodge = (point, look, arena) => {
     const surface = arenaSurface(arena);
-    audio.playCue(look === 'fuma' ? { sound: 'FumaStrike', point, surface, lodge: true, at: point } : { sound: 'Thunk', point, surface, ...(look === 'spear' && { look }), at: point });
+    audio.playCue(look === 'fuma' ? { sound: 'FumaStrike', point, surface, lodge: true, at: point } : { sound: 'Thunk', point, surface, ...((look === 'spear' || look === 'card') && { look }), at: point });
   };
   renderer.onSplatter = (point, strength) => audio.playCue({ sound: 'Splatter', point, strength, at: point });
   const local = new LocalController();

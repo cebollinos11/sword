@@ -128,10 +128,10 @@ describe('an AI uses its Special when the moment is right', () => {
     }
   });
 
-  it('a Fan of Knives at a group, or at one who flees; not at a lone one standing off', () => {
-    expect(usesIt('Fan of Knives', [{ x: -0.8, z: 4 }, { x: 0.8, z: 4 }])).toBe(true);
-    expect(usesIt('Fan of Knives', [{ x: 0, z: 3 }], always({ move: { x: 0, z: 1 }, face: 0 }))).toBe(true);
-    expect(usesIt('Fan of Knives', [{ x: 0, z: 5 }], idle, { ticks: 30 })).toBe(false);
+  it('a Royal Flush at a group, or at one who flees; not at a lone one standing off', () => {
+    expect(usesIt('Royal Flush', [{ x: -0.8, z: 4 }, { x: 0.8, z: 4 }])).toBe(true);
+    expect(usesIt('Royal Flush', [{ x: 0, z: 3 }], always({ move: { x: 0, z: 1 }, face: 0 }))).toBe(true);
+    expect(usesIt('Royal Flush', [{ x: 0, z: 5 }], idle, { ticks: 30 })).toBe(false);
   });
 
   it('a Hook and a Suplex on one in reach, and both catch it', () => {
@@ -258,7 +258,7 @@ function caught(special: string, read: number, type: SimEvent['type'], dist: num
 describe('an AI answers the Specials it sees', () => {
   it.each([
     ['Earthshaker', 'ShockHit', 2],
-    ['Fan of Knives', 'DaggerHit', 3],
+    ['Royal Flush', 'DaggerHit', 3],
     ['Hook and Fling', 'Grab', 1.7],
     ['Suplex', 'Grab', 1.3],
   ] as const)('gets out of the way of %s', (special, type, dist) => {

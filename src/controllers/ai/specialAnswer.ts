@@ -71,7 +71,7 @@ export interface Threat {
 
 /**
  * A cast or a hold that it reads coming at it, met Idle or in a Block, or in a Wind-up it breaks off: it hits first if its own blow lands in time (`strikesFirst`), and
- * else a shock it walks out of or Jumps, a dash it Cartwheels off the line of, a fan it Blocks (raised as the knives leave the hand, or none counts), a hold it steps back from or Ducks, for no
+ * else a shock it walks out of or Jumps, a dash it Cartwheels off the line of, a fan it Blocks (raised as the cards leave the hand, or none counts), a hold it steps back from or Ducks, for no
  * Block stops one. Null: nothing to answer. The nearest is answered.
  */
 export function answerSpecial(ctx: AiContext, state: SimState, self: FighterState, enemies: readonly Enemy[], aimAt: (o: Sighting, flat: number) => Intent, team: TeamView | null): Intent | null {

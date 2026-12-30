@@ -1,11 +1,11 @@
 import * as THREE from 'three';
 import type { CameraCollider } from './cameraCollider';
 import { arenaOf, fighterPose, swingingBlade, type Layout, type MatchEvent, type Pickup, type SimState, type Vec3 } from '../sim';
-import { sizedTuning, weaponByName, type ThrowableLook, type TroopTuning, type TuningData } from '../tuning';
+import { sizedTuning, weaponByName, type TroopTuning, type TuningData } from '../tuning';
 import { BlobShadows } from './blobShadow';
 import { closeCameraFade, inHoldWith, PARTNER_FADE } from './closeCamera';
 import { forcedBody, isBloodless, isBody, randomBody, type Body } from './bodyModel';
-import { DaggerViews } from './daggerView';
+import { DaggerViews, type DrawnLook } from './daggerView';
 import { DelverMarks, type DelverMarksView } from './delverMarks';
 import { wieldedStyles } from './enchantGlow';
 import { LostWeaponMark } from './lostWeaponMark';
@@ -178,17 +178,17 @@ export class Renderer {
    * Called when a Blocked Throwing Dagger, flying off, lands at `point` on Arena `arena` (render-only, so its clatter comes from
    * here, not the Simulation's events).
    */
-  set onDaggerClatter(play: ((point: Vec3, arena: string) => void) | null) {
-    this.daggers.onClatter = play && ((point) => play(point, this.arena));
+  set onDaggerClatter(play: ((point: Vec3, look: DrawnLook, arena: string) => void) | null) {
+    this.daggers.onClatter = play && ((point, look) => play(point, look, this.arena));
   }
 
-  private lodgeSound: ((point: Vec3, look: ThrowableLook, arena: string) => void) | null = null;
+  private lodgeSound: ((point: Vec3, look: DrawnLook, arena: string) => void) | null = null;
 
   /**
    * Called when a Throwable that ran out of Ticks in mid-air, falling on, lodges at `point` in a Wall or the floor of Arena `arena` (render-only, like
    * a clatter), with its look.
    */
-  set onThrowableLodge(play: ((point: Vec3, look: ThrowableLook, arena: string) => void) | null) {
+  set onThrowableLodge(play: ((point: Vec3, look: DrawnLook, arena: string) => void) | null) {
     this.lodgeSound = play;
   }
 

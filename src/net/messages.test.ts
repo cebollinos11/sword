@@ -142,8 +142,8 @@ describe('Peer message validation', () => {
     for (const more of [{ swing: 'Overhead' }, { span: [3, 1] }, { span: [0] }, { span: [0, 1, 2] }, { span: [-1, 2] }, { span: [0, 1.5] }]) expect(but(more), JSON.stringify(more)).toBeNull();
   });
 
-  it('carries a cast, its knives in flight and their own Slow through a resync, and refuses malformed ones', () => {
-    const t = withWeapon(tuning, { special: 'Fan of Knives' });
+  it('carries a cast, its cards in flight and their own Slow through a resync, and refuses malformed ones', () => {
+    const t = withWeapon(tuning, { special: 'Royal Flush' });
     let m = createMatch(t, { bestOf: 3, distance: 6, seed: 3 });
     const [a, b] = m.duel.fighters.map((f) => f.position) as [{ x: number; z: number }, { x: number; z: number }];
     const sight = { from: { x: a.x, y: 1.3, z: a.z }, dir: { x: (b.x - a.x) / 6, y: 0, z: (b.z - a.z) / 6 } };
@@ -153,7 +153,7 @@ describe('Peer message validation', () => {
       return JSON.parse(JSON.stringify(m)) as MatchState;
     };
     const casting = caught((s) => s.duel.fighters[0]!.action.kind === 'Cast');
-    expect(casting.duel.fighters[0]!.action).toEqual({ kind: 'Cast', phase: 'Wind-up', name: 'Fan of Knives', sight });
+    expect(casting.duel.fighters[0]!.action).toEqual({ kind: 'Cast', phase: 'Wind-up', name: 'Royal Flush', sight });
     const flying = caught((s) => s.duel.daggers.length === 5);
     const slowed = caught((s) => s.duel.fighters[1]!.slow !== undefined);
     expect(slowed.duel.fighters[1]!.slow).toHaveProperty('factor');

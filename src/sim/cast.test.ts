@@ -26,15 +26,15 @@ const arenas: Record<string, ArenaGeometry> = {
   step: place('step', { walk: [square('low', -30, -30, 30, 1), square('high', -30, 1, 30, 30, 0.3)] }),
   gap: place('gap', { walk: [square('near', -30, -30, 30, 1), square('far', -30, 1.6, 30, 30)] }),
 };
-const both = (t: TuningData): TuningData => withWeapon(withWeapon(t, { special: 'Fan of Knives' }, 'Longsword'), { special: 'Earthshaker' }, 'Sledge Hammer');
+const both = (t: TuningData): TuningData => withWeapon(withWeapon(t, { special: 'Royal Flush' }, 'Longsword'), { special: 'Earthshaker' }, 'Sledge Hammer');
 const tuning = both({ ...base, arenas: { ...base.arenas, ...arenas } });
 const QUAKE = tuning.specials.specials.Earthshaker as CastSpecial;
-const FAN = tuning.specials.specials['Fan of Knives'] as CastSpecial;
+const FAN = tuning.specials.specials['Royal Flush'] as CastSpecial;
 const shock = QUAKE.shock!;
 const shots = FAN.shots!;
-const knife = tuning.projectiles[shots.projectile]!;
+const card = tuning.projectiles[shots.projectile]!;
 const T = castTimings(tuning, 'Sledge Hammer', QUAKE);
-/** The Tick (counted from the press on Tick 1) of a slam's moment, and of the knives leaving the hand. */
+/** The Tick (counted from the press on Tick 1) of a slam's moment, and of the cards leaving the hand. */
 const MOMENT = T.releaseEnd + 1;
 const LEAVES = castTimings(tuning, 'Longsword', FAN).releaseEnd + 1;
 const G: Partial<Intent> = { special: true };
@@ -56,8 +56,8 @@ function scene({ t = tuning, weapons = ['Sledge Hammer', 'Longsword', 'Longsword
   const placed = createInitialState(t, 1, [at(0, 0, 0), ...others], weapons.slice(0, others.length + 1), teams.slice(0, others.length + 1), arena);
   return runScript(t, { ...placed, fighters: placed.fighters.map(change) }, tracks, ticks);
 }
-/** The Fan of Knives in one round, that does not home: what a single throw does. */
-const once: TuningData = { ...tuning, specials: { ...tuning.specials, specials: { ...tuning.specials.specials, 'Fan of Knives': { ...FAN, shots: { projectile: shots.projectile, count: shots.count, spread: shots.spread } } } }, projectiles: { ...tuning.projectiles, [shots.projectile]: { ...knife, homingCone: 0, homingRange: 0, homingTurn: 0 } } };
+/** The Royal Flush in one round, that does not home: what a single throw does. */
+const once: TuningData = { ...tuning, specials: { ...tuning.specials, specials: { ...tuning.specials.specials, 'Royal Flush': { ...FAN, shots: { projectile: shots.projectile, count: shots.count, spread: shots.spread } } } }, projectiles: { ...tuning.projectiles, [shots.projectile]: { ...card, homingCone: 0, homingRange: 0, homingTurn: 0 } } };
 const fan = (more: Scene = {}): ScriptRun => scene({ t: once, weapons: ['Longsword', 'Longsword', 'Longsword', 'Longsword'], ticks: LEAVES + 60, ...more });
 const of = <K extends SimEvent['type']>(run: ScriptRun, type: K) => run.events.filter((e): e is Extract<SimEvent, { type: K }> & { tick: number } => e.type === type);
 const felled = (run: ScriptRun) => run.final.fighters.flatMap((_, i) => (run.states.some((s) => s.fighters[i]!.action.kind === 'Knockdown') ? [i] : []));
@@ -131,8 +131,8 @@ describe('a cast', () => {
 
   it('does not start Sheathed, unless bare hands have it, nor while a Block or a Stagger holds the Fighter', () => {
     expect(scene({ tracks: [hold(5, G)], change: (f) => ({ ...f, sheathed: true }), ticks: 5 }).final.fighters[0]!.action).toMatchObject({ kind: 'Hold', name: 'Suplex' });
-    const bare: TuningData = { ...tuning, specials: { ...tuning.specials, unarmed: 'Fan of Knives' } };
-    expect(scene({ t: bare, tracks: [hold(5, G)], change: (f) => ({ ...f, sheathed: true }), ticks: 5 }).final.fighters[0]!.action).toMatchObject({ kind: 'Cast', name: 'Fan of Knives' });
+    const bare: TuningData = { ...tuning, specials: { ...tuning.specials, unarmed: 'Royal Flush' } };
+    expect(scene({ t: bare, tracks: [hold(5, G)], change: (f) => ({ ...f, sheathed: true }), ticks: 5 }).final.fighters[0]!.action).toMatchObject({ kind: 'Cast', name: 'Royal Flush' });
     expect(scene({ tracks: [[...hold(5, { block: true }), ...hold(5, { block: true, ...G })]], ticks: 10 }).final.fighters[0]!.action.kind).toBe('Block');
   });
 
@@ -367,7 +367,7 @@ describe('shots', () => {
     const flying = thrown(run);
     expect(flying.map((d) => d.shot)).toEqual([0, 1, 2, 3, 4]);
     expect(flying.map((d) => Math.round((Math.atan2(d.velocity.x, d.velocity.z) * 180) / Math.PI))).toEqual([-30, -15, 0, 15, 30]);
-    for (const d of flying) expect(Math.hypot(d.velocity.x, d.velocity.y, d.velocity.z)).toBeCloseTo(knife.speed, 1);
+    for (const d of flying) expect(Math.hypot(d.velocity.x, d.velocity.y, d.velocity.z)).toBeCloseTo(card.speed, 1);
     expect(run.final.fighters[0]!.daggers).toBe(run.states[0]!.fighters[0]!.daggers);
     // Flung with none left as well as with any.
     expect(thrown(fan({ change: (f) => ({ ...f, daggers: 0 }) }))).toHaveLength(5);
@@ -382,9 +382,9 @@ describe('shots', () => {
   it('wound and Slow by their own data; at point blank only one finds the same Fighter, the rest stop at its body', () => {
     const near = fan({ others: [at(0, 1.2)] });
     expect(of(near, 'DaggerHit')).toHaveLength(1);
-    expect(near.final.fighters[1]!.hp).toBe(tuning.fighter.maxHp - knife.damage);
+    expect(near.final.fighters[1]!.hp).toBe(tuning.fighter.maxHp - card.damage);
     const hit = near.states[of(near, 'DaggerHit')[0]!.tick]!.fighters[1]!;
-    expect(hit.slow).toEqual({ ticks: knife.slow!.ticks, factor: knife.slow!.factor });
+    expect(hit.slow).toEqual({ ticks: card.slow!.ticks, factor: card.slow!.factor });
     // Far off they have spread: only the middle one finds it.
     expect(of(fan({ others: [at(0, 6)] }), 'DaggerHit')).toHaveLength(1);
     // Two standing side by side each take theirs.
@@ -399,9 +399,9 @@ describe('shots', () => {
     const run = slowed({ ticks: 300 });
     const tick = of(run, 'DaggerHit')[0]!.tick;
     expect(run.states[tick]!.fighters[1]!.slow!.factor).toBeUndefined();
-    expect(run.states[tick]!.fighters[1]!.slow!.ticks).toBeGreaterThan(knife.slow!.ticks);
-    const again = slowed({ ticks: 60, factor: knife.slow!.factor });
-    expect(again.states[of(again, 'DaggerHit')[0]!.tick]!.fighters[1]!.slow!.ticks).toBe(knife.slow!.ticks);
+    expect(run.states[tick]!.fighters[1]!.slow!.ticks).toBeGreaterThan(card.slow!.ticks);
+    const again = slowed({ ticks: 60, factor: card.slow!.factor });
+    expect(again.states[of(again, 'DaggerHit')[0]!.tick]!.fighters[1]!.slow!.ticks).toBe(card.slow!.ticks);
   });
 
   it('are Blocked as a Throwing Dagger is, from the front, whatever the Block\'s Direction', () => {
@@ -424,7 +424,7 @@ describe('shots', () => {
   });
 
   it('give no Rage, in flight after the cast is over neither, and none is spent on them again', () => {
-    const quick: TuningData = { ...tuning, projectiles: { ...tuning.projectiles, [shots.projectile]: { ...knife, speed: 6, loft: 20 } } };
+    const quick: TuningData = { ...tuning, projectiles: { ...tuning.projectiles, [shots.projectile]: { ...card, speed: 6, loft: 20 } } };
     const seen: SimEvent[] = [];
     let m = run(quick, match(quick, 'Longsword', 50, 3.5), 1, G);
     m = run(quick, m, 120, {}, {}, seen);
@@ -488,7 +488,7 @@ describe('shots', () => {
     it('are levelled on the nearest enemy, no teammate, and none outside the fan or behind a Wall', () => {
       const up = (run: ScriptRun) => thrown(run)[2]!.velocity.y;
       const alone = up(looking({ others: [at(0, -5)] }));
-      expect(alone).toBeCloseTo(knife.speed * Math.sin((knife.loft * Math.PI) / 180), 1);
+      expect(alone).toBeCloseTo(card.speed * Math.sin((card.loft * Math.PI) / 180), 1);
       const near = up(looking({ others: [beside(2)] }));
       expect(near).toBeLessThan(alone);
       expect(up(looking({ others: [beside(9, -15), beside(2)] }))).toBeCloseTo(near, 1);
@@ -498,7 +498,7 @@ describe('shots', () => {
     });
   });
 
-  it('home a little: onto one between two knives, and never the whole fan onto one', () => {
+  it('home a little: onto one between two cards, and never the whole fan onto one', () => {
     const between = at(Math.sin(0.13) * 8, Math.cos(0.13) * 8);
     expect(of(fan({ others: [between] }), 'DaggerHit')).toHaveLength(0);
     const homing: TuningData = { ...once, projectiles: tuning.projectiles };

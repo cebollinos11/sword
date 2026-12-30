@@ -1,5 +1,5 @@
 {
-  "Fan Knife": {
+  "Playing Card": {
     "speed": 18,
     "gravity": 9.8,
     "loft": 4,
@@ -16,7 +16,7 @@
     "shieldOnly": false,
     "pierces": false,
     "friendlyFire": false,
-    "look": "dagger"
+    "look": "card"
   },
   "Crescent": {
     "speed": 11,

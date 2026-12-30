@@ -25,6 +25,8 @@ const HAND: Readonly<Record<ProjectileLook, { readonly left: number; readonly he
   fuma: { left: 0.24, height: 1.87 },
   hook: { left: 0.23, height: 1.66 },
   rocket: { left: 0.27, height: 1.42 },
+  // Flung as a dagger is, by a cast (`FanThrow`).
+  card: { left: 0.12, height: 1.65 },
   // (A wave leaves the swing, before its Fighter: `ai/wave.ts`.)
   crescent: { left: 0, height: 1.5 },
 };

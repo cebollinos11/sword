@@ -232,7 +232,7 @@ export interface Rope {
 }
 
 /**
- * A cast (`src/sim/actions/cast.ts`): a Special that is a moment, a shock of the ground or a fan of knives, driven by its own Motion's `windUpEnd` / `releaseEnd`
+ * A cast (`src/sim/actions/cast.ts`): a Special that is a moment, a shock of the ground or a fan of cards, driven by its own Motion's `windUpEnd` / `releaseEnd`
  * markers. The moment is the first Tick of Recovery. Committed, but for walking slowly and turning.
  */
 export interface CastAction {

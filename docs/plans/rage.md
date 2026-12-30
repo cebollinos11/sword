@@ -14,7 +14,7 @@ the **Special** of the Weapon it wields. Which Weapon has which: docs/plans/spec
 - **Spending:** the hold needs the cost in hand; it is spent on the Tick the Spin begins. A hold cancelled or interrupted costs nothing. An effect
   (Flurry, Life Link, Aegis, Hellfire) is paid as it starts; while it runs Rage does not fill, and a press is ignored. A Crescent Wave
   is paid as it leaves its swing: the charge needs the Rage in hand but takes none if it is let go too soon or broken off, and what it cuts earns nothing. A cast
-  is paid as its Wind-up starts, and lost if it is stopped (Fan of Knives). A cast or a hold with a `startCost` (`data/specials.json`; Earthshaker, Hook and Fling
+  is paid as its Wind-up starts, and lost if it is stopped (Royal Flush). A cast or a hold with a `startCost` (`data/specials.json`; Earthshaker, Hook and Fling
   and Suplex: 10 of their 50) takes only that as it starts, and the rest as it comes off: a slam as it lands, felling someone or not, a hold as it catches someone. Missed,
   or stopped before (a blow, a Death), the rest is kept. It starts only with the whole cost in hand, and what it is still owed
   does not count as a charge. A hold without a `startCost` would be paid whole as it catches.

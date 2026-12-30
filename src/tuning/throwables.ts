@@ -3,7 +3,7 @@
  * data/dagger.json (`dagger`, with the Throw's own settings: the hold, the walk, the Slow); every other kind lives in
  * data/throwables.json (`throwables`, keyed by name). Each kind flies and strikes by its own rules: what a Hit does (`onHit`),
  * whether only a shield Blocks it (`shieldOnly`), whether it cuts on through the Fighters it hits (`pierces`) and whether it
- * wounds the thrower's teammates (`friendlyFire`). What is thrown but never carried (a cast's knives) flies by the same rules and lives in
+ * wounds the thrower's teammates (`friendlyFire`). What is thrown but never carried (a cast's cards) flies by the same rules and lives in
  * data/projectiles.json (`projectiles`): no Throwable, so nobody carries, picks up, swaps or is offered one. Distances in metres, speeds in m/s, times in Ticks, angles in degrees.
  */
 import { finiteNumber, nonEmptyString, nonNegativeNumber, positiveNumber, record, TuningDataError } from './validate';
@@ -19,8 +19,8 @@ export type ThrowableOnHit = (typeof THROWABLE_ON_HIT)[number];
 export const THROWABLE_LOOKS = ['dagger', 'spear', 'fuma', 'hook', 'rocket'] as const;
 export type ThrowableLook = (typeof THROWABLE_LOOKS)[number];
 
-/** What is never carried may also be a crescent of light: one with an `arc`, and only that (`src/render/waveView.ts`). */
-const PROJECTILE_LOOKS = [...THROWABLE_LOOKS, 'crescent'] as const;
+/** What is never carried may also be a playing card spinning flat (`src/render/cards.ts`), or a crescent of light: one with an `arc`, and only that (`src/render/waveView.ts`). */
+const PROJECTILE_LOOKS = [...THROWABLE_LOOKS, 'card', 'crescent'] as const;
 export type ProjectileLook = (typeof PROJECTILE_LOOKS)[number];
 
 /**

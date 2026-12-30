@@ -347,7 +347,7 @@ function castDuel(tuning: TuningData): SandboxRun {
   const moment = own?.kind === 'cast' ? castTimings(tuning, yellow!, own).releaseEnd : 40;
   const a: Track = [...wait(20), ...hold(2, { special: true }), ...wait(248), ...hold(2, { special: true }), ...wait(200)];
   const jumps: Track = [...wait(20 + moment - 14), ...hold(3, { jump: true })];
-  // Up before a slam, to no avail; against knives raised as they leave the hand, as any thrown thing is Blocked.
+  // Up before a slam, to no avail; against cards raised as they leave the hand, as any thrown thing is Blocked.
   const guards: Track = [...wait(20 + moment + (own?.kind === 'cast' && own.shots ? 1 : -6)), ...block('Right', 60), ...wait(1)];
   return precompute(duelSandbox(tuning), initial, [a, guards, jumps, wait(1)].map((t) => scriptedController(t)), trackLength(a));
 }

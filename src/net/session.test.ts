@@ -139,10 +139,10 @@ describe('Rollback session: play', () => {
     expect(s.guestEvents.some((e) => e.type === 'Desync')).toBe(false);
   });
 
-  it('both peers cast, late Intents rolling back over slams and knives, and agree with an offline Match', () => {
+  it('both peers cast, late Intents rolling back over slams and cards, and agree with an offline Match', () => {
     // Free of Rage, so that every press casts.
     const free: TuningData = { ...repoTuning, specials: { ...repoTuning.specials, specials: Object.fromEntries(Object.entries(tuning.specials.specials).map(([name, s]) => [name, { ...s, cost: 0 }])) } };
-    const t = withWeapon(withWeapon(free, { special: 'Earthshaker' }), { special: 'Fan of Knives' }, 'Longsword');
+    const t = withWeapon(withWeapon(free, { special: 'Earthshaker' }), { special: 'Royal Flush' }, 'Longsword');
     const match = { ...MATCH, arena: 'circle', weapons: ['Arming Sword', 'Longsword'] };
     const pair = createMemoryTransportPair({ latencyMs: 60, jitterMs: 40, loss: 0.1, seed: 5 });
     const s: ReturnType<typeof connect> = {
