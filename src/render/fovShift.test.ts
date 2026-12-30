@@ -17,7 +17,7 @@ describe('the FOV Shift', () => {
     expect(fovCue(throwing('Release'), tuning)).toBeNull();
     expect(fovCue(doing({ ...swing, phase: 'Wind-up', wave }), tuning)).toBe('aim');
     expect(fovCue(doing({ ...swing, phase: 'Release', wave }), tuning)).toBeNull();
-    expect(fovCue(doing({ kind: 'Cast', phase: 'Wind-up', name: 'Fan of Knives' }), tuning)).toBe('aim');
+    expect(fovCue(doing({ kind: 'Cast', phase: 'Wind-up', name: 'Royal Flush' }), tuning)).toBe('aim');
     expect(fovCue(doing({ kind: 'Hold', role: 'Holder', name: 'Suplex', phase: 'Carry', with: 1 }), tuning)).toBe('aim');
   });
 

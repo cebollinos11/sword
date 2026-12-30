@@ -6,14 +6,15 @@ import { castTimings, createInitialState, fighterPose, hold, runScript, throwTim
 import { loadTuningData, weaponByName, withWeapon, type ArenaGeometry, type CastSpecial } from '../tuning';
 import { CameraShake, shakeFor } from './cameraShake';
 import { castWindUp, CastViews, gathering, hookTell, MARK_TICKS, shockDust, shockField, stones, streak, WAVE_TICKS, waveAt } from './castView';
-import { DaggerViews, fannedKnife, heldShots } from './daggerView';
+import { fannedCard } from './cards';
+import { DaggerViews, heldShots } from './daggerView';
 import { drawnPose } from './fighterView';
 import { flailChainOf, rigidBall, SLAM_REST } from './flailChain';
 import { strikesOf } from './strike';
 
-const tuning = withWeapon(withWeapon(loadTuningData(), { special: 'Fan of Knives' }, 'Longsword'), { special: 'Earthshaker' }, 'Flail');
+const tuning = withWeapon(withWeapon(loadTuningData(), { special: 'Royal Flush' }, 'Longsword'), { special: 'Earthshaker' }, 'Flail');
 const QUAKE = tuning.specials.specials.Earthshaker as CastSpecial;
-const FAN = tuning.specials.specials['Fan of Knives'] as CastSpecial;
+const FAN = tuning.specials.specials['Royal Flush'] as CastSpecial;
 const { radius } = QUAKE.shock!;
 const MOMENT = castTimings(tuning, 'Sledge Hammer', QUAKE).releaseEnd + 1;
 const LEAVES = castTimings(tuning, 'Longsword', FAN).releaseEnd + 1;
@@ -89,7 +90,7 @@ describe('a cast winding up', () => {
     expect(u.at(-1)).toBeGreaterThan(0.95);
   });
 
-  it('fans its knives out in the hand until they leave it, spread evenly and pointing up', () => {
+  it('fans its cards out in the hand until they leave it, spread evenly and pointing up', () => {
     const { count, rounds, roundTicks } = FAN.shots!;
     const held = fan.map((s) => heldShots(s.fighters[0]!, tuning));
     // Full until each round leaves, empty as it does, and empty for good after the last.
@@ -97,10 +98,24 @@ describe('a cast winding up', () => {
     expect(held.lastIndexOf(count)).toBe(LEAVES + (rounds! - 1) * roundTicks! - 1);
     expect(slam.every((s) => heldShots(s.fighters[0]!, tuning) === 0)).toBe(true);
     const pose = fighterPose(fan[LEAVES - 8]!.fighters[0]!, tuning);
-    const tips = [0, 1, 2, 3, 4].map((k) => fannedKnife(pose, k, 5).tip);
+    const tips = [0, 1, 2, 3, 4].map((k) => fannedCard(pose, k, 5).tip);
     const apart = tips.slice(1).map((t, k) => Math.acos(t.x * tips[k]!.x + t.y * tips[k]!.y + t.z * tips[k]!.z));
     for (const a of apart) expect(a).toBeCloseTo(apart[0]!, 6);
     expect(tips[2]!.y).toBeGreaterThan(0.3);
+  });
+
+  it('lays the hand of cards so its holder sees every rank: faces to them, each card over the one to its left', () => {
+    const pose = fighterPose(fan[LEAVES - 8]!.fighters[0]!, tuning);
+    const { leftHand: h, chest } = pose.joints;
+    const cards = [0, 1, 2, 3, 4].map((k) => fannedCard(pose, k, 5));
+    const vec = (v: { x: number; y: number; z: number }) => new THREE.Vector3(v.x, v.y, v.z);
+    const face = vec(cards[0]!.face);
+    expect(face.dot(vec(chest).sub(vec(h)))).toBeGreaterThan(0);
+    // To the right, seen from the side the faces look to.
+    const right = vec(cards[2]!.tip).cross(face);
+    const byRight = [...cards].sort((a, b) => vec(a.tip).dot(right) - vec(b.tip).dot(right));
+    const heights = byRight.map((c) => vec(c.centre).sub(vec(h)).dot(face));
+    expect(heights).toEqual([...heights].sort((a, b) => a - b));
   });
 
   it("slams a Flail's ball with the Weapon: on its simulated tip as the ground shakes, resting there, then hanging", () => {
@@ -118,7 +133,7 @@ describe('a cast winding up', () => {
   });
 });
 
-describe('a shock and knives in a scene', () => {
+describe('a shock and cards in a scene', () => {
   const poses = (s: SimState) => s.fighters.map((_, i) => drawnPose(s, s, i, 0, tuning, true));
   /** What is drawn at Tick `t` of `states`, the Ticks before it played in `order`. */
   const drawn = (states: readonly SimState[], t: number, order: readonly number[]) => {
@@ -166,14 +181,14 @@ describe('a shock and knives in a scene', () => {
     views.dispose();
   });
 
-  it('streaks behind each of the five knives, never longer than they have flown', () => {
+  it('streaks behind each of the five cards, never longer than they have flown', () => {
     const t = LEAVES + 6;
     const one = streak(from, { x: 0, y: 0, z: 20 }, 6).length;
     expect(drawn(fan, t, upTo(t)).motes).toHaveLength(5 * one);
     for (const m of streak(from, { x: 0, y: 0, z: 20 }, 3)) expect(-m.at.z).toBeLessThanOrEqual(20 * 3 * TICK_SECONDS + 1e-9);
   });
 
-  it('draws five knives of their own in flight', () => {
+  it('draws five cards of their own in flight', () => {
     const scene = new THREE.Scene();
     const views = new DaggerViews(scene);
     const flying = fan[LEAVES + 4]!;
@@ -224,7 +239,7 @@ describe('a shock felt and heard', () => {
     expect(strikesOf(1, [{ ...hit, damage: 0 }], undefined).size).toBe(0);
   });
 
-  it('groans, then booms once and fells; knives ring as they are fanned out and leave the hand as one throw of five', () => {
+  it('groans, then booms once and fells; cards riffle as they are fanned out and leave the hand as one throw of five', () => {
     const cues = (states: readonly SimState[]): SoundCue[] => states.flatMap((s) => soundCues(s.events, s, tuning));
     const loud = cues(slam);
     expect(loud.filter((c) => c.sound === 'Cast')).toMatchObject([{ fighter: 0, of: 'shock' }]);

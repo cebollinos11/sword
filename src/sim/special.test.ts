@@ -54,7 +54,7 @@ describe('specialOf', () => {
     // (A Troop of its own data has no Special of the bare hands, so the roster here names none.)
     const troops = tuning.delver.troops.map((p) => ({ ...p, variants: p.variants.map(({ special: _s, ...v }) => v) }));
     const raw = { ...tuning, delver: { ...tuning.delver, troops }, weapons: Object.values(tuning.weapons), motions: Object.values(tuning.motions), motionOverrides: Object.fromEntries(Object.entries(tuning.motionOverrides).map(([w, m]) => [w, Object.values(m)])) };
-    expect(parseTuningData({ ...raw, specials: { ...tuning.specials, unarmed: 'Fan of Knives' } }).specials.unarmed).toBe('Fan of Knives');
+    expect(parseTuningData({ ...raw, specials: { ...tuning.specials, unarmed: 'Royal Flush' } }).specials.unarmed).toBe('Royal Flush');
     expect(parseTuningData(raw).specials.unarmed).toBe('Suplex');
     expect('unarmed' in parseTuningData({ ...raw, specials: handless.specials }).specials).toBe(false);
   });
@@ -206,10 +206,10 @@ describe("an AI's Specials (no Rage meter)", () => {
     expect(lost(name, weapon, false, 200, distance)).toBeCloseTo(60 * tuning.specials.aiDamage!, 5);
   });
 
-  // The Fan of Knives does 60 only if all its knives land in full: one knife a round meets the same Fighter (`perVictim`), three in all.
+  // The Royal Flush does 60 only if all its cards land in full: one card a round meets the same Fighter (`perVictim`), three in all.
   it.each([
     ['Whirlwind', 'Quarterstaff', 1.6, 60],
-    ['Fan of Knives', 'Dagger', 2.5, 40],
+    ['Royal Flush', 'Dagger', 2.5, 40],
   ] as const)('%s wounds an enemy from a Player (the Whirlwind kills an average one), and does half of it from an AI', (name, weapon, distance, least) => {
     const whole = lost(name, weapon, true, 200, distance, 90);
     expect(whole).toBeGreaterThanOrEqual(least);
@@ -235,7 +235,7 @@ describe('Special Power (the `specialPower` Mod, docs/plans/delver-xp.md)', () =
     ['Suplex', 'Longsword', 1, 200],
     ['Crescent Wave', 'Longsword', 6, 200],
     ['Whirlwind', 'Quarterstaff', 1.6, 90],
-    ['Fan of Knives', 'Dagger', 2.5, 90],
+    ['Royal Flush', 'Dagger', 2.5, 90],
   ] as const)('raises the damage of %s, and no plain swing', (name, weapon, distance, held) => {
     const t = withWeapon({ ...tuning, fighter: { ...tuning.fighter, maxHp: 1000 } }, { special: name }, weapon);
     const lost = (more: Partial<FighterState>, intent: Intent) =>

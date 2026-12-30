@@ -111,7 +111,7 @@ const CARRY_SHIELD = {
   BindCaught: [[0, v(-0.2, 1.16, 0.32)], [0.15, v(-0.22, 1.14, 0.32)], [0.4, v(-0.32, 1.17, 0.31)], [0.45, v(-0.32, 1.17, 0.31)]],
   // Slamming the sword into the ground (an Earthshaker): lifted over the opened chest as the sword goes up, then swung out left as it comes down.
   Earthshaker: [[0, GUARD], [0.42, v(-0.08, 1.16, 0.32)], [0.55, v(-0.1, 1.16, 0.32)], [0.64, v(-0.24, 1.13, 0.3)], [0.7, v(-0.3, 1.16, 0.34)], [0.92, v(-0.3, 1.16, 0.34)], [1.3, GUARD]],
-  // Flinging a Fan of Knives from the hand behind the shield: drawn in across the chest, then the whole shield arm swings open to the left, three times.
+  // Flinging a Royal Flush from the hand behind the shield: drawn in across the chest, then the whole shield arm swings open to the left, three times.
   FanThrow: [[0, GUARD], [0.08, v(-0.14, 1.13, 0.28)], [0.34, v(-0.20, 1.11, 0.28)], [0.45, v(-0.31, 1.22, 0.36)], [0.52, v(-0.36, 1.23, 0.3)], [0.723, v(-0.22, 1.13, 0.28)], [0.833, v(-0.31, 1.22, 0.36)], [0.903, v(-0.36, 1.23, 0.3)], [1.107, v(-0.22, 1.13, 0.28)], [1.217, v(-0.31, 1.22, 0.36)], [1.327, v(-0.38, 1.24, 0.26)], [1.717, GUARD]],
   // Running someone through (a Flèche): the shield leads as the sword is cocked, then steps aside left so the arm drives past its rim, as in a Thrust.
   Fleche: [[0, GUARD], [0.045, v(-0.157, 1.093, 0.254)], [0.4, v(-0.146, 1.145, 0.326)], [0.55, v(-0.146, 1.145, 0.326)], [0.63, v(-0.24, 1.13, 0.28)], [1.15, v(-0.24, 1.14, 0.28)], [1.55, GUARD]],

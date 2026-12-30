@@ -162,10 +162,10 @@ describe('a Special with a start cost (`startCost`)', () => {
     Array.from({ length: ticks }, (_, k) => (m = stepMatch(change(m, k), [k === 0 ? G : IDLE_INTENT, IDLE_INTENT], t)));
   const tickOf = (ms: MatchState[], is: (e: SimEvent) => boolean) => ms.findIndex((m) => m.duel.events.some(is));
 
-  it('is the user\'s: 10 to start an Earthshaker, a Hook and Fling or a Suplex, 40 more as it comes off; the Fan of Knives costs all of its 50 at once', () => {
+  it('is the user\'s: 10 to start an Earthshaker, a Hook and Fling or a Suplex, 40 more as it comes off; the Royal Flush costs all of its 50 at once', () => {
     for (const name of ['Earthshaker', 'Hook and Fling', 'Suplex']) expect(tuning.specials.specials[name]).toMatchObject({ cost: 50, startCost: 10 });
-    expect(tuning.specials.specials['Fan of Knives']).not.toHaveProperty('startCost');
-    const fan = withWeapon(tuning, { special: 'Fan of Knives' }, 'Longsword');
+    expect(tuning.specials.specials['Royal Flush']).not.toHaveProperty('startCost');
+    const fan = withWeapon(tuning, { special: 'Royal Flush' }, 'Longsword');
     expect(points(press(armed('Longsword', 60), 1, undefined, fan)[0]!)).toBe(10);
   });
 

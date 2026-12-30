@@ -67,6 +67,8 @@ const BLUE: Material = { ramp: [...B, S[4]], mid: 2 };
 const BONE: Material = { ramp: [...BN, CREAM], mid: 2 };
 const STONE: Material = { ramp: [S[0], S[1], S[2], S[3]], mid: 2 };
 const ROSE: Material = { ramp: [R[0], ...RS, S[4]], mid: 2 };
+/** White card, its edges yellowed. */
+const PAPER: Material = { ramp: [BN[1], BN[2], S[4], CREAM], mid: 2 };
 /** The light of a Flurry's cuts. */
 const MINT: Material = { ramp: [GR[1], GR[2], GR[3], S[4]], mid: 1 };
 /** Fire: the hot end of red into gold. */
@@ -365,6 +367,10 @@ function glint(c: Canvas, x: number, y: number, r = 3): void {
 /** A heart: two lobes and a point. */
 const heart = (cx: number, cy: number, s: number): Mask =>
   union(circle(cx - s * 0.5, cy - s * 0.25, s * 0.56), circle(cx + s * 0.5, cy - s * 0.25, s * 0.56), poly([[cx - s * 1.02, cy - s * 0.05], [cx + s * 1.02, cy - s * 0.05], [cx, cy + s * 1.1]]));
+
+/** A heart `s` big at (u, v) of a frame, its lobes towards the frame's far end. */
+const heartAlong = (f: Frame, u: number, s: number, v = 0): Mask =>
+  union(circle(...f(u + s * 0.25, v - s * 0.5), s * 0.56), circle(...f(u + s * 0.25, v + s * 0.5), s * 0.56), fpoly(f, [[u + s * 0.05, v - s * 1.02], [u + s * 0.05, v + s * 1.02], [u - s * 1.1, v]]));
 
 /** A small knife pointing along its frame from the origin (the butt of the grip). */
 function knife(c: Canvas, f: Frame, len: number, half: number, gripMat = LEATHER): void {
@@ -1069,17 +1075,13 @@ export const SPECIAL_ART: Readonly<Record<string, () => Uint8Array>> = {
     c.part(minus(circle(...f(48, 0), 14), circle(...f(48, 0), 9.5)), RED, { shade: 'round', depth: 3 });
     blade(c, f, [[8, -3.6], [58, -2.8], [76, 0], [58, 2.8], [8, 3.6]], 12, 56, STEEL);
   }),
-  // Five knives flung out in a fan.
-  'Fan of Knives': draw((c) => {
-    // Each by how far out its point is: the wide ones less, to stay on the icon.
-    for (const [deg, tip] of [[-150, 35], [-30, 35], [-120, 48], [-60, 48], [-90, 59]] as const) {
-      const f = frame(32, 61, deg);
-      const u = tip - 28;
-      // The cold light it leaves behind it.
-      if (u > 12) c.part(fpoly(f, [[8, 0], [u - 3, -1.8], [u - 3, 1.8]]), BLUE, { shade: 'flat', tone: 1 });
-      c.part(seg(f(u, 0), f(u + 8, 0), 1.9), LEATHER, { shade: 'round' });
-      blade(c, f, [[u + 10, -3.8], [u + 20, -3.4], [tip, 0], [u + 20, 3.4], [u + 10, 3.8]], u + 12, u + 21, STEEL, false);
-      c.part(fpoly(f, [[u + 7.5, -5.2], [u + 10.5, -5.2], [u + 10.5, 5.2], [u + 7.5, 5.2]]), IRON, { depth: 1 });
+  // A hand of five playing cards fanned out, the ace of hearts on top.
+  'Royal Flush': draw((c) => {
+    for (const deg of [-116, -103, -90, -77, -64]) {
+      const f = frame(32, 64, deg);
+      // (Cut corners.)
+      c.part(fpoly(f, [[12, -7], [14, -9], [52, -9], [54, -7], [54, 7], [52, 9], [14, 9], [12, 7]]), PAPER, { depth: 1 });
+      c.part(deg === -64 ? heartAlong(f, 34, 7) : heartAlong(f, 45, 3.8, -3.5), RED, { shade: 'flat', outline: false });
     }
   }),
   // An iron hook on its pole, and the way what it catches goes: up, over and down behind.

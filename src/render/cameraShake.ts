@@ -38,7 +38,7 @@ const QUAKE_DEALT = 0.9;
 const QUAKE_TAKEN = 0.95;
 const QUAKE_FELT = 0.6;
 const QUAKE_NEAR = 14;
-/** ...for one's own Special going off: an effect coming on, a wave or a body let go, a fan of knives thrown; and for a body caught, for both. */
+/** ...for one's own Special going off: an effect coming on, a wave or a body let go, a fan of cards thrown; and for a body caught, for both. */
 const UNLEASHED = 0.42;
 const LET_GO = 0.45;
 const FANNED = 0.3;

@@ -94,13 +94,13 @@
     { "name": "Cinder", "tint": "#ff5a1a", "body": "cinder", "weapon": "Sledge Hammer", "special": "Hellfire", "size": [1.15, 1.1], "rarity": "rare", "minTier": 2, "style": "Reckless", "quirks": ["Armored", "NoThrow", "Eager"], "mods": { "damage": 0.65 }, "variants": [
       { "difficulty": "Expert", "hp": 95 }
     ] },
-    { "name": "Jester", "tint": "#a838e0", "body": "jester", "weapon": "Dagger", "special": "Fan of Knives", "size": [0.85, 0.8], "rarity": "rare", "throwable": "Fireworks Cannon", "style": "Tricky", "quirks": ["Quick", "Hopper", "Eager"], "mods": { "damage": 0.55 }, "variants": [
+    { "name": "Jester", "tint": "#a838e0", "body": "jester", "weapon": "Dagger", "special": "Royal Flush", "size": [0.85, 0.8], "rarity": "rare", "throwable": "Fireworks Cannon", "style": "Tricky", "quirks": ["Quick", "Hopper", "Eager"], "mods": { "damage": 0.55 }, "variants": [
       { "difficulty": "Expert", "hp": 60 }
     ] },
     { "name": "Pirate Queen", "tint": "#146a78", "body": "pirate", "weapon": "Arming Sword", "special": "Hook and Fling", "rarity": "rare", "throwable": "Grappling Hook", "style": "Aggressive", "quirks": ["Eager"], "mods": { "damage": 0.6 }, "variants": [
       { "difficulty": "Expert", "hp": 80 }
     ] },
-    { "name": "Snowman", "tint": "#d62828", "body": "snowman", "weapon": "Sledge Hammer", "special": "Fan of Knives", "size": [1.25, 1.4], "rarity": "rare", "minTier": 2, "style": "Reckless", "quirks": ["Slow", "Armored", "NoThrow", "Eager"], "mods": { "damage": 0.95 }, "variants": [
+    { "name": "Snowman", "tint": "#d62828", "body": "snowman", "weapon": "Sledge Hammer", "special": "Royal Flush", "size": [1.25, 1.4], "rarity": "rare", "minTier": 2, "style": "Reckless", "quirks": ["Slow", "Armored", "NoThrow", "Eager"], "mods": { "damage": 0.95 }, "variants": [
       { "difficulty": "Expert", "hp": 130 }
     ] },
     { "name": "Croc", "tint": "#a89a30", "body": "croc", "weapon": "Halberd", "special": "Whirlwind", "size": [1.2, 1.2], "rarity": "rare", "minTier": 2, "style": "Aggressive", "quirks": ["Armored", "NoThrow", "Eager"], "engageReach": 2.4, "mods": { "damage": 0.85 }, "variants": [

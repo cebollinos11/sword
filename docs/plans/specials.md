@@ -1,6 +1,6 @@
 # Specials: one for every Weapon, any for any Weapon
 
-> Since 2026-12-29 the Specials that strike are meant to kill an average enemy (60 damage), the Fan of Knives only if all three rounds land in full. An AI's (any Fighter without Rage) does `aiDamage` (0.5) of the numbers below: an AI's Special is free, and a Player should survive it. The effects last a Player twice as long as below (Flurry 10 s, Life Link 16, Aegis 8, Hellfire 16), and an AI as long as before (`aiSeconds` 0.5).
+> Since 2026-12-29 the Specials that strike are meant to kill an average enemy (60 damage), the Royal Flush only if all three rounds land in full. An AI's (any Fighter without Rage) does `aiDamage` (0.5) of the numbers below: an AI's Special is free, and a Player should survive it. The effects last a Player twice as long as below (Flurry 10 s, Life Link 16, Aegis 8, Hellfire 16), and an AI as long as before (`aiSeconds` 0.5).
 
 Every Weapon gets its own Special (Q / R1, paid for with Rage: docs/plans/rage.md). Which Weapon has which is Tuning Data only, so the design can change
 without code.
@@ -15,7 +15,7 @@ Status: done, all six Stages built.
 
 - [x] Stage 1: the generic base, with today's two Specials moved onto it
 - [x] Stage 2: timed effects (Flurry, Life Link, Aegis, Hellfire)
-- [x] Stage 3: casts (Earthshaker, Fan of Knives)
+- [x] Stage 3: casts (Earthshaker, Royal Flush)
 - [x] Stage 4: holds (Suplex, Hook and Fling)
 - [x] Stage 5: the AI uses and answers them
 - [x] Stage 6: Crescent Wave, for the Longsword
@@ -27,7 +27,7 @@ Status: done, all six Stages built.
 | Arming Sword | Primed Blade | The next Block catches the blade in a Bind and Disarms (built) | next blow |
 | Longsword | Crescent Wave | Held for a second and let go, a right swing sends a flying arc where you aim, through everyone in line; ducked or jumped | a charge |
 | Twin Swords | Flurry | X s of much faster swings with no Recovery between them | timed effect |
-| Dagger | Fan of Knives | 5 knives thrown in an arc | cast |
+| Dagger | Royal Flush | 5 cards thrown in an arc | cast |
 | Dagger | Life Link | X s in which the damage its blade does heals its wielder | timed effect |
 | Sword and Shield | Aegis | X s in which nothing normal harms it; lava, water and an abyss still kill | timed effect |
 | Rapier | Flèche | Dashes 5 m through everyone in line and ends behind them; unblockable, Cartwheeled (added later: docs/plans/rapier.md) | cast |
@@ -52,7 +52,7 @@ Status: done, all six Stages built.
 | `effect` | Turns on a set of flags for `seconds`. No Action, so it can be pressed mid-swing | Flurry, Life Link, Aegis, Hellfire |
 | `primed` | Switches on; the next Block of a blade catches it | Primed Blade |
 | `wave` | Held, winds up a right swing; let go once armed, it sends its projectile flying | Crescent Wave |
-| `cast` | An Action: Wind-up, one moment where it happens (or a dash through the Release), Recovery | Earthshaker, Fan of Knives, Flèche |
+| `cast` | An Action: Wind-up, one moment where it happens (or a dash through the Release), Recovery | Earthshaker, Royal Flush, Flèche |
 | `hold` | An Action that catches a Fighter, moves it and throws it | Hook and Fling, Suplex |
 
    The Whirlwind stays the Action it is, as a sixth kind.
@@ -77,7 +77,7 @@ Sketch (numbers are first guesses):
     "Aegis":          { "kind": "effect", "cost": 50, "seconds": 4, "invulnerable": true },
     "Hellfire":       { "kind": "effect", "cost": 50, "seconds": 8, "unblockable": true, "fullSpinUp": true },
     "Earthshaker":    { "kind": "cast", "cost": 50, "motion": "Earthshaker", "shock": { "radius": 4, "damage": 10, "height": 0.5 } },
-    "Fan of Knives":  { "kind": "cast", "cost": 50, "motion": "FanThrow", "shots": { "projectile": "Fan Knife", "count": 5, "spread": 60, "rounds": 3, "roundTicks": 23 } },
+    "Royal Flush":  { "kind": "cast", "cost": 50, "motion": "FanThrow", "shots": { "projectile": "Playing Card", "count": 5, "spread": 60, "rounds": 3, "roundTicks": 23 } },
     "Suplex":         { "kind": "hold", "cost": 50, "motion": "Suplex", "by": "hands", "reach": 1.1, "arc": 45, "lunge": 0.5, "walk": 0.35, "carrySeconds": 3, "throwForward": 5, "throwUp": 3, "landDamage": 20 },
     "Hook and Fling": { "kind": "hold", "cost": 50, "motion": "Hook", "by": "weapon", "reach": 2.2, "arc": 35, "lunge": 0, "walk": 0.4, "carrySeconds": 0, "throwForward": -4, "throwUp": 2, "landDamage": 25 }
   }
@@ -89,7 +89,7 @@ Sketch (numbers are first guesses):
 Asked for by the user on 2026-12-26. One Weapon may have another Special than its kind's:
 
 - **Loot:** every Weapon found in a Run has another Special than its kind's `dungeon.loot.otherSpecial` percent of the time (50), on every tier, any of A rare enemy may also drop its own Weapon with its Special (`dungeon.loot.ownWeapon`; docs/plans/delver-troops.md, 2026-12-27).
-  `data/specials.json` evenly (the Fan of Knives too), but never the Suplex: the bare hands' Special (`unarmed`) is theirs alone, and the loader refuses it on
+  `data/specials.json` evenly (the Royal Flush too), but never the Suplex: the bare hands' Special (`unarmed`) is theirs alone, and the loader refuses it on
   a Weapon or a Troop. It is on the Item (`Item.special`), absent when it is the kind's.
 - **Combining:** two Weapons of different Specials make one that has one of them. Pressing Combine first asks the Player which (`.inv-choice`), and the
   Intent's `combine.special` says whose slot's. An enchant keeps the Weapon's.
@@ -103,12 +103,12 @@ Asked for by the user on 2026-12-26. One Weapon may have another Special than it
 | # | Decision (a default unless the user chose it) |
 |---|---|
 | No Weapon in hand | Weaponless, Disarmed and Sheathed all count. So Sheathing swaps a Player's Special for the Suplex, from the same Rage. |
-| Rage spent | An effect: as it starts. Primed: when it triggers. A cast (Fan of Knives): as it starts. Earthshaker, Hook and Fling and Suplex: 10 as they start (`startCost`), 40 more as they come off (the slam lands, felling someone or not; the hold catches someone), so a miss or an interruption costs the 10 (the user's rule, 2026-12-24). |
+| Rage spent | An effect: as it starts. Primed: when it triggers. A cast (Royal Flush): as it starts. Earthshaker, Hook and Fling and Suplex: 10 as they start (`startCost`), 40 more as they come off (the slam lands, felling someone or not; the hold catches someone), so a miss or an interruption costs the 10 (the user's rule, 2026-12-24). |
 | Rage earned | None from what a cast, a hold or a Whirlwind does itself. An effect's ordinary swings earn as ever, except that no effect can pay for its own next use: nothing is earned while one runs. |
 | Pressed again | Ignored while an effect runs. |
 | An effect ends | At its time, on death, at a new Duel or Floor, or when its Weapon is lost or changed. Sheathing keeps it running. It is counted by the Tick, so Hit-stop does not stretch it. |
 | Seen by all | Every effect shows on the Fighter for everyone, and its last second flickers. The Rage bar shows the time left to its Player. |
-| Soldiers in the Crowd | Only knives and the Crescent Wave reach them, as Throwables do. The rest meets full Fighters only, as the Whirlwind. |
+| Soldiers in the Crowd | Only cards and the Crescent Wave reach them, as Throwables do. The rest meets full Fighters only, as the Whirlwind. |
 
 ## Each Special
 
@@ -130,11 +130,11 @@ the warning is never shorter. An AI begins one standing or in a Jump: it
 leaps at an enemy the slam would not reach from where it stands (or at more of them), and now and then at one it would, and comes down with it (`leapSlam`,
 `src/controllers/ai/special.ts`). It reads where and when a jumper's comes down.
 
-**Fan of Knives.** Three rounds (`rounds`) about 0.38 s apart (`roundTicks`, 23), each five projectiles at even angles across the spread, thrown where its wielder aims by then, like
+**Royal Flush.** (Called Fan of Knives, and its cards knives, until 2026-12-30; it plays the same.) Three rounds (`rounds`) about 0.38 s apart (`roundTicks`, 23), each five projectiles at even angles across the spread, thrown where its wielder aims by then, like
 Throwing Daggers but not taken from the Fighter's own. One Block raised as the first round leaves stops all three; a Stagger, a Knockdown or a Disarm stops the rounds still to come. They are a kind of
-their own ("Fan Knife"), never offered as a Throwable, with their own damage and Slow (a dagger's nearly stops its victim for 3 s, too much for five enemies at once).
+their own ("Playing Card"), never offered as a Throwable, with their own damage and Slow (a dagger's nearly stops its victim for 3 s, too much for five enemies at once).
 A Player's crosshair on no enemy still says which way the fan flies, but it is thrown at the chest height of the nearest enemy within it, or level (`fanVelocity`, `src/sim/dagger.ts`): on the
-arc to what lies behind them it passed over their heads. They home a little, in a cone (12 degrees) too narrow for the whole fan (15 degrees between knives) to turn onto one enemy.
+arc to what lies behind them it passed over their heads. They home a little, in a cone (12 degrees) too narrow for the whole fan (15 degrees between cards) to turn onto one enemy.
 
 **Suplex.** A short lunge catches the nearest enemy in front. It ignores Blocks, as a Kick does; duck under it, step back or hit first. A Jump does not help: it plucks its victim out of the air. The victim lies across the
 shoulders; its carrier walks slowly and turns. Q or attack throws at once, else it throws when the time is up. Any wounding blow on the carrier drops the
@@ -239,7 +239,7 @@ Result:
 - **AI:** Stage 5.
 - Protocol 74.
 
-**3. Casts.** The `Cast` Action, Earthshaker, Fan of Knives, their Motions. *The Sledge Hammer changes over.*
+**3. Casts.** The `Cast` Action, Earthshaker, Royal Flush, their Motions. *The Sledge Hammer changes over.*
 
 Result:
 
@@ -256,7 +256,7 @@ Result:
   blade, which passes Walls.) A blow on the wielder on the same Tick Trades with it. Whom it throws can start Chain Knockdowns, the wielder's.
 - **Jumping it:** 42 Ticks (0.7 s) from the press to the moment. A Jump pressed 11 to 34 Ticks after the press clears it, tapped or held, with every Weapon; the last safe one is 8 Ticks before the moment. Someone who takes
   15 Ticks to react has 19 left. A panic jump in the first 10 lands too soon.
-- **The knives:** at most `perVictim` (1) of a round meets one Fighter, Hit or Blocked, so point blank a round is 20 HP, not 100, and all three 60; the rest stop at its body. 20 HP (8 until 2026-12-29), and a Slow of its own (0.6 for 1.5 s, `SlowState.factor`) that never weakens a stronger one.
+- **The cards** (ten to ace of hearts, `src/render/cards.ts`)**:** at most `perVictim` (1) of a round meets one Fighter, Hit or Blocked, so point blank a round is 20 HP, not 100, and all three 60; the rest stop at its body. 20 HP (8 until 2026-12-29), and a Slow of its own (0.6 for 1.5 s, `SlowState.factor`) that never weakens a stronger one.
   Blocked as Throwing Daggers are. (No Homing at first, and one round; since then three that home a little.) No pickups, none of the Fighter's Throwables spent. Soldiers in the Crowd are hit too, with no cap.
 - **Rage earned:** none, by either's Hits or kills.
 - **Motions:** `Earthshaker` and `FanThrow` with variants per Grip, from `tools/cast-motions/gen.mjs` (the shield's from `tools/shield-motions/gen.mjs`, run after it). All nine Weapons play both; the Flail's ball is on the
@@ -315,7 +315,7 @@ Result:
 | `invulnerable` | below 35% HP with someone near; a big blow coming; two or more on it | no blow wasted; keep away, Kick it into a hazard; fight another meanwhile |
 | `unblockable`, `fullSpinUp` | at one that Blocks, or closing in | Duck, Chamber or step out, never Block |
 | `shock` | two or more in the ring, or one busy or Blocking | hit first; else walk out of the ring, or Jump it; then punish |
-| `shots` | two or more in the spread, or one that flees, 1.8 to 6 m off | Block as the knives leave the hand, or step across |
+| `shots` | two or more in the spread, or one that flees, 1.8 to 6 m off | Block as the cards leave the hand, or step across |
 | a hold | on one that is busy, Blocks or is knocked down, the more so with a hazard to throw it into | hit first; else step back out of its reach, or Duck; then punish a miss |
 | a hold with someone up | aim at lava, water or an Abyss, then at the victim's friends, never at its own; carry it there | a Holder with a friend of its own up is whom it fights |
 | `whirlwind`, `primed` | as before (`whirlwindRate`, `primeRate`) | as before (`whirlwindRead`); a Primed Blade is Feinted at |
@@ -425,7 +425,7 @@ Expert against Expert (`aiSpecials.measure.test.ts`, SEEDS=6, FROM=9001), wins w
 
 ## Open questions
 
-1. **Dagger:** decided by the user (2026-12-24): it keeps Life Link. Fan of Knives stays built, on no Weapon.
+1. **Dagger:** decided by the user (2026-12-24): it keeps Life Link. Royal Flush stays built, on no Weapon.
 2. **Longsword:** decided by the user (2026-12-24): Crescent Wave (Stage 6).
 3. **Aegis and Kicks:** may a Kick still push an invulnerable Fighter? Default: yes.
 

@@ -10,7 +10,7 @@ import { arenaTheme, pitLook, type PitLook } from '../render/themeLook';
 import type { UiCue } from './ui';
 import { clamp } from '../math';
 import { CHASE, effectOn, lostWeaponAt, TICK_SECONDS, whirlwindTimings, type CrowdState, type DaggerState, type DeathCause, type Direction, type FighterState, type MatchEvent, type SimEvent, type SimState, type StepPace, type Vec3 } from '../sim';
-import { projectileTuning, spinUpChargeTicks, throwableTuning, weaponByName, whirlTurns, type EffectFlags, type HitZone, type ThrowableLook, type TroopTuning, type TuningData } from '../tuning';
+import { projectileTuning, spinUpChargeTicks, throwableTuning, weaponByName, whirlTurns, type EffectFlags, type HitZone, type ProjectileLook, type ThrowableLook, type TroopTuning, type TuningData } from '../tuning';
 import { CHEST } from './spatial';
 
 /**
@@ -121,7 +121,7 @@ export interface DrainCue extends Placed {
   readonly fighter: number;
 }
 
-/** A cast began to wind up: the ground groaning under its wielder (`of` its shock), knives fanned out in the hand (its shots), or a blade drawn back (`dash`), which then tears through the air as its wielder runs (`dashed`). Or a hold with a tell did (`hook`): steel drawn back, rising to a ping. */
+/** A cast began to wind up: the ground groaning under its wielder (`of` its shock), cards fanned out in the hand (its shots), or a blade drawn back (`dash`), which then tears through the air as its wielder runs (`dashed`). Or a hold with a tell did (`hook`): steel drawn back, rising to a ping. */
 export interface CastCue extends Placed {
   readonly sound: 'Cast';
   readonly fighter: number;
@@ -286,8 +286,8 @@ export interface DeathCue extends Placed, Voiced {
   readonly pit?: 'spikes' | 'water';
 }
 
-/** The looks of the Throwables that sound unlike a dagger. */
-export type FlungLook = Exclude<ThrowableLook, 'dagger'>;
+/** The looks of what is thrown that sound unlike a dagger. (A wave has cues of its own: `WaveCue`.) */
+export type FlungLook = Exclude<ProjectileLook, 'dagger' | 'crescent'>;
 
 /**
  * A Fireworks Cannon's: its fuse spitting (every `FUSE_TICKS` of the Wind-up), its rocket fizzing and whistling through the air (every `FUSE_TICKS` of its flight, both read
@@ -344,7 +344,7 @@ export interface DragCue extends Placed {
   readonly fighter: number;
 }
 
-/** A thrown dagger was Blocked by rule: a light clink; a Spear or a Fuma (`look`) on a shield, a heavier clang. */
+/** A thrown dagger was Blocked by rule: a light clink; a Spear or a Fuma (`look`) on a shield, a heavier clang; a card, a slap of paper. */
 export interface ClinkCue extends Placed {
   readonly sound: 'Clink';
   readonly defender: number;
@@ -401,7 +401,7 @@ export interface BindCue extends Placed {
   readonly seconds: number;
 }
 
-/** A thrown dagger stuck in a Wall or the floor at `point`: a short thunk; a Spear's (`look`) deeper and heavier, a Fuma's ringing. */
+/** A thrown dagger stuck in a Wall or the floor at `point`: a short thunk; a Spear's (`look`) deeper and heavier, a Fuma's ringing, a card's a mere tick. */
 export interface ThunkCue extends Placed {
   readonly sound: 'Thunk';
   readonly point: Vec3;
@@ -692,10 +692,10 @@ export function soundCues(events: readonly SimEvent[], now?: SimState, tuning?: 
     if (head) return look === 'flail' ? 'Ball' : look === 'hammer' ? 'Hammer' : 'Edge';
     return look === 'hammer' || look === 'polearm' ? 'Wood' : 'Shaft';
   };
-  /** A Throwable's look as a cue tags it: absent for a dagger (and for any kind without the Tuning Data to tell). */
+  /** The look of what was thrown as a cue tags it: absent for a dagger and a wave (and for any kind without the Tuning Data to tell). */
   const looked = (kind: string | undefined): { look?: FlungLook } => {
-    const look = kind !== undefined && tuning && kind in tuning.throwables ? throwableTuning(tuning, kind).look : 'dagger';
-    return look === 'dagger' ? {} : { look };
+    const look = kind !== undefined && tuning && (kind in tuning.throwables || kind in tuning.projectiles) ? projectileTuning(tuning, kind).look : 'dagger';
+    return look === 'dagger' || look === 'crescent' ? {} : { look };
   };
   /** Whether what flew is a wave. */
   const waves = (kind: string | undefined): boolean => kind !== undefined && tuning !== undefined && projectileTuning(tuning, kind).arc !== undefined;
@@ -881,8 +881,8 @@ export function soundCues(events: readonly SimEvent[], now?: SimState, tuning?: 
           break;
         }
         cues.push({ sound: 'Clink', defender: e.defender, ...looked(e.kind), ...shielded(e.defender), at: e.point });
-        // (A rocket goes off on the shield: nothing whirrs away.)
-        if (looked(e.kind).look !== 'rocket') cues.push({ sound: 'Ricochet', defender: e.defender, at: e.point });
+        // (A rocket goes off on the shield, and a card flutters off: nothing whirrs away.)
+        if (looked(e.kind).look !== 'rocket' && looked(e.kind).look !== 'card') cues.push({ sound: 'Ricochet', defender: e.defender, at: e.point });
         break;
       case 'Blast':
         cues.push({ sound: 'Firework', of: 'burst', at: e.point });
