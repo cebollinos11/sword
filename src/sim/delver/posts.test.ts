@@ -43,7 +43,8 @@ describe('the posts', () => {
 
   it('every ground is taken, in most Halls that have one', () => {
     for (const g of ['brink', 'bank', 'high', 'hidden'] as const) of(g);
-    const grounded = plans.flatMap((plan) => plan.markers.posts.map((p) => ({ p, h: plan.halls[p.hall]! }))).filter(({ h }) => h.lava && h.lava.kind !== 'cross' && h.lava.kind !== 'room');
+    // A vast hall's extra posts keep off lava instead.
+    const grounded = plans.flatMap((plan) => plan.markers.posts.filter((p) => !p.extra).map((p) => ({ p, h: plan.halls[p.hall]! }))).filter(({ h }) => h.lava && h.lava.kind !== 'cross' && h.lava.kind !== 'room');
     expect(grounded.filter(({ p }) => p.ground).length / grounded.length).toBeGreaterThan(0.75);
   });
 

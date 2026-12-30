@@ -1174,7 +1174,7 @@ describe('wrapped galleries and stairwells (Stage 7c)', () => {
       for (const h of p.halls) {
         if (!h.gallery) continue;
         if (h.gallery.wrap) expect(h.level).toBeLessThanOrEqual(f7c.levels.max - 1);
-        expect(h.gallery.y).toBe(h.y + LEVEL_RISE);
+        expect(h.gallery.y).toBe((h.gallery.base ?? h.y) + LEVEL_RISE);
         const holds = p.passages.some((q) => (q.a === p.halls.indexOf(h) && wallsOf(h).includes(q.sideA)) || (q.b === p.halls.indexOf(h) && wallsOf(h).includes(q.sideB)));
         expect(h.gallery.high).toBe(holds);
       }

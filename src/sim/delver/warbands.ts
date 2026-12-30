@@ -74,11 +74,17 @@ function guardFacing(plan: FloorPlan, hall: number): number {
 
 /**
  * A Deck post's facing: along its gallery's Deck toward its Ramp (the Ramp lies at the Deck's end, so the way is constant: no trig), so the
- * guard's column lies on the Deck. Undefined when the post is not on its Hall's Deck (its `y` is not the gallery's).
+ * guard's column lies on the Deck. On a wrap's Deck, along it toward the first one's side. Undefined when the post is not on its Hall's Deck (its `y` is not the gallery's).
  */
-function deckFacing(plan: FloorPlan, hall: number, y: number): number | undefined {
+function deckFacing(plan: FloorPlan, { hall, x, y, z }: MarkerPoint): number | undefined {
   const g = plan.halls[hall]!.gallery;
   if (!g || g.y !== y) return undefined;
+  const on = (r: Rect) => x >= r.x0 && x <= r.x1 && z >= r.z0 && z <= r.z1;
+  const wrap = on(g.deck) ? undefined : g.wrap?.decks.find(on);
+  if (wrap) {
+    if (wrap.x1 - wrap.x0 > wrap.z1 - wrap.z0) return g.deck.x0 + g.deck.x1 > wrap.x0 + wrap.x1 ? EAST : WEST;
+    return g.deck.z0 + g.deck.z1 > wrap.z0 + wrap.z1 ? NORTH : SOUTH;
+  }
   // The Ramp's high end is `up`: the Deck lies on that side of the Ramp, so the Ramp is the other way along the wall.
   return g.up === 'w' ? EAST : g.up === 's' ? NORTH : g.up === 'e' ? WEST : SOUTH;
 }
@@ -113,7 +119,7 @@ const held = (dry: readonly Rect[], p: MarkerPoint): readonly Rect[] =>
 export function warbandHomes(plan: FloorPlan): WarbandHomes {
   let kept = homes.get(plan);
   if (!kept) {
-    const posts = plan.markers.posts.map((p) => ({ x: p.x, y: p.y, z: p.z, facing: deckFacing(plan, p.hall, p.y) ?? guardFacing(plan, p.hall), dry: held(lavaDry(plan.halls[p.hall]!, LAVA_KEEP), p), ...(p.ground ? { ground: p.ground } : {}) }));
+    const posts = plan.markers.posts.map((p) => ({ x: p.x, y: p.y, z: p.z, facing: deckFacing(plan, p) ?? guardFacing(plan, p.hall), dry: held(lavaDry(plan.halls[p.hall]!, LAVA_KEEP), p), ...(p.ground ? { ground: p.ground } : {}) }));
     for (const pr of plan.markers.prisoners ?? []) {
       posts.push({ x: pr.post.x, y: pr.post.y, z: pr.post.z, facing: guardFacing(plan, pr.hall), dry: lavaDry(plan.halls[pr.hall]!, LAVA_KEEP) });
     }

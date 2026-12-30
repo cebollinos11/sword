@@ -180,7 +180,7 @@ const APART = 12;
 /**
  * docs/plans/delver-big-rooms.md: the posts of vast Hall `h` (a Fight or the Stairs Hall) beyond the Warbands standing at `held`, `count` of them where it has room: each on a floor
  * height where no other of its Warbands stands while there is one (its Deck, its rim or floor, its pit), `APART` from the others, `DOOR` from every doorway and out of the spawns' sight.
- * One on the Deck or a rim takes it as high ground. [] for any other Hall.
+ * One on the Deck, over the way in, takes it as high ground. [] for any other Hall.
  */
 export function extraPosts(b: FloorBuilder, h: number, count: number, held: readonly MarkerPoint[], spawns: readonly MarkerPoint[], keepOff: Pt | null): MarkerPoint[] {
   const hall = b.halls[h]!;
@@ -188,7 +188,7 @@ export function extraPosts(b: FloorBuilder, h: number, count: number, held: read
   if (b.gallery || hall.cells.length !== 4 || (f && f.kind !== 'pit')) return [];
   const g = b.galleryOf[h];
   const lava = b.lavaOf[h];
-  const { all } = doorsOf(b, h);
+  const { entry, all } = doorsOf(b, h);
   const y0 = b.hy(h);
   const spots: MarkerPoint[] = [];
   const free = (x: number, z: number) => all.every((d) => at2(d.x, d.z, x, z) >= DOOR * DOOR) && !(keepOff && at2(keepOff.x, keepOff.z, x, z) < 9);
@@ -201,12 +201,12 @@ export function extraPosts(b: FloorBuilder, h: number, count: number, held: read
         if (!free(x, z) || (b.hallOutline[h] && !insetBy(b.hallOutline[h], x, z, CLEAR)) || !blocks.every((q) => apartBy(q, me, CLEAR))) continue;
         // A whole column's reach from lava, as the judge asks of a post that takes no ground by it.
         if ((lava?.rects ?? []).some((q) => gap2(q, x, z) < LAVA_REACH * LAVA_REACH)) continue;
-        spots.push({ hall: h, x, y, z, ...(y > y0 ? { ground: 'high' as const } : {}), extra: true });
+        spots.push({ hall: h, x, y, z, extra: true });
       }
   if (g && !g.spiral)
     for (const q of [g.deck, ...(g.wrap?.decks ?? [])]) {
       const [x, z] = [(q.x0 + q.x1) / 2, (q.z0 + q.z1) / 2];
-      if (Math.max(q.x1 - q.x0, q.z1 - q.z0) >= DECK_POST && free(x, z)) spots.push({ hall: h, x, y: g.y, z, ground: 'high', extra: true });
+      if (Math.max(q.x1 - q.x0, q.z1 - q.z0) >= DECK_POST && free(x, z)) spots.push({ hall: h, x, y: g.y, z, ...(entry && g.y > entry.y + 1 ? { ground: 'high' as const } : {}), extra: true });
     }
   const out: MarkerPoint[] = [];
   for (let n = 0; n < count; n++) {

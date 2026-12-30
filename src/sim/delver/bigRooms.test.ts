@@ -112,7 +112,7 @@ describe('big rooms', () => {
     expect(fights).toBeGreaterThan(vasts * 0.75);
     expect(extras).toBeGreaterThan(vasts);
     expect(tall).toBeGreaterThan(vasts / 2);
-    let checked = 0;
+    let [checked, onDeck] = [0, 0];
     for (const seed of [1, 2, 3, 4, 5, 6]) {
       const d = delverFloor(both, seed, 5);
       const crowd = deployWarbands(arenaTuning(both, floorArenaName(seed, 5)), d.plan, d.field, seed, 5, 1);
@@ -120,9 +120,19 @@ describe('big rooms', () => {
         if (!o.extra) return;
         checked++;
         expect(crowd.warbands!.post).toContain(k);
+        const g = d.plan.halls[o.hall]!.gallery;
+        if (!g || o.y !== g.y) return;
+        // One on a Deck, a wrap's too, stands in a column along it, nobody over its edge.
+        onDeck++;
+        const decks = [g.deck, ...(g.wrap?.decks ?? [])];
+        crowd.squad.forEach((q, i) => {
+          if (q !== crowd.warbands!.post.indexOf(k)) return;
+          expect(decks.some((r) => crowd.x[i]! >= r.x0 && crowd.x[i]! <= r.x1 && crowd.z[i]! >= r.z0 && crowd.z[i]! <= r.z1), `seed ${seed} post ${k}`).toBe(true);
+        });
       });
     }
     expect(checked).toBeGreaterThan(5);
+    expect(onDeck).toBeGreaterThan(1);
   });
 
   it('Floors whose vast halls all have both pass the judge', () => {
