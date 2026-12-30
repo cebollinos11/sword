@@ -4344,7 +4344,7 @@ describe("caverns", { timeout: 60 * 60_000 }, () => {
 /** The Floors whose angled Passages the Warbands walk: every L turned at 45 degrees where it fits; and, with octagonal Halls, ones that run Hall to Hall. */
 const ANGLED_SEEDS = 4;
 const ANGLED_DIAGONAL = [
-  [37, 8],
+  [71, 5],
   [120, 6],
 ] as const;
 

@@ -665,7 +665,7 @@ A dead-end Hall of a Delver Floor made small (10 to 14 m a side) and moved again
 _Avoid_: closet, annex
 
 **Great hall**:
-A Hall of a Delver Floor over two neighbouring lattice cells (`docs/plans/delver.md`, Stage 7a): one rect, centred between the two cells, 36 to 44 m long (`delver.floor.great`), 1 or 2 a Floor. A Boss Floor's Boss Hall is always one; the others are Treasure Halls or Fight posts (or Empty when in line with the Entrance), never the Entrance. It has no Gallery.
+A Hall of a Delver Floor over two neighbouring lattice cells (`docs/plans/delver.md`, Stage 7a): one rect, centred between the two cells, 40 to 52 m long (`delver.floor.great`), 1 or 2 a Floor. On some Floors one is a **vast hall**, over 2 x 2 cells, 40 to 52 m a side (`docs/plans/delver-big-rooms.md`), never the Boss Hall. A Boss Floor's Boss Hall is always one; the others are Treasure Halls or Fight posts (or Empty when in line with the Entrance), never the Entrance. Most have a split (a causeway down its length), a pit with columns or a Gallery (`great.features`).
 _Avoid_: big room, double Hall
 _Avoid_: corridor (in code), hallway
 

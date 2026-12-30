@@ -1,0 +1,85 @@
+import { describe, expect, it } from 'vitest';
+import { loadTuningData, type TuningData } from '../../tuning';
+import { DOOR_LANE, GALLERY_DEPTH } from './dims';
+import { noBigRooms, noRooms } from './flat.testdata';
+import { delverFloor } from './index';
+import { planFloor, type DelverHall, type FloorPlan } from './plan';
+import { floorTuningOf, isBossFloor, tierOf } from './troops';
+
+/** docs/plans/delver-big-rooms.md: vast halls over 2 x 2 cells, and height features in every great hall. */
+const shipped = loadTuningData();
+const only = (kind: 'split' | 'pit' | 'gallery'): TuningData => {
+  const { floor } = shipped.delver;
+  const great = { ...floor.great, vast: { percent: [100], half: floor.great.vast!.half }, features: { percent: 100, bossPercent: 100, weights: { split: 0, pit: 0, gallery: 0, [kind]: 1 } } };
+  return { ...shipped, delver: { ...shipped.delver, floor: { ...floor, great } } };
+};
+const planOf = (t: TuningData, seed: number, floor: number): FloorPlan => planFloor(floorTuningOf(t.delver, floor), seed, floor, 0, isBossFloor(t.delver, floor), tierOf(t.delver, floor));
+const plans = (t: TuningData, floors: readonly number[], seeds = 30): FloorPlan[] => floors.flatMap((f) => Array.from({ length: seeds }, (_, k) => planOf(t, k + 1, f)));
+const great = (list: readonly FloorPlan[]): DelverHall[] => list.flatMap((p) => p.halls.filter((h) => h.great));
+const wide = (h: DelverHall) => [h.rect.x1 - h.rect.x0, h.rect.z1 - h.rect.z0] as const;
+
+describe('big rooms', () => {
+  it('a Floor has a vast hall at times, one at most and never the Boss Hall, at least 40 m a side', () => {
+    const list = plans(shipped, [1, 3, 5, 8]);
+    const vasts = list.map((p) => p.halls.filter((h) => h.cells.length === 4));
+    expect(vasts.filter((v) => v.length > 0).length).toBeGreaterThan(list.length / 5);
+    expect(vasts.filter((v) => v.length > 0).length).toBeLessThan((list.length * 3) / 4);
+    for (const v of vasts) {
+      expect(v.length).toBeLessThanOrEqual(1);
+      for (const h of v) {
+        expect(h.great).toBe(true);
+        expect(h.kind).not.toBe('Boss');
+        expect(Math.min(...wide(h))).toBeGreaterThanOrEqual(39);
+      }
+    }
+  });
+
+  it('half the great halls or more have a split, a pit or a gallery; without the tuning none has', () => {
+    const high = (h: DelverHall) => h.gallery !== undefined || h.feature?.kind === 'split' || h.feature?.kind === 'pit';
+    const now = great(plans(shipped, [1, 3, 5, 8]));
+    expect(now.filter(high).length).toBeGreaterThan(now.length / 2);
+    const before = great(plans(noRooms(noBigRooms(shipped)), [1, 3, 5, 8]));
+    expect(before.length).toBeGreaterThan(0);
+    expect(before.filter(high)).toEqual([]);
+    expect(before.every((h) => h.cells.length === 2)).toBe(true);
+  });
+
+  it('a split runs down a great hall, its long sides on the sunken aisles, and never stands in a vast one', () => {
+    const splits = great(plans(only('split'), [1, 5, 8])).filter((h) => h.feature?.kind === 'split');
+    expect(splits.length).toBeGreaterThan(10);
+    for (const h of splits) {
+      expect(h.cells.length).toBe(2);
+      expect(h.feature!.kind === 'split' && h.feature!.axis).toBe(wide(h)[0] > wide(h)[1] ? 'z' : 'x');
+    }
+  });
+
+  it("a gallery's strip keeps every doorway on the floor clear: none within its depth of a corner it fills", () => {
+    let checked = 0;
+    for (const p of plans(only('gallery'), [1, 5, 8]))
+      p.halls.forEach((h, k) => {
+        if (!h.great || !h.gallery) return;
+        const walls = [h.gallery.side, ...(h.gallery.wrap?.walls ?? [])];
+        const strips = [h.gallery.deck, h.gallery.ramp, ...(h.gallery.wrap?.decks ?? [])];
+        for (const q of p.passages)
+          for (const [hall, side, piece] of [[q.a, q.sideA, q.pieces[0]!], [q.b, q.sideB, q.pieces[q.pieces.length - 1]!]] as const) {
+            if (hall !== k || walls.includes(side)) continue;
+            checked++;
+            const r = h.rect;
+            const lane = side === 'n' ? { ...piece.rect, z0: r.z1 - DOOR_LANE, z1: r.z1 } : side === 's' ? { ...piece.rect, z0: r.z0, z1: r.z0 + DOOR_LANE } : side === 'e' ? { ...piece.rect, x0: r.x1 - DOOR_LANE, x1: r.x1 } : { ...piece.rect, x0: r.x0, x1: r.x0 + DOOR_LANE };
+            for (const s of strips) expect(s.x0 < lane.x1 && lane.x0 < s.x1 && s.z0 < lane.z1 && lane.z0 < s.z1, `seed ${p.seed} Floor ${p.floor} ${h.id} (${GALLERY_DEPTH} m strip)`).toBe(false);
+          }
+      });
+    expect(checked).toBeGreaterThan(20);
+  });
+
+  it('a great pit has columns on its floor', () => {
+    const pits = great(plans(only('pit'), [1, 5])).filter((h) => h.feature?.kind === 'pit');
+    expect(pits.filter((h) => h.cells.length === 4).length).toBeGreaterThan(5);
+    for (const h of pits.filter((o) => o.cells.length === 4)) expect(h.pillars.length).toBeGreaterThanOrEqual(8);
+  });
+
+  for (const kind of ['split', 'pit', 'gallery'] as const)
+    it(`Floors whose great halls all want a ${kind} pass the judge`, () => {
+      for (const floor of [1, 3, 5]) for (const seed of [1, 2, 3]) expect(delverFloor(only(kind), seed, floor).judgement.reasons).toEqual([]);
+    });
+});

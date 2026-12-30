@@ -266,7 +266,8 @@ export function shapeHalls(b: FloorBuilder): void {
     } else if (shapeWeights && shapeWeights[1]! + shapeWeights[2]! > 0) {
       // The pillars' shape (Stage 6): no pick is made when the tier has only squares.
       const pillar = (['square', 'octagon', 'diamond'] as const)[byWeight(h, SALT.pillarShape, shapeWeights)]!;
-      if (pillar !== 'square') b.hallPillarShape[h] = pillar;
+      // By a great hall's spiral gallery they stay square: its edges fall on half metres, and a slanted face half a metre off one leaves scraps of floor no Fighter fits on.
+      if (pillar !== 'square' && !(hall.great && galleryOf[h]?.spiral)) b.hallPillarShape[h] = pillar;
     }
   };
   /** docs/plans/delver-heights.md: a sunk square pit's columns, by `pairs.pitPillars`: one in each corner of the pit, flush with the rim's edge, up to the ceiling, where no step comes near. */
@@ -275,6 +276,22 @@ export function shapeHalls(b: FloorBuilder): void {
     if (f.round || !t.pairs || Math.min(p.x1 - p.x0, p.z1 - p.z0) / 2 < MARKER_KEEP + 2 * PILLAR_HALF || pick(h, SALT.pairPillars, 100) >= t.pairs.pitPillars) return;
     const s = 2 * PILLAR_HALF;
     const kept = [p.z0, p.z1 - s].flatMap((z) => [p.x0, p.x1 - s].map((x): Rect => ({ x0: x, z0: z, x1: x + s, z1: z + s }))).filter((q) => f.steps.every((st) => apartBy(q, st.rect, WALL_GAP)));
+    if (kept.length < PILLARS_MIN) return;
+    hallPillars[h] = kept;
+    hallLayout[h] = 'grid';
+  };
+  /** docs/plans/delver-big-rooms.md: a great hall's pit always has columns, on a grid over its floor, up to the ceiling: clear of its centre, its steps and its walls. */
+  const greatColumns = (h: number, f: DelverPit): void => {
+    const { cx, cz } = halls[h]!;
+    const p = f.pit;
+    const line = (c: number, lo: number, hi: number): number[] => {
+      const n = Math.ceil((hi - lo) / GRID_STEP);
+      return Array.from({ length: 2 * n + 1 }, (_, k) => ev(c) + (k - n) * GRID_STEP).filter((v) => v - PILLAR_HALF >= lo + WALL_GAP && v + PILLAR_HALF <= hi - WALL_GAP);
+    };
+    const keep: Rect = { x0: cx - MARKER_KEEP, z0: cz - MARKER_KEEP, x1: cx + MARKER_KEEP, z1: cz + MARKER_KEEP };
+    const kept = line(cz, p.z0, p.z1)
+      .flatMap((z) => line(cx, p.x0, p.x1).map((x): Rect => ({ x0: x - PILLAR_HALF, z0: z - PILLAR_HALF, x1: x + PILLAR_HALF, z1: z + PILLAR_HALF })))
+      .filter((q) => apartBy(q, keep, 0) && f.steps.every((st) => apartBy(q, st.rect, WALL_GAP)));
     if (kept.length < PILLARS_MIN) return;
     hallPillars[h] = kept;
     hallLayout[h] = 'grid';
@@ -291,7 +308,9 @@ export function shapeHalls(b: FloorBuilder): void {
     const g = galleryOf[h];
     if (g) {
       // docs/plans/delver-heights.md: pillars across the floor from a gallery on one wall.
-      if (t.pairs && !g.wrap && !g.spiral && !lava) stand(h, t.pairs.galleryPillars, SALT.pairPillars, [g.deck, g.ramp]);
+      if (t.pairs && !(t.great.features && hall.great) && !g.wrap && !g.spiral && !lava) stand(h, t.pairs.galleryPillars, SALT.pairPillars, [g.deck, g.ramp]);
+      // docs/plans/delver-big-rooms.md: in a great hall always, one that turns a corner too, so its floor is not left bare.
+      else if (t.pairs && t.great.features && hall.great && !g.ring && !lava) stand(h, 100, SALT.pairPillars, [g.deck, g.ramp, ...(g.wrap?.decks ?? []), ...(g.spiral ? [g.spiral.pier] : [])]);
       // Free Brushes, Stage 11b: a ring gallery's Hall may be a round one, its gallery along the round wall. No other gallery has a free Hall.
       if (round === 0 || !g.ring || wanted(h) !== 'round') return;
       // Only an even radius keeps the Ramp's sides and the Decks' ends on odd metres, as a rect Hall's are: the fields' cells' own sides, so no cell has the floor beside the Ramp
@@ -305,7 +324,7 @@ export function shapeHalls(b: FloorBuilder): void {
     }
     if (f || lava) {
       // Free Brushes, Stages 11a to 11c: a dais Hall or a plain lava Hall takes a free shape or nothing.
-      if (f?.kind === 'pit') pitColumns(h, f);
+      if (f?.kind === 'pit') (t.great.features && hall.great ? greatColumns : pitColumns)(h, f);
       const boxes = [...(f?.kind === 'dais' ? [f.rect, ...f.steps.map((s) => s.rect)] : []), ...(lava?.rects ?? [])];
       const paired = !t.pairs || (f && f.kind !== 'dais') || lava?.kind === 'cross' || lava?.kind === 'room' ? 0 : f ? t.pairs.daisPillars : t.pairs.lavaPillars;
       const pillars = () => {
