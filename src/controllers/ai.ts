@@ -198,7 +198,7 @@
  * every AI decides exactly as it would working it all out alone, so its Intents and its memory are the same either way.
  */
 import { pow } from '../math';
-import { type Action, arenaOf, bubblePlayer, canThrow, createRng, drawnTakeOffShare, type FighterState, IDLE_INTENT, type Intent, jumpIsSafe, type JumpLink, navMesh, poiseLeft, rightOf, roundIn, type RollSide, secondsToTicks, type SimState, TICK_SECONDS, type Vec2, weaponless } from '../sim';
+import { type Action, arenaOf, bubblePlayer, canThrow, createRng, drawnTakeOffShare, type FighterState, IDLE_INTENT, type Intent, jumpArc, jumpIsSafe, type JumpLink, navMesh, poiseLeft, rightOf, roundIn, type RollSide, secondsToTicks, type SimState, TICK_SECONDS, type Vec2, weaponless } from '../sim';
 import { arenaTuning } from '../sim/delver';
 import { type AiDifficulty, type AiQuirk, type AiStyle, DEFAULT_STYLE, hasShield, type TuningData } from '../tuning';
 import type { Controller } from './controller';
@@ -207,7 +207,7 @@ import { DEFEND_LEVEL, HOVER_MARGIN, LEVEL, SWING_IN, THREAT_REACH, ZERO } from 
 import { aiDifficulty, aiQuirk, aiStyle, controllerSkill } from './ai/skill';
 import { type AiContext, chance, aimedAt, defenceless, inSight, isKickThreat, isPunchThreat, isThreat, guardOf, lungeReach, type Memory, random, swingReach, tickRng, unit, world } from './ai/context';
 import { forget, landsInTime, NEUTRAL, NO_STRAFE, observe, sight } from './ai/sight';
-import { edgeKeep, lungeIsSafe, lungeKeep, pathIsSafe, retreat, safeMove, sidestep } from './ai/safety';
+import { bodyTurnsToLava, edgeKeep, lungeIsSafe, lungeKeep, pathIsSafe, retreat, safeMove, sidestep } from './ai/safety';
 import { chooseFocus, narrowLine, teamView, turnOf } from './ai/team';
 import { kites, throwAim, toss } from './ai/throwing';
 import { aim, footwork, idleLife, keepClear, pincerOf, unpinch, waitAtRing } from './ai/footwork';
@@ -818,7 +818,8 @@ function reposition(ctx: AiContext, m: Moment, { myReach, startAt, theirReach, t
   // Disengaging and crowded: hop back out of reach.
   if (ctx.memory.tactic.mode === 'Disengage' && !self.air && dist < theirReach + 0.2 && notBusy && chance(ctx, ctx.skill.jumpAttackRate * 0.5)) {
     const { tuning: tn, arena } = world(ctx, state);
-    if (jumpIsSafe(arena, tn, { at: self.position, y: self.y, heading: away, holdTicks: 0 })) return { ...base, move: away, jump: true };
+    const plan = { at: self.position, y: self.y, heading: away, holdTicks: 0 };
+    if (jumpIsSafe(arena, tn, plan) && !bodyTurnsToLava(ctx, state, self, jumpArc(arena, tn, plan).path)) return { ...base, move: away, jump: true };
   }
   return null;
 }

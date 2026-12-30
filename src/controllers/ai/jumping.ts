@@ -10,7 +10,7 @@ import type { Enemy, JumpRun, Sighting, TeamView, Waypoint } from './types';
 import { DEFEND_LEVEL, DEG, LEVEL, SWING_IN_HOLD, ZERO } from './constants';
 import { type AiContext, attacksOf, chance, guardOf, isKickThreat, isThreat, pick, swingReach, unit, world, thrustReach } from './context';
 import { ownTimings } from './sight';
-import { safe, safeMove } from './safety';
+import { bodyTurnsToLava, safe, safeMove } from './safety';
 import { narrowLine } from './team';
 import { aim } from './footwork';
 import { startAttack } from './attack';
@@ -315,7 +315,7 @@ export function leapRange(ctx: AiContext): number {
  * A jumping Attack at `target`: an Overhead with a Jump along `toward`, held for the shortest of its holds whose arc
  * (`jumpArc`) brings it within its reach (in 3D) of where the target will be (as seen, carried on at the walk it was seen at)
  * as its blade comes down (the second half of its Release, which starts once it is in
- * reach or can hold its Wind-up no longer), and that lands safely (`jumpIsSafe`). It never Feints it: the
+ * reach or can hold its Wind-up no longer), and that lands safely (`jumpIsSafe`, `bodyTurnsToLava`). It never Feints it: the
  * arc was picked for this Release. Null when none does. It covers leaping down onto lower ground too.
  */
 export function leapAttack(ctx: AiContext, state: SimState, self: FighterState, target: Sighting, dist: number, toward: Vec2, base: Intent): Intent | null {
@@ -346,7 +346,7 @@ export function leapAttack(ctx: AiContext, state: SimState, self: FighterState, 
     // Coming down too soon (a quick Wind-up, still high above the target): it holds the Wind-up on, as long as it could anyway, to time the fall.
     let released = natural;
     while (!meets(released) && released < SWING_IN_HOLD) released++;
-    if (!meets(released) || !jumpIsSafe(arena, tn, plan)) continue;
+    if (!meets(released) || !jumpIsSafe(arena, tn, plan) || bodyTurnsToLava(ctx, state, self, arc.path)) continue;
     const releaseAt = released > natural ? state.tick + released : undefined;
     return startAttack(ctx, state.tick, self, target, dist, { ...base, move: toward, jump: true, jumpHeld: hold > 0 }, { direction, swingIn: true, holdJump: hold, timed: true, releaseAt });
   }
@@ -380,7 +380,7 @@ function leapDirection(ctx: AiContext, self: FighterState, target: Sighting): Di
  * landing as far from the target as it stands (or straight along its way round). Never with an enemy Attack or Kick
  * seen coming within its reach and HOP_THREAT of where it takes off, and only a hop `jumpIsSafe` lands safely, whose arc
  * (a pincer's last quarter) stays HOP_CLEAR beyond every enemy's reach and ALLY_CLEAR from every ally (each where it
- * will be, carrying on as seen). Null when it does not hop.
+ * will be, carrying on as seen), and that no body in its way can turn into Lava (`bodyTurnsToLava`). Null when it does not hop.
  */
 export function hopStep(ctx: AiContext, state: SimState, self: FighterState, enemies: readonly Enemy[], focused: Enemy, team: TeamView | null, base: Intent): Intent | null {
   if (!ctx.memory.strafe.hop || self.air || self.slow || ctx.memory.jumpRun || self.action.kind !== 'Idle') return null;
@@ -432,7 +432,7 @@ export function hopStep(ctx: AiContext, state: SimState, self: FighterState, ene
       const off = (o: Sighting) => Math.hypot(o.position.x + o.velocity.x * (lead + k) - p.x, o.position.z + o.velocity.z * (lead + k) - p.z);
       clear = enemies.every(({ o }) => off(o) > reachOf(o) + HOP_CLEAR) && (team?.allies ?? []).every(({ o }) => off(o) > ALLY_CLEAR);
     }
-    if (!clear || !jumpIsSafe(arena, tn, plan)) continue;
+    if (!clear || !jumpIsSafe(arena, tn, plan) || bodyTurnsToLava(ctx, state, self, arc.path)) continue;
     ctx.memory.strafe = { ...ctx.memory.strafe, hop: false };
     return { ...base, move: heading, jump: true };
   }
