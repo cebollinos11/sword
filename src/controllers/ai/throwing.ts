@@ -12,6 +12,7 @@ import { AIM_HEIGHT, DEG, DISENGAGE_MARGIN } from './constants';
 import { aimedAt, type AiContext, chance, random, swingReach } from './context';
 import { clearLine } from './team';
 import { shieldOf } from './shield';
+import { answerTo } from './specialSeen';
 import { carryIsSafe } from './safety';
 
 /**
@@ -88,7 +89,7 @@ export const ownThrowable = (ctx: AiContext, f: Pick<FighterState, 'throwable'>)
 export function toss(ctx: AiContext, state: SimState, self: FighterState, target: Sighting, dist: number, toward: Vec2, enemies: readonly Enemy[] = [], mates: readonly Ally[] = [], posted = false): boolean {
   const { throwRange } = ctx.tuning.ai;
   const { throwRate, mistakeRate } = ctx.skill;
-  if (throwRate <= 0 || !canThrow(self, ctx.tuning) || dist <= swingReach(ctx, self) || dist > throwRange) return false;
+  if (throwRate <= 0 || !canThrow(self, ctx.tuning) || dist <= swingReach(ctx, self) || dist > throwRange || answerTo(ctx, target)?.spare) return false;
   // Kiting, it backs off before it throws: from at least half the Disengage margin beyond the target's reach.
   if (ctx.memory.tactic.kite && dist < swingReach(ctx, target) + DISENGAGE_MARGIN / 2) return false;
   const kind = ownThrowable(ctx, self);

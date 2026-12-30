@@ -9,6 +9,12 @@ import type { Enemy, Observation, Sighting } from './types';
 import { type AiContext, chance, inSight } from './context';
 import { type Answer, answerFor } from './specialTable';
 
+/** A running effect it did not read it looks at again every this many Ticks, at the same chances: nobody fights a burning blade for half a minute without noticing. */
+const LOOK_AGAIN = 60;
+
+/** Its own blow having done nothing to one that no blow hurts, or its Block not having stopped a blade that none stops, it catches on at this chance (× `defendRate`). */
+const FELT = 0.75;
+
 /** An enemy with a friend of its own in its hold it goes for from this far (m). */
 const RESCUE = 6;
 
@@ -26,7 +32,7 @@ function waveOf(ctx: AiContext, state: SimState, i: number): string | null {
 
 /**
  * Which of the enemies' Specials it reads (`specialRead` × `defendRate`, rolled once for each use as it first sees it: `SpecialRead`, kept until it is seen
- * to be over), and for one switched on, how that is answered this Tick (`ctx.answers`). An enemy it does not see (`inSight`) it reads nothing of. Draws
+ * to be over; a running effect it missed it may yet catch on to: `catchesOn`), and for one switched on, how that is answered this Tick (`ctx.answers`). An enemy it does not see (`inSight`) it reads nothing of. Draws
  * nothing, and keeps nothing, with none in use or without `specialRead`.
  */
 export function readSpecials(ctx: AiContext, state: SimState, self: FighterState, seen: Observation, enemies: readonly Enemy[]): void {
@@ -48,9 +54,27 @@ export function readSpecials(ctx: AiContext, state: SimState, self: FighterState
       ctx.memory.specialReads = [...ctx.memory.specialReads, known].sort((x, y) => x.fighter - y.fighter);
     }
     const special = ctx.tuning.specials.specials[name];
+    if (!known.read && special?.kind === 'effect' && catchesOn(ctx, state, self, i, answerFor(special))) {
+      const caught = (known = { ...known, read: true });
+      ctx.memory.specialReads = ctx.memory.specialReads.map((r) => (r.fighter === i ? caught : r));
+    }
     const answer = known.read && special && (o.special?.name === name || special.kind === 'wave') ? answerFor(special) : null;
     if (answer) (ctx.answers ??= new Map()).set(o, answer);
   }
+}
+
+/**
+ * Whether it now reads the running effect of enemy `i` that it had not: it looks again (LOOK_AGAIN), or has just felt it (FELT, no Reaction Time: it is its own
+ * blow or Block): its blow landed on one no blow hurts, or it was hit through its Block by one no Block stops.
+ */
+function catchesOn(ctx: AiContext, state: SimState, self: FighterState, i: number, answer: Answer | null): boolean {
+  if (state.tick % LOOK_AGAIN === 0 && chance(ctx, ctx.skill.specialRead) && chance(ctx, ctx.skill.defendRate)) return true;
+  const was = ctx.memory.seen[ctx.memory.seen.length - 2]?.fighters[state.fighters.indexOf(self)]?.action;
+  const a = self.action;
+  if (!was || ctx.memory.focus?.fighter !== i) return false;
+  const wasted = answer?.spare === true && a.kind === 'Attack' && a.landed === true && !(was.kind === 'Attack' && was.landed === true);
+  const pierced = answer?.noBlock === true && was.kind === 'Block' && ((a.kind === 'Stagger' && a.cause === 'Hit') || a.kind === 'Knockdown');
+  return (wasted || pierced) && chance(ctx, FELT) && chance(ctx, ctx.skill.defendRate);
 }
 
 /** Whether it has read the Special enemy `i` is in the middle of. */

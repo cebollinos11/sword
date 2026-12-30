@@ -17,6 +17,7 @@ import { type AiContext, blend, chance, defenceless, random, swingReach, unit, t
 import { safeMove } from './safety';
 import { goesFor } from './attack';
 import { footwork } from './footwork';
+import { answerTo } from './specialSeen';
 
 /** It treats an enemy's Attack as able to reach it this far (m) beyond the enemy's reach: a step taken into the swing. */
 const CLEAR = 0.45;
@@ -220,7 +221,7 @@ export function boxing(ctx: AiContext, seen: Bout, turn: Turn | null): Intent {
   const { attackPlan } = ctx.memory;
   const resting = attackPlan !== null && attackPlan.chain === null && state.tick < attackPlan.holdUntil;
   const waits = turn !== null && turn.wait && !turn.line;
-  if (ctx.skill.aggression > 0 && ((!resting && !waits) || (fistOpening(ctx, target, dist) && goesFor(ctx, b.targetIndex, b.seen.tick)))) {
+  if (ctx.skill.aggression > 0 && !answerTo(ctx, target)?.spare && ((!resting && !waits) || (fistOpening(ctx, target, dist) && goesFor(ctx, b.targetIndex, b.seen.tick)))) {
     return dist <= strikeReach(ctx, b) ? strike(ctx, b) : { ...base, move: stepIn(ctx, b) };
   }
   if (resting && !waits) return { ...base, move: breathe(ctx, b) };

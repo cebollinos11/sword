@@ -11,6 +11,7 @@ import { pathIsSafe, retreat, safeMove } from './safety';
 import { clearLine, narrowLine, turnOf } from './team';
 import { blastSafe, ownThrowable, throwAim } from './throwing';
 import { chooseDirection, startAttack } from './attack';
+import { answerTo } from './specialSeen';
 
 /** Beginning a Whirlwind, an enemy this far (m) beyond its own reach (flat) still counts for the spin. */
 const WHIRL_NEAR = 1.5;
@@ -55,12 +56,12 @@ const WHIRL_WATCH = 2.5;
  * comes, after `whirlwindRate`). No random number is drawn before the last tests, so an AI that never Whirlwinds draws nothing.
  */
 export function spinMoment(ctx: AiContext, state: SimState, self: FighterState, focused: Enemy, enemies: readonly Enemy[], mates: readonly Ally[], toward: Vec2, base: Intent): Intent | null {
-  if (ctx.skill.whirlwindRate <= 0 || self.action.kind !== 'Idle' || self.air || self.sheathed || !focused.level || specialOf(self, ctx.tuning)?.kind !== 'whirlwind' || !hasRageFor(self, ctx.tuning)) return null;
+  if (ctx.skill.whirlwindRate <= 0 || self.action.kind !== 'Idle' || self.air || self.sheathed || !focused.level || specialOf(self, ctx.tuning)?.kind !== 'whirlwind' || !hasRageFor(self, ctx.tuning) || answerTo(ctx, focused.o)?.spare) return null;
   const myReach = swingReach(ctx, self);
   const within = myReach + WHIRL_NEAR;
   const down = focused.flat <= within && (focused.o.action.kind === 'Knockdown' || focused.o.action.kind === 'Stagger');
   // A lone enemy standing in reach: only a Showoff spins at it (`whirlwindAlone`, rolled after the rest).
-  const alone = !down && enemies.filter((e) => e.level && e.flat <= within).length < 2;
+  const alone = !down && enemies.filter((e) => e.level && e.flat <= within && !answerTo(ctx, e.o)?.spare).length < 2;
   if (alone && (ctx.skill.whirlwindAlone <= 0 || focused.flat > within)) return null;
   // With its focus on its own spot it has no direction: the drive goes along its facing.
   const dir = toward.x === 0 && toward.z === 0 ? { x: Math.sin(self.facing), z: Math.cos(self.facing) } : toward;

@@ -14,6 +14,7 @@ import { startAttack } from './attack';
 import { shieldOf } from './shield';
 import { waveWorth, WAVE_TO } from './specialTable';
 import { reads } from './specialSeen';
+import { strikesFirst } from './specialAnswer';
 import { FLEEING, waveAim, WAVE_LEAVES } from './throwing';
 
 /** Its own armed, the chance per Tick that it lets go at a moment fully right (`waveWorth`): soon, but not on the instant; and at one that is not, so it never holds on for long. */
@@ -77,6 +78,8 @@ export function chargeOn(ctx: AiContext, self: FighterState, target: Sighting, d
 
 /** An enemy's wave on its way to it. */
 interface Coming {
+  /** Ticks until it is armed, while it still charges (0: it may go any moment); null once it flies. */
+  readonly arms: number | null;
   /** Ticks until it is there (below 0: passing). */
   readonly ticks: number;
   readonly low: boolean;
@@ -99,7 +102,7 @@ function comingFrom(ctx: AiContext, state: SimState, self: FighterState, { o, i,
     // How high over its own feet it will be by then.
     const height = d.position.y + d.velocity.y * ticks * TICK_SECONDS - self.y;
     if (along < -arc!.bow - CLEAR || ticks > maxTicks - d.ticks || height > sizedTuning(ctx.tuning, self.size).fighter.height + CLEAR) continue;
-    return { ticks, low: height < (arc!.low + arc!.high) / 2, way, off, clear: arc!.width / 2 + CLEAR };
+    return { arms: null, ticks, low: height < (arc!.low + arc!.high) / 2, way, off, clear: arc!.width / 2 + CLEAR };
   }
   const a = o.action;
   if (a.kind !== 'Attack' || a.phase !== 'Wind-up' || !a.wave || flat <= swingReach(ctx, o) + BEYOND_BLADE) return null;
@@ -108,7 +111,8 @@ function comingFrom(ctx: AiContext, state: SimState, self: FighterState, { o, i,
   const { along, off } = from(way, self.position.x - o.position.x, self.position.z - o.position.z);
   const flight = (along - WAVE_LEAVES) / speed / TICK_SECONDS;
   if (along <= 0 || flight > maxTicks) return null;
-  return { ticks: Math.max(0, waveArmTicks(ctx.tuning, o.weapon, a.wave) - a.wave.ticks - ctx.reactionTicks) + flight, low: o.crouch > 0.5, way, off, clear: arc!.width / 2 + CLEAR };
+  const arms = Math.max(0, waveArmTicks(ctx.tuning, o.weapon, a.wave) - a.wave.ticks - ctx.reactionTicks);
+  return { arms, ticks: arms + flight, low: o.crouch > 0.5, way, off, clear: arc!.width / 2 + CLEAR };
 }
 
 /**
@@ -133,13 +137,19 @@ export function dodgeWave(ctx: AiContext, state: SimState, self: FighterState, e
       ctx.memory.attackPlan = null;
       return { ...base, block: true, direction: own.direction };
     }
+    // Before it is armed there may be time to get there and strike.
+    const strike = wave.arms !== null && wave.arms > 0 ? strikesFirst(ctx, { state, self, o: e.o, near: e.near, flat: e.flat, toward: unit({ x: e.o.position.x - self.position.x, z: e.o.position.z - self.position.z }), base, team: null }, wave.arms) : null;
+    if (strike) return strike;
     const aside = (wave.clear - Math.abs(wave.off)) / (ctx.tuning.fighter.walkSpeed * TICK_SECONDS);
-    if (!self.air && aside + 2 < wave.ticks) {
+    // (One armed and not let go yet turns after it: a step aside is only worth it from one that flies, or that it will see fly in time.)
+    const sooner = wave.arms === 0 ? ctx.reactionTicks : 0;
+    if (!self.air && aside + 2 < wave.ticks - sooner) {
       const move = safeMove(ctx, state, self, blend({ x: -wave.way.x, z: -wave.way.z }, 0, wave.off > 0 ? -1 : 1));
       if (move.x !== 0 || move.z !== 0) return { ...base, move };
     }
     if (shieldOf(ctx, self)) return { ...base, block: true, direction: own.kind === 'Block' ? own.direction : 'Overhead' };
-    if (!wave.low) return wave.ticks <= DUCK_FROM ? { ...base, crouch: true } : { ...base, move: ZERO };
+    // A high one armed so near that it would see it fly too late to Duck, it Ducks before it goes.
+    if (!wave.low) return wave.ticks - sooner <= DUCK_FROM ? { ...base, crouch: true } : { ...base, move: ZERO };
     return own.kind === 'Idle' && !self.air && wave.ticks <= JUMP_EARLY && wave.ticks >= JUMP_LATE && chance(ctx, JUMP_RATE) ? { ...base, jump: true } : { ...base, move: ZERO };
   }
   return null;

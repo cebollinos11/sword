@@ -765,7 +765,7 @@ export interface AiDifficulty {
    * it: an effect, a cast or a hold (a Whirlwind is `whirlwindRate`'s, a Primed Blade `primeRate`'s). 0 = it uses none.
    */
   readonly specialRate?: number;
-  /** 0..1: the chance, rolled once per use it sees of an enemy's effect, cast, hold or Primed Blade, that it plays round it. 0 = it plays on as if it had none. */
+  /** 0..1: the chance, rolled once per use it sees of an enemy's effect, cast, hold or Primed Blade (an effect it missed: again each second), that it plays round it. 0 = it plays on as if it had none. */
   readonly specialRead?: number;
   /** 0..1: the chance, rolled once per jumping Attack, that it swings Left or Right (or Overhead) in the air instead of always Overhead. 0 = always Overhead. */
   readonly leapSides?: number;

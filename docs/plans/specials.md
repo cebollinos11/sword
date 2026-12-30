@@ -321,7 +321,7 @@ Result:
 | `whirlwind`, `primed` | as before (`whirlwindRate`, `primeRate`) | as before (`whirlwindRead`); a Primed Blade is Feinted at |
 
   An effect is kept away from until its last second, when its flicker shows. A Held enemy is no enemy to anyone until it is thrown.
-- **Knobs** (`AiDifficulty`): `specialRate`, the chance per Tick at the best moment (Skilled 0.03, Expert 0.08), and `specialRead`, rolled once per use it sees (0.55, 0.85). Both 0 for Beginner, Easy, Normal and Hard.
+- **Knobs** (`AiDifficulty`): `specialRate`, the chance per Tick at the best moment (Skilled 0.03, Expert 0.08), and `specialRead`, rolled once per use it sees (0.55, 0.85). Both 0 for Beginner, Easy, Normal and Hard (a Beginner reads 0.25 since the second pass, below).
   Aggressive uses it more, Defensive less, and a Showoff often at every level, as it did the Whirlwind.
 - **Rest:** `aiRestSeconds` on every Special (4 to 22 s), counted from the end of a use, for the Whirlwind and the Primed Blade too. Half of it is still to go as a Duel begins. As the rest now spaces them, `primeRate` went up
   (0.001 to 0.008, 0.002 to 0.02).
@@ -396,6 +396,32 @@ right (`chargeOn`), or at once with a blow on its way. What follows is as it is 
   (`waveOffset`), with a wake, sparks and its light on the ground; it slices where it cuts and shatters where it dies, its wake and the gash fading after it. The sandbox script is `Wave`.
 - **The AI** (`src/controllers/ai/wave.ts`, `waveWorth` in `specialTable.ts`): sends it at two or more in a line, at one out of reach who flees or is busy, at a lone one readily from afar (5 to 25 m; in a Battle from the 15 m it engages at) and now and then from nearer; low at one crouched or too short for a high one, never at a
   shield held up to it. It answers one by stepping off its way while there is time, else with a shield, a Duck or a Jump, by the height it sees. Within the blade's reach it answers the blade.
+
+## The AI, a second pass (2026-12-30)
+
+Asked for by the user: the AI Blocked Hellfire's blows and struck into an Aegis. The table of Stage 5 was right; what kept the AI from playing by it was this:
+
+- **It noticed once or never.** A Beginner, the commonest Troop, read no Special at all, and an effect missed as it began stayed missed for its 8 to 16 s. A Beginner now reads one in four (`specialRead`, `whirlwindRead` 0.25; it still uses none).
+  A running effect that was missed is rolled for again each second, and caught on to at 0.75 when it is felt: a blow of its own on an Aegis, or a Hit through its own Block (`catchesOn` in `ai/specialSeen.ts`).
+- **It Blocked Hellfire even when it knew.** A mistake was always a wrong Block. Now it is a late step out. Its Chambers and its steps out had no answer to a swing let go of at full spin at once (`readSpin` now runs without a Block too), and it flips back out of one it can clear.
+- **Nothing begins at an Aegis it has read:** no swing, leap, Cartwheel attack, throw, Punch, Landing punish or Whirlwind. A Kick into a hazard stays.
+- **A Flurry is quicker than a Skilled or a Beginner can see coming.** They crouch behind an Overhead Block before it swings, and strike as one that they stopped Staggers (`takesCover`). An Expert sees each blow in time.
+- **Crescent Wave:** it strikes the sender first if it gets there before the wave is armed, and Ducks an armed high one early where it would see it leave too late. A low one from near still catches a slow tier: it can only be Jumped once it flies.
+- **Its own use:** under its Hellfire it no longer Feints or swings round a guard, and it presses on through the enemy's Recovery; no Flurry is switched on into a raised shield.
+
+What stands as it was: Easy, Normal and Hard (golden test as recorded), the casts and holds, which were answered well when read, and the rates at which a Special is used. A Beginner still cannot get out of a Flèche: it does not Cartwheel. Protocol 107.
+
+Against an Expert that chases it for the whole effect, each with its own Weapon's Special (16 seeds, before and after; `aiSpecialAnswers.measure.test.ts`, usage in its header):
+
+| | Beginner | Skilled | Expert |
+|---|---|---|---|
+| Blows that landed on an Aegis, a use | 1.75, 0.50 | 0.63, 0.13 | 0.25, 0 |
+| Hellfire's blows it stood in a Block for | 42%, 4% | 26%, 0% | 19%, 0% |
+| HP lost to Hellfire | 267, 210 | 161, 103 | 222, 143 |
+| HP lost to a Flurry | 247, 228 | 323, 222 | 147, 128 |
+| HP lost to a Life Link | 133, 118 | 83, 75 | 72, 75 |
+
+Expert against Expert (`aiSpecials.measure.test.ts`, SEEDS=6, FROM=9001), wins with Specials before and after: Flail 83% and 74%, Sword and Shield 28% and 35%, Twin Swords 54% and 54%, Dagger 67% and 69%.
 
 ## Open questions
 

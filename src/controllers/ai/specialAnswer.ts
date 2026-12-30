@@ -57,7 +57,7 @@ export const shoves = (ctx: AiContext, state: SimState, target: Sighting, dist: 
   ctx.skill.kickRate > 0 && dist <= ctx.tuning.ai.kickRange && hazardBehind(ctx, state, target, toward) && chance(ctx, SHOVE_RATE);
 
 /** What `answerSpecial` works from. */
-interface Threat {
+export interface Threat {
   readonly state: SimState;
   readonly self: FighterState;
   readonly o: Sighting;
@@ -102,7 +102,7 @@ export function answerSpecial(ctx: AiContext, state: SimState, self: FighterStat
 }
 
 /** An Attack begun now that lands on `t.o` within `left` Ticks, or its own Wind-up going on, if that does; null when neither does. */
-function strikesFirst(ctx: AiContext, t: Threat, left: number): Intent | null {
+export function strikesFirst(ctx: AiContext, t: Threat, left: number): Intent | null {
   const { state, self, o, flat, toward, base, team } = t;
   if (!t.near || weaponless(self) || self.sheathed || answerTo(ctx, o)?.spare) return null;
   const reach = swingReach(ctx, self);

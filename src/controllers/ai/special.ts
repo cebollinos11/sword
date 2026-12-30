@@ -20,6 +20,7 @@ import { dashWorth, effectWorth, holdWorth, type Look, SHOTS_TO, shockWorth, sho
 import { answerTo, committedFor, reaching } from './specialSeen';
 import { openingLeft } from './sight';
 import { landingOf } from './hold';
+import { shieldBlock } from './shield';
 
 /** Having pressed for a cast or a hold, it keeps the button down for at most this many Ticks, until it is free to begin it (its shield lowered, its Punch over). */
 const PRESS_FOR = 24;
@@ -280,6 +281,7 @@ function lookOf(ctx: AiContext, f: Fight): Look {
     hp: self.hp / self.maxHp,
     gap: dist - swingReach(ctx, self),
     blocks: target.action.kind === 'Block',
+    shields: shieldBlock(ctx, target),
     closing: (own - along(target, toward)) / walk >= CLOSING,
     near: beset.length,
     bigBlow: big,

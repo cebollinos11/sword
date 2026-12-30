@@ -77,12 +77,14 @@ function holdIntent(action: { armed: boolean; ticks: number }, yaw: number, mate
 }
 
 describe('AI Whirlwind: knobs', () => {
-  it('Skilled 0.03/0.7, Expert 0.05/0.9, and none for Beginner, Easy, Normal and Hard', () => {
+  it('Skilled 0.03/0.7, Expert 0.05/0.9, a Beginner only answers some, and none for Easy, Normal and Hard', () => {
     const s = skillOf(repo, aiDifficulty(repo, 'Skilled'));
     const e = skillOf(repo, aiDifficulty(repo, 'Expert'));
     expect([s.whirlwindRate, s.whirlwindRead]).toEqual([0.03, 0.7]);
     expect([e.whirlwindRate, e.whirlwindRead]).toEqual([0.05, 0.9]);
-    for (const tier of ['Beginner', 'Easy', 'Normal', 'Hard']) {
+    const b = skillOf(repo, aiDifficulty(repo, 'Beginner'));
+    expect([b.whirlwindRate, b.whirlwindRead]).toEqual([0, 0.25]);
+    for (const tier of ['Easy', 'Normal', 'Hard']) {
       const k = skillOf(repo, aiDifficulty(repo, tier));
       expect([k.whirlwindRate, k.whirlwindRead], tier).toEqual([0, 0]);
     }
