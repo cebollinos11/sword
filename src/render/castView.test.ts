@@ -149,6 +149,23 @@ describe('a shock and knives in a scene', () => {
     views.dispose();
   });
 
+  it('lays its warning again each Tick into the same buffers: new ones would pile up on the graphics card', () => {
+    const root = new THREE.Group();
+    const views = new CastViews(root);
+    const laid = (t: number) => {
+      views.update(slam[t - 1]!, slam[t]!, 1, poses(slam[t]!), tuning, undefined);
+      const { geometry } = root.children.find((c): c is THREE.Mesh<THREE.BufferGeometry> => c.visible && c instanceof THREE.Mesh && !(c instanceof THREE.InstancedMesh))!;
+      return { geometry, index: geometry.index, version: geometry.index!.version, count: geometry.drawRange.count };
+    };
+    const [one, next] = [laid(MOMENT - 6), laid(MOMENT - 5)];
+    expect(next.geometry).toBe(one.geometry);
+    expect(next.index).toBe(one.index);
+    expect(next.version).toBeGreaterThan(one.version);
+    // Over open floor, all of it: 96 rays by 16 steps, two triangles each.
+    expect(next.count).toBe(96 * 16 * 6);
+    views.dispose();
+  });
+
   it('streaks behind each of the five knives, never longer than they have flown', () => {
     const t = LEAVES + 6;
     const one = streak(from, { x: 0, y: 0, z: 20 }, 6).length;

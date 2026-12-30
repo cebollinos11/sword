@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { groundBelow } from './ground';
+import { arenaOf } from './arena';
+import { arenaTuning, floorArenaName } from './delver';
+import { groundBelow, wallHit, withDoors } from './ground';
 import { loadTuningData, parseArena, type ArenaGeometry, type TuningData } from '../tuning';
 import { resolveBodies } from './collision';
 import { createInitialState, hold, runScript, walk, type Placement, type SimState } from './index';
@@ -116,5 +118,35 @@ describe('Arena ground', () => {
     const f = states.at(-1)!.fighters[0]!;
     expect(f.position).toEqual({ x: 3, z: 3 });
     expect(f.y).toBeCloseTo(1, 9);
+  });
+});
+
+describe('wallHit', () => {
+  /** What a look at every Wall finds: Walls under no index are all tried. */
+  const everyWall = (arena: ArenaGeometry): Pick<ArenaGeometry, 'walls' | 'doors'> => ({ walls: arena.walls, ...(arena.doors && { doors: arena.doors }) });
+
+  it.each(['chamber', floorArenaName(1234, 3)])('finds, by the Walls near a short segment, just what a look at every Wall finds (%s)', (name) => {
+    const bare = arenaOf(arenaTuning(repo, name), name);
+    groundBelow(bare, 0, 0, 0);
+    // The last Walls again as shut Doors, a little aside: met after every Wall, as ever.
+    const arena = withDoors(bare, bare.walls.slice(-5).map((w) => ({ ...w, a: { x: w.a.x + 0.05, z: w.a.z + 0.05 }, b: { x: w.b.x + 0.05, z: w.b.z + 0.05 } })));
+    const all = everyWall(arena);
+    let met = 0;
+    let seed = 1;
+    const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    arena.walls.concat(arena.doors!).forEach((w) => {
+      for (let k = 0; k < 60; k++) {
+        const u = k % 6 === 0 ? 0 : random();
+        const long = k % 10 === 0 ? 3 : 0.5;
+        const y = w.bottom + (w.top - w.bottom) * random();
+        const a = { x: w.a.x + (w.b.x - w.a.x) * u + (random() - 0.5) * long, y, z: w.a.z + (w.b.z - w.a.z) * u + (random() - 0.5) * long };
+        const b = { x: a.x + (random() - 0.5) * 2 * long, y: y + (random() - 0.5) * 0.2, z: a.z + (random() - 0.5) * 2 * long };
+        const hit = wallHit(a, b, arena);
+        if (hit) met++;
+        const want = wallHit(a, b, all);
+        if (hit?.wall !== want?.wall || hit?.t !== want?.t) expect(hit).toEqual(want);
+      }
+    });
+    expect(met).toBeGreaterThan(100);
   });
 });
