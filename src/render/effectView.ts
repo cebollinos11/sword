@@ -17,7 +17,7 @@ import { CastViews } from './castView';
 import { carriesWave, sendingWave, WaveViews } from './waveView';
 import type { DrawnPose } from './fighterView';
 import { DRAIN_COLOUR, FIRE_COLOUR, QUICK_COLOUR, WARD_COLOUR, WAVE_COLOUR } from './effectColours';
-import { LIGHT_OVER, Motes, scatter, type Mote } from './motes';
+import { GLOW_ORDER, LIGHT_OVER, Motes, scatter, type Mote } from './motes';
 import { SWING_STYLE, type RibbonStyle } from './swingTrail';
 
 /** The last this many Ticks of an effect flicker. */
@@ -325,6 +325,7 @@ export class EffectViews {
           }`,
       }),
     );
+    body.renderOrder = glow.renderOrder = GLOW_ORDER;
     body.visible = glow.visible = false;
     this.root.add(body, glow);
     return (this.shells[i] = { body, glow });

@@ -6,6 +6,8 @@
 import * as THREE from 'three';
 import { spinSign, whirlwindTimings, type BladeTransform, type SimState, type Vec3 } from '../sim';
 import type { TuningData } from '../tuning';
+import { WHIRL_COLOUR } from './effectColours';
+import { GLOW_ORDER } from './motes';
 
 /** How far back the fan reaches: 10 Ticks of turning at the default tuning. */
 export const TRAIL_ARC = (200 * Math.PI) / 180;
@@ -15,9 +17,13 @@ export const TRAIL_FADE_TICKS = 6;
 export const TRAIL_SEGMENTS = 24;
 /** Where along the blade, hilt (0) to tip (1), the fan's inner edge runs: the hand and grip leave no trail (as the swing trail's). */
 export const TRAIL_INNER = 0.35;
-const TIP_ALPHA = 0.75;
-const INNER_ALPHA = 0.15;
-const COLOUR = new THREE.Color(0xf4f8ff);
+const TIP_ALPHA = 1;
+const MIDDLE_ALPHA = 0.6;
+const INNER_ALPHA = 0.18;
+/** Where, from its inner edge (0) to the tip (1), the fan's bright edge begins. */
+const TRAIL_EDGE = 0.72;
+const COLOUR = new THREE.Color(0xffffff);
+const HOT = new THREE.Color(WHIRL_COLOUR);
 
 /** Ticks the arming flash lasts (0.2 s). */
 export const FLASH_TICKS = 12;
@@ -175,10 +181,11 @@ export class WhirlwindEffects {
 
   private make(i: number): FighterEffects {
     const fan = new THREE.Mesh(
-      new THREE.BufferGeometry(),
+      fanGeometry(),
       new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, side: THREE.DoubleSide, depthWrite: false }),
     );
     fan.frustumCulled = false;
+    fan.renderOrder = GLOW_ORDER;
     fan.visible = false;
     const glint = new THREE.Sprite(
       new THREE.SpriteMaterial({ map: this.texture, color: GLINT_COLOUR, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false }),
@@ -199,22 +206,27 @@ export class WhirlwindEffects {
       return;
     }
     const { inner, tip, alpha } = trailFan(blade, pivot, trail);
-    const pos: number[] = [];
-    const col: number[] = [];
-    const index: number[] = [];
+    const [at, tint] = [fx.fan.geometry.getAttribute('position'), fx.fan.geometry.getAttribute('color')];
     for (let k = 0; k <= TRAIL_SEGMENTS; k++) {
-      const a = alpha[k]!;
-      pos.push(inner[k]!.x, inner[k]!.y, inner[k]!.z, tip[k]!.x, tip[k]!.y, tip[k]!.z);
-      col.push(COLOUR.r, COLOUR.g, COLOUR.b, INNER_ALPHA * a, COLOUR.r, COLOUR.g, COLOUR.b, TIP_ALPHA * a);
-      if (k > 0) {
-        const j = (k - 1) * 2;
-        index.push(j, j + 1, j + 2, j + 1, j + 3, j + 2);
-      }
+      const [a, i, m, t] = [alpha[k]!, inner[k]!, k * 3, tip[k]!];
+      // The outermost of it burns: a bright edge over the wash inside.
+      const e = TRAIL_EDGE;
+      at.setXYZ(m, i.x, i.y, i.z).setXYZ(m + 1, i.x + (t.x - i.x) * e, i.y + (t.y - i.y) * e, i.z + (t.z - i.z) * e).setXYZ(m + 2, t.x, t.y, t.z);
+      tint.setXYZW(m, HOT.r, HOT.g, HOT.b, INNER_ALPHA * a).setXYZW(m + 1, HOT.r, HOT.g, HOT.b, MIDDLE_ALPHA * a).setXYZW(m + 2, COLOUR.r, COLOUR.g, COLOUR.b, TIP_ALPHA * a);
     }
-    const g = fx.fan.geometry;
-    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    g.setAttribute('color', new THREE.Float32BufferAttribute(col, 4));
-    g.setIndex(index);
+    at.needsUpdate = tint.needsUpdate = true;
     fx.fan.visible = true;
   }
+}
+
+/** The fan's buffers, kept from frame to frame: three points for each slice (`setFan` fills them). */
+function fanGeometry(): THREE.BufferGeometry {
+  const g = new THREE.BufferGeometry();
+  const n = (TRAIL_SEGMENTS + 1) * 3;
+  g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3).setUsage(THREE.DynamicDrawUsage));
+  g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(n * 4), 4).setUsage(THREE.DynamicDrawUsage));
+  const index: number[] = [];
+  for (let k = 0; k < TRAIL_SEGMENTS; k++) for (const j of [k * 3, k * 3 + 1]) index.push(j, j + 1, j + 3, j + 1, j + 4, j + 3);
+  g.setIndex(index);
+  return g;
 }

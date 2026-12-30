@@ -110,7 +110,7 @@ export class ShaderWarmUp {
     const fading = lazy();
     setDitherFade(fading, FADED);
 
-    // The impact particles (sparks, flashes, dust: one material each, made as they burst) and a swing's ribbon.
+    // A plain see-through material (what is made as it is first needed: marks, flights) and a swing's ribbon.
     const spark = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, depthWrite: false });
     const ribbon = ribbonMaterial();
     this.owned.push(spark, ribbon);

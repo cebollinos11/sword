@@ -15,7 +15,7 @@ import { groundBelow, TICK_SECONDS, waveLineCount, waveOffset, type DaggerState,
 import { projectileTuning, type ArcTuning, type ArenaGeometry, type TuningData } from '../tuning';
 import { WAVE_COLOUR } from './effectColours';
 import type { DrawnPose } from './fighterView';
-import { LIGHT_OVER, scatter, type Mote } from './motes';
+import { GLOW_ORDER, LIGHT_OVER, scatter, type Mote } from './motes';
 
 const ROSE = new THREE.Color(WAVE_COLOUR);
 const TINT: readonly [number, number, number] = [1, 0.36, 0.8];
@@ -217,6 +217,7 @@ class Crescent {
     g.setIndex(index);
     this.mesh = new THREE.Mesh(g, waveMaterial());
     this.mesh.frustumCulled = false;
+    this.mesh.renderOrder = GLOW_ORDER;
     this.mesh.visible = false;
   }
 

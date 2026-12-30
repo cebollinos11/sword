@@ -8,6 +8,8 @@ import * as THREE from 'three';
 import { bindPoint, soldierBody, type SimEvent, type SimState, type Vec3 } from '../sim';
 import { arenaTuning } from '../sim/delver';
 import { projectileTuning, weaponByName, type TuningData } from '../tuning';
+import { ShapePool, SparkPool } from './burstPool';
+import { SpecialBursts } from './specialBursts';
 import { BladeBlood, floorUnder } from './bladeBlood';
 import { BodyBlood } from './bodyBlood';
 import { BloodEffects, bloodSpurts, spikeSpurts, stumpGush, stumpPulses, stumpSpurts } from './blood';
@@ -447,23 +449,6 @@ const DUST_LOOKS: Record<DustPuff['kind'], { count: number; speed: number; radiu
   Swap: { count: 10, speed: 1.1, radius: 0.32, life: 0.75 },
 };
 
-interface Particle {
-  readonly mesh: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
-  readonly velocity: THREE.Vector3;
-  born: number;
-  life: number;
-  gravity: number;
-  /** A flash grows instead of flying; null for a particle. */
-  flashRadius: number | null;
-  /** A dust puff swells to this radius and slows as it drifts; null otherwise. */
-  puffRadius: number | null;
-  /** A ring grows in its own plane from the first radius to the second; null otherwise. */
-  ringRadius: readonly [number, number] | null;
-}
-
-const FORWARD = new THREE.Vector3(0, 0, 1);
-const UP = new THREE.Vector3(0, 1, 0);
-
 /**
  * Draws impact bursts in a scene. Any loop that drives a Simulation calls
  * `onTick(tick, duel)` (the Duel state that Tick produced) after each step and `update(seconds)` before each
@@ -472,11 +457,11 @@ const UP = new THREE.Vector3(0, 1, 0);
  */
 export class ImpactEffects {
   private readonly root = new THREE.Group();
-  private readonly live: Particle[] = [];
-  private readonly box = new THREE.BoxGeometry(1, 1, 1);
-  private readonly sphere = new THREE.SphereGeometry(1, 8, 6);
-  /** A thin flat ring of radius 1, lying on the floor's plane. */
-  private readonly ringShape = new THREE.RingGeometry(0.9, 1, 40).rotateX(-Math.PI / 2);
+  /** Every spark, bit and puff, and every flash and ring: two draws, however many (`burstPool.ts`). */
+  private readonly sparks = new SparkPool();
+  private readonly shapes = new ShapePool();
+  /** The Specials' own bursts, drawn with the same two. */
+  readonly specials: SpecialBursts;
   private readonly blood: BloodEffects;
   /** The blood on each Fighter's Weapon (the Renderer draws it on the Weapon). */
   readonly blades: BladeBlood;
@@ -497,8 +482,6 @@ export class ImpactEffects {
   private readonly bled: (number | undefined)[] = [];
   /** The loop jumped since the last `drip`: a body first seen in pieces now was already fallen, and drips from now on. */
   private sought = true;
-  /** Effect time, seconds. */
-  private clock = 0;
   /** Blood & gore as last looked at (`washed`). */
   private gore = true;
 
@@ -507,6 +490,8 @@ export class ImpactEffects {
     private readonly tuning: TuningData,
   ) {
     scene.add(this.root);
+    this.root.add(this.sparks.mesh, this.shapes.mesh);
+    this.specials = new SpecialBursts(this.root, this.sparks, this.shapes);
     this.fireworks = new FireworkEffects(scene);
     this.blood = new BloodEffects(scene, tuning);
     this.blades = new BladeBlood(tuning);
@@ -530,6 +515,7 @@ export class ImpactEffects {
       this.bodies.onTick(tick, bleeding, tuning);
     }
     for (const b of impactBursts(duel, this.tuning, dry)) this.burst(b);
+    this.specials.onTick(duel, tuning);
     this.strikes.onTick(duel.tick, duel.events, tuning.fighter.hitStop, (attacker, defender) => kickPush(duel, attacker, defender));
     this.sways?.onTick(duel.events, (from, to) => kickPush(duel, from, to));
     this.effects?.onTick(duel);
@@ -550,7 +536,9 @@ export class ImpactEffects {
     this.lastTick = tick;
     this.bled.length = 0;
     this.sought = true;
-    for (const p of this.live.splice(0)) this.remove(p);
+    this.sparks.clear();
+    this.shapes.clear();
+    this.specials.seek();
   }
 
   /** Called when a Hit's blood spray first strikes the floor or a Wall: where, and how strong (0..1). */
@@ -602,77 +590,45 @@ export class ImpactEffects {
     this.blood.update(seconds);
     this.fireworks.update(seconds);
     const dt = Math.min(0.1, Math.max(0, seconds));
-    this.clock += dt;
-    for (let i = this.live.length - 1; i >= 0; i--) {
-      const p = this.live[i]!;
-      const t = (this.clock - p.born) / p.life;
-      if (t >= 1) {
-        this.remove(p);
-        this.live.splice(i, 1);
-        continue;
-      }
-      if (p.flashRadius !== null) {
-        p.mesh.position.addScaledVector(p.velocity, dt);
-        p.mesh.scale.setScalar(p.flashRadius * (0.4 + 0.6 * t));
-        p.mesh.material.opacity = 1 - t;
-        continue;
-      }
-      if (p.ringRadius !== null) {
-        const [from, to] = p.ringRadius;
-        p.mesh.position.addScaledVector(p.velocity, dt);
-        const ease = 1 - (1 - t) * (1 - t);
-        p.mesh.scale.setScalar(from + (to - from) * ease);
-        p.mesh.material.opacity = 0.9 * (1 - t);
-        continue;
-      }
-      if (p.puffRadius !== null) {
-        p.velocity.multiplyScalar(Math.max(0, 1 - 3 * dt));
-        p.mesh.position.addScaledVector(p.velocity, dt);
-        p.mesh.scale.setScalar(p.puffRadius * (0.35 + 0.65 * Math.sqrt(t)));
-        p.mesh.material.opacity = 0.55 * (1 - t) * (1 - t);
-        continue;
-      }
-      p.velocity.y -= p.gravity * dt;
-      p.mesh.position.addScaledVector(p.velocity, dt);
-      if (p.velocity.lengthSq() > 1e-6) p.mesh.quaternion.setFromUnitVectors(FORWARD, p.velocity.clone().normalize());
-      p.mesh.material.opacity = 1 - t * t;
-    }
+    this.specials.update(dt);
+    this.sparks.tick(dt);
+    this.shapes.tick(dt);
+  }
+
+  dispose(): void {
+    this.sparks.dispose();
+    this.shapes.dispose();
+    this.specials.dispose();
   }
 
   private burst({ kind, point, strength, ring, push, bloodless }: ImpactBurst): void {
     const look = LOOKS[kind];
-    const at = new THREE.Vector3(point.x, point.y, point.z);
     const by = kind === 'Ward' ? WARD_RING_SCALE : 1;
-    if (ring) this.ring(new THREE.Vector3(ring.x, ring.y, ring.z), kind === 'Ward' ? WARD_RING_COLOUR : SOAK_RING_COLOUR, SOAK_RING_LIFE * by, SOAK_RING_FROM * by, SOAK_RING_TO * by);
-    const drive = push && new THREE.Vector3(push.x, 0, push.z);
+    if (ring) this.shapes.add({ look: 'ring', at: ring, colour: kind === 'Ward' ? WARD_RING_COLOUR : SOAK_RING_COLOUR, life: SOAK_RING_LIFE * by, from: SOAK_RING_FROM * by, to: SOAK_RING_TO * by, axis: UP });
     // Upright across the push, so it opens round the victim as seen from behind the kicker.
-    if (drive) {
-      const r = this.ring(at, KICK_RING_COLOUR, KICK_RING_LIFE, KICK_RING_FROM, KICK_RING_TO * strength);
-      r.mesh.quaternion.setFromUnitVectors(UP, drive);
-      r.velocity.copy(drive).multiplyScalar(KICK_FOLLOW * strength);
-    }
-    const flash = this.spawn(this.sphere, look.flashColour, at, look.flashLife, 0);
-    flash.flashRadius = look.flashRadius * (0.6 + 0.4 * strength);
-    if (drive) flash.velocity.copy(drive).multiplyScalar(KICK_FOLLOW * strength);
+    const drift = push && { x: push.x * KICK_FOLLOW * strength, y: 0, z: push.z * KICK_FOLLOW * strength };
+    if (push) this.shapes.add({ look: 'ring', at: point, colour: KICK_RING_COLOUR, life: KICK_RING_LIFE, from: KICK_RING_FROM, to: KICK_RING_TO * strength, axis: { x: push.x, y: 0, z: push.z }, drift });
+    const flash = look.flashRadius * (0.6 + 0.4 * strength);
+    this.shapes.add({ look: 'disc', at: point, colour: look.flashColour, life: look.flashLife, from: flash * 0.7, to: flash * 1.5, strength: 1.6, drift });
     const count = Math.round(look.count * (0.5 + 0.5 * strength));
     const colours = (kind === 'Hit' || kind === 'Heavy') && (bloodless || !goreEnabled()) ? CLEAN_COLOURS : look.colours;
+    const [across, long] = look.size;
     for (let k = 0; k < count; k++) {
-      const colour = colours[Math.floor(Math.random() * colours.length)]!;
-      const p = this.spawn(this.box, colour, at, look.life * (0.6 + 0.4 * Math.random()), look.gravity);
-      p.velocity.randomDirection().multiplyScalar(look.speed * strength * (0.4 + 0.6 * Math.random()));
-      if (drive) p.velocity.addScaledVector(drive, KICK_DRIVE * strength * (0.4 + 0.6 * Math.random()));
-      p.mesh.scale.set(look.size[0], look.size[0], look.size[1]);
+      const speed = look.speed * strength * (0.4 + 0.6 * Math.random());
+      const v = spin.randomDirection().multiplyScalar(speed);
+      const drive = push ? KICK_DRIVE * strength * (0.4 + 0.6 * Math.random()) : 0;
+      this.sparks.add({
+        look: long > across ? 'streak' : 'bit',
+        at: point,
+        v: { x: v.x + (push?.x ?? 0) * drive, y: v.y, z: v.z + (push?.z ?? 0) * drive },
+        colour: colours[Math.floor(Math.random() * colours.length)]!,
+        life: look.life * (0.6 + 0.4 * Math.random()),
+        // (A streak narrows to its tail, so it is born wider.)
+        size: long > across ? across * 2 : across,
+        tail: long / Math.max(0.5, speed),
+        weight: look.gravity,
+      });
     }
-  }
-
-  /** A glowing ring opening from radius `from` to `to` (m) over `life` seconds, flat and still unless what it returns is turned or sent off. */
-  private ring(at: THREE.Vector3, colour: number, life: number, from: number, to: number): Particle {
-    const r = this.spawn(this.ringShape, colour, at, life, 0);
-    r.mesh.material.side = THREE.DoubleSide;
-    r.mesh.material.blending = THREE.AdditiveBlending;
-    r.ringRadius = [from, to];
-    r.mesh.scale.setScalar(from);
-    return r;
   }
 
   /** Burst now (one no Tick's events report, e.g. a spent Fuma lodging where it fell, render-only). */
@@ -689,29 +645,21 @@ export class ImpactEffects {
     const look = DUST_LOOKS[kind];
     const count = Math.max(1, Math.round(look.count * (0.5 + 0.5 * strength)));
     for (let k = 0; k < count; k++) {
-      const colour = DUST_COLOURS[Math.floor(Math.random() * DUST_COLOURS.length)]!;
       const angle = Math.random() * Math.PI * 2;
-      const at = new THREE.Vector3(point.x + Math.cos(angle) * 0.15, point.y + 0.04, point.z + Math.sin(angle) * 0.15);
-      const p = this.spawn(this.sphere, colour, at, look.life * (0.7 + 0.3 * Math.random()), 0);
       const speed = look.speed * strength * (0.4 + 0.6 * Math.random());
-      p.velocity.set(Math.cos(angle) * speed + (kick?.x ?? 0), 0.25 + 0.35 * Math.random(), Math.sin(angle) * speed + (kick?.z ?? 0));
-      p.puffRadius = look.radius * (0.6 + 0.4 * strength) * (0.7 + 0.5 * Math.random());
-      p.mesh.scale.setScalar(p.puffRadius * 0.35);
+      this.sparks.add({
+        look: 'smoke',
+        at: { x: point.x + Math.cos(angle) * 0.15, y: point.y + 0.04, z: point.z + Math.sin(angle) * 0.15 },
+        v: { x: Math.cos(angle) * speed + (kick?.x ?? 0), y: 0.25 + 0.35 * Math.random(), z: Math.sin(angle) * speed + (kick?.z ?? 0) },
+        colour: DUST_COLOURS[Math.floor(Math.random() * DUST_COLOURS.length)]!,
+        life: look.life * (0.7 + 0.3 * Math.random()),
+        size: 2 * look.radius * (0.6 + 0.4 * strength) * (0.7 + 0.5 * Math.random()),
+        drag: 3,
+      });
     }
   }
-
-  private spawn(geometry: THREE.BufferGeometry, colour: number, at: THREE.Vector3, life: number, gravity: number): Particle {
-    const material = new THREE.MeshBasicMaterial({ color: colour, transparent: true, depthWrite: false });
-    const mesh = new THREE.Mesh(geometry, material);
-    mesh.position.copy(at);
-    this.root.add(mesh);
-    const p: Particle = { mesh, velocity: new THREE.Vector3(), born: this.clock, life, gravity, flashRadius: null, puffRadius: null, ringRadius: null };
-    this.live.push(p);
-    return p;
-  }
-
-  private remove(p: Particle): void {
-    this.root.remove(p.mesh);
-    p.mesh.material.dispose();
-  }
 }
+
+const UP: Vec3 = { x: 0, y: 1, z: 0 };
+/** Scratch for a spark's way. */
+const spin = new THREE.Vector3();

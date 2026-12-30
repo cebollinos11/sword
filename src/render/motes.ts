@@ -20,13 +20,16 @@ export interface Mote {
 const CORE = 0.55;
 
 /** The most motes drawn at once, of every Fighter together. */
-const MAX_MOTES = 1200;
+const MAX_MOTES = 2400;
 
 /**
  * Light laid over what is behind it, hiding part of it: added alone it would be lost against a bright sky or floor. Its shaders give their colour already
  * times their strength, and how much they hide as alpha.
  */
 export const LIGHT_OVER = { transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendEquation: THREE.AddEquation } as const;
+
+/** What glows is drawn over the dimming of the world behind it as a Special goes off (`specialBursts.ts`), which comes before this. */
+export const GLOW_ORDER = 10;
 
 /** Every mote in the scene in one draw: camera-facing soft discs, each its own colour, size and strength. */
 export class Motes {
@@ -69,6 +72,7 @@ export class Motes {
     });
     this.points = new THREE.Points(g, m);
     this.points.frustumCulled = false;
+    this.points.renderOrder = GLOW_ORDER;
     const size = new THREE.Vector2();
     this.points.onBeforeRender = (gl) => {
       m.uniforms.height!.value = gl.getRenderTarget()?.height ?? gl.getDrawingBufferSize(size).y;
@@ -89,7 +93,14 @@ export class Motes {
   flush(): void {
     this.points.geometry.setDrawRange(0, this.count);
     this.points.visible = this.count > 0;
-    if (this.count > 0) this.at.needsUpdate = this.tint.needsUpdate = this.size.needsUpdate = true;
+    if (this.count > 0) {
+      // Only what is drawn is sent.
+      for (const a of [this.at, this.tint, this.size]) {
+        a.clearUpdateRanges();
+        a.addUpdateRange(0, this.count * a.itemSize);
+        a.needsUpdate = true;
+      }
+    }
     this.count = 0;
   }
 

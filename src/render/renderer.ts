@@ -215,6 +215,7 @@ export class Renderer {
   dispose(): void {
     this.whirls.dispose();
     this.effects.dispose();
+    this.impacts.dispose();
     this.pickupFlights.dispose();
     this.lostMark.dispose();
     this.warm?.dispose();
@@ -461,6 +462,10 @@ export class Renderer {
     this.impacts.fireworks.arena = arena;
     this.daggers.update(prev, curr, alpha, seconds, poses, arena, world.tuning);
     this.impacts.drip(poses, seconds);
+    this.impacts.specials.me = this.player.fighter;
+    this.impacts.specials.inside = this.firstPerson;
+    this.impacts.specials.eye = this.stage.camera.position;
+    this.impacts.specials.stream(curr, poses, seconds, world.tuning);
     this.impacts.update(seconds);
     this.restores.update(seconds);
     // A flail's trail follows its drawn ball (on the simulated one through Release, so it traces what hits).
