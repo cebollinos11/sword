@@ -61,7 +61,6 @@ const cache = new WeakMap<DelverTuning, FloorTroops>();
 function build(delver: DelverTuning): FloorTroops {
   const troops: TroopTuning[] = [];
   const troopOf = (p: DelverPrefab, prefab: number, v: DelverVariant, relics: readonly string[], elite: boolean): TroopTuning => {
-    const tint = delver.skillTints[v.difficulty];
     return {
       name: elite ? `${v.name} (elite)` : v.name,
       weight: 1,
@@ -81,7 +80,7 @@ function build(delver: DelverTuning): FloorTroops {
       engageReach: v.engageReach,
       mods: v.mods,
       prefab,
-      ...(tint === undefined ? {} : { tint }),
+      ...(v.tint === undefined ? {} : { tint: v.tint }),
       ...(v.boss ? { boss: true as const } : {}),
     };
   };

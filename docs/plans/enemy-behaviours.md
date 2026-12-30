@@ -63,7 +63,7 @@ The enemies don't feel different enough. There are three reasons:
   - **The `body` part** uses absolute values (Mods), not multipliers.
   - **The `body` part** is Mods, folded in with the Fighter's Relics (`foldMods`), so it reaches the Simulation the same way a Relic does.
 
-Size still follows HP and tint still follows skill (`delver.skillTints`).
+Size still follows HP and tint still follows skill (`delver.skillTints`; since 2026-12-30 each Troop has a tint of its own, see `delver-troops.md`).
 
 ## The Styles
 The numbers below are starting values, to be tuned in the Editor's Tuning panel. Settings marked **new** don't exist yet. Each new one defaults to "as today", so the old Styles and difficulties don't change.
@@ -255,7 +255,7 @@ Built 2026-11-26, as the Design above, with these additions and differences.
 **Differs from the plan.**
 - **The Variant is named by its own `name`**, not its difficulty (see the Design). The Lobby still shows "Uruk · Beginner".
 - **No Quirks in the Seat's read-only line yet.** They don't exist until Stage 4.
-- **No skill tint.** A Duel Troop wears its Team's colour, not `delver.skillTints`. Settled with the user (2026-11-26): a Duel Troop doesn't need it.
+- **No skill tint.** A Duel Troop wears its Team's colour, not its Delver tint. Settled with the user (2026-11-26): a Duel Troop doesn't need it.
 - **The Seat's difficulty doesn't apply while a Troop is set.** The host's "AI level" row still sets it, but it only counts again once the Troop is cleared. Settled with the user (2026-11-26): it stays so.
 
 **Checked by hand** (`?dev=1`, a Skirmish on the Library):

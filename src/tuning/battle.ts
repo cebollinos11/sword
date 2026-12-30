@@ -271,7 +271,7 @@ export interface TroopTuning {
   readonly prefab?: number;
   /** A Delver Floor's Troop only: the Size every Soldier of it is (its Variant's `size`), in place of `height` and `width`. */
   readonly size?: Size;
-  /** A Delver Floor's Troop only: the colour (0xRRGGBB) of its team-coloured part, from its skill (`delver.skillTints`); absent: its Team's. Render-only. */
+  /** A Delver Floor's Troop only: the colour (0xRRGGBB) of its team-coloured part, its Variant's own (`DelverVariant.tint`); absent: its Team's. Render-only. */
   readonly tint?: number;
   /** Its HP, in a Fighter's units. */
   readonly hp: number;
