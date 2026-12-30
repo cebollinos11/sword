@@ -152,7 +152,7 @@ describe('XP in a Delver Run', { timeout: 60_000 }, () => {
 describe('the Upgrades Tuning Data', () => {
   const one = (patch: object) => ({ xp: shipped.upgrades.xp, upgrades: [{ name: 'Edge', effect: 'damage', perRank: 0.1, costs: [10, 20], ...patch }] });
 
-  it('loads the seven Upgrades in file order', () => {
+  it('loads the nine Upgrades in file order', () => {
     expect(shipped.upgrades.upgrades.map((u) => [u.name, u.slot ?? u.effect, u.perRank, u.costs.length])).toEqual([
       ['Relic Slot', 'relics', 1, 2],
       ['Pack Slot', 'bag', 1, 3],
@@ -161,6 +161,8 @@ describe('the Upgrades Tuning Data', () => {
       ['Vigour', 'maxHp', 0.1, 5],
       ['Dagger Belt', 'daggers', 1, 3],
       ['Bloodthirst', 'healOnKill', 5, 3],
+      ['Fury', 'rageGain', 0.15, 4],
+      ['Special Power', 'specialPower', 0.15, 3],
     ]);
   });
 
@@ -202,6 +204,8 @@ describe("an Upgrade's fold (upgradeEffects, slotSizes, inventoryMods)", () => {
     expect(upgradeEffects(shipped, at('Dagger Belt', 3))).toEqual({ daggers: 3 });
     expect(upgradeEffects(shipped, at('Bloodthirst', 1))).toEqual({ healOnKill: 5 });
     expect(upgradeEffects(shipped, at('Bloodthirst', 3))).toEqual({ healOnKill: 15 });
+    expect(upgradeEffects(shipped, at('Fury', 4))).toEqual({ rageGain: 1 + 0.15 * 4 });
+    expect(upgradeEffects(shipped, at('Special Power', 3))).toEqual({ specialPower: 1 + 0.15 * 3 });
     // The slot Upgrades change no effect: they change the slot sizes.
     expect(upgradeEffects(shipped, at('Relic Slot', 2))).toEqual({});
     const base = shipped.dungeon.inventory;

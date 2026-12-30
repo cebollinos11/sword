@@ -927,6 +927,22 @@ export const UPGRADE_ART: Readonly<Record<string, () => Uint8Array>> = {
     c.set(28, 22, CREAM);
     c.set(27, 23, R[3]);
   }),
+  // A face of fire with a scowl: more Rage earned.
+  Fury: draw((c) => {
+    c.part(flame(32, 62, 27, 60), RED, { shade: 'round', depth: 6 });
+    c.part(flame(32, 61, 19, 42), FIRE, { shade: 'flat', tone: 1, outline: false });
+    c.part(poly([[17, 34], [30, 41], [28, 47], [20, 45]]), BONE, { shade: 'flat', tone: 2 });
+    c.part(poly([[47, 34], [34, 41], [36, 47], [44, 45]]), BONE, { shade: 'flat', tone: 2 });
+    c.fill(rect(25, 41, 3, 4), INK);
+    c.fill(rect(36, 41, 3, 4), INK);
+    c.part(poly([[23, 57], [27, 52], [37, 52], [41, 57]]), WOOD, { shade: 'flat' });
+  }),
+  // A gold arrow up through a burst of blue light: a stronger, longer Special.
+  'Special Power': draw((c) => {
+    c.part(spikes(32, 32, 20, 8, 11, Math.PI / 8, 5), BLUE, { depth: 3 });
+    c.part(circle(32, 32, 20), GLASS, { shade: 'round', depth: 8 });
+    c.part(poly([[32, 12], [48, 31], [39, 31], [39, 50], [25, 50], [25, 31], [16, 31]]), GOLD, { depth: 3 });
+  }),
 };
 
 /** The generic Upgrade: a gold arrow up. */

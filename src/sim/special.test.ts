@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { rageGauge } from '../play/rageBar';
+import { NO_MODS, storedMods } from './mods';
 import { loadTuningData, parseTuningData, withWeapon, type CastSpecial, type EffectSpecial, type HoldSpecial, type SpecialKind, type TuningData, type WeaponTuning } from '../tuning';
 import { castTimings, createMatch, holdTimings, IDLE_INTENT, mirrorDirection, secondsToTicks, specialOf, stepMatch, waveArmTicks, whirlwindTimings, type FighterState, type Intent, type MatchState, type SimEvent } from './index';
 
@@ -221,5 +222,36 @@ describe("an AI's Specials (no Rage meter)", () => {
     const until = (s: typeof m) => me(run(t, s, 1, G, IDLE_INTENT, [])).special!.until;
     expect(until(m)).toBe(1 + secondsToTicks(seconds));
     expect(until(unmetered(m))).toBe(1 + secondsToTicks(seconds / 2));
+  });
+});
+
+describe('Special Power (the `specialPower` Mod, docs/plans/delver-xp.md)', () => {
+  const mods = storedMods({ ...NO_MODS, specialPower: 1.45 });
+
+  it.each([
+    ['Earthshaker', 'Sledge Hammer', 2.5, 200],
+    ['Fleche', 'Rapier', 2.5, 200],
+    ['Hook and Fling', 'Halberd', 1.5, 200],
+    ['Suplex', 'Longsword', 1, 200],
+    ['Crescent Wave', 'Longsword', 6, 200],
+    ['Whirlwind', 'Quarterstaff', 1.6, 90],
+    ['Fan of Knives', 'Dagger', 2.5, 90],
+  ] as const)('raises the damage of %s, and no plain swing', (name, weapon, distance, held) => {
+    const t = withWeapon({ ...tuning, fighter: { ...tuning.fighter, maxHp: 1000 } }, { special: name }, weapon);
+    const lost = (more: Partial<FighterState>, intent: Intent) =>
+      1000 - run(t, run(t, set(start(t, weapon, 100, distance), more), held, intent, IDLE_INTENT, []), 200, IDLE_INTENT, IDLE_INTENT, []).duel.fighters[1]!.hp;
+    const plain = lost({}, G);
+    expect(plain).toBeGreaterThan(0);
+    expect(lost({ mods }, G)).toBeCloseTo(plain * 1.45, 5);
+    const swing: Intent = { ...IDLE_INTENT, attack: true, attackDirection: 'Right' } as Intent;
+    expect(lost({ mods }, swing)).toBe(lost({}, swing));
+  });
+
+  it.each([['Flurry', 10], ['Life Link', 16], ['Aegis', 8], ['Hellfire', 16]] as const)('makes %s last longer', (name, seconds) => {
+    const t = withWeapon(tuning, { special: name }, 'Longsword');
+    const m = run(t, set(start(t, 'Longsword', 50, 3), { mods }), 1, G, IDLE_INTENT, []);
+    expect(me(m).special!.until).toBe(1 + secondsToTicks(seconds * 1.45));
+    // The Rage bar drains over the longer time: full as it starts.
+    expect(rageGauge(me(m), t)!.running!.left).toBeCloseTo(1, 2);
   });
 });

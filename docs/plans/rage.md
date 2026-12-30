@@ -35,7 +35,7 @@ the **Special** of the Weapon it wields. Which Weapon has which: docs/plans/spec
 About 15 to 18 an enemy, so a Whirlwind every 3 or 4; losing 100 HP alone gives 30. Nothing counts between teammates, a fall gives nothing, and the
 Whirlwind's and a cast's own Hits and kills give nothing.
 
-A Relic, the **Wreath of Wrath**, multiplies every gain (`rageGain`: ×1.4 at Grade 1, ×1.6 at 2, ×1.8 at 3; two multiply). It does not change
+A Relic, the **Wreath of Wrath**, multiplies every gain (`rageGain`: ×1.4 at Grade 1, ×1.6 at 2, ×1.8 at 3; two multiply). The **Fury** Upgrade does too (+15% a rank). It does not change
 a Special's cost, and does nothing for a Fighter without a meter (every AI's).
 
 ## Simulation

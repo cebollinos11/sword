@@ -157,6 +157,16 @@ describe("an AI ally's inventory", () => {
     }
   });
 
+  it('is never sold Fury, for it has no Rage; Special Power it is, and a Player may buy both', () => {
+    const base = [0, 1].reduce((m, i) => edit(m, i, (f) => ({ ...f, rage: { points: 0 } })), start());
+    const fire = floorOf(tuning, base.arena)!.plan.markers.fires[0]!;
+    const rich: MatchState = { ...edit(base, 0, (f) => ({ ...f, position: { x: fire.x + 0.5, z: fire.z }, y: fire.y })), delver: { ...base.delver!, xp: 10_000 } };
+    const k = (name: string) => tuning.upgrades.upgrades.findIndex((u) => u.name === name);
+    const rankAfter = (name: string, more: Partial<Intent>, who: number) => upgradeRank(inv(step(rich, { 0: { buy: k(name), ...more } }), who), k(name));
+    expect([rankAfter('Fury', { buyFor: ALLY }, ALLY), rankAfter('Special Power', { buyFor: ALLY }, ALLY)]).toEqual([0, 1]);
+    expect([rankAfter('Fury', {}, 0), rankAfter('Special Power', {}, 0)]).toEqual([1, 1]);
+  });
+
   it('goes down the Stairs with it; a taken-over Player becomes an ally the rest manage', () => {
     let m = give(start(), ALLY, { relics: [charm!], bag: [gradeOneItem(EXIT_KEY)] });
     const held = inv(m, ALLY);

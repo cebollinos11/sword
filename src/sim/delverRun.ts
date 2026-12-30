@@ -212,12 +212,13 @@ export function countStats(stats: readonly RunStats[], sim: readonly SimEvent[],
 
 /**
  * Why Player Fighter `i` may not buy a rank of Upgrade `k` now (docs/plans/delver-xp.md, How it works 4), or null when it may: `phase` the Run is not Exploring;
- * `player` it is not a present Player's (an AI ally, an away Player, a traitor); `upgrade` no such Upgrade; `busy` it may not change its inventory (fighting, in the
+ * `player` it is not a present Player's (an AI ally, an away Player, a traitor); `upgrade` no such Upgrade; `rage` it only fills a Rage meter (Fury) and
+ * the one it is for has none (an AI ally); `busy` it may not change its inventory (fighting, in the
  * air or fallen: `canChangeInventory`); `fire` it stands within `delver.fireRadius` of none of the Floor's fires; `maxed` the Upgrade is at its max rank; `xp` its
  * balance (the Run's XP less `xpSpent`) is short of the next rank's cost. For an AI ally `who` (docs/plans/ally-inventory.md), the rank, the slots and `busy` are the
  * ally's, the XP the Player's, either may stand at the fire, and `ally` says it is not one the Player may manage now (`managesAlly`: it, or the Player, has fallen). Checked in that order. Pure: the inventory screen greys its Buy buttons by it.
  */
-export type BuyRefusal = 'phase' | 'player' | 'ally' | 'upgrade' | 'busy' | 'fire' | 'maxed' | 'xp';
+export type BuyRefusal = 'phase' | 'player' | 'ally' | 'upgrade' | 'rage' | 'busy' | 'fire' | 'maxed' | 'xp';
 export function buyRefusal(
   tuning: Pick<TuningData, 'upgrades' | 'delver'>,
   config: Pick<MatchConfig, 'teams' | 'humans' | 'players'>,
@@ -236,6 +237,7 @@ export function buyRefusal(
   const held = f.inventory!;
   const upgrade = Number.isInteger(k) ? tuning.upgrades.upgrades[k] : undefined;
   if (!upgrade) return 'upgrade';
+  if (upgrade.effect === 'rageGain' && f.rage === undefined) return 'rage';
   if (!canChangeInventory(f)) return 'busy';
   if (fireAt(plan, f, tuning.delver.fireRadius) < 0 && fireAt(plan, payer, tuning.delver.fireRadius) < 0) return 'fire';
   const rank = upgradeRank(held, k);

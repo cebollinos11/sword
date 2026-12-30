@@ -203,6 +203,20 @@ We want killing to pay, kill by kill, so the loop becomes: **fight while healthy
   - The tier factors stay [1, 2, 3]: tier 3's Floors 7 and 8 earn about half of what is spent at Floor 8's fire, so the last fire is the big shop, and Floor 9's XP (about 700 to 1000) is never spent (the results screen's "unspent").
 - **Tests**: `src/sim/delverXp.test.ts` pinned the shipped `xp` (Boss 100 now); its rank-and-tier case reads the shipped kill values and tier factors instead of repeating them. The fast suite is green (3859 passed), and typecheck. No golden moved.
 
+### Later Upgrades: Fury and Special Power (2026-12-30)
+Asked for by the user, once Rage and the Specials were in:
+
+| Upgrade | Per rank | Max ranks | Cost per rank (XP) |
+|---|---|---|---|
+| Fury | +15% Rage gained (`rageGain`) | 4 | 100, 160, 250, 380 |
+| Special Power | +15% Special damage and duration (`specialPower`) | 3 | 120, 200, 320 |
+
+- `specialPower` is a new sparse Mod. It multiplies what `specialShare` and `effectSeconds` give (`src/sim/special.ts`): the damage of a Whirlwind, a wave, a cast and a hold's
+  throw, and the seconds of Flurry, Life Link, Aegis and Hellfire. It does nothing for the Primed Blade, which has neither.
+- An AI ally may be bought Special Power, but not Fury: it has no Rage (`buyRefusal`: `rage`).
+- Every rank together now costs 7180 XP against the about 6600 a solo Run earns, so a Player can no longer buy them all.
+- Protocol 105. The numbers are first guesses, still to be judged in a playtest.
+
 ## Later
 - **Bonus XP for an Unaware kill** (a promoted Soldier of a Warband that has not spotted the party), so Stealth and killing reward each other.
 - **Stealth Upgrades** (e.g. Warbands spot you later): new effects, not in the Relic vocabulary.

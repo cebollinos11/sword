@@ -58,6 +58,7 @@ describe('scaleEffects', () => {
     ['daggers', 1, 2, 2],
     ['healOnKill', 10, 15, 20],
     ['rageGain', 1.4, 1.6, 1.8],
+    ['specialPower', 1.2, 1.3, 1.4],
     ['poise', 1, 2, 2],
   ];
 
@@ -84,7 +85,7 @@ describe('scaleEffects', () => {
   });
 
   it('at high Grades (to Grade 50, m = 25.5): never takes a good-below-1 effect to 0 or below, every effect monotonic, and each within its limit', () => {
-    const data = { damage: 1.1, heavyDamage: 1.3, damageTaken: 0.85, blockImpactTaken: 0.75, knockdownTaken: 0.5, daggerDamage: 1.4, kickDamage: 1.5, kickPush: 2, walkSpeed: 1.2, windUp: 0.92, maxHp: 0.2, daggers: 1, healOnKill: 10, rageGain: 1.4, poise: 2 };
+    const data = { damage: 1.1, heavyDamage: 1.3, damageTaken: 0.85, blockImpactTaken: 0.75, knockdownTaken: 0.5, daggerDamage: 1.4, kickDamage: 1.5, kickPush: 2, walkSpeed: 1.2, windUp: 0.92, maxHp: 0.2, daggers: 1, healOnKill: 10, rageGain: 1.4, specialPower: 1.2, poise: 2 };
     const m = (g: number) => effectMultiplier({ effectStep: 0.5 }, g);
     let before = scaleEffects(data, 1);
     for (let g = 2; g <= 50; g++) {
@@ -135,7 +136,7 @@ describe('scaleEffects', () => {
   });
 
   it('is the identity at x1, bit for bit, and a new object', () => {
-    const effects = { damage: 1.1, heavyDamage: 1.3, damageTaken: 0.9, blockImpactTaken: 0.7, knockdownTaken: 0.5, daggerDamage: 1.4, kickDamage: 1.5, kickPush: 2, walkSpeed: 1.2, windUp: 0.8, maxHp: 0.2, daggers: 1, healOnKill: 10, rageGain: 1.4, poise: 2 };
+    const effects = { damage: 1.1, heavyDamage: 1.3, damageTaken: 0.9, blockImpactTaken: 0.7, knockdownTaken: 0.5, daggerDamage: 1.4, kickDamage: 1.5, kickPush: 2, walkSpeed: 1.2, windUp: 0.8, maxHp: 0.2, daggers: 1, healOnKill: 10, rageGain: 1.4, specialPower: 1.2, poise: 2 };
     const same = scaleEffects(effects, 1);
     expect(same).toEqual(effects);
     expect(same).not.toBe(effects);

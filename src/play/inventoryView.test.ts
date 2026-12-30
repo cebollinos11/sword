@@ -514,7 +514,7 @@ describe('the Upgrades tab (docs/plans/delver-xp.md, Stage 3)', () => {
     const v = upgradesView(ranked({ Strength: 2 }), tuning, ctx(1000))!;
     expect(v.rows.map((r) => r.name)).toEqual(names);
     expect(v.rows.map((r) => r.index)).toEqual(names.map((_, k) => k));
-    expect(v.rows.map((r) => r.words)).toEqual(['+1 Relic slot', '+1 bag slot', '+10% damage', '-10% damage taken', '+10% max HP', '+1 Throwable', 'heal 5 HP on a kill']);
+    expect(v.rows.map((r) => r.words)).toEqual(['+1 Relic slot', '+1 bag slot', '+10% damage', '-10% damage taken', '+10% max HP', '+1 Throwable', 'heal 5 HP on a kill', '+15% Rage gained', '+15% Special damage and duration']);
     for (const r of v.rows) expect(r.icon).toContain('<svg');
     expect(new Set(v.rows.map((r) => r.icon)).size).toBe(names.length);
     expect(row(ranked({ Strength: 2 }), 'Strength').rank).toBe('2 / 5');
@@ -529,6 +529,7 @@ describe('the Upgrades tab (docs/plans/delver-xp.md, Stage 3)', () => {
     expect(next('Vigour', 0)).toBe('0% → +10% max HP');
     expect(next('Dagger Belt', 1)).toBe('+1 Throwable → +2 Throwables');
     expect(next('Bloodthirst', 1)).toBe('heal 5 → 10 HP on a kill');
+    expect(next('Special Power', 1)).toBe('+15% → +30% Special damage and duration');
     expect(next('Relic Slot', 0)).toBe(`${tuning.dungeon.inventory.relics} → ${tuning.dungeon.inventory.relics + 1} Relic slots`);
     expect(next('Pack Slot', 1)).toBe(`${tuning.dungeon.inventory.bag + 1} → ${tuning.dungeon.inventory.bag + 2} bag slots`);
   });
@@ -555,6 +556,7 @@ describe('the Upgrades tab (docs/plans/delver-xp.md, Stage 3)', () => {
     expect(reason('phase').reason).toBe('Not while descending');
     expect(reason('player').reason).toBe('Only a Player at the keys can buy');
     expect(reason('upgrade').reason).toBe('No such Upgrade');
+    expect(reason('rage').reason).toBe('No use to them: an AI has no Rage');
     expect(row(f, 'Strength', ctx(190)).buy).toEqual({ label: 'Buy', available: true, reason: null });
     // Outside a Run (no context, or one with no buy list): greyed, and still readable.
     expect(upgradesView(f, tuning)!.rows[K('Strength')]!.buy.reason).toBe('Only in a Run');

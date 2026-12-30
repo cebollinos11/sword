@@ -8,7 +8,7 @@
 import { array, nonEmptyString, record, TuningDataError } from './validate';
 
 /** Effects that multiply a number (written as the factor: 1.1 is +10%, 0.9 is -10%; above 0). */
-export const RELIC_MULTIPLIERS = ['damage', 'heavyDamage', 'damageTaken', 'blockImpactTaken', 'knockdownTaken', 'daggerDamage', 'kickDamage', 'kickPush', 'walkSpeed', 'windUp', 'rageGain'] as const;
+export const RELIC_MULTIPLIERS = ['damage', 'heavyDamage', 'damageTaken', 'blockImpactTaken', 'knockdownTaken', 'daggerDamage', 'kickDamage', 'kickPush', 'walkSpeed', 'windUp', 'rageGain', 'specialPower'] as const;
 /** Effects that add to a number. */
 export const RELIC_ADDITIONS = ['maxHp', 'daggers', 'healOnKill', 'poise'] as const;
 /**
@@ -30,9 +30,9 @@ export const PACE_MODS = ['walkSpeed', 'windUp'] as const;
 /**
  * The sparse Mods: the Mods a Fighter's stored Mods leave out while they change nothing (`StoredMods`, `src/sim/mods.ts`), so a Mods record made
  * before they existed stores, hashes and travels as it did. The pace Mods, `kickPush` (how far its Kicks push, Steel Boots') and `knockdownTaken`
- * (the chance it is knocked down, Buckler Rim's) and `rageGain` (how fast it earns Rage, the Wreath of Wrath's), left out at 1, and `poise` (Poise points, the Iron Pauldron's and the armoured Quirks'), left out at 0.
+ * (the chance it is knocked down, Buckler Rim's) and `rageGain` (how fast it earns Rage, the Wreath of Wrath's) and `specialPower` (how much its Specials do and how long they last, the Special Power Upgrade's), left out at 1, and `poise` (Poise points, the Iron Pauldron's and the armoured Quirks'), left out at 0.
  */
-export const SPARSE_MODS = [...PACE_MODS, 'kickPush', 'knockdownTaken', 'rageGain', 'poise'] as const;
+export const SPARSE_MODS = [...PACE_MODS, 'kickPush', 'knockdownTaken', 'rageGain', 'specialPower', 'poise'] as const;
 /** The additions that are whole counts (rounded after scaling); the other additions are shares. */
 export const RELIC_COUNTS = ['daggers', 'healOnKill', 'poise'] as const;
 /**
@@ -43,7 +43,7 @@ export const RELIC_COUNTS = ['daggers', 'healOnKill', 'poise'] as const;
  * past it (or past the data's own value, if higher) a value keeps rising, but only by the logarithm of what it would have gained, `knee + ln(1 + s - knee)`,
  * so it never stops and never runs away: `kickPush` past 3 times (Steel Boots: 3.69 at Grade 5, 5.25 at Grade 20, 9.2 at Grade 999). Grades 1 to 3
  * of every effect in the data stay inside them. The others grow without bound: damage factors and max HP, a damage-taken share (geometric, above 0),
- * `knockdownTaken` (geometric, above 0), `healOnKill`, `rageGain` (the meter itself is capped, `rage.max`).
+ * `knockdownTaken` (geometric, above 0), `healOnKill`, `rageGain` (the meter itself is capped, `rage.max`), `specialPower`.
  */
 export const SCALED_LIMITS: Readonly<Partial<Record<RelicEffect, { readonly min?: number; readonly max?: number; readonly knee?: number }>>> = {
   windUp: { min: 0.5 },
