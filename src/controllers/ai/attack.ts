@@ -2,7 +2,7 @@
  * Its own Attacks: starting one (`startAttack`, `chooseDirection`, `chooseFeint`), playing it out (`pressOn`,
  * `playFeint`), when it swings (`beatOf`, `goesFor`), and Kicks (`kicks`).
  */
-import { type Action, type Direction, type FighterState, type Intent, mirrorDirection, type SimState, TICK_SECONDS, type Vec2 } from '../../sim';
+import { type Action, type Direction, effectOn, type FighterState, type Intent, mirrorDirection, type SimState, TICK_SECONDS, type Vec2 } from '../../sim';
 import type { Ally, Beat, Sighting, TeamView } from './types';
 import { LUNGE_POKE, SWING_IN, SWING_IN_HOLD, THRUST_REACH, ZERO } from './constants';
 import { type AiContext, attacksOf, blend, chance, circling, closeStep, defenceless, guardOf, lungeReach, pick, random, randomAttack, swingReach, thrustReach } from './context';
@@ -109,7 +109,7 @@ export interface Swing {
 export function chooseSwing(ctx: AiContext, self: FighterState, target: Sighting, dist: number, narrow = false): Swing {
   const swing = (direction: Direction, sweep = false): Swing => ({ direction, sweep });
   if (chance(ctx, ctx.skill.mistakeRate)) return swing(randomAttack(ctx, self));
-  const guard = shieldBlock(ctx, target) ? null : guardOf(target.action);
+  const guard = shieldBlock(ctx, target) || pierces(ctx, self) ? null : guardOf(target.action);
   let options: readonly Direction[] = attacksOf(ctx, self).filter((d) => guard === null || mirrorDirection(d) !== guard);
   if (narrow || target.crouch > 0.5 || target.airborne || target.action.kind === 'Knockdown') {
     const high = options.filter((d) => d === 'Overhead' || d === 'Thrust');
@@ -127,6 +127,9 @@ export function chooseSwing(ctx: AiContext, self: FighterState, target: Sighting
   return swing(pick(ctx, options));
 }
 
+/** Whether no Block stops its own blade just now (its own `unblockable` effect): it swings at a guard as at none, and Feints around none. */
+const pierces = (ctx: AiContext, self: FighterState): boolean => self.special !== undefined && effectOn(self, ctx.tuning)?.unblockable === true;
+
 /** The Direction alone of `chooseSwing`: for a Chain or an answer that has no use for a leg sweep. */
 export const chooseDirection = (ctx: AiContext, self: FighterState, target: Sighting, dist: number, narrow = false): Direction => chooseSwing(ctx, self, target, dist, narrow).direction;
 
@@ -138,8 +141,10 @@ export const chooseDirection = (ctx: AiContext, self: FighterState, target: Sigh
  * attack stays held until the Attack starts (`pendingSwing`). A leg `sweep` (its own choice, or with a `direction` as given) the plan keeps too.
  */
 export function startAttack(ctx: AiContext, tick: number, self: FighterState, target: Sighting, dist: number, base: Intent, opts: { direction?: Direction; sweep?: boolean; swingIn?: boolean; holdJump?: number; timed?: boolean; double?: boolean; releaseAt?: number; wave?: 'high' | 'low' } = {}): Intent {
+  // No blow does anything to it, and it has read that.
+  if (answerTo(ctx, target)?.spare) return base;
   const { direction, sweep } = opts.direction ? { direction: opts.direction, sweep: opts.sweep === true } : chooseSwing(ctx, self, target, dist, narrowLine(ctx, self));
-  if (!opts.timed && !defenceless(target) && !shieldBlock(ctx, target) && chance(ctx, answerTo(ctx, target)?.feint ? Math.max(FEINT_PRIMED, ctx.skill.feintRate) : ctx.skill.feintRate)) {
+  if (!opts.timed && !defenceless(target) && !shieldBlock(ctx, target) && !pierces(ctx, self) && chance(ctx, answerTo(ctx, target)?.feint ? Math.max(FEINT_PRIMED, ctx.skill.feintRate) : ctx.skill.feintRate)) {
     const at = tick + FEINT_DELAY_MIN + Math.floor(random(ctx) * (FEINT_DELAY_SPREAD + 1));
     ctx.memory.feintPlan = { from: direction, into: chooseFeint(ctx, self, target, direction), at };
   }
@@ -199,7 +204,7 @@ export function pressOn(ctx: AiContext, state: SimState, self: FighterState, tar
     // At one it now wastes no blow on (an Aegis raised under its swing): let it go into a Block.
     if (answerTo(ctx, target)?.spare) return { ...base, block: true, direction: a.direction };
     const guard = guardOf(target.action);
-    if (plan && !plan.reFeintRolled && guard === mirrorDirection(a.direction) && !shieldBlock(ctx, target)) {
+    if (plan && !plan.reFeintRolled && guard === mirrorDirection(a.direction) && !shieldBlock(ctx, target) && !pierces(ctx, self)) {
       const go = chance(ctx, Math.min(1, ctx.skill.feintRate * 2));
       plan = ctx.memory.attackPlan = { ...plan, reFeintRolled: true };
       if (go) {
@@ -240,8 +245,8 @@ export function pressOn(ctx: AiContext, state: SimState, self: FighterState, tar
   // Not Chaining, in a pincer (`keepInView`): out of it, back out of its target's reach.
   const out = unpinch(ctx, state, self, Math.max(dist, swingReach(ctx, target) + 0.2), ctx.skill.footwork);
   if (out) return { ...base, move: out };
-  // Not Chaining: step back out of a counter, if it is cautious.
-  if (ctx.skill.caution > 0 && (ctx.memory.tactic.mode !== 'Pressure' || !a.landed) && dist < swingReach(ctx, target) + 0.2) {
+  // Not Chaining: step back out of a counter, if it is cautious (an effect of its own running, it makes the most of it).
+  if (ctx.skill.caution > 0 && !(self.special && effectOn(self, ctx.tuning)) && (ctx.memory.tactic.mode !== 'Pressure' || !a.landed) && dist < swingReach(ctx, target) + 0.2) {
     return { ...base, move: safeMove(ctx, state, self, blend(toward, -ctx.skill.caution, circling(ctx) * RECOVERY_SIDESTEP * closeStep(ctx, team !== null))) };
   }
   return base;

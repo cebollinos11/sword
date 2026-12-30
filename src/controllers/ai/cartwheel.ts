@@ -2,7 +2,7 @@
  * Its Cartwheels as an Attack (`cartwheelAttack`, `cartwheelSwing`): it turns a shoulder toward its target, Cartwheels in past it
  * and swings in the flight. Those to get off a Throwable's path are in `ai/defence.ts`; the room both need is `wheelIsClear`.
  */
-import { BACKFLIP_MAX_CROUCH, canThrow, cartwheelFlightTicks, type Direction, type FighterState, inDuel, type Intent, mirrorDirection, rightOf, type SimState, TICK_SECONDS, type Vec2 } from '../../sim';
+import { BACKFLIP_MAX_CROUCH, backflipFlightTicks, canThrow, cartwheelFlightTicks, type Direction, type FighterState, inDuel, type Intent, mirrorDirection, rightOf, type SimState, TICK_SECONDS, type Vec2 } from '../../sim';
 import { atan2Angle } from '../../math';
 import type { Ally, Sighting, TeamView } from './types';
 import { CROWD, DEG, LEVEL, ZERO } from './constants';
@@ -38,9 +38,21 @@ const WHEEL_SWEEP = 100 * DEG;
 
 /** Whether a Cartwheel along `dir` (a unit vector) keeps it on safe ground, a body's width past its Landing, with nobody in the way. */
 export function wheelIsClear(ctx: AiContext, state: SimState, self: FighterState, dir: Vec2): boolean {
+  const { tuning: tn } = world(ctx, state);
+  const wide = 2 * tn.fighter.radius;
+  return leapIsClear(ctx, state, self, dir, tn.fall.cartwheelSideSpeed * cartwheelFlightTicks(tn) * TICK_SECONDS + wide);
+}
+
+/** Whether a Backflip, straight back from how it faces, does. */
+export function flipIsClear(ctx: AiContext, state: SimState, self: FighterState): boolean {
+  const { tuning: tn } = world(ctx, state);
+  return leapIsClear(ctx, state, self, { x: -Math.sin(self.facing), z: -Math.cos(self.facing) }, tn.fall.backflipBackSpeed * backflipFlightTicks(tn) * TICK_SECONDS + 2 * tn.fighter.radius);
+}
+
+/** Whether the `length` m along `dir` are safe ground with nobody in the way. */
+function leapIsClear(ctx: AiContext, state: SimState, self: FighterState, dir: Vec2, length: number): boolean {
   const { tuning: tn, arena } = world(ctx, state);
   const wide = 2 * tn.fighter.radius;
-  const length = tn.fall.cartwheelSideSpeed * cartwheelFlightTicks(tn) * TICK_SECONDS + wide;
   if (!pathIsSafe(arena, tn, self.position, self.y, dir, length)) return false;
   return !state.fighters.some((o) => {
     if (o === self || !inDuel(o) || Math.abs(o.y - self.y) >= LEVEL) return false;

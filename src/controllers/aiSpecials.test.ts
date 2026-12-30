@@ -209,8 +209,27 @@ describe('an AI rests between uses', () => {
     expect(first(createAiController(t, 'Beginner', 'Balanced', { quirks: ['Dabbler'] }))).toBeLessThan(Infinity);
   });
 
-  it('a Beginner, and an Easy, Normal or Hard one, uses none, reads none and keeps nothing of either', () => {
-    for (const tier of ['Beginner', 'Easy', 'Normal', 'Hard']) {
+  it('a Beginner uses none, but notices one now and then', () => {
+    const t = armed('Earthshaker', true);
+    let read = 0;
+    for (let seed = 1; seed <= 12; seed++) {
+      const ai = createAiController(t, 'Beginner');
+      let s = scene(t, [{ x: 0, z: 2 }], { seed, self: { hp: 1e6, maxHp: 1e6 } });
+      const user = uses(20);
+      let noticed = false;
+      for (let k = 0; k < 90; k++) {
+        s = step(s, [user.intent(s, 0), ai.intent(s, 1)], t);
+        noticed ||= (ai.save() as AiMemory).specialReads?.some((r) => r.read) === true;
+      }
+      if (noticed) read++;
+      expect(ai.save()).not.toHaveProperty('special');
+    }
+    expect(read).toBeGreaterThan(0);
+    expect(read).toBeLessThan(8);
+  });
+
+  it('an Easy, Normal or Hard one uses none, reads none and keeps nothing of either', () => {
+    for (const tier of ['Easy', 'Normal', 'Hard']) {
       const t = armed('Earthshaker', true);
       const ais = [0, 1].map(() => createAiController(t, tier));
       const run = runControllers(t, scene(t, [{ x: 0, z: 2, f: { hp: 1e6, maxHp: 1e6 } }], { self: { hp: 1e6, maxHp: 1e6 } }), ais, 1500);
@@ -323,6 +342,83 @@ describe('an AI answers the Specials it sees', () => {
     const hits = (r: ReturnType<typeof against>) => r.events.filter((e) => e.type === 'Hit' && e.defender === 1).length;
     const [blind, reads] = [against('Hellfire', 0, swinging), against('Hellfire', 1, swinging)];
     expect(hits(reads)).toBeLessThan(hits(blind));
+  });
+
+  /** Whether Fighter 1 of `state` stands in a Block. */
+  const guards = (state: SimState) => state.fighters[1]!.action.kind === 'Block';
+  /** The AI (Fighter 1) with `special` running on one that swings at it: how many of its Ticks it stands in a Block, once it could have seen it, but for the one Tick a Feint of its own swing passes through one. */
+  const blocking = (special: string, extra: Partial<AiDifficulty>, weapon = 'Longsword') => {
+    const t = armed(special);
+    let n = 0;
+    for (let seed = 1; seed <= 6; seed++) {
+      const s = scene(t, [{ x: 0, z: 1.6, weapon, f: { hp: 1e6, maxHp: 1e6 } }], { seed, self: { hp: 1e6, maxHp: 1e6, special: { name: special, until: 1e6, weapon: 'Longsword' } } });
+      const run = runControllers(t, s, [swinging, createAiController(t, { ...aiDifficulty(t, 'Expert'), specialRate: 0, whirlwindRate: 0, throwRate: 0, specialRead: 1, ...extra })], 600);
+      n += run.states.slice(40).filter((st, k, all) => guards(st) && k > 0 && guards(all[k - 1]!)).length;
+    }
+    return n;
+  };
+
+  it('never Blocks a blade that Hellfire is on, not by mistake either, nor with a shield', () => {
+    expect(blocking('Hellfire', { specialRead: 0 })).toBeGreaterThan(100);
+    expect(blocking('Hellfire', {})).toBe(0);
+    expect(blocking('Hellfire', { mistakeRate: 1 })).toBe(0);
+    expect(blocking('Hellfire', {}, 'Sword and Shield')).toBe(0);
+  });
+
+  it('begins no blow at an Aegis it has read, of any kind', () => {
+    for (const extra of [{}, { aggression: 1, pressure: 1, jumpAttackRate: 1, cartwheelAttackRate: 1, punish: 1 }]) {
+      const t = armed('Aegis');
+      for (let seed = 1; seed <= 6; seed++) {
+        const s = scene(t, [{ x: 0, z: 1.6, f: { hp: 1e6, maxHp: 1e6 } }], { seed, self: { hp: 1e6, maxHp: 1e6, special: { name: 'Aegis', until: 1e6, weapon: 'Longsword' } } });
+        const ai = createAiController(t, { ...aiDifficulty(t, 'Expert'), specialRate: 0, whirlwindRate: 0, specialRead: 1, ...extra });
+        const run = runControllers(t, s, [idle, ai], 600);
+        expect(run.events.filter((e) => e.type === 'AttackPhase' && e.fighter === 1 && e.phase === 'Release' && e.tick > 60), `seed ${seed}`).toEqual([]);
+      }
+    }
+  });
+
+  it('catches on to a running effect it missed at first, as it goes on; one that reads none never does', () => {
+    for (const special of ['Aegis', 'Hellfire']) {
+      const t = armed(special);
+      const later = (read: number) => {
+        let [missed, caught] = [0, 0];
+        for (let seed = 1; seed <= 16; seed++) {
+          const ai = createAiController(t, { ...aiDifficulty(t, 'Skilled'), specialRate: 0, specialRead: read });
+          let s = scene(t, [{ x: 0, z: 1.6, f: { hp: 1e6, maxHp: 1e6 } }], { seed, self: { hp: 1e6, maxHp: 1e6, special: { name: special, until: 1e6, weapon: 'Longsword' } } });
+          let first: boolean | undefined;
+          for (let k = 0; k < 480; k++) {
+            s = step(s, [swinging.intent(s, 0), ai.intent(s, 1)], t);
+            first ??= (ai.save() as AiMemory).specialReads?.[0]?.read;
+          }
+          if (first === true) continue;
+          missed++;
+          if ((ai.save() as AiMemory).specialReads?.[0]?.read) caught++;
+        }
+        return { missed, caught };
+      };
+      const some = later(0.4);
+      expect(some.missed, special).toBeGreaterThan(3);
+      expect(some.caught / some.missed, special).toBeGreaterThan(0.8);
+      expect(later(0).caught, special).toBe(0);
+    }
+  });
+
+  it('takes cover from a Flurry too quick for it to see coming, and is hurt less for it', () => {
+    const t = tuning;
+    const lost = (read: number) => {
+      let [hp, covered] = [0, 0];
+      for (let seed = 1; seed <= 8; seed++) {
+        const s = scene(t, [{ x: 0, z: 1.8, f: { hp: 1e6, maxHp: 1e6 } }], { seed, weapon: 'Twin Swords', self: { hp: 1e6, maxHp: 1e6, special: { name: 'Flurry', until: 600, weapon: 'Twin Swords' } } });
+        const chaser = createAiController(t, { ...aiDifficulty(t, 'Expert'), specialRate: 0, specialRead: 0, whirlwindRate: 0, throwRate: 0, caution: 0, pressure: 1 });
+        const run = runControllers(t, s, [chaser, createAiController(t, { ...aiDifficulty(t, 'Skilled'), specialRate: 0, specialRead: read, throwRate: 0 })], 600);
+        hp += 1e6 - run.states.at(-1)!.fighters[1]!.hp;
+        covered += run.states.filter((st) => guards(st) && st.fighters[1]!.crouch > 0.5).length;
+      }
+      return { hp, covered };
+    };
+    const [blind, reads] = [lost(0), lost(1)];
+    expect(reads.covered).toBeGreaterThan(blind.covered);
+    expect(reads.hp).toBeLessThan(blind.hp * 0.9);
   });
 
   it('keeps off a Flurry and a Life Link while they last', () => {
@@ -443,6 +539,13 @@ describe('the wave (Stage 6)', () => {
       expect(lane.blocked).toBeGreaterThan(12);
       expect(lane.cut).toBeLessThan(3);
     }
+  });
+
+  it('and by a slower one too, that has no time to wait for it to leave', () => {
+    const tier = { ...aiDifficulty(tuning, 'Skilled'), throwRate: 0 };
+    expect(met(1, false, 6, { tier }).cut).toBeLessThan(5);
+    // (A low one it can only Jump, once it sees it fly: from 6 m that is often too late.)
+    expect(met(1, true, 9, { tier }).cut).toBeLessThan(5);
   });
 
   it('but still catches an Expert now and then', () => {

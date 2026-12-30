@@ -112,6 +112,8 @@
       "kickBrace": 0.4,
       "legSweepRate": 0.5,
       "headKeep": 0.3,
+      "whirlwindRead": 0.25,
+      "specialRead": 0.25,
       "stompRate": 0,
       "rollRate": 0.05
     },

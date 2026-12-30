@@ -117,8 +117,8 @@
  *    Showoff): at the chance per Tick its rate makes of how right the moment is, once it has rested (`aiRestSeconds`, partly over as a Duel begins). Under an effect
  *    of its own it presses; without Recovery it swings on and on (`flurry`); invulnerable it answers no blow. With someone in its hold (`ai/hold.ts`) it looks
  *    for a hazard or the victim's friends to throw at, and carries it there.
- *    Answering one (`specialRead`, rolled once per use it sees, Reaction Time late): off an effect until its last second (`standOff`), no Block for a blade none
- *    stops, no blow for one it would not hurt; a cast or a hold it hits first, Jumps, steps out of or Blocks (`ai/specialAnswer.ts`); a Holder with a friend up it
+ *    Answering one (`specialRead`, rolled once per use it sees, Reaction Time late; an effect it missed again each second, or as it feels it): off an effect until
+ *    its last second (`standOff`), no Block for a blade none stops, no blow for one it would not hurt, cover from blows too quick to see (`takesCover`); a cast or a hold it hits first, Jumps, steps out of or Blocks (`ai/specialAnswer.ts`); a Holder with a friend up it
  *    goes for. One in a hold it never fights.
  *  - Against a Kick Wind-up or Release within `kickRange` it stands still (a
  *    Kick only knocks down a mover), and Blocks only if a blade threatens too.
@@ -221,7 +221,7 @@ import { dodgeWave } from './ai/wave';
 import { answerTo, committedFor, keepsBack, readSpecials, worthFighting } from './ai/specialSeen';
 import { ownHold } from './ai/hold';
 import { stompDowned } from './ai/stomp';
-import { answersKick, bracesForKick, defend, dodgeThrow, kicksAt, swingsAt } from './ai/defence';
+import { answersKick, bracesForKick, defend, dodgeThrow, kicksAt, swingsAt, takesCover } from './ai/defence';
 import { FETCH_STOP, fetchWeapon } from './ai/fetch';
 import { boxing, fleeWhirlwind, kickAt, pressFists, slip } from './ai/unarmed';
 import { answerKickWithShield, counterSwing, guardUp, pendingSwing, shieldOf, swingsAtFlank } from './ai/shield';
@@ -499,6 +499,10 @@ function defence(ctx: AiContext, m: Moment): Intent | null {
   const wave = dodgeWave(ctx, state, self, enemies, aimAt);
   if (wave) return wave;
 
+  // One that swings faster than it can see: under its guard, before it plans for any one blow.
+  const cover = takesCover(ctx, self, enemies, aimAt);
+  if (cover) return cover;
+
   // One it does not see (behind it, beyond `ai.sight`) it does not defend: it is hit as a person would be. Nor one at its ally (`swingsAt`):
   // it keeps its own turn, unless the blade could sweep through it too.
   const threat = enemies.find(({ o, i, flat, near }) => near && isThreat(o.action) && o.attackStart !== null && (i === focused.i || flat <= threatReach) && inSight(ctx, self, o) && swingsAt(ctx, self, o, flat));
@@ -672,7 +676,8 @@ function getThere(ctx: AiContext, m: Moment): Intent | null {
   const { state, self, target, targetIndex, dist, level, base, toward } = m;
   // An enemy in the air coming down on its level: meet the Landing.
   const fists = weaponless(self);
-  const meet = fists ? null : meetLanding(ctx, state, self, target, targetIndex, m.seen.tick, base);
+  const spare = answerTo(ctx, target)?.spare === true;
+  const meet = fists || spare ? null : meetLanding(ctx, state, self, target, targetIndex, m.seen.tick, base);
   if (meet) return meet;
 
   // Disengaging from an enemy on another level (it got away up there, or the enemy did): hold its ground.
@@ -680,7 +685,7 @@ function getThere(ctx: AiContext, m: Moment): Intent | null {
 
   // An enemy on lower ground in reach of a jumping Attack: leap down at it.
   const below = target.y < self.y - LEVEL && (target.action.kind === 'Idle' || target.action.kind === 'Block');
-  if (below && !fists && !ctx.memory.jumpRun && dist <= swingReach(ctx, self) + leapRange(ctx) && chance(ctx, ctx.skill.jumpAttackRate)) {
+  if (below && !fists && !spare && !ctx.memory.jumpRun && dist <= swingReach(ctx, self) + leapRange(ctx) && chance(ctx, ctx.skill.jumpAttackRate)) {
     const leap = leapAttack(ctx, state, self, target, dist, toward, base);
     if (leap) return leap;
   }
@@ -782,15 +787,16 @@ function reposition(ctx: AiContext, m: Moment, { myReach, startAt, theirReach, t
   }
 
   // Leap in with an Overhead from out of reach.
+  const spare = answerTo(ctx, target)?.spare === true;
   const notBusy = target.action.kind === 'Idle' || target.action.kind === 'Block';
-  if (!self.air && notBusy && dist >= myReach + JUMP_FROM && dist <= myReach + leapRange(ctx) && !turn.wait && chance(ctx, ctx.skill.jumpAttackRate * (ctx.memory.tactic.mode === 'Disengage' ? 0.2 : 1))) {
+  if (!self.air && !spare && notBusy && dist >= myReach + JUMP_FROM && dist <= myReach + leapRange(ctx) && !turn.wait && chance(ctx, ctx.skill.jumpAttackRate * (ctx.memory.tactic.mode === 'Disengage' ? 0.2 : 1))) {
     const leap = leapAttack(ctx, state, self, target, dist, toward, base);
     if (leap) return leap;
   }
 
   // Now and then, Cartwheel in past it and swing in the flight (a Showoff far more).
   const open = notBusy || (ctx.skill.cartwheelSolo > 0 && target.action.kind === 'Stagger');
-  if (!self.air && open && dist > myReach && (!turn.wait || ctx.skill.cartwheelSolo > 0) && chance(ctx, ctx.skill.cartwheelAttackRate * (ctx.memory.tactic.mode === 'Disengage' ? 0.2 : 1))) {
+  if (!self.air && !spare && open && dist > myReach && (!turn.wait || ctx.skill.cartwheelSolo > 0) && chance(ctx, ctx.skill.cartwheelAttackRate * (ctx.memory.tactic.mode === 'Disengage' ? 0.2 : 1))) {
     // A Showoff does not wait for its turn, and joins in on a target its team has Staggered (`cartwheelSolo`).
     const solo = chance(ctx, ctx.skill.cartwheelSolo);
     const wheel = turn.wait && !solo ? null : cartwheelAttack(ctx, state, self, target, toward, base, m.mates, solo);
