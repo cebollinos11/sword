@@ -275,10 +275,15 @@ const wheelsOn = (action: Action): boolean => action.kind === 'Attack' || action
 
 /**
  * An airborne Fighter's flight this Tick (`flyBody`): it steers toward where its Intent walks, at its walk speed
- * (slowed by a dagger Hit), unless it is locked. `action` is the Action it has after this Tick (a Backflip or a Cartwheel flies from its take-off on). A Whirlwind's Spin neither steers nor slows in the air: its flight carries what it took off with.
+ * (slowed by a dagger Hit), unless it is locked. A dash made in a Jump goes its way over the ground as it falls, and leaves the Jump's own speed as it was. `action` is the Action it has after this Tick (a Backflip or a Cartwheel flies from its take-off on). A Whirlwind's Spin neither steers nor slows in the air: its flight carries what it took off with.
  */
 function fly(f: FighterState, air: Airborne, intent: Intent, tuning: TuningData, action: Action): Pick<FighterState, 'position' | 'y' | 'air'> {
   const speed = Math.hypot(air.vx, air.vz);
+  const dashed = air.jumped && dashOf(action, f.weapon, tuning) ? drive(f, action, tuning) : undefined;
+  if (dashed) {
+    const flown = flyBody(f, air, { x: 0, z: 0 }, intent.jumpHeld === true, 0, tuning);
+    return { position: dashed, y: flown.y, air: { ...flown.air, vx: air.vx, vz: air.vz } };
+  }
   // A Backflip or a Cartwheel flies as it took off: no steering (it keeps its speed, not braking to a stop) and no boost.
   if (action.kind === 'Backflip' || action.kind === 'Cartwheel' || (air.wheel && wheelsOn(action))) return flyBody(f, air, speed > 0 ? { x: air.vx / speed, z: air.vz / speed } : { x: 0, z: 0 }, false, speed, tuning);
   if (f.action.kind === 'Whirlwind' && f.action.phase === 'Spin' && speed > 0) return flyBody(f, air, { x: air.vx / speed, z: air.vz / speed }, intent.jumpHeld === true, speed, tuning);
@@ -316,7 +321,7 @@ const jumps = (f: FighterState, intent: Intent, updated: Action): boolean =>
 /** Whether the Fighter's Jump this Tick is a Backflip: it asked for one (back held), and it is Idle, not crouched past half. */
 const flips = (f: FighterState, intent: Intent): boolean => intent.backflip === true && f.action.kind === 'Idle' && f.crouch <= BACKFLIP_MAX_CROUCH;
 
-/** Where a Whirlwind's Spin drives a grounded Fighter this Tick before collision, `driveSpeed` along the updated heading, or a cast's dash, the way it faces (no Intent, crouch, Slow or backwardness scales either). */
+/** Where a Whirlwind's Spin drives a grounded Fighter this Tick before collision, `driveSpeed` along the updated heading, or a cast's dash (in a Jump too, `fly`), the way it faces (no Intent, crouch, Slow or backwardness scales either). */
 function drive(f: FighterState, action: Action, tuning: TuningData): FighterState['position'] | undefined {
   const dash = dashOf(action, f.weapon, tuning);
   if (dash) return { x: f.position.x + Math.sin(f.facing) * dash.step, z: f.position.z + Math.cos(f.facing) * dash.step };

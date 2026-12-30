@@ -6,7 +6,7 @@
  * carries (Carry), and lets go at the `releaseEnd` marker of the third (Throw), whose rest is its Recovery. A press of the Special button, or attack, while it
  * carries throws at once. Nothing else it asks for does anything, and there is no letting go.
  *
- * It starts where a cast does, but only on the ground: Idle, one press one hold (`specialHeld`). Its Rage is spent when it catches (`stepRage`).
+ * It starts where a cast does: Idle or in a Jump, one press one hold (`specialHeld`). Its Rage is spent when it catches (`stepRage`).
  */
 import { holdMotions, weaponMotion, type HoldSpecial, type TuningData } from '../../tuning';
 import { secondsToTicks } from '../constants';
@@ -69,9 +69,9 @@ export const throwsNow = (was: Action, now: Action): boolean => was.kind === 'Ho
 /** Whether this Tick begins the Release of a hold: its Holder steps in (`HoldSpecial.lunge`). */
 export const atRelease = (was: Action, now: Action): now is HolderAction => now.kind === 'Hold' && now.role === 'Holder' && now.phase === 'Release' && !(was.kind === 'Hold' && was.role === 'Holder' && was.phase === 'Release');
 
-/** The Special button starts the hold of a Fighter whose Special is one: on the ground, with its Weapon in hand (or, Sheathed, the bare hands' own), and the Rage for it. */
+/** The Special button starts the hold of a Fighter whose Special is one: with its Weapon in hand (or, Sheathed, the bare hands' own), and the Rage for it. */
 export const startHold: ActionStarter = (f, intent, ctx) => {
-  if (intent.special !== true || f.specialHeld || f.air || (f.sheathed && ctx.tuning.specials.unarmed === undefined)) return null;
+  if (intent.special !== true || f.specialHeld || (f.sheathed && ctx.tuning.specials.unarmed === undefined)) return null;
   const special = specialOf(f, ctx.tuning);
   if (special?.kind !== 'hold' || !hasRageFor(f, ctx.tuning)) return null;
   const { name } = special;

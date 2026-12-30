@@ -40,8 +40,10 @@ const BARE_REACH = 0.35;
 const HOOK_AT = 0.92;
 /** The two stand on one level if their feet are no further apart than this share of a body's height. */
 const LEVEL = 0.4;
-/** ...but one in the air is caught with its feet up to this share of a body's height above the Holder's: any tapped Jump, Backflip or Cartwheel, not the top of a long Jump. */
+/** ...but one in the air is caught with its feet up to this share of a body's height above the Holder's: any tapped Jump, Backflip or Cartwheel, not the top of a long Jump. A Holder in a Jump reaches as far down. */
 const AIR_LEVEL = 1;
+/** Whether `h` is off the ground without having jumped (walked or pushed off a ledge): it catches nobody, and drops whom it holds as it Falls. */
+const tipped = (h: FighterState): boolean => h.air !== undefined && !h.air.jumped;
 /** Ticks the held one takes from where it was caught into the grip. */
 const PULL_TICKS = 12;
 /** Ticks one picked up off its back takes to come round into the held pose: longer than the pull, so that it swings up about the grip. */
@@ -84,7 +86,7 @@ function catchDistance(h: FighterState, f: FighterState, special: HoldSpecial, a
   if (f.team === h.team || !catchable(f)) return null;
   const { height, radius } = tuning.fighter;
   const up = f.y - h.y;
-  if (up < -height * LEVEL || up > height * (f.air ? AIR_LEVEL : LEVEL)) return null;
+  if (up < -height * (h.air ? AIR_LEVEL : LEVEL) || up > height * (f.air ? AIR_LEVEL : LEVEL)) return null;
   const dx = f.position.x - h.position.x;
   const dz = f.position.z - h.position.z;
   // A stouter body is met sooner.
@@ -128,7 +130,7 @@ function missed(f: FighterState & { readonly action: HolderAction }, i: number, 
  */
 export function resolveGrabs(fighters: readonly FighterState[], tick: number, arena: ArenaGeometry, tuning: TuningData, emit: Emit, seed: number): readonly FighterState[] {
   const reaching = fighters.flatMap((h, i) => {
-    if (h.action.kind !== 'Hold' || h.action.role !== 'Holder' || h.action.phase !== 'Release' || !inDuel(h) || h.hp <= 0 || h.air || h.hitStop) return [];
+    if (h.action.kind !== 'Hold' || h.action.role !== 'Holder' || h.action.phase !== 'Release' || !inDuel(h) || h.hp <= 0 || tipped(h) || h.hitStop) return [];
     const special = holdOf(h.action, tuning);
     const caught = reachesFor(fighters, h, special, arena, tuning);
     return caught < 0 ? [] : [{ by: i, caught, special, distance: catchDistance(h, fighters[caught]!, special, arena, tuning)! }];
@@ -162,11 +164,12 @@ export function resolveGrabs(fighters: readonly FighterState[], tick: number, ar
     const names = holdMotions(r.special);
     const begin = (o: FighterState, action: HolderAction | HeldAction, name: string): FighterState => {
       // Whatever flight, push or throw it was in ends here, its Landing with it: this hold has it now. (A hook's rope lets go of it by itself: `resolveHooks`.)
-      const { air: _air, slide: _slide, blockImpact: _impact, hitStop: _stop, knockedBy: _chain, bowled: _bowled, thrown: _thrown, ...rest } = o;
+      // Only a Holder that jumped flies on, its victim with it.
+      const { air, slide: _slide, blockImpact: _impact, hitStop: _stop, knockedBy: _chain, bowled: _bowled, thrown: _thrown, ...rest } = o;
       const own = fighterTuning(tuning, o);
       // One picked up off its back comes round as it is drawn in, by the short way.
       const motion = o.action.kind === 'Knockdown' ? letGoInto(o, name, 0, playbackTargets(own, o.weapon, { name, tick: 0 }).body?.tilt ?? 0, PICK_UP_TICKS, own) : followMotion(own, o.weapon, o.motion, { name, tick: 0 });
-      return withPose({ ...rest, action, motion }, tuning);
+      return withPose({ ...rest, ...(air && action.role === 'Holder' && { air }), action, motion }, tuning);
     };
     out[r.by] = begin(h, { kind: 'Hold', role: 'Holder', name: r.special.name, phase: 'Lift', with: r.caught }, names.lift);
     out[r.caught] = begin(f, { kind: 'Hold', role: 'Held', name: r.special.name, with: r.by }, names.heldLift);
@@ -199,18 +202,19 @@ interface Spot {
 /**
  * The place nearest `to` (at height `y`) for a body `f` in the hold of `h` that it could be let go at: on the way there from the Holder's own feet, which are
  * always such a place, up to the first Wall (or shut Door); under any ceiling; over ground, and not inside a rise of it. With `landing`, ground the
- * Holder could step onto from where it stands, that kills nobody.
+ * Holder could step onto from where it stands (in a Jump, from the ground under it), that kills nobody.
  */
 function placeFor(h: FighterState, f: FighterState, to: Vec2, y: number, arena: ArenaGeometry, tuning: TuningData, landing = false): Spot {
   const own = sizedTuning(tuning, f.size);
   const { stepUp } = own.fall;
   const from = h.position;
+  const stands = h.air ? (groundBelow(arena, from.x, from.z, h.y + stepUp)?.y ?? h.y) : h.y;
   const swept = pushOutOfWalls(sweepOutOfWalls(from, h.y, to, h.y, arena, own), h.y, arena, own);
   for (let k = 4; k > 0; k--) {
     const position = k === 4 ? swept : { x: from.x + ((swept.x - from.x) * k) / 4, z: from.z + ((swept.z - from.z) * k) / 4 };
     const ground = groundBelow(arena, position.x, position.z, h.y + stepUp);
     if (!ground || (arena.radius !== undefined && Math.hypot(position.x, position.z) > arena.radius - own.fighter.radius)) continue;
-    if (landing && (ground.y < h.y - stepUp || deadlyGround(arena, position.x, position.z, ground.y))) continue;
+    if (landing && (ground.y < stands - stepUp || deadlyGround(arena, position.x, position.z, ground.y))) continue;
     const under = underCeiling(arena, position, h.y, Math.max(y, ground.y), own);
     if (under < ground.y || blockedAt(arena, position.x, position.z, under, own)) continue;
     return { position, y: under };
@@ -266,7 +270,7 @@ function thrown(h: FighterState, by: number, f: FighterState, special: HoldSpeci
     motion: letGoInto(f, KNOCKDOWN_MOTION, lyingTick(own, f.weapon), 90, TUMBLE_TICKS, own),
     knockedBy: by,
     bowled: true,
-    thrown: { by, damage: landDamage * specialShare(h, tuning) * mods.damage, from: h.y },
+    thrown: { by, damage: landDamage * specialShare(h, tuning) * mods.damage, from: h.air?.launchY ?? h.y },
   };
 }
 
@@ -340,7 +344,7 @@ export function resolveHolds(before: readonly FighterState[], fighters: readonly
 }
 
 /**
- * The Landings of thrown Fighters this Tick (`before`: last Tick's): the fall (from the thrower's own ground down) and the throw's own damage in one blow of the thrower's (event `Slam`), by the
+ * The Landings of thrown Fighters this Tick (`before`: last Tick's): the fall (from the thrower's own ground down, or in a Jump the ground it left) and the throw's own damage in one blow of the thrower's (event `Slam`), by the
  * victim's `mods`, and the body skids on. The kill is the thrower's, also where the ground it threw it onto kills (lava, water, an Abyss) or there was none. After the
  * Duel it lands unhurt.
  */
