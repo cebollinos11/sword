@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { loadTuningData, type TuningData } from '../../tuning';
 import type { DelverHeightsTuning, DelverPairsTuning } from '../../tuning/delver';
 import { LAVA_LANE, LEVEL_RISE, MAX_SLOPE } from './dims';
-import { noThemedRooms, noEdges, noHeights, noPosts, noRoomCount } from './flat.testdata';
+import { noBigRooms, noThemedRooms, noEdges, noHeights, noPosts, noRoomCount } from './flat.testdata';
 import { apartBy } from './geometry';
 import { judgeAttempt } from './judge';
 import { planFloor, type DelverHall, type FloorPlan } from './plan';
@@ -23,7 +23,9 @@ const mean = (l: number[]) => l.reduce((a, b) => a + b, 0) / l.length;
 
 describe('the heights', () => {
   it('with every part at nothing is the Floor without them, byte for byte', () => {
-    const none = noPosts(noEdges(noRoomCount(withThem({ ceilingPercent: 0, changePercent: shipped.delver.floor.levels.changePercent, dropPercent: 0, maxDrop: 1 }, NO_PAIRS))));
+    const off = noPosts(noEdges(noRoomCount(withThem({ ceilingPercent: 0, changePercent: shipped.delver.floor.levels.changePercent, dropPercent: 0, maxDrop: 1 }, NO_PAIRS))));
+    // `noHeights` is without the big rooms too (docs/plans/delver-big-rooms.md).
+    const none: TuningData = { ...off, delver: { ...off.delver, floor: { ...off.delver.floor, great: noBigRooms(off).delver.floor.great } } };
     for (const floor of [2, 5, 8]) for (const seed of [1, 2, 3, 4]) expect(JSON.stringify(planOf(none, seed, floor))).toBe(JSON.stringify(planOf(noHeights(shipped), seed, floor)));
   });
 
@@ -67,8 +69,9 @@ describe('the pairs', () => {
     for (const h of some((q) => q.lava !== undefined && q.lava.kind !== 'room' && q.pillars.length > 0)) for (const o of h.pillars) for (const l of h.lava!.rects) expect(apartBy(o, l, LAVA_LANE)).toBe(true);
   });
 
+  // A great hall's pit has a grid of them instead (bigRooms.test.ts).
   it('a pit has its columns in its corners, clear of its steps', () => {
-    for (const h of some((q) => q.feature?.kind === 'pit' && q.pillars.length > 0)) {
+    for (const h of some((q) => !q.great && q.feature?.kind === 'pit' && q.pillars.length > 0)) {
       const f = h.feature!;
       if (f.kind !== 'pit') continue;
       for (const o of h.pillars) {

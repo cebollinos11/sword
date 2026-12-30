@@ -118,7 +118,7 @@ describe('octagonal Halls in the plan', () => {
 });
 
 describe('the judge on an outline', () => {
-  const plan = planOf(forced, 1, 1);
+  const plan = planOf(forced, 3, 1);
   const k = plan.halls.findIndex((h) => h.outline && h.kind === 'Fight');
   const hall = plan.halls[k]!;
   const r = hall.rect;

@@ -211,7 +211,7 @@ describe('the judge on a cavern', () => {
 });
 
 describe('a cavern, built', () => {
-  const built: DelverFloor[] = [delverFloor(forced, 1, 1), delverFloor(onlyHall(onlyLava(shipped, 'round'), 'cavern'), 5, 9), delverFloor(onlyHall(onlyPillars(shipped, 'square'), 'cavern'), 18, 2)];
+  const built: DelverFloor[] = [delverFloor(forced, 1, 1), delverFloor(onlyHall(onlyLava(shipped, 'round'), 'cavern'), 5, 9), delverFloor(onlyHall(onlyPillars(shipped, 'square'), 'cavern'), 6, 2)];
 
   it('is five Enclosures of one group, in one ring of Walls: none inside it, none missing, every doorway open', () => {
     let sloped = 0;

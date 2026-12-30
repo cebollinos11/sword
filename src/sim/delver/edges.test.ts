@@ -52,7 +52,8 @@ describe('lava near the fight', () => {
 });
 
 describe('a deep split', () => {
-  const halls = plans(deepAll, 8).flatMap((p) => p.halls).filter((h) => h.feature?.kind === 'split');
+  // Twice the seeds: only about 1 of these Floors in 8 holds one.
+  const halls = Array.from({ length: 80 }, (_, k) => planOf(deepAll, k + 1, 8)).flatMap((p) => p.halls).filter((h) => h.feature?.kind === 'split');
   const deep = halls.flatMap((h) => (h.feature?.kind === 'split' && h.feature.landings ? [{ h, f: h.feature }] : []));
 
   it('drops 4 m, down stairs that turn a corner clear of the tier\'s middle', () => {

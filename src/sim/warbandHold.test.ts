@@ -53,7 +53,7 @@ function run(s: Scene, crowd: CrowdState, from: number, ticks: number, f: CrowdF
 
 /** A guard on ground of `ground`'s kind and a point in its sight ahead of it, `lo` to `hi` m from its post by walking, `down` m under it. */
 function met(ground: readonly PostGround[], lo: number, hi: number, down = [0, 0.5]) {
-  for (const [seed, floor] of [[4, 8], [8, 8], [11, 8], [5, 8], [1, 8], [2, 8]] as const) {
+  for (const [seed, floor] of [[5, 8], [4, 8], [8, 8], [11, 8], [1, 8], [2, 8]] as const) {
     const s = scene(seed, floor);
     const w = s.crowd.warbands!;
     for (let q = 0; q < w.post.length; q++) {

@@ -7,7 +7,7 @@ import { CENTRE_CLEAR, DECK_MIN, DIAGONAL_PATH, DOOR_LANE, DOOR_SIDE, GALLERY_AP
 import { anticlockwise, apartBy, halfTurn, ringFill, wallFrame } from '../geometry';
 import { endWall, opposite, SIDES } from '../lattice';
 import type { DelverGallery } from '../plan';
-import type { FloorBuilder } from './builder';
+import type { FloorBuilder, GreatFeature } from './builder';
 import { SALT } from './salt';
 
 /**
@@ -21,14 +21,31 @@ function wrapCovers(b: FloorBuilder, h: number, d: number, trimLo: boolean, trim
   const lo = (alongX ? r.x0 : r.z0) + (trimLo ? GALLERY_DEPTH : 0);
   const hi = (alongX ? r.x1 : r.z1) - (trimHi ? GALLERY_DEPTH : 0);
   const centre = alongX ? halls[h]!.cx : halls[h]!.cz;
-  return lo <= centre - (w / 2 + 1) && centre + (w / 2 + 1) <= hi;
+  const lines = halls[h]!.great ? halls[h]!.slots.flatMap((sl) => (sl.d === d ? [sl.line] : [])) : [centre];
+  return lines.every((line) => lo <= line - (w / 2 + 1) && line + (w / 2 + 1) <= hi);
 }
 
-/** 3b. Galleries: a seeded share of the Halls with room for one (`roomFor`) get one (side n, e, s, w order). Never a great hall or a set piece's Hall. */
+/**
+ * docs/plans/delver-big-rooms.md: rolls each great hall for a height feature by `great.features` (`greatWants`): the kind picked by weight, then the other weighted ones in
+ * order, for when it does not fit. Never one kept for a Lava Bridge. Without it no pick is made.
+ */
+function rollGreat(b: FloorBuilder): void {
+  const { t, halls, pick, byWeight, setPieceHall } = b;
+  const f = t.great.features;
+  b.greatWants = halls.map((hall, h) => {
+    if (!f || !hall.great || setPieceHall(h) || pick(h, SALT.greatFeature, 100) >= (b.startGreat && h === 0 ? f.bossPercent : f.percent)) return null;
+    const weights = GREAT_FEATURES.map((k) => f.weights[k]);
+    const first = byWeight(h, SALT.greatFeatureKind, weights);
+    return GREAT_FEATURES.map((_, n) => (first + n) % GREAT_FEATURES.length).filter((k) => weights[k]! > 0).map((k) => GREAT_FEATURES[k]!);
+  });
+}
+const GREAT_FEATURES: readonly GreatFeature[] = ['split', 'pit', 'gallery'];
+
+/** 3b. Galleries: a seeded share of the Halls with room for one (`roomFor`) get one (side n, e, s, w order), and each great hall rolled for one (`rollGreat`). Never a set piece's Hall. */
 export function pickGalleries(b: FloorBuilder): void {
-  const { t, halls, pick, setPieceHall, roomFor, hasOn, spanOf } = b;
+  const { t, halls, pick, setPieceHall, roomFor, hasOn } = b;
   b.gal = halls.map(() => null);
-  const gal = b.gal;
+  rollGreat(b);
   if (t.levels.galleryPercent > 0) {
     const fitting = halls.map((hall, h) => (hall.great || setPieceHall(h) ? [] : [0, 1, 2, 3].filter((d) => roomFor(h, d, hasOn(h, d)))));
     const withRoom = halls
@@ -36,25 +53,46 @@ export function pickGalleries(b: FloorBuilder): void {
       .filter((c) => fitting[c.h]!.length > 0)
       .sort((a, b) => a.key - b.key || a.h - b.h);
     const wantedGal = Math.floor((withRoom.length * t.levels.galleryPercent + 99) / 100);
-    for (const { h } of withRoom.slice(0, wantedGal)) {
-      const sides = fitting[h]!;
-      // A stairwell's side (one that holds a tree Passage) is taken with `stairPercent`'s chance when there is one.
-      const high = sides.filter((d) => hasOn(h, d));
-      const d = t.galleries.stairPercent > 0 && high.length > 0 && pick(h, SALT.galleryStair, 100) < t.galleries.stairPercent ? high[pick(h, SALT.gallerySide, high.length)]! : sides[pick(h, SALT.gallerySide, sides.length)]!;
-      const end = pick(h, SALT.galleryEnd, 2) as 0 | 1;
-      const wraps: number[] = [];
-      if (t.galleries.wrapPercent > 0 && pick(h, SALT.galleryWrap, 100) < t.galleries.wrapPercent) {
-        const w1 = endWall(d, end);
-        // An L fits when the Hall is deep enough across `w1` and its Deck covers `w1`'s centre line; a U when the opposite wall's Deck covers its own.
-        if (spanOf(h, w1).across >= GALLERY_DEPTH + CENTRE_CLEAR && wrapCovers(b, h, w1, d > 1, d <= 1)) {
-          wraps.push(w1);
-          const w2 = opposite(d);
-          if (pick(h, SALT.galleryU, 100) < t.galleries.uPercent && wrapCovers(b, h, w1, true, true) && wrapCovers(b, h, w2, false, false)) wraps.push(w2);
-        }
-      }
-      gal[h] = { d, end, wraps };
+    for (const { h } of withRoom.slice(0, wantedGal)) gallery(b, h, fitting[h]!);
+  }
+  halls.forEach((_, h) => {
+    if (b.greatWants[h]?.[0] === 'gallery') greatGallery(b, h);
+  });
+}
+
+/** Whether a gallery's strip along wall `d` of Hall `h` leaves every slot of side `side` (across from its end) clear: a great hall's long sides have doorways near its corners. */
+function endClear(b: FloorBuilder, h: number, d: number, side: number): boolean {
+  const { halls, w } = b;
+  const { rect: r, slots } = halls[h]!;
+  const wall = [r.z1, r.x1, r.z0, r.x0][d]!;
+  return slots.every((sl) => sl.d !== side || Math.abs(sl.line - wall) >= GALLERY_DEPTH + w / 2 + 1);
+}
+
+/** Great hall `h`'s gallery, on a side with room for one; whether it has one. */
+export function greatGallery(b: FloorBuilder, h: number): boolean {
+  const sides = [0, 1, 2, 3].filter((d) => b.roomFor(h, d, b.hasOn(h, d)) && endClear(b, h, d, (d + 1) % 4) && endClear(b, h, d, (d + 3) % 4));
+  if (sides.length > 0) gallery(b, h, sides);
+  return sides.length > 0;
+}
+
+/** Hall `h` takes a gallery on one of `sides`. A great hall's always turns a corner where that fits. */
+function gallery(b: FloorBuilder, h: number, sides: readonly number[]): void {
+  const { t, halls, pick, hasOn, spanOf, gal } = b;
+  // A stairwell's side (one that holds a tree Passage) is taken with `stairPercent`'s chance when there is one.
+  const high = sides.filter((d) => hasOn(h, d));
+  const d = t.galleries.stairPercent > 0 && high.length > 0 && pick(h, SALT.galleryStair, 100) < t.galleries.stairPercent ? high[pick(h, SALT.gallerySide, high.length)]! : sides[pick(h, SALT.gallerySide, sides.length)]!;
+  const end = pick(h, SALT.galleryEnd, 2) as 0 | 1;
+  const wraps: number[] = [];
+  if (t.galleries.wrapPercent > 0 && (halls[h]!.great || pick(h, SALT.galleryWrap, 100) < t.galleries.wrapPercent)) {
+    const w1 = endWall(d, end);
+    // An L fits when the Hall is deep enough across `w1` and its Deck covers `w1`'s centre line; a U when the opposite wall's Deck covers its own.
+    if (spanOf(h, w1).across >= GALLERY_DEPTH + CENTRE_CLEAR && wrapCovers(b, h, w1, d > 1, d <= 1) && (!halls[h]!.great || endClear(b, h, w1, opposite(d)))) {
+      wraps.push(w1);
+      const w2 = opposite(d);
+      if (pick(h, SALT.galleryU, 100) < t.galleries.uPercent && wrapCovers(b, h, w1, true, true) && wrapCovers(b, h, w2, false, false) && (!halls[h]!.great || endClear(b, h, w2, opposite(w1)))) wraps.push(w2);
     }
   }
+  gal[h] = { d, end, wraps };
 }
 
 /**

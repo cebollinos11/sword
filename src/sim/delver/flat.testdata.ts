@@ -85,9 +85,15 @@ export function noHold(tuning: TuningData): TuningData {
   return { ...tuning, delver: { ...tuning.delver, floor: { ...tuning.delver.floor, posts } } };
 }
 
-/** `noPosts(noEdges(noRoomCount(tuning)))` without `delver.floor.heights` and `pairs` (docs/plans/delver-heights.md): low ceilings, one level a Passage and one feature a Hall, so a Floor is the one of `DELVER_VERSION` 38 byte for byte. */
+/** `tuning` without `delver.floor.great.vast` and `features` and with the great halls' old lengths and the old climbs (docs/plans/delver-big-rooms.md): flat great halls over two cells, so a Floor is the one of `DELVER_VERSION` 49 byte for byte. */
+export function noBigRooms(tuning: TuningData): TuningData {
+  const { floor } = tuning.delver;
+  return { ...tuning, delver: { ...tuning.delver, floor: { ...floor, great: { count: floor.great.count, half: [18, 22] }, ...(floor.heights ? { heights: { ...floor.heights, changePercent: 60, dropPercent: 50 } } : {}) } } };
+}
+
+/** `noBigRooms(noPosts(noEdges(noRoomCount(tuning))))` without `delver.floor.heights` and `pairs` (docs/plans/delver-heights.md): low ceilings, one level a Passage and one feature a Hall, so a Floor is the one of `DELVER_VERSION` 38 byte for byte. */
 export function noHeights(tuning: TuningData): TuningData {
-  const { heights: _, pairs: _p, ...floor } = noPosts(noEdges(noRoomCount(tuning))).delver.floor;
+  const { heights: _, pairs: _p, ...floor } = noBigRooms(noPosts(noEdges(noRoomCount(tuning)))).delver.floor;
   return { ...tuning, delver: { ...tuning.delver, floor } };
 }
 
