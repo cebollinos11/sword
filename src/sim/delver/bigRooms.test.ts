@@ -11,7 +11,9 @@ import { floorTuningOf, isBossFloor, tierOf } from './troops';
 /** docs/plans/delver-big-rooms.md: vast halls over 2 x 2 cells, and height features in every great hall. */
 const shipped = loadTuningData();
 /** A gallery and a pit at once in every vast hall that has room for both. */
-const both: TuningData = { ...shipped, delver: { ...shipped.delver, floor: { ...shipped.delver.floor, great: { ...shipped.delver.floor.great, vast: { ...shipped.delver.floor.great.vast!, percent: [100], both: [100] } } } } };
+const both: TuningData = { ...shipped, delver: { ...shipped.delver, floor: { ...shipped.delver.floor, great: { ...shipped.delver.floor.great, vast: { ...shipped.delver.floor.great.vast!, percent: [100], both: [100], posts: [2] } } } } };
+/** Two extra Warbands in every vast hall, whatever ships. */
+const crowded: TuningData = { ...shipped, delver: { ...shipped.delver, floor: { ...shipped.delver.floor, great: { ...shipped.delver.floor.great, vast: { ...shipped.delver.floor.great.vast!, posts: [2] } } } } };
 const only = (kind: 'split' | 'pit' | 'gallery'): TuningData => {
   const { floor } = shipped.delver;
   const great = { ...floor.great, vast: { percent: [100], half: floor.great.vast!.half }, features: { percent: 100, bossPercent: 100, weights: { split: 0, pit: 0, gallery: 0, [kind]: 1 } } };
@@ -97,7 +99,7 @@ describe('big rooms', () => {
 
   it('a vast hall is mostly a Fight, with Warbands apart and on more than one height; each extra one is always there', () => {
     let [vasts, fights, extras, tall] = [0, 0, 0, 0];
-    for (const p of plans(shipped, [1, 5, 8])) {
+    for (const p of plans(crowded, [1, 5, 8])) {
       p.halls.forEach((h, k) => {
         if (h.cells.length !== 4) return;
         vasts++;
