@@ -17,7 +17,7 @@ import { surfaceHeight, surfacesAt } from '../ground';
 import { hashValue } from '../hash';
 import { floorNear } from '../levels';
 import { CAVERN_FLAT, HALL_SIDES, OUTLINE_KEEP, SEAM_KEEP } from './dims';
-import { noThemedRooms, everyFloorRests, noFreeHalls, noRoomCount, noRooms, noSkeleton } from './flat.testdata';
+import { noThemedRooms, everyFloorRests, noFreeHalls, noRoomCount, noRooms, noSkeleton, rarePits } from './flat.testdata';
 import { arrives, floorPoints, segGap, slanted } from './freeHalls.testdata';
 import { cavernOutline, CAVERN_CORNERS, flatOf, inPolygon, insetBy, isConvex, keepsOff, octagonOutline, offSeams, outlinePieces, pullIn, turnsLeft } from './geometry';
 import { delverFloor, isBossFloor, judgePlan, onlyDais, onlyHall, onlyLava, onlyPillars, planFloor, tierOf, type DelverFloor, type DelverHall, type FloorPlan } from './index';
@@ -25,7 +25,7 @@ import { floorTuningOf } from './troops';
 import { floorWalker } from './walkers.testdata';
 
 /** Fewer drawn rooms (`noRoomCount`), so the pinned Floors hold what these tests look for. */
-const shipped = noRoomCount(noThemedRooms(loadTuningData()));
+const shipped = noRoomCount(noThemedRooms(rarePits(loadTuningData())));
 const planOf = (t: TuningData, seed: number, floor: number): FloorPlan => planFloor(floorTuningOf(t.delver, floor), seed, floor, 0, isBossFloor(t.delver, floor), tierOf(t.delver, floor));
 const judged = (t: TuningData, p: FloorPlan): string[] => judgePlan(floorTuningOf(t.delver, p.floor), p, t.battle.field.size, t.battle);
 const CASES = Array.from({ length: 30 }, (_, k) => [k + 1, (k % 9) + 1] as const);

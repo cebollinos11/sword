@@ -569,12 +569,9 @@ describe('the Floor generator soak', () => {
     expect(lavaAll.filter((h) => h.kind === 'Boss').length, 'no lava in a Boss Hall').toBeGreaterThan(0);
     expect(lavaAll.filter((h) => h.kind === 'Stairs').length, 'no lava in a Stairs Hall').toBeGreaterThan(0);
     expect(lavaAll.filter((h) => h.great).length, 'no lava in a great hall').toBeGreaterThan(0);
-    // 4 %, and 3 for the pits, the rarest: 3.8 % here, give or take half a point by the seeds. The vast halls with a gallery and a pit (docs/plans/delver-big-rooms.md) took
-    // them from 3.66 to 3.49 % of all lava over 27,000 Floors.
-    for (const k of LAVA_KINDS) {
-      const least = k === 'pit' ? 0.03 : 0.04;
-      expect(lavaAll.filter((h) => h.lava!.kind === k).length / lavaAll.length, `${k} under ${100 * least} % of the lava Halls`).toBeGreaterThanOrEqual(least);
-    }
+    // 4 %, not 5, give or take half a point by the seeds (the drawn rooms' lava counts in the whole). The big rooms (docs/plans/delver-big-rooms.md) took the pits, the rarest,
+    // to 3.8 %, so their weight rose from 2 to 3.
+    for (const k of LAVA_KINDS) expect(lavaAll.filter((h) => h.lava!.kind === k).length / lavaAll.length, `${k} under 4 % of the lava Halls`).toBeGreaterThanOrEqual(0.04);
     expect(nav.reduce((n, x) => n + x.ontoLava, 0), 'a Link onto or from lava').toBe(0);
     expect(nav.reduce((n, x) => n + x.nearLava, 0), 'a jump Link that takes off or lands near lava or passes over it').toBe(0);
     // Stage 7f: each kind on every tier, the cases the Design asks for, and about 1 Hall in 10 on every tier.

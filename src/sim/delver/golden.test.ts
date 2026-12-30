@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { mapFileText } from '../../map/compile';
 import { loadTuningData } from '../../tuning';
 import { hashValue } from '../hash';
-import { everyFloorRests, flatFloors, flatHalls, flatRooms, fullFloors, noBigRooms, noLava, noRooms, noSetPieces, noThemes, noVastBoth, plainHalls } from './flat.testdata';
+import { everyFloorRests, flatFloors, flatHalls, flatRooms, fullFloors, noBigRooms, noLava, noRooms, noSetPieces, noThemes, noVastBoth, plainHalls, rarePits } from './flat.testdata';
 import { setPieceOf } from './plan';
 import { delverFloor } from './index';
 
@@ -67,7 +67,7 @@ import { delverFloor } from './index';
  * `DELVER_VERSION` 48 (`docs/plans/frozen-keep-dungeon.md`): Floors 7 to 9 are a frozen keep. Tiers 1 and 2 did not move: seeds 1 and 7 of `SHIPPED_PINS` keep their pins.
  */
 // The pins were taken with 1 or 2 Rest Halls on every Floor.
-const tuning = everyFloorRests(noRooms(noThemes(loadTuningData())));
+const tuning = everyFloorRests(noRooms(noThemes(rarePits(loadTuningData()))));
 
 /**
  * `flatHalls(tuning)` (the 7c knobs off) on the same seeds and Floors: 7b's default pins exactly (the map hashes, the plan hashes and the attempts: a Floor with every 7c knob off is byte
@@ -289,6 +289,13 @@ const HOLDS: Record<string, { split: boolean; pit: boolean; dais: boolean; wrapp
 
 /** Floors of the Tuning as shipped, one a theme, with their drawn rooms. */
 const SHIPPED_PINS: readonly { seed: number; floor: number; theme: string; hash: string; plan: string; attempts: number }[] = [
+  { seed: 1, floor: 1, theme: 'castle', hash: '3ce9c7f1', plan: '77e5f146', attempts: 1 },
+  { seed: 7, floor: 5, theme: 'palace', hash: 'aa7a4189', plan: 'd25857a7', attempts: 1 },
+  { seed: 123456789, floor: 9, theme: 'frostkeep', hash: 'a43ab7b4', plan: 'd33262d5', attempts: 1 },
+];
+
+/** The same with the lava pit's old weight (`rarePits`): the shipped pins before it rose, unchanged. */
+const RARE_PITS_PINS: typeof SHIPPED_PINS = [
   { seed: 1, floor: 1, theme: 'castle', hash: '5f2ece61', plan: 'a477decb', attempts: 1 },
   { seed: 7, floor: 5, theme: 'palace', hash: 'aa7a4189', plan: 'd25857a7', attempts: 1 },
   { seed: 123456789, floor: 9, theme: 'frostkeep', hash: '0ff04410', plan: '08b96cad', attempts: 1 },
@@ -320,8 +327,20 @@ describe('golden themed Floors, as shipped', () => {
     });
 });
 
+describe("golden themed Floors, with the lava pit's old weight", () => {
+  const shipped = rarePits(loadTuningData());
+  for (const { seed, floor, theme, hash, plan, attempts } of RARE_PITS_PINS)
+    it(`seed ${seed}, Floor ${floor}: same bytes twice, passes the judge, map hash ${hash} and plan hash ${plan} after ${attempts} attempt(s)`, () => {
+      const a = delverFloor(shipped, seed, floor);
+      expect(mapFileText(delverFloor(shipped, seed, floor).map)).toBe(mapFileText(a.map));
+      expect(a.judgement).toEqual({ ok: true, reasons: [] });
+      expect(a.plan.theme).toBe(theme);
+      expect({ hash: hashValue(mapFileText(a.map)), plan: hashValue(JSON.stringify(a.plan)), attempts: a.attempts }).toEqual({ hash, plan, attempts });
+    });
+});
+
 describe('golden themed Floors with the vast halls of version 50', () => {
-  const shipped = noVastBoth(loadTuningData());
+  const shipped = noVastBoth(rarePits(loadTuningData()));
   for (const { seed, floor, theme, hash, plan, attempts } of NO_VAST_BOTH_PINS)
     it(`seed ${seed}, Floor ${floor}: same bytes twice, passes the judge, map hash ${hash} and plan hash ${plan} after ${attempts} attempt(s)`, () => {
       const a = delverFloor(shipped, seed, floor);
@@ -333,7 +352,7 @@ describe('golden themed Floors with the vast halls of version 50', () => {
 });
 
 describe('golden themed Floors, without the big rooms', () => {
-  const shipped = noBigRooms(loadTuningData());
+  const shipped = noBigRooms(rarePits(loadTuningData()));
   for (const { seed, floor, theme, hash, plan, attempts } of NO_BIG_ROOMS_PINS)
     it(`seed ${seed}, Floor ${floor}: same bytes twice, passes the judge, map hash ${hash} and plan hash ${plan} after ${attempts} attempt(s)`, () => {
       const a = delverFloor(shipped, seed, floor);

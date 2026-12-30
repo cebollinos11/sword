@@ -2776,7 +2776,7 @@ Done 2026-11-23. Delver Halls may now hold lava, 4 m down in a Hole cut through 
 Battles, Duels and every Floor without lava are unchanged (the AI's new lava checks run only on an Arena that has lava). With 7d's knob off (`noLava`) a Floor's plan, source and map are byte for byte 7c's (the `NO_LAVA` pins). No hashed state is new; `DELVER_VERSION` is 14 and `PROTOCOL_VERSION` stays 37.
 
 **What was built** (as the Design gives it, with the changes below):
-- **Tuning Data** (`delver.floor.lava`): `percent` [20, 55, 70] by Run tier, `weights` pit 2, river 2, trough 3, `twoPercent` 40; their parse checks.
+- **Tuning Data** (`delver.floor.lava`): `percent` [20, 55, 70] by Run tier, `weights` pit 2 (3 since 2026-12-30, `delver-big-rooms.md`), river 2, trough 3, `twoPercent` 40; their parse checks.
 - **The plan** (`plan.ts`, step 7d′ after the daises): `DelverHall.lava` { kind, walls, rects, y, bridges }, every edge on an odd metre, and `lavaDry(hall, keep)`. A lava Hall is neither shaped nor pillared.
 - **The source**: `<hall>-hole<n>` and `<hall>-lava<n>` Brushes after the features; `levels` gains each lava's y.
 - **The judge**: the plan rule `lava` (rects, lanes, markers, bridges, banks) and the built rule `lavaWalk` (the walk over the built map: each bridge joins its banks, the ground under each rect is lava). Warband homes keep `LAVA_KEEP` by a trig-free reach bound (ρ = 2.70 m).

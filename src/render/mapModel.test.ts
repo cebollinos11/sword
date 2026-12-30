@@ -12,7 +12,7 @@ import { dressedSampleSource, GROUND, sampleSource, withBrushes } from '../mapEd
 import { inEnclosure, withOutline, type Brush, type EnclosureBrush, type MapSource } from '../map/source';
 import { floorArenaName, floorOf } from '../sim/delver';
 import { groundBelow, pushOutOfWalls } from '../sim/ground';
-import { noBigRooms, noRoomCount, noSetPieces } from '../sim/delver/flat.testdata';
+import { noBigRooms, noRoomCount, noSetPieces, rarePits } from '../sim/delver/flat.testdata';
 import { delverFloor } from '../sim/delver/generate';
 import { onlySetPiece } from '../sim/delver/plan';
 import { mapModel } from './mapModel';
@@ -387,7 +387,7 @@ describe('a Wall over lava (Delver, Stage 7d)', () => {
     [8, 4, 'river'],
   ] as const)('draws a Hall Wall down to the lava beside it (seed %i, Floor %i, a %s)', (seed, n, kind) => {
     // Stage 7f's set pieces off (`noSetPieces`): these Floors were found on 7d's data.
-    const tuning = noSetPieces(loadTuningData());
+    const tuning = noSetPieces(rarePits(loadTuningData()));
     const floor = floorOf(tuning, floorArenaName(seed, n))!;
     const hall = floor.plan.halls.find((h) => h.lava?.kind === kind)!;
     expect(hall).toBeDefined();

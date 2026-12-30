@@ -9,13 +9,13 @@ import { withOutline, type Brush } from '../../map/source';
 import { loadTuningData, type TuningData } from '../../tuning';
 import { hashValue } from '../hash';
 import { COVER_HALF, COVER_HIGH, COVER_LOW, MARKER_KEEP, OCTAGON_CUT, WALL_GAP } from './dims';
-import { noThemes, everyFloorRests, noFreeHalls, noFreePillars, noRooms } from './flat.testdata';
+import { noThemes, everyFloorRests, noFreeHalls, noFreePillars, noRooms, rarePits } from './flat.testdata';
 import { delverFloor, judgeAttempt, planFloor } from './index';
 import { coverId, floorSource, pillarId, pillarOutline } from './source';
 import { floorTuningOf } from './troops';
 import type { DelverHall, FloorPlan } from './plan';
 
-const shipped = noThemes(loadTuningData());
+const shipped = noThemes(rarePits(loadTuningData()));
 /** Every pillared Hall in mode `mode`: pillars on every Hall that may take them, of one shape or all cover. */
 const forced = (mode: 'square' | 'octagon' | 'diamond' | 'cover', t: TuningData = shipped): TuningData => {
   const p = t.delver.floor.pillars;

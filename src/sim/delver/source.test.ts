@@ -4,7 +4,7 @@ import { loadTuningData } from '../../tuning';
 import { buildFloor, delverFloor, floorName, highId, holeId, isFloorName, landingId, lavaId, onlySetPiece, pieceId, planFloor, floorSource, stepId, type BuiltFloor, type DelverFloor, type DelverHall, type DelverPassage, type SetPieceKind } from './index';
 import { checkMap } from '../../mapEditor/checks';
 import { FLOOR_THEMES } from './theme';
-import { noThemes, flatHalls, flatRooms, fullFloors, noAngled, noLava, noRooms, noSetPieces, plainHalls } from './flat.testdata';
+import { noThemes, flatHalls, flatRooms, fullFloors, noAngled, noLava, noRooms, noSetPieces, plainHalls, rarePits } from './flat.testdata';
 import { withFixtureRoom } from './rooms.testdata';
 import { deadly, groundBelow } from '../ground';
 import { floorTuningOf, isBossFloor, tierOf } from './troops';
@@ -322,7 +322,7 @@ const distToCentre = (b: BuiltFloor, x: number, z: number, s: number) => distanc
 
 describe('a Floor\'s source with lava (Stage 7d)', () => {
   // Stage 7f's set pieces off (`noSetPieces`): these Floors were found on 7d's data.
-  const bundled = noSetPieces(noThemes(loadTuningData()));
+  const bundled = noSetPieces(noThemes(rarePits(loadTuningData())));
   const on = bundled;
   const planOf = (tuning: typeof on, seed: number, floor: number) =>
     planFloor(floorTuningOf(tuning.delver, floor), seed, floor, 0, isBossFloor(tuning.delver, floor), tierOf(tuning.delver, floor));

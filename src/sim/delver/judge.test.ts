@@ -7,7 +7,7 @@ import { groundOf } from '../battlefield';
 import { deadly, surfaceHeight } from '../ground';
 import { floorNear } from '../levels';
 import { navMesh, SHORTCUT_RISE, type JumpLink } from '../nav';
-import { flatRooms, fullFloors, noSetPieces, plainHalls } from './flat.testdata';
+import { flatRooms, fullFloors, noSetPieces, plainHalls, rarePits } from './flat.testdata';
 import { withFixtureRoom } from './rooms.testdata';
 import { ARM_WIDE, BRIDGE_MIN, onlySetPiece, setPieceOf, type DelverRoom, type DelverLava, type DelverSpiral, type DelverUphill, type SetPieceKind } from './plan';
 import { holeId, lavaId, stepId } from './source';
@@ -905,7 +905,7 @@ describe('the judge on Floors with vertical features and wrapped galleries (Stag
 
 describe('the judge on Floors with lava (Stage 7d)', () => {
   // The data as shipped (lava on, the tiers' own Hall counts), with Stage 7f's set pieces off (`noSetPieces`): these Floors were found on 7d's data.
-  const shipped = noSetPieces(loadTuningData());
+  const shipped = noSetPieces(rarePits(loadTuningData()));
   const size = shipped.battle.field.size;
   const planOf = (seed: number, floor: number, attempt = 0) =>
     planFloor(floorTuningOf(shipped.delver, floor), seed, floor, attempt, isBossFloor(shipped.delver, floor), tierOf(shipped.delver, floor));
