@@ -10,7 +10,7 @@ import type { Ally, Enemy, Sighting, TeamView } from './types';
 import { DEG, SWING_IN, ZERO } from './constants';
 import { type AiContext, aimedAt, chance, isThreat, random, swingReach, world } from './context';
 import { leapHolds, leapRange } from './jumping';
-import { carryIsSafe, safeMove } from './safety';
+import { bodyTurnsToLava, carryIsSafe, safeMove } from './safety';
 import { clearLine, narrowLine, turnOf } from './team';
 import { chooseDirection } from './attack';
 import { spinMoment, primeMoment } from './whirlwind';
@@ -223,7 +223,8 @@ function leapSlam(ctx: AiContext, f: Fight, special: CastSpecial, standing: numb
     if (worth > (best?.worth ?? 0)) best = { worth, hold };
   }
   if (!best || best.worth < standing || !chance(ctx, best.worth > standing ? best.worth : best.worth * LEAP_SHARE)) return null;
-  if (!jumpIsSafe(arena, tuning, { at: self.position, y: self.y, heading: toward, holdTicks: best.hold })) return null;
+  const jump = { at: self.position, y: self.y, heading: toward, holdTicks: best.hold };
+  if (!jumpIsSafe(arena, tuning, jump) || bodyTurnsToLava(ctx, state, self, jumpArc(arena, tuning, jump).path)) return null;
   ctx.memory.special = { rest: plan.rest, leap: { heading: toward, holdUntil: state.tick + best.hold } };
   ctx.memory.attackPlan = null;
   ctx.memory.feintPlan = null;

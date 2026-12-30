@@ -3,7 +3,7 @@
  * `pathIsSafe`), a move turned aside onto safe ground (`safeMove`), keeping off Lava's edge (`edgeKeep`), and stepping
  * round a Fighter in its way (`sidestep`).
  */
-import { type Airborne, blockedAt, deadlyGround, type FighterState, groundBelow, inDuel, type Intent, jumpArcFrom, navMesh, navPolygon, type SimState, stompSpot, type Vec2, type Vec3, wallCrossing, wallHit } from '../../sim';
+import { type Airborne, type ArcPoint, blockedAt, deadlyGround, type FighterState, groundBelow, inDuel, type Intent, jumpArcFrom, navMesh, navPolygon, type SimState, stompSpot, type Vec2, type Vec3, wallCrossing, wallHit } from '../../sim';
 import { parseFloorArena } from '../../sim/delver';
 import { type ArenaGeometry, type TuningData, weaponByName } from '../../tuning';
 import type { Sighting } from './types';
@@ -113,11 +113,9 @@ export function safe(ctx: AiContext, state: SimState, self: FighterState, dir: V
  */
 export function edgeKeep(ctx: AiContext, state: SimState, self: FighterState, intent: Intent, fighting = false): Intent {
   if (ctx.memory.jumpRun) return intent;
+  if (!mindsLava(ctx, state)) return intent;
   const { tuning: tn, arena } = world(ctx, state);
-  // A Floor, or the editor's AI walk over one (its Arena has another name; `levels.offDeadly` is a Floor's rule).
-  if (!parseFloorArena(state.arena) && !tn.battle.levels.offDeadly) return intent;
-  if (!hasLava(arena)) return intent;
-  if (self.air) return airKeep(arena, tn, self, self.air, intent);
+  if (self.air) return airKeep(ctx, state, self, self.air, intent);
   const { stepUp } = tn.fall;
   const deadlyAt = (x: number, z: number): boolean => {
     const g = groundBelow(arena, x, z, self.y + stepUp);
@@ -192,6 +190,59 @@ export function edgeKeep(ctx: AiContext, state: SimState, self: FighterState, in
   return { ...intent, move: { x, z } };
 }
 
+/** Whether it is on a Delver Floor with Lava (or the editor's AI walk over one: its Arena has another name; `levels.offDeadly` is a Floor's rule). */
+function mindsLava(ctx: AiContext, state: SimState): boolean {
+  const { tuning: tn, arena } = world(ctx, state);
+  return (parseFloorArena(state.arena) !== null || tn.battle.levels.offDeadly === true) && hasLava(arena);
+}
+
+/** A flight passes a body in its way clear when it stays this much (m) more than touching from it. */
+const FLIGHT_CLEAR = 0.1;
+
+/**
+ * Whether another Fighter's body could turn a flight along `path` (its feet after each Tick, `JumpResult.path`) into Lava, on a Delver Floor: in its way
+ * where it was seen, or where it will be carrying on as seen, with Lava within EDGE_KEEP of the way on from there. `jumpArc` flies as if alone, so a hop
+ * along a trough's edge with a mate standing before it was held up in the air, pushed aside and came down in the Lava. A body met past the Lava does no harm.
+ */
+export function bodyTurnsToLava(ctx: AiContext, state: SimState, self: FighterState, path: readonly ArcPoint[]): boolean {
+  if (!mindsLava(ctx, state)) return false;
+  const { tuning: tn, arena } = world(ctx, state);
+  const { radius, height } = tn.fighter;
+  let last = path.length - 1;
+  const lavaAt = (x: number, z: number, y: number): boolean => {
+    const g = groundBelow(arena, x, z, y + tn.fall.stepUp);
+    return g !== null && deadlyGround(arena, x, z, g.y) === 'Lava';
+  };
+  while (last >= 0) {
+    const p = path[last]!;
+    if (lavaAt(p.x, p.z, p.y) || EDGE_DIRS.some(([dx, dz]) => lavaAt(p.x + dx * EDGE_KEEP, p.z + dz * EDGE_KEEP, p.y))) break;
+    last--;
+  }
+  if (last < 0) return false;
+  const me = state.fighters.indexOf(self);
+  // As seen Reaction Time ago (nobody seen yet: nobody in the way).
+  const seen = ctx.memory.seen.find((o) => o.tick === state.tick - ctx.reactionTicks)?.fighters ?? [];
+  return seen.some((o, i) => {
+    if (i === me || o.fallen) return false;
+    const touch = radius * (self.size?.thick ?? 1) + radius * (o.size?.thick ?? 1) + FLIGHT_CLEAR;
+    let from: Vec2 = self.position;
+    for (let k = 0; k <= last; k++) {
+      const p = path[k]!;
+      const step = { x: p.x - from.x, z: p.z - from.z };
+      from = p;
+      if (Math.abs(o.y - p.y) >= height * ((o.y > p.y ? self.size?.height : o.size?.height) ?? 1)) continue;
+      const meets = (ticks: number): boolean => {
+        const x = o.position.x + o.velocity.x * ticks - p.x;
+        const z = o.position.z + o.velocity.z * ticks - p.z;
+        // Touching but not ahead (beside it, or behind), it holds nothing up.
+        return x * step.x + z * step.z > 0 && Math.hypot(x, z) < touch;
+      };
+      if (meets(0) || meets(ctx.reactionTicks + k + 1)) return true;
+    }
+    return false;
+  });
+}
+
 /** Room (m) it wants past the end of a dash or a lunge. */
 const CARRY_ROOM = 0.4;
 
@@ -234,8 +285,8 @@ export function lungeKeep(ctx: AiContext, state: SimState, self: FighterState, i
  */
 export function keepsOffFor(ctx: AiContext, state: SimState, self: FighterState, at: Vec3): boolean {
   if (!ctx.wary) return false;
+  if (!mindsLava(ctx, state) || !enemyWithin(ctx, self, WARY_ENEMY)) return false;
   const { tuning: tn, arena } = world(ctx, state);
-  if ((!parseFloorArena(state.arena) && !tn.battle.levels.offDeadly) || !hasLava(arena) || !enemyWithin(ctx, self, WARY_ENEMY)) return false;
   for (let r = EDGE_KEEP; r <= WARY_KEEP + 1e-9; r += 0.5) {
     for (const [dx, dz] of EDGE_DIRS) {
       const g = groundBelow(arena, at.x + dx * r, at.z + dz * r, at.y + tn.fall.stepUp);
@@ -261,16 +312,24 @@ function enemyWithin(ctx: AiContext, self: FighterState, r: number): Sighting | 
  * In the air (a hop, a leap, a walk or a shove off a ledge): when its flight, steered along `intent.move`, comes down deadly (on
  * Lava, or never landing), the move steered along the first of these that lands safely instead: its flight's own heading, then each
  * of EDGE_DIRS nearest `intent.move` first. A Fighter that stopped steering mid-hop to Block came down short in a lava river. Its
- * other inputs (a Block, an Attack) it keeps. With no safe way, `intent` as it is.
+ * other inputs (a Block, an Attack) it keeps. A flight a body could turn into Lava (`bodyTurnsToLava`: one stepped in its way) it turns off
+ * the same way, where it can. With no safe way, `intent` as it is.
  */
-function airKeep(arena: ArenaGeometry, tn: TuningData, self: FighterState, air: Airborne, intent: Intent): Intent {
-  const lands = (move: Vec2) => !jumpArcFrom(arena, tn, { at: self.position, y: self.y, air, move }).deadly;
-  if (lands(intent.move)) return intent;
+function airKeep(ctx: AiContext, state: SimState, self: FighterState, air: Airborne, intent: Intent): Intent {
+  const { tuning: tn, arena } = world(ctx, state);
+  const fly = (move: Vec2) => jumpArcFrom(arena, tn, { at: self.position, y: self.y, air, move });
+  const lands = (move: Vec2) => !fly(move).deadly;
+  const clear = (move: Vec2) => {
+    const r = fly(move);
+    return !r.deadly && !bodyTurnsToLava(ctx, state, self, r.path);
+  };
+  if (clear(intent.move)) return intent;
   const m = intent.move;
   const flight = Math.hypot(air.vx, air.vz) > 1e-6 ? [unit({ x: air.vx, z: air.vz })] : [];
   const dirs = EDGE_DIRS.map(([x, z]) => ({ x, z })).sort((a, b) => b.x * m.x + b.z * m.z - (a.x * m.x + a.z * m.z));
-  for (const d of [...flight, ...dirs]) if (lands(d)) return { ...intent, move: d };
-  return intent;
+  const ways = [...flight, ...dirs];
+  const way = ways.find(clear) ?? (lands(intent.move) ? undefined : ways.find(lands));
+  return way ? { ...intent, move: way } : intent;
 }
 
 /** `m` if it walks onto safe ground, else the nearest safe heading turned up to 135° aside (keeping its speed), else standing still. */
