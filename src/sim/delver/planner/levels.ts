@@ -11,6 +11,8 @@ function inRange(b: FloorBuilder, h: number, lv: number): boolean {
   const { t, feat, gal } = b;
   const lmax = t.levels.max;
   const f = feat[h];
+  // A pit's rim under a gallery (docs/plans/delver-big-rooms.md) puts its Deck a level over the rim.
+  if (gal[h] && f?.kind === 'pit' && lv + f.depth / 2 + 1 > lmax) return false;
   if (gal[h]?.wraps.length && lv + 1 > lmax) return false;
   if (f?.kind === 'split') return lv >= (f.deep ? 2 : 1) && lv <= lmax;
   if (f?.kind === 'pit') return lv + f.depth / 2 <= lmax;
@@ -29,7 +31,7 @@ function shallow(b: FloorBuilder, h: number): boolean {
   return true;
 }
 
-/** Drops Hall `h`'s wrap (its gallery back to its first wall) or its feature (a Hall has not both); whether it had one. */
+/** Drops Hall `h`'s wrap (its gallery back to its first wall) or its feature (a Hall has both only as a vast hall's gallery and pit: the pit goes first); whether it had one. */
 function unwrap(b: FloorBuilder, h: number): boolean {
   const { feat, gal, halls, roomAt, drops, cellRect } = b;
   if (feat[h]) {
@@ -63,7 +65,7 @@ export function setLevels(b: FloorBuilder): void {
   const level = b.level;
   if (lmax > 0) level[0] = pick(0, SALT.levelBase, lmax + 1);
   if (!inRange(b, 0, level[0]!)) shallow(b, 0);
-  if (!inRange(b, 0, level[0]!) && !reframeRoom(b, 0, () => inRange(b, 0, level[0]!))) unwrap(b, 0);
+  if (!inRange(b, 0, level[0]!) && !reframeRoom(b, 0, () => inRange(b, 0, level[0]!))) while (!inRange(b, 0, level[0]!) && unwrap(b, 0));
   passages.forEach((p, n) => {
     const parent = p.from;
     const child = p.to;
@@ -98,7 +100,7 @@ export function setLevels(b: FloorBuilder): void {
     if (!settle(options) && reframeRoom(b, child, () => settle(optionsNow()))) return;
     // A deep split that cannot settle is made a level deep before it is dropped.
     if (!settle(options)) shallow(b, child);
-    if (!settle(options) && !(unwrap(b, child) && settle(options))) {
+    if (!settle(options) && !(unwrap(b, child) && settle(options)) && !(b.vastBoth[child] && unwrap(b, child) && settle(options))) {
       if (isGalWall(parent, dp)) gal[parent] = null;
       else gal[child] = null;
       settle([0]);

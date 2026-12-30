@@ -107,6 +107,8 @@ export const DEEP_ACROSS = 10.5;
 export const PIT_RIM = 4;
 /** The larger half (m) a Hall needs for a pit (the rim's 4, the step's 4 and the centre's 4), and the smaller (the rim's 4 and the centre's 4; it holds a 4 m pit's 8 m step). */
 export const PIT_WIDE = 12;
+/** How far (m) a pit keeps from its Hall's walls: its rim, and with a gallery over it (docs/plans/delver-big-rooms.md) the gallery's strip too. */
+export const pitInset = (gallery: boolean): number => PIT_RIM + (gallery ? GALLERY_DEPTH : 0);
 export const PIT_LONG = 8;
 /** The pit floor (m) a pit's step leaves before its foot, along the step: a 4 m pit's 8 m step needs a pit 10 m long. */
 export const PIT_APPROACH = 2;

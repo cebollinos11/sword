@@ -300,9 +300,11 @@ export interface DelverGreatTuning {
   readonly half: readonly [number, number];
   /**
    * docs/plans/delver-big-rooms.md: the chance (0 to 100, one per tier, the last for the tiers after it) that one great hall of a Floor (never the Boss Hall) is vast, over
-   * 2 x 2 cells, and [min, max] of its half on each axis. Absent: none, and no pick is made.
+   * 2 x 2 cells, and [min, max] of its half on each axis. Absent: none, and no pick is made. `both` (0 to 100 a tier): the chance that it has a gallery and a pit at once, in place
+   * of the roll of `features`. `posts` (0 to 4 a tier): how many Warbands more than any Fight Hall's one it holds as a Fight Hall, each always there; the Rests and the Treasure
+   * then go elsewhere where they can. Each absent: none, and no pick is made.
    */
-  readonly vast?: { readonly percent: readonly number[]; readonly half: readonly [number, number] };
+  readonly vast?: { readonly percent: readonly number[]; readonly half: readonly [number, number]; readonly both?: readonly number[]; readonly posts?: readonly number[] };
   /**
    * docs/plans/delver-big-rooms.md: the chance (0 to 100) that a great hall has a height feature, the chance (`bossPercent`) that a great Boss Hall has one (it then has no throne), and the weights of the kinds; one that does not fit gives way to the
    * next. Absent: a great hall's floor is flat, and no pick is made.
@@ -1381,7 +1383,12 @@ function parseGreat(f: Record<string, unknown>, w: string, lattice: { readonly h
     const half = range(v, 'half', `${gw}.vast`, 0);
     if (half[0] <= halfSize[1]) fail(`${gw}.vast.half[0]`, `above halfSize[1] (${halfSize[1]}), so a vast hall is larger than any Hall`, half[0]);
     if (half[1] + 1 > greatMax) fail(`${gw}.vast.half[1]`, `at most ${greatMax - 1}, as great.half[1]`, half[1]);
-    vast = { percent: tierPercents(v, 'percent', `${gw}.vast`), half };
+    const posts = v.posts === undefined ? undefined : array(v.posts, `${gw}.vast.posts`).map((n, i) => {
+      if (typeof n !== 'number' || !Number.isInteger(n) || n < 0 || n > 4) fail(`${gw}.vast.posts[${i}]`, 'a whole number, 0 to 4', n);
+      return n as number;
+    });
+    if (posts?.length === 0) fail(`${gw}.vast.posts`, 'one for a tier at least, or left out', posts);
+    vast = { percent: tierPercents(v, 'percent', `${gw}.vast`), half, ...(v.both !== undefined ? { both: tierPercents(v, 'both', `${gw}.vast`) } : {}), ...(posts ? { posts } : {}) };
   }
   let features: DelverGreatTuning['features'];
   if (gt.features !== undefined) {

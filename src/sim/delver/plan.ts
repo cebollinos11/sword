@@ -113,7 +113,7 @@ export interface DelverHall {
   readonly top: number;
   /** A raised walkway along one wall; absent: none. */
   readonly gallery?: DelverGallery;
-  /** A split, a pit or a dais (Stage 7c); absent: none. A Hall has at most one of a gallery and a feature. */
+  /** A split, a pit or a dais (Stage 7c); absent: none. A Hall has at most one of a gallery and a feature, but a vast hall may have a gallery and a pit. */
   readonly feature?: DelverFeature;
   /** Lava (Stage 7d): a pit, a river or troughs; absent: none. A Hall with lava has no gallery, feature, solid or pillars. */
   readonly lava?: DelverLava;
@@ -623,8 +623,10 @@ export interface DelverGallery {
   readonly side: Side;
   /** 0: the Deck at the low-coordinate end of the wall (west for n and s, south for e and w), 1: the other. */
   readonly end: 0 | 1;
-  /** The Deck's height: the Hall's `y` + `LEVEL_RISE`. */
+  /** The Deck's height: the Hall's `y` + `LEVEL_RISE`, or its `base` + `LEVEL_RISE`. */
   readonly y: number;
+  /** The rim it stands on, in a vast hall with a pit too (docs/plans/delver-big-rooms.md): its Ramp's low end. Absent: the Hall's `y`. */
+  readonly base?: number;
   readonly deck: Rect;
   readonly ramp: Rect;
   /** The Ramp's high end, toward the Deck. */
@@ -716,6 +718,8 @@ export interface MarkerPoint {
   readonly z: number;
   /** A Warband post that takes its Hall's ground (`planner/posts.ts`): which kind; absent on every other marker, and on a post at its Hall's centre or its Deck's middle by the old rule. */
   readonly ground?: PostGround;
+  /** One of a vast hall's posts beyond its first (docs/plans/delver-big-rooms.md): always filled, whatever `postFill`. */
+  readonly extra?: true;
 }
 
 /** The ground a Warband post takes: beside lava or a drop with its back to it, past the lava from the way in, over the way in, or hidden from it. */

@@ -64,7 +64,7 @@ const towardRamp = (g: DelverGallery): number => {
 };
 /** A Hall with a gallery whose Deck holds a guard's post: the Hall and the post's index. */
 const deckPost = (plan: FloorPlan): { hall: DelverHall; post: number } | undefined => {
-  const post = plan.markers.posts.findIndex((p) => plan.halls[p.hall]!.gallery?.y === p.y);
+  const post = plan.markers.posts.findIndex((p) => !p.extra && plan.halls[p.hall]!.gallery?.y === p.y);
   return post < 0 ? undefined : { hall: plan.halls[plan.markers.posts[post]!.hall]!, post };
 };
 

@@ -132,6 +132,11 @@ export function chooseKinds(b: FloorBuilder): void {
   const D = depth[stairs]!;
   const restCount = t.rests[0] + pick(0, SALT.rests, t.rests[1] - t.rests[0] + 1);
   const rests: number[] = [];
+  // docs/plans/delver-big-rooms.md: a vast hall is for fighting in: a Rest or the Treasure goes elsewhere where it can.
+  const notVast = (pool: number[]): number[] => {
+    const rest = t.great.vast?.posts ? pool.filter((h) => halls[h]!.cells.length < 4) : pool;
+    return rest.length > 0 ? rest : pool;
+  };
   const best = (from: readonly number[], score: (h: number) => number): number => {
     let at = -1;
     for (const h of from) if (at < 0 || score(h) < score(at)) at = h;
@@ -141,13 +146,13 @@ export function chooseKinds(b: FloorBuilder): void {
     const other = (h: number) => h !== entrance && h !== stairs;
     const onPath = mainPath.filter(other);
     const all = halls.map((_, h) => h).filter(other);
-    const first = best(plainOf(onPath.length > 0 ? [...onPath].sort((a, b) => a - b) : all), (h) => Math.abs(2 * depth[h]! - D));
+    const first = best(notVast(plainOf(onPath.length > 0 ? [...onPath].sort((a, b) => a - b) : all)), (h) => Math.abs(2 * depth[h]! - D));
     if (first >= 0) {
       kind[first] = 'Rest';
       rests.push(first);
       if (restCount >= 2) {
         const pool = halls.map((_, h) => h).filter((h) => kind[h] === null && !joined(h, first));
-        const second = best(plainOf(pool), (h) => Math.abs(4 * depth[h]! - 3 * D));
+        const second = best(notVast(plainOf(pool)), (h) => Math.abs(4 * depth[h]! - 3 * D));
         if (second >= 0) {
           kind[second] = 'Rest';
           rests.push(second);
@@ -159,7 +164,7 @@ export function chooseKinds(b: FloorBuilder): void {
   // Treasure: off the main path, furthest by walking from it; in a great hall when it has one to choose.
   const fromMain = dijkstra(adj, mainPath).dist;
   for (let k = 0; k < t.treasures; k++) {
-    const open = plainOf(halls.map((_, h) => h).filter((h) => !onMain[h] && kind[h] === null));
+    const open = notVast(plainOf(halls.map((_, h) => h).filter((h) => !onMain[h] && kind[h] === null)));
     const pool = open.some((h) => halls[h]!.great) ? open.filter((h) => halls[h]!.great) : open;
     if (pool.length === 0) break;
     const far = Math.max(...pool.map((h) => fromMain[h]!));
@@ -185,7 +190,8 @@ export function chooseKinds(b: FloorBuilder): void {
   const empties = Math.max(0, Math.floor((left.length * t.emptyPercent) / 100) - leftInLine.length);
   const cache = new Array<boolean>(n).fill(false);
   for (const h of leftInLine) {
-    kind[h] = 'Empty';
+    // docs/plans/delver-big-rooms.md: a vast hall is a Fight even there, its Warbands out of the spawns' sight.
+    kind[h] = t.great.vast?.posts && !gallery && halls[h]!.cells.length === 4 ? 'Fight' : 'Empty';
     if (leaf(h)) cache[h] = true;
   }
   // `before` counts the Empty picks the rule before dead ends made (2026-12-17): a leaf it would have left Empty is a Fight with a cache.

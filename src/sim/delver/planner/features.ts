@@ -3,7 +3,7 @@
  * an Uphill, a Spiral, a drawn room) from its Hall's final rect.
  */
 import { stripFault, type GroundPoint, type Rect, type Side } from '../../../map/source';
-import { DEEP_ACROSS, DEEP_TIER, DOOR_LANE, DOOR_SIDE, LEVEL_RISE, PIER_LEAN, PIT_APPROACH, PIT_LONG, PIT_RIM, PIT_ROUND_MIN, PIT_STEP_WIDE, PIT_WIDE, STEP_WIDTH, TIER_MIN } from '../dims';
+import { DEEP_ACROSS, DEEP_TIER, DOOR_LANE, DOOR_SIDE, LEVEL_RISE, PIER_LEAN, PIT_APPROACH, PIT_LONG, PIT_RIM, PIT_ROUND_MIN, PIT_STEP_WIDE, PIT_WIDE, pitInset, STEP_WIDTH, TIER_MIN } from '../dims';
 import { lavaDepth } from '../edges';
 import { anticlockwise, cornerFills, floorRects, onStep, roomFeature, round16, spiralGeometry, uphillGeometry } from '../geometry';
 import { cutsAt, SIDES } from '../lattice';
@@ -29,6 +29,8 @@ export function pickFeatures(b: FloorBuilder): void {
   }
   // docs/plans/delver-big-rooms.md: a great hall takes the first kind it was rolled for that fits.
   b.greatWants.forEach((wants, h) => {
+    // A vast hall rolled for both has its pit within its gallery.
+    if (b.vastBoth[h] && gal[h] !== null) return void pit(b, h);
     if (wants && gal[h] === null) wants.some((k) => (k === 'split' ? split(b, h) : k === 'pit' ? pit(b, h) : greatGallery(b, h)));
   });
 }
@@ -169,7 +171,8 @@ export function cutFeatures(b: FloorBuilder): void {
       if (dHi >= 0) steps.push({ rect: R(cutHi, cutHi + STEP_WIDTH, ...across(!lowWall)), lo: lowY, hi: y, up: alongX ? 'w' : 's' });
       featureOf[h] = { kind: 'split', axis: f.axis, tiers, steps };
     } else {
-      const pit: Rect = { x0: r.x0 + PIT_RIM, z0: r.z0 + PIT_RIM, x1: r.x1 - PIT_RIM, z1: r.z1 - PIT_RIM };
+      const inset = pitInset(b.galleryOf[h] !== undefined);
+      const pit: Rect = { x0: r.x0 + inset, z0: r.z0 + inset, x1: r.x1 - inset, z1: r.z1 - inset };
       const rim = y + f.depth;
       // v is the longer axis (the steps stand along its two edges), u the other (the steps run along it, `2 * depth` long, from a corner).
       const vz = f.v === 'z';

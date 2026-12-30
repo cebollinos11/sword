@@ -173,3 +173,56 @@ export function groundPost(b: FloorBuilder, h: number, spawns: readonly MarkerPo
   return null;
 }
 const SPOT_TRIES = 6;
+
+/** How far (m) apart a vast hall's Warbands stand at least. */
+const APART = 12;
+
+/**
+ * docs/plans/delver-big-rooms.md: the posts of vast Hall `h` (a Fight or the Stairs Hall) beyond the Warbands standing at `held`, `count` of them where it has room: each on a floor
+ * height where no other of its Warbands stands while there is one (its Deck, its rim or floor, its pit), `APART` from the others, `DOOR` from every doorway and out of the spawns' sight.
+ * One on the Deck, over the way in, takes it as high ground. [] for any other Hall.
+ */
+export function extraPosts(b: FloorBuilder, h: number, count: number, held: readonly MarkerPoint[], spawns: readonly MarkerPoint[], keepOff: Pt | null): MarkerPoint[] {
+  const hall = b.halls[h]!;
+  const f = b.featureOf[h];
+  if (b.gallery || hall.cells.length !== 4 || (f && f.kind !== 'pit')) return [];
+  const g = b.galleryOf[h];
+  const lava = b.lavaOf[h];
+  const { entry, all } = doorsOf(b, h);
+  const y0 = b.hy(h);
+  const spots: MarkerPoint[] = [];
+  const free = (x: number, z: number) => all.every((d) => at2(d.x, d.z, x, z) >= DOOR * DOOR) && !(keepOff && at2(keepOff.x, keepOff.z, x, z) < 9);
+  const blocks = [...b.hallSolids[h]!, ...b.hallPillars[h]!, ...(f ? f.steps.map((s) => s.rect) : []), ...(g ? [g.deck, g.ramp, ...(g.wrap?.decks ?? [])] : [])];
+  const floors = f?.kind === 'pit' ? [...f.rims.map((rect) => ({ rect, y: f.rim })), { rect: f.pit, y: y0 }] : [{ rect: hall.rect, y: y0 }];
+  for (const { rect: r, y } of floors)
+    for (let x = Math.ceil(r.x0 + CLEAR); x <= r.x1 - CLEAR; x++)
+      for (let z = Math.ceil(r.z0 + CLEAR); z <= r.z1 - CLEAR; z++) {
+        const me: Rect = { x0: x, z0: z, x1: x, z1: z };
+        if (!free(x, z) || (b.hallOutline[h] && !insetBy(b.hallOutline[h], x, z, CLEAR)) || !blocks.every((q) => apartBy(q, me, CLEAR))) continue;
+        // A whole column's reach from lava, as the judge asks of a post that takes no ground by it.
+        if ((lava?.rects ?? []).some((q) => gap2(q, x, z) < LAVA_REACH * LAVA_REACH)) continue;
+        spots.push({ hall: h, x, y, z, extra: true });
+      }
+  if (g && !g.spiral)
+    for (const q of [g.deck, ...(g.wrap?.decks ?? [])]) {
+      const [x, z] = [(q.x0 + q.x1) / 2, (q.z0 + q.z1) / 2];
+      if (Math.max(q.x1 - q.x0, q.z1 - q.z0) >= DECK_POST && free(x, z)) spots.push({ hall: h, x, y: g.y, z, ...(entry && g.y > entry.y + 1 ? { ground: 'high' as const } : {}), extra: true });
+    }
+  const out: MarkerPoint[] = [];
+  for (let n = 0; n < count; n++) {
+    const taken = [...held, ...out];
+    const open = spots.filter((s) => taken.every((o) => at2(o.x, o.z, s.x, s.z) >= APART * APART));
+    const heights = [...new Set(open.map((s) => s.y))].sort((a, c) => a - c);
+    const fresh = heights.filter((y) => !taken.some((o) => o.y === y));
+    const from = fresh.length > 0 ? fresh : heights;
+    if (from.length === 0) break;
+    const y = from[b.pick(4 * h + n, SALT.extraFloor, from.length)]!;
+    const there = open.filter((s) => s.y === y);
+    const start = b.pick(4 * h + n, SALT.extraSpot, there.length);
+    const step = 1 + Math.floor(there.length / SPOT_TRIES);
+    const spot = Array.from({ length: SPOT_TRIES }, (_, k) => there[(start + k * step) % there.length]!).find((s) => !maybeSeen(b, spawns, s.x, s.z));
+    if (spot) out.push(spot);
+  }
+  return out;
+}
+const LAVA_REACH = 6;

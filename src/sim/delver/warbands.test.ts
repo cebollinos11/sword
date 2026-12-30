@@ -7,12 +7,13 @@ import { deployWarbands, warbandHomes } from './warbands';
 import { tuning, SEEDS, TIMEOUT, noElites, fractional, deal, planOf, FACINGS, startPoint, startHall, members, rarityOf } from './warbands.testdata';
 
 describe('deployWarbands', { timeout: TIMEOUT }, () => {
-  it('fills ceil(posts x postFill) posts and ceil(loops x patrolFill) loops, guards first in post order, then patrols in loop order', () => {
+  it('fills ceil(posts x postFill) posts, every extra one, and ceil(loops x patrolFill) loops, guards first in post order, then patrols in loop order', () => {
     for (const seed of SEEDS) {
       for (const floor of [1, 7]) {
         const { plan, crowd, t } = deal(seed, floor);
         const w = crowd.warbands!;
-        const guards = Math.ceil((plan.markers.posts.length * t.delver.postFill) / 100);
+        const extra = plan.markers.posts.filter((p) => p.extra).length;
+        const guards = Math.ceil(((plan.markers.posts.length - extra) * t.delver.postFill) / 100) + extra;
         const patrols = Math.ceil((plan.markers.patrols.length * t.delver.patrolFill) / 100);
         expect(w.mode).toHaveLength(guards + patrols);
         expect(w.mode.slice(0, guards).every((m) => m === GUARD)).toBe(true);

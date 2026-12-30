@@ -148,7 +148,7 @@ export function floorSource(plan: FloorPlan, fieldSize: number): MapSource {
     });
     return withOutline({ ...brush, outline: q.outline, doors: Object.fromEntries(ends) }, q.outline);
   });
-  const galleries: Brush[] = plan.halls.flatMap((h): Brush[] => {
+  const galleryOf = (h: FloorPlan['halls'][number]): Brush[] => {
     const g = h.gallery;
     if (!g) return [];
     return [
@@ -165,9 +165,12 @@ export function floorSource(plan: FloorPlan, fieldSize: number): MapSource {
             withOutline({ kind: 'platform', id: `${h.id}-core`, rect: g.ramp, top: g.y, material: stone } as Extract<Brush, { kind: 'platform' }>, g.spiral.core),
             withStrip({ kind: 'ramp', id: `${h.id}-ramp`, rect: g.ramp, lo: h.y, hi: g.y, up: g.up, rails: [], material: stone }, g.spiral.left, g.spiral.right),
           ]
-        : [{ kind: 'ramp', id: `${h.id}-ramp`, rect: g.ramp, lo: h.y, hi: g.y, up: g.up, rails: [], material: stone } as Brush]),
+        : [{ kind: 'ramp', id: `${h.id}-ramp`, rect: g.ramp, lo: g.base ?? h.y, hi: g.y, up: g.up, rails: [], material: stone } as Brush]),
     ];
-  });
+  };
+  // A gallery over a pit's rim (docs/plans/delver-big-rooms.md) is laid after the rim it stands on.
+  const galleries = plan.halls.filter((h) => h.gallery?.base === undefined).flatMap(galleryOf);
+  const rimGalleries = plan.halls.filter((h) => h.gallery?.base !== undefined).flatMap(galleryOf);
   // Each Hall's feature (Stage 7c) in index order: a split's main tier, a pit's four rims or a dais, then its steps (`<hall>-step<n>`, Ramps on the lower floor).
   const features: Brush[] = plan.halls.flatMap((h): Brush[] => {
     const f = h.feature;
@@ -263,7 +266,7 @@ export function floorSource(plan: FloorPlan, fieldSize: number): MapSource {
     size: fieldSize,
     grid: { step: 0.5, cell: 2 },
     levels,
-    brushes: [abyss, ...halls, ...passages, ...galleries, ...features, ...lava, ...slopes, ...blocks],
+    brushes: [abyss, ...halls, ...passages, ...galleries, ...features, ...rimGalleries, ...lava, ...slopes, ...blocks],
     objectives: [
       { id: 'D', x: entrance.cx, z: entrance.cz, ...(entrance.y === 0 ? {} : { y: entrance.y }), weight: 1, owner: 0, spawn: true },
       { id: 'E', x: stairs.cx, z: stairs.cz, ...(stairs.y === 0 ? {} : { y: stairs.y }), weight: 1, owner: 1, spawn: true },
