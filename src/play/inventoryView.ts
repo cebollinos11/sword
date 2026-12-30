@@ -589,6 +589,8 @@ export function buyRefusalWords(why: BuyRefusal | 'outside', cost: number | null
       return 'Not while either of you has fallen';
     case 'upgrade':
       return 'No such Upgrade';
+    case 'rage':
+      return 'No use to them: an AI has no Rage';
     case 'busy':
       return 'Not while fighting, in the air or fallen';
     case 'fire':

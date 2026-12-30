@@ -277,7 +277,8 @@ and the HP lost in a win from 62–67% to 16–19%. A Delver Fight is a party ag
   (an Iron Pauldron of G10+, 0.1%). `windUp`, `healOnClear`, `daggers` and `walkSpeed` never do.
 - **The jump past the table** (`perTierPast` 1: a tier 3 Elite's drops at G2 to 4): with `perTierPast` 0 the Run end moves by under 0.1 Grade (solo best
   Weapon 3.56 → 3.47, Relic 5.41 → 5.40; damage the same). It does not matter in a 3-tier Run.
-- **`upgrades.xp.destroy`** [8, 16, 32] (the last reused): a solo Run earns about 6600 XP from kills (6000 to 7300) and every Upgrade rank costs 5650,
+- **`upgrades.xp.destroy`** [8, 16, 32] (the last reused): a solo Run earns about 6600 XP from kills (6000 to 7300) and every Upgrade rank costs 5650
+  (7180 since Fury and Special Power),
   so destroying is small change. Reusing the last value keeps combining from making XP (two G3s destroyed: 64; combined into a G4 and destroyed: 32). Sensible.
 
 **Changed: the colour stops** (`src/render/gradeColours.ts`). Grade 10's salmon (CIEDE2000 12.7 from Grade 3's orange), Grade 20 (8.7 from Grade 5),

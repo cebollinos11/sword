@@ -14,7 +14,8 @@ import { paceTuning, windUpTuning } from './tempo';
  * floored or ceiled on the way. The order is fixed, left to right, so every peer gets the same bits: a blade Hit is
  * `hitDamage × attacker.damage × (Heavy Blows: attacker.heavyDamage) × defender.damageTaken`, a dagger Hit
  * `dagger.damage × zone × thrower.daggerDamage × defender.damageTaken`, a Kick's Knockdown `knockdownDamage × kicker.kickDamage ×
- * defender.damageTaken`, max HP `base × (1 + maxHp)`, the Rage a Tick's deeds earn `earned × rageGain` (`stepRage`). Counts
+ * defender.damageTaken`, max HP `base × (1 + maxHp)`, the Rage a Tick's deeds earn `earned × rageGain` (`stepRage`), a Special's own
+ * damage and an effect's seconds `× specialPower` (`specialShare`, `effectSeconds`). Counts
  * (`daggers`) are whole because the Relic parser only lets a whole number in. Fall damage, Lava and Water are not Hits: no Mod
  * touches them. A blow that would knock a Fighter down does so only with its `knockdownTaken` chance (`knockdownTakenOf`, rolled in `combat.ts`). A Shove's damage is `shoveDamage × kicker.kickDamage × defender.damageTaken`. A Kick's push (its Slide's length, Shove or
  * Knockdown, over the same Ticks) is `kick.*Slide × kicker.kickPush`; a Chain Knockdown's is not.
@@ -26,14 +27,14 @@ export type Mods = Readonly<Record<RelicEffect, number>>;
 /** A pace Mod (`PACE_MODS`): `walkSpeed` or `windUp`. */
 export type PaceMod = (typeof PACE_MODS)[number];
 
-/** A sparse Mod (`SPARSE_MODS`): a pace Mod, `kickPush`, `knockdownTaken`, `rageGain` or `poise`. */
+/** A sparse Mod (`SPARSE_MODS`): a pace Mod, `kickPush`, `knockdownTaken`, `rageGain`, `specialPower` or `poise`. */
 export type SparseMod = (typeof SPARSE_MODS)[number];
 
 /**
  * Mods as a Fighter, a Duel Troop and the wire store them: every Mod but the sparse Mods, and each sparse Mod only while it is not its
- * `NO_MODS` value (a pace Mod, `kickPush`, `knockdownTaken` and `rageGain` 1, `poise` 0: `storedMods`). So a Fighter with Relics (or a Troop with `damage` 0.6) stores, hashes
+ * `NO_MODS` value (a pace Mod, `kickPush`, `knockdownTaken`, `rageGain` and `specialPower` 1, `poise` 0: `storedMods`). So a Fighter with Relics (or a Troop with `damage` 0.6) stores, hashes
  * and sends exactly the record it did before the sparse Mods existed. Read a pace Mod with `walkSpeedOf` or `windUpOf`, `kickPush` with
- * `kickPushOf`, `rageGain` with `rageGainOf`, `poise` with `poiseOf`.
+ * `kickPushOf`, `rageGain` with `rageGainOf`, `specialPower` with `specialPowerOf`, `poise` with `poiseOf`.
  */
 export type StoredMods = Readonly<Omit<Mods, SparseMod> & Partial<Pick<Mods, SparseMod>>>;
 
@@ -57,6 +58,7 @@ export const NO_MODS: Mods = Object.freeze({
   walkSpeed: 1,
   windUp: 1,
   rageGain: 1,
+  specialPower: 1,
   maxHp: 0,
   daggers: 0,
   healOnKill: 0,
@@ -147,6 +149,9 @@ export const knockdownTakenOf = (f: Pick<FighterState, 'mods'>): number => f.mod
 
 /** The factor on all the Rage a Fighter earns (its `rageGain` Mod, the Wreath of Wrath's; 1 without one). A Fighter without a meter (every AI's) earns none. */
 export const rageGainOf = (f: Pick<FighterState, 'mods'>): number => f.mods?.rageGain ?? 1;
+
+/** The factor on what a Fighter's Specials do: their damage, and how long an effect lasts (its `specialPower` Mod, the Special Power Upgrade's; 1 without one). An AI's too. */
+export const specialPowerOf = (f: Pick<FighterState, 'mods'>): number => f.mods?.specialPower ?? 1;
 
 /** How many Hits a Fighter's armour soaks before one Staggers it (its `poise` Mod; 0, every Hit Staggers, without one). See `src/sim/poise.ts`. */
 export const poiseOf = (f: Pick<FighterState, 'mods'>): number => f.mods?.poise ?? 0;

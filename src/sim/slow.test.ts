@@ -31,8 +31,8 @@ function phases(states: readonly SimState[]) {
 
 describe('Slow: the Quirk, and its Mods', () => {
   it('is walkSpeed 0.7 and windUp 1.35, stored with the other Mods at their identity', () => {
-    // Stored: kickPush, knockdownTaken and rageGain (at 1) and poise (at 0) are left out.
-    const { kickPush: _push, knockdownTaken: _rim, rageGain: _wreath, poise: _none, ...identity } = NO_MODS;
+    // Stored: kickPush, knockdownTaken, rageGain and specialPower (at 1) and poise (at 0) are left out.
+    const { kickPush: _push, knockdownTaken: _rim, rageGain: _wreath, specialPower: _power, poise: _none, ...identity } = NO_MODS;
     expect(SLOW).toEqual({ ...identity, walkSpeed: 0.7, windUp: 1.35 });
   });
 

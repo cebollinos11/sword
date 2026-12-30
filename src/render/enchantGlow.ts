@@ -157,7 +157,7 @@ export function enchantTextures(): readonly THREE.DataTexture[] {
 export const MOTE_STYLES = ['arcane', 'edge', 'ward', 'life', 'wild'] as const;
 export type MoteStyle = (typeof MOTE_STYLES)[number];
 
-const EDGE_EFFECTS: readonly RelicEffect[] = ['damage', 'heavyDamage', 'daggerDamage', 'kickDamage', 'kickPush', 'rageGain'];
+const EDGE_EFFECTS: readonly RelicEffect[] = ['damage', 'heavyDamage', 'daggerDamage', 'kickDamage', 'kickPush', 'rageGain', 'specialPower'];
 const WARD_EFFECTS: readonly RelicEffect[] = ['damageTaken', 'blockImpactTaken', 'knockdownTaken', 'poise'];
 const LIFE_EFFECTS: readonly RelicEffect[] = ['maxHp', 'healOnKill'];
 

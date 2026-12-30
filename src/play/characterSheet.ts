@@ -110,6 +110,7 @@ const EXTRA: readonly { readonly key: RelicEffect; readonly label: string; reado
   { key: 'windUp', label: 'Wind-up time', value: percent },
   { key: 'healOnKill', label: 'Heal on kill', value: (v) => `${num(v)} HP` },
   { key: 'rageGain', label: 'Rage gained', value: percent },
+  { key: 'specialPower', label: 'Special power', value: percent },
 ];
 
 /** The closing line of a multiplier's tooltip: how its sources combine, when more than one does. */

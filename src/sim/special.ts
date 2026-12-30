@@ -3,6 +3,7 @@
  * none asks for a Weapon by name. And the Special it has switched on (`FighterState.special`), by name.
  */
 import { specialByName, weaponByName, type EffectSpecial, type PrimedSpecial, type SpecialKind, type SpecialTuning, type TuningData } from '../tuning';
+import { specialPowerOf } from './mods';
 import type { FighterState } from './state';
 
 type SpecialsData = Pick<TuningData, 'weapons' | 'specials'>;
@@ -57,8 +58,8 @@ export function withoutSpecial(f: FighterState): FighterState {
   return rest;
 }
 
-/** The share of its damage a Special of `f`'s does: all of a Player's, `specials.aiDamage` of an AI's (one without a Rage meter), a party's AI too. */
-export const specialShare = (f: Pick<FighterState, 'rage'>, tuning: Pick<TuningData, 'specials'>): number => (f.rage === undefined ? (tuning.specials.aiDamage ?? 1) : 1);
+/** The share of its damage a Special of `f`'s does: all of a Player's, `specials.aiDamage` of an AI's (one without a Rage meter), a party's AI too; times its `specialPower` Mod. */
+export const specialShare = (f: Pick<FighterState, 'rage' | 'mods'>, tuning: Pick<TuningData, 'specials'>): number => (f.rage === undefined ? (tuning.specials.aiDamage ?? 1) : 1) * specialPowerOf(f);
 
-/** How long `effect` lasts on `f`: its `seconds` on a Player, `specials.aiSeconds` of them on an AI (one without a Rage meter). */
-export const effectSeconds = (f: Pick<FighterState, 'rage'>, effect: Pick<EffectSpecial, 'seconds'>, tuning: Pick<TuningData, 'specials'>): number => effect.seconds * (f.rage === undefined ? (tuning.specials.aiSeconds ?? 1) : 1);
+/** How long `effect` lasts on `f`: its `seconds` on a Player, `specials.aiSeconds` of them on an AI (one without a Rage meter); times its `specialPower` Mod. */
+export const effectSeconds = (f: Pick<FighterState, 'rage' | 'mods'>, effect: Pick<EffectSpecial, 'seconds'>, tuning: Pick<TuningData, 'specials'>): number => effect.seconds * (f.rage === undefined ? (tuning.specials.aiSeconds ?? 1) : 1) * specialPowerOf(f);

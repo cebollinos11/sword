@@ -24,6 +24,7 @@ const WORDS: Readonly<Record<RelicEffect, (n: number) => string>> = {
   walkSpeed: (n) => `${signed(n)} walk speed`,
   windUp: (n) => `${signed(n)} wind-up time`,
   rageGain: (n) => `${signed(n)} Rage gained`,
+  specialPower: (n) => `${signed(n)} Special damage and duration`,
   maxHp: (n) => `+${Math.round(n * 100)}% max HP`,
   daggers: (n) => `+${n} Throwable${n === 1 ? '' : 's'}`,
   healOnKill: (n) => `heal ${n} HP on a kill`,

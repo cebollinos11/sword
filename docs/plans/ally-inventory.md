@@ -23,7 +23,7 @@ A Player manages the inventory and equipment of the friendly AI Fighters of a Ru
 - **It drinks only healing potions**, from the belt first, then the bag, at half its max HP or less (`DRINK_AT`), while Exploring. A Player may use any Consumable it holds, from its tab; the effect is the ally's.
 - **A fallen Lobby ally keeps its gear**, locked until it is revived. A fallen Player manages nobody.
 - **Dropping** lays the Item at the ally's feet. **Destroying** pays the Player who asked.
-- **Upgrades**: the Player or the ally must be at a Rest fire. The cost counts against the Player's XP (`Inventory.gifted`). What was spent on a Prisoner is lost with it.
+- **Upgrades**: the Player or the ally must be at a Rest fire. The cost counts against the Player's XP (`Inventory.gifted`). Fury is not for sale to them: an AI has no Rage. What was spent on a Prisoner is lost with it.
 - **The forge** combines only Items in your own inventory.
 - **Starting gear**: a Lobby ally holds the Weapon picked for it and nothing else. That Weapon gives its Delver effects, as a Player's does, which it did not before.
 - **A Player taken over by an AI** (a guest who left) is an ally like the others: the rest manage its inventory.
