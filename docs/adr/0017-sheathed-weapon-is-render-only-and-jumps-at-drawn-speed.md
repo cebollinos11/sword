@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted.
+Accepted. Amended: the drawn-speed Jump now holds for AI Fighters only. A Player's Jump carries its whole walk, a Sheathed run included, because dropping from the run to the walk at take-off felt stiff; it bleeds off at `fall.airControl`. So a Player running Sheathed out-jumps the jump Links by up to about 1.5 m.
 
 ## Context
 

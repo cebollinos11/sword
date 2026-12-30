@@ -5,6 +5,7 @@
   "jumpBoostDelay": 0.12,
   "jumpBoostTime": 0.35,
   "airControl": 4,
+  "playerAirControl": 14,
   "fallDelay": 0.2,
   "safeHeight": 1.6,
   "damagePerMetre": 22,

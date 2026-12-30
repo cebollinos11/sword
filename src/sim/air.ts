@@ -52,9 +52,9 @@ export const backflipFlightTicks = (tuning: TuningData): number => Math.max(1, s
 
 /**
  * An airborne body's flight this Tick: gravity pulls it down (a held Jump's boost pushes back up), and it steers its
- * horizontal velocity toward `move` (its walk, at most unit length) at `topSpeed` (m/s), changing it by no more than `fall.airControl` (m/s²).
+ * horizontal velocity toward `move` (its walk, at most unit length) at `topSpeed` (m/s), changing it by no more than `control` (m/s², default `fall.airControl`).
  */
-export function flyBody(body: AirBody, air: Airborne, move: Vec2, jumpHeld: boolean, topSpeed: number, tuning: TuningData): { position: Vec2; y: number; air: Airborne } {
+export function flyBody(body: AirBody, air: Airborne, move: Vec2, jumpHeld: boolean, topSpeed: number, tuning: TuningData, control: number = tuning.fall.airControl): { position: Vec2; y: number; air: Airborne } {
   let { x: mx, z: mz } = move;
   const len = Math.hypot(mx, mz);
   if (len > 1) {
@@ -64,7 +64,7 @@ export function flyBody(body: AirBody, air: Airborne, move: Vec2, jumpHeld: bool
   let dvx = mx * topSpeed - air.vx;
   let dvz = mz * topSpeed - air.vz;
   const dv = Math.hypot(dvx, dvz);
-  const maxDv = tuning.fall.airControl * TICK_SECONDS;
+  const maxDv = control * TICK_SECONDS;
   if (dv > maxDv) {
     dvx *= maxDv / dv;
     dvz *= maxDv / dv;

@@ -172,8 +172,8 @@ function sheathedPace(f: FighterState, tuning: TuningData): number {
 
 /**
  * Where the Fighter's movement Intent takes it this Tick, before collision. A Staggered Fighter cannot act, so it cannot walk (but a recoiling one walks slowly).
- * A Sheathed Fighter walks `fighter.sheathedWalkFactor` faster, unless `drawnPace` (the walk a Jump takes off with, which is always the drawn one: ADR 0017).
- * Its `walkSpeed` Mod (the Slow Quirk's) scales the walk on the ground but not a Jump's take-off (`drawnPace`), nor its flight (`fly`), so every jump
+ * A Sheathed Fighter walks `fighter.sheathedWalkFactor` faster, unless `drawnPace` (the walk an AI's Jump takes off with, which is always the drawn one: ADR 0017).
+ * Its `walkSpeed` Mod (the Slow Quirk's) scales the walk on the ground but not an AI's take-off (`drawnPace`), nor its flight (`fly`), so every jump
  * Link and `jumpIsSafe` check, worked out at `fighter.walkSpeed`, holds for it too.
  */
 function walk(f: FighterState, intent: Intent, tuning: TuningData, drawnPace = false): FighterState['position'] {
@@ -274,6 +274,12 @@ function duck(f: FighterState, intent: Intent, tuning: TuningData): number {
 const wheelsOn = (action: Action): boolean => action.kind === 'Attack' || action.kind === 'Idle';
 
 /**
+ * Whether `f` Jumps with the whole walk it had, a Sheathed run included, and steers at `fall.playerAirControl`: a Player's Fighter (the ones
+ * with a Rage meter). An AI's takes off at its drawn walk, as its jump Links and safety checks reckon (ADR 0017).
+ */
+const carriesRun = (f: FighterState): boolean => f.rage !== undefined;
+
+/**
  * An airborne Fighter's flight this Tick (`flyBody`): it steers toward where its Intent walks, at its walk speed
  * (slowed by a dagger Hit), unless it is locked. A dash made in a Jump goes its way over the ground as it falls, and leaves the Jump's own speed as it was. `action` is the Action it has after this Tick (a Backflip or a Cartwheel flies from its take-off on). A Whirlwind's Spin neither steers nor slows in the air: its flight carries what it took off with.
  */
@@ -290,7 +296,13 @@ function fly(f: FighterState, air: Airborne, intent: Intent, tuning: TuningData,
   // A thrown one flies as it was thrown, too.
   if (f.thrown) return flyBody(f, air, speed > 0 ? { x: air.vx / speed, z: air.vz / speed } : { x: 0, z: 0 }, false, speed, tuning);
   const move = locked(f) ? { x: 0, z: 0 } : intent.move;
-  return flyBody(f, air, move, intent.jumpHeld === true, tuning.fighter.walkSpeed * slowFactor(f, tuning), tuning);
+  const walkSpeed = tuning.fighter.walkSpeed * slowFactor(f, tuning);
+  // A Player steers its own Jump harder, and keeps a run it took off with, which bleeds off down to its walk speed.
+  if (air.jumped && carriesRun(f) && !locked(f)) {
+    const top = Math.max(walkSpeed, speed - tuning.fall.airControl * TICK_SECONDS);
+    return flyBody(f, air, move, intent.jumpHeld === true, top, tuning, tuning.fall.playerAirControl);
+  }
+  return flyBody(f, air, move, intent.jumpHeld === true, walkSpeed, tuning);
 }
 
 /** What a ledge Fall does not replace: a Fall already, a forced Action (Stagger, Knockdown), a Sheathe or Draw, or a Whirlwind's Spin (and Recovery's entering Tick, which closes the last turn on the heading), which carry on in the air. */
@@ -416,7 +428,7 @@ function grabLungeSlide(f: FighterState, action: Action, tuning: TuningData): Fi
 
 /**
  * One Fighter's Action and movement this Tick, before bodies collide. A Jump leaps
- * off the ground with the walk it had, at its drawn speed even when Sheathed (an Idle Fighter Falls, one Attacking, Blocking or Throwing keeps
+ * off the ground with the walk it had, an AI's at its drawn speed even when Sheathed (an Idle Fighter Falls, one Attacking, Blocking or Throwing keeps
  * at it, and a jumper can Attack or Block mid-air); a Fighter that walked off a ledge and has been
  * airborne for `fall.fallDelay` (or more) Falls, whatever it was doing, unless it is Staggered.
  */
@@ -437,7 +449,7 @@ function stepFighter(was: FighterState, index: number, tick: number, intent: Int
     if (f.action.kind === 'Idle') update = cartwheel(wheel);
     emit({ type: 'Jump', fighter: index });
   } else if (jumps(f, intent, update.action)) {
-    air = takeOff(f.position, driven ?? walk(f, intent, tuning, true), f.y, tuning);
+    air = takeOff(f.position, driven ?? walk(f, intent, tuning, !carriesRun(f)), f.y, tuning);
     // An Attack, Block or Throw carries on in the air; only an Idle Fighter takes the Fall pose.
     if (update.action.kind === 'Idle') update = fall();
     emit({ type: 'Jump', fighter: index });
