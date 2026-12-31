@@ -537,7 +537,7 @@ A kind of Delver enemy (Tuning Data `delver.troops`; docs/plans/delver-troops.md
 _Avoid_: Unit, archetype, class
 
 **Troop Rarity**:
-How often a Prefab is met, and how good it is: common, uncommon or rare (`rarity`, absent: common). In the bundled roster a common is a Beginner that hardly uses a Special, an uncommon is Skilled with its Weapon's own Special, and a rare is an Expert with another Special than its Weapon's. A Warband template row may name one, and its Soldiers are then of the Floor's Prefabs of that rarity, else of the nearest rarity the Floor fields (the commoner first, `rarityPrefabs`); a row naming none takes any of the Floor's Prefabs. A Floor draws its Prefabs by `delver.rarityMix` (2 common, 3 uncommon, 3 rare). Not an item's Grade.
+How often a Prefab is met, and how good it is: common, uncommon or rare (`rarity`, absent: common). In the bundled roster a common is a Beginner that hardly uses a Special and winds up 1.5 times as long (`windUp`), an uncommon is Skilled, winds up 1.25 times as long, and comes with its Weapon's own Special, and a rare is an Expert with another Special than its Weapon's. A Warband template row may name one, and its Soldiers are then of the Floor's Prefabs of that rarity, else of the nearest rarity the Floor fields (the commoner first, `rarityPrefabs`); a row naming none takes any of the Floor's Prefabs. A Floor draws its Prefabs by `delver.rarityMix` (2 common, 3 uncommon, 3 rare). Not an item's Grade.
 _Avoid_: Rarity (alone, for a Prefab), Grade (an Item's), tier
 
 **Variant**:

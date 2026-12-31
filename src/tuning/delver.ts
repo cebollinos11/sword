@@ -411,7 +411,7 @@ export interface DelverVariant {
    * which replaces its Prefab's, or its Prefab's. Absent: its kind's. An unarmed Prefab has none.
    */
   readonly special?: string;
-  /** A promoted Soldier's Mods, as a Relic's multipliers (default `battle.soldier.mods`). */
+  /** A promoted Soldier's Mods, as a Relic's multipliers (default `battle.soldier.mods`), with its own or its Prefab's `windUp` in the data among them. */
   readonly mods: RelicEffects;
   /** Its Crowd stats (default the Crowd's own): a blow's damage, its chance and the engage reach. */
   readonly damage: readonly [number, number];
@@ -842,6 +842,16 @@ function soldierMods(raw: unknown, where: string): RelicEffects {
   return Object.fromEntries(Object.keys(md).map((k) => [k, positive(md, k, where)])) as RelicEffects;
 }
 
+/**
+ * `mods` with a Prefab's or Variant's `windUp` (`windUp`: how many times as long its Attack Wind-ups last; undefined: `mods` as they are) as the
+ * `windUp` Mod, so it multiplies with a Quirk's (Slow, Quick). `own`: the raw Prefab or Variant, whose own Mods may not name one too.
+ */
+function withWindUp(mods: RelicEffects, windUp: number | undefined, own: Record<string, unknown>, where: string): RelicEffects {
+  if (windUp === undefined) return mods;
+  if (own.windUp !== undefined && own.mods !== undefined && 'windUp' in record(own.mods, `${where}.mods`)) fail(`${where}.windUp`, 'absent when its mods name a windUp', own.windUp);
+  return { ...mods, windUp };
+}
+
 /** A chance from 0 to 1. */
 function share(obj: Record<string, unknown>, key: string, where: string): number {
   const v = finiteNumber(obj, key, where);
@@ -865,7 +875,8 @@ function oneOf(obj: Record<string, unknown>, key: string, where: string, list: r
 
 /**
  * `delver.troops`: the Prefabs and their Variants. A Variant's Style, Mods and Crowd stats default to its Prefab's, and those to the
- * Battles' generic soldier's (`battle.crowd`, `battle.soldier.mods`) and the default Style (DEFAULT_STYLE).
+ * Battles' generic soldier's (`battle.crowd`, `battle.soldier.mods`) and the default Style (DEFAULT_STYLE). A `windUp` on either (how many
+ * times as long its promoted Fighter's Attack Wind-ups last, on top of its Weapon's Tempo and its Quirks) becomes its `windUp` Mod.
  */
 function parsePrefabs(raw: unknown, battle: Pick<BattleTuning, 'crowd' | 'soldier'>, names: DelverNames, tiers: number): DelverPrefab[] {
   const list = array(raw, 'delver.troops');
@@ -896,11 +907,13 @@ function parsePrefabs(raw: unknown, battle: Pick<BattleTuning, 'crowd' | 'soldie
     const look = `${body}\n${unarmed ? 'no Weapon' : weapon}`;
     if (looks.has(look)) fail(where, `a Body and Weapon no other Prefab has (${body} with ${unarmed ? 'no Weapon' : weapon})`, { body, weapon });
     looks.add(look);
+    // A Punch has a Wind-up of its own that no Mod stretches (and no Block answers), so an unarmed Prefab names none.
+    if (unarmed && p.windUp !== undefined) fail(`${where}.windUp`, 'absent (the Prefab is unarmed)', p.windUp);
     const base = {
       damage: p.damage === undefined ? battle.crowd.damage : pair(p.damage, `${where}.damage`),
       hitChance: p.hitChance === undefined ? battle.crowd.hitChance : share(p, 'hitChance', where),
       engageReach: p.engageReach === undefined ? battle.crowd.engageReach : positive(p, 'engageReach', where),
-      mods: p.mods === undefined ? battle.soldier.mods : soldierMods(p.mods, `${where}.mods`),
+      mods: withWindUp(p.mods === undefined ? battle.soldier.mods : soldierMods(p.mods, `${where}.mods`), p.windUp === undefined ? undefined : positive(p, 'windUp', where), p, where),
       style: oneOf(p, 'style', where, names.styles, 'one of the AI Styles', DEFAULT_STYLE),
       quirks: p.quirks === undefined ? [] : quirkList(p.quirks, `${where}.quirks`, names.quirks ?? []),
       throwable: throwableOf(p, where, names.throwables, undefined),
@@ -925,6 +938,10 @@ function parsePrefabs(raw: unknown, battle: Pick<BattleTuning, 'crowd' | 'soldie
       if (rarity === 'common' && !boss && (names.quirks ?? []).includes(NO_THROW) && !quirks.includes(NO_THROW)) fail(`${w}.quirks`, `the ${NO_THROW} Quirk (a common Prefab's Soldiers never throw)`, quirks);
       const throwable = throwableOf(v, w, names.throwables, base.throwable);
       const special = specialName(v, w, names.specials, unarmed) ?? base.special;
+      if (unarmed && v.windUp !== undefined) fail(`${w}.windUp`, 'absent (the Prefab is unarmed)', v.windUp);
+      const mods = v.mods === undefined ? base.mods : soldierMods(v.mods, `${w}.mods`);
+      // Its own `windUp`, else the one its own Mods name, else its Prefab's: Mods of its own do not drop it.
+      const windUp = v.windUp !== undefined ? positive(v, 'windUp', w) : (mods.windUp ?? base.mods.windUp);
       const tint = v.tint === undefined ? base.tint : colour(v.tint, `${w}.tint`);
       return {
         name: vname,
@@ -937,7 +954,7 @@ function parsePrefabs(raw: unknown, battle: Pick<BattleTuning, 'crowd' | 'soldie
         ...(quirks.length > 0 ? { quirks } : {}),
         ...(throwable === undefined ? {} : { throwable }),
         ...(special === undefined ? {} : { special }),
-        mods: v.mods === undefined ? base.mods : soldierMods(v.mods, `${w}.mods`),
+        mods: withWindUp(mods, windUp, v, w),
         damage: v.damage === undefined ? base.damage : pair(v.damage, `${w}.damage`),
         hitChance: v.hitChance === undefined ? base.hitChance : share(v, 'hitChance', w),
         engageReach: v.engageReach === undefined ? base.engageReach : positive(v, 'engageReach', w),

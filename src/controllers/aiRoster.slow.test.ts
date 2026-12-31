@@ -17,7 +17,10 @@ type Prefab = TuningData['delver']['troops'][number];
 /** Prefab `name` of the pass: a Prefab the game ships (`from`) under its Style there, a Variant of each skill with that skill's Quirks and no Special. */
 const passed = (name: string, from: string, style: string, quirks: readonly (readonly string[])[], patch: Partial<Prefab> = {}): Prefab => {
   const base = repo.delver.troops.find((p) => p.name === from)!;
-  const { special: _s, quirks: _q, ...variant } = base.variants[0]!;
+  const { special: _s, quirks: _q, mods: shipped, ...plain } = base.variants[0]!;
+  // The pass came before a Troop's own `windUp` (an uncommon's 1.25): left out, so only the Quirks change a Wind-up here.
+  const { windUp: _w, ...mods } = shipped;
+  const variant = { ...plain, mods };
   return { ...base, ...patch, name, variants: TIERS.map((difficulty, i) => ({ ...variant, name: `${name} (${difficulty})`, difficulty, style, size: [1, 1] as const, ...(quirks[i]!.length > 0 ? { quirks: quirks[i]! } : {}) })) };
 };
 const PASS: readonly Prefab[] = [

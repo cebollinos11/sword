@@ -104,7 +104,7 @@ describe('Slow on a Duel Seat: a plain AI Seat and a Duel Troop both walk and wi
   });
 
   it('a Duel Troop with Slow (its Variant\'s Quirks) carries it in its Troop Mods, with its own (damage 0.53), and walks and winds up slowly', () => {
-    // The bundled Ork Smasher is Slow; the same one with no Quirks is the baseline.
+    // The bundled Ork Smasher is Slow, on top of its own `windUp` of 1.25 (an uncommon's); the same one with no Quirks is the baseline.
     const quirky: TuningData = repo;
     const quiet: TuningData = { ...repo, delver: { ...repo.delver, troops: repo.delver.troops.map((p) => (p.name !== 'Ork Smasher' ? p : { ...p, quirks: [], variants: p.variants.map(({ quirks: _q, ...v }) => v) })) } };
     const uruk = { prefab: 'Ork Smasher', variant: 'Ork Smasher (Skilled)' };
@@ -114,14 +114,14 @@ describe('Slow on a Duel Seat: a plain AI Seat and a Duel Troop both walk and wi
     ];
     const plain = play(quiet, troopSeat);
     const slow = play(quirky, troopSeat);
-    expect(resolveTroop(quirky, uruk).mods).toMatchObject({ damage: 0.53, walkSpeed: 0.7, windUp: 1.35 });
-    expect(slow.mods).toMatchObject({ damage: 0.53, walkSpeed: 0.7, windUp: 1.35 });
-    expect(plain.mods).toEqual(storedMods({ ...NO_MODS, damage: 0.53 }));
+    expect(resolveTroop(quirky, uruk).mods).toMatchObject({ damage: 0.53, walkSpeed: 0.7, windUp: 1.25 * 1.35 });
+    expect(slow.mods).toMatchObject({ damage: 0.53, walkSpeed: 0.7, windUp: 1.25 * 1.35 });
+    expect(plain.mods).toEqual(storedMods({ ...NO_MODS, damage: 0.53, windUp: 1.25 }));
     expect('fighterMods' in slow.m.config).toBe(false);
     slow.walked.forEach((d, k) => expect(d / plain.walked[k]!).toBeCloseTo(0.7, 12));
     const weapon = slow.m.duel.fighters[1]!.weapon;
     const w = attackTimings(repo, weapon, 'Overhead').windUpEnd;
-    expect(plain.windUp).toBe(w + 1);
-    expect(slow.windUp).toBe(Math.round(w * 1.35) + 1);
+    expect(plain.windUp).toBe(Math.round(w * 1.25) + 1);
+    expect(slow.windUp).toBe(Math.round(w * 1.25 * 1.35) + 1);
   });
 });

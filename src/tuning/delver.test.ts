@@ -544,6 +544,10 @@ describe('Delver Tuning Data (data/delver.json)', () => {
     ['two Prefabs of one look', withPrefab(1, { body: 'female', weapon: 'Arming Sword' }), /^delver\.troops\[1\] /],
     ['Prefab style unknown', withPrefab(0, { style: 'Sleepy' }), /^delver\.troops\[0\]\.style /],
     ['Prefab mods not a multiplier', withPrefab(0, { mods: { maxHp: 2 } }), /^delver\.troops\[0\]\.mods\.maxHp /],
+    ['Prefab windUp 0', withPrefab(0, { windUp: 0 }), /^delver\.troops\[0\]\.windUp/],
+    ['Prefab windUp not a number', withPrefab(0, { windUp: 'slow' }), /^delver\.troops\[0\]\.windUp/],
+    ['Prefab windUp named in its mods too', withPrefab(0, { windUp: 1.5, mods: { windUp: 1.2 } }), /^delver\.troops\[0\]\.windUp /],
+    ['Variant windUp negative', withPrefab(0, {}, 0, { windUp: -1 }), /^delver\.troops\[0\]\.variants\[0\]\.windUp/],
     ['Prefab hitChance above 1', withPrefab(0, { hitChance: 2 }), /^delver\.troops\[0\]\.hitChance /],
     ['Prefab without Variants', withPrefab(0, { variants: [] }), /^delver\.troops\[0\]\.variants /],
     ['Variant hp 0', withPrefab(0, {}, 0, { hp: 0 }), /^delver\.troops\[0\]\.variants\[0\]\.hp /],
@@ -748,6 +752,32 @@ describe('Delver Tuning Data (data/delver.json)', () => {
     const d = raw();
     d.troops = (d.troops as Record<string, unknown>[]).map((p) => ({ ...p, minTier: 1, maxTier: 2 }));
     expect(() => parse(d)).toThrow(/a maxTier of 3 or more, .* \(for tier 3\)/);
+  });
+
+  it('reads a windUp as the windUp Mod, beside the default Mods; a Variant has its Prefab\'s, even with Mods of its own, or its own', () => {
+    const own = (data: Raw) => parse(data).troops[0]!.variants[0]!.mods;
+    const d = raw(flat);
+    const troop = (patch: object, variant: object = {}): Raw => ({
+      ...d,
+      troops: (d.troops as { variants: Record<string, unknown>[] }[]).map((p, i) => {
+        if (i > 0) return p;
+        const { mods: _p, ...prefab } = p as typeof p & { mods?: unknown };
+        const { mods: _v, ...first } = p.variants[0]!;
+        return { ...prefab, ...patch, variants: [{ ...first, ...variant }] };
+      }),
+    });
+    const usual = flat.battle.soldier.mods;
+    expect(own(troop({}))).toEqual(usual);
+    expect(own(troop({ windUp: 1.5 }))).toEqual({ ...usual, windUp: 1.5 });
+    expect(own(troop({ windUp: 1.5 }, { mods: { damage: 0.7 } }))).toEqual({ damage: 0.7, windUp: 1.5 });
+    expect(own(troop({ windUp: 1.5, mods: { damage: 0.6 } }, { windUp: 1.1 }))).toEqual({ damage: 0.6, windUp: 1.1 });
+  });
+
+  it('the bundled Troops wind up 1.5 times as long when common, 1.25 when uncommon, and as their Weapon does when rare or a Boss; never an unarmed one', () => {
+    const want = { common: 1.5, uncommon: 1.25, rare: undefined };
+    for (const p of bundled.delver.troops) for (const v of p.variants) expect(v.mods.windUp, v.name).toBe(p.unarmed || v.boss ? undefined : want[p.rarity ?? 'common']);
+    const troops = bundled.delver.troops.map((p) => (p.unarmed ? { ...p, windUp: 1.25 } : p));
+    expect(() => parse({ ...raw(bundled), troops })).toThrow(/windUp.*unarmed/);
   });
 
   it('an unarmed Prefab names no Weapon, and its look is its Body with none', () => {
