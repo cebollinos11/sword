@@ -14,7 +14,7 @@ A Run's AI allies and its freed Prisoner had fixed gear all Run, while the Playe
 - **A Player's own Intent does it**, naming the ally (`InventoryRef.of`, `wieldFor`, `buyFor`). The ally's Controller is not asked, so the change rolls back and replays like any other, and no new message is needed.
 - **The Simulation decides who may** (`managesAlly`): a living, present Player over an AI ally that is up. A Player's inventory is never another's to touch.
 - **A Companion's nature is state of its own** (`Inventory.born`), apart from what it holds, so its gear can change without losing its Troop's Mods.
-- **An ally's Controller uses, and never rearranges**: it asks to drink a potion, with the same `use` Intent a Player sends.
+- **An ally's Controller uses, and never rearranges**: it asks to drink a potion, or to use a Resurrection Stone for a fallen Player, with the same `use` Intent a Player sends.
 
 ## Consequences
 

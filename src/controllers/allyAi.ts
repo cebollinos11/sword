@@ -4,14 +4,15 @@
  * alive, it walks into the Stairs zone: the whole living party must stand there to take them (`stairsCounters`). With no Player alive and a Boss Floor's Stairs
  * locked, the party's AI Fighter nearest the Exit Key lying fetches it first (`keyFetcher`, docs/plans/keys.md), and carries it into the zone. A Player an AI Takeover has taken (`SimDelver.away`)
  * is no Player to it: not followed. It Sheathes to run while no enemy is near, and Draws as one comes near. Hurt, it drinks a potion it holds (`potionAsked`);
+ * with a Player fallen for `STONE_WAIT_SECONDS`, it uses a Resurrection Stone it holds (`stoneAsked`);
  * everything else it holds is the Players' to change (docs/plans/ally-inventory.md).
  *
  * It decides from the state alone, and walks with its AI's own navmesh routing (`AiController.walkTo`), so its memory
  * is its AI's memory and Rollback needs nothing more.
  */
-import { canUseConsumable, consumableOf, EXIT_KEY, gateOpen, holdsKey, IDLE_INTENT, inDuel, inStairs, type FighterState, type Intent, type InventoryRef, type SimState, weaponless } from '../sim';
+import { canUseConsumable, consumableOf, EXIT_KEY, gateOpen, holdsKey, IDLE_INTENT, inDuel, inStairs, secondsToTicks, type FighterState, type Intent, type InventoryRef, type SimState, weaponless } from '../sim';
 import { floorOf, floorTroops } from '../sim/delver';
-import { DEFAULT_STYLE, type TuningData } from '../tuning';
+import { DEFAULT_STYLE, type ConsumableEffect, type TuningData } from '../tuning';
 import { createAiController, type AiController } from './ai';
 import type { Controller } from './controller';
 
@@ -93,15 +94,40 @@ export const DRINK_AT = 0.5;
 
 /**
  * The slot of the potion (a `heal` Consumable) AI ally `f` drinks now, or null: it may use one, its HP is at or under `DRINK_AT` of its max, and it holds
- * one; the belt's first, then the bag's, in slot order. Its other Consumables it leaves for the Players to use.
+ * one; the belt's first, then the bag's, in slot order. Its other Consumables it leaves
+ * for the Players to use, but a Resurrection Stone (`stoneAsked`).
  */
 export function potionAsked(tuning: Pick<TuningData, 'consumables'>, f: FighterState): InventoryRef | null {
   if (!canUseConsumable(f) || f.hp > DRINK_AT * f.maxHp) return null;
+  return consumableHeld(tuning, f, 'heal');
+}
+
+/** The first slot, the belt's then the bag's, in which `f` holds a Consumable with `effect`, or null. */
+function consumableHeld(tuning: Pick<TuningData, 'consumables'>, f: FighterState, effect: ConsumableEffect): InventoryRef | null {
   for (const kind of ['belt', 'bag'] as const) {
-    const slot = f.inventory![kind].findIndex((item) => item !== null && consumableOf(tuning, item.name)?.effect === 'heal');
+    const slot = f.inventory![kind].findIndex((item) => item !== null && consumableOf(tuning, item.name)?.effect === effect);
     if (slot >= 0) return { kind, slot };
   }
   return null;
+}
+
+/** How long (s) a Player lies fallen before an AI ally uses its Resurrection Stone: time for another Player, or a fire, to bring them back first. */
+export const STONE_WAIT_SECONDS = 5;
+
+/**
+ * The slot of the Resurrection Stone (a `reviveFallen` Consumable) AI ally `fighter` uses now, or null: it may use one, it holds one, and one of `players`
+ * (less those away, who are AI allies themselves) has lain fallen for `STONE_WAIT_SECONDS`. A fallen AI ally alone is not worth one. Of two allies asking
+ * in one Tick the lower's is used: with nobody fallen any more, the other's is refused and kept (`useConsumables`). Reads the state alone.
+ */
+export function stoneAsked(tuning: Pick<TuningData, 'consumables'>, state: SimState, fighter: number, players: readonly number[]): InventoryRef | null {
+  const self = state.fighters[fighter]!;
+  if (!canUseConsumable(self)) return null;
+  const away = state.delver?.away ?? [];
+  const waited = players.some((i) => {
+    const f = state.fighters[i];
+    return !away.includes(i) && f?.team === 0 && f.death !== undefined && state.tick - f.death.tick >= secondsToTicks(STONE_WAIT_SECONDS);
+  });
+  return waited ? consumableHeld(tuning, self, 'reviveFallen') : null;
 }
 
 /** Where the j-th living Team 0 Fighter stands from the Stairs zone's centre (m) when no Player lives. */
@@ -128,9 +154,9 @@ class AllyAi implements Controller {
    * once one comes near.
    */
   private onFloor(state: SimState, fighter: number): Intent {
-    const potion = state.delver!.phase === 'Exploring' ? potionAsked(this.tuning, state.fighters[fighter]!) : null;
+    const use = state.delver!.phase === 'Exploring' ? (potionAsked(this.tuning, state.fighters[fighter]!) ?? stoneAsked(this.tuning, state, fighter, this.players)) : null;
     const asked = this.floorIntent(state, fighter);
-    const intent = potion ? { ...asked, use: potion } : asked;
+    const intent = use ? { ...asked, use } : asked;
     return this.sheatheToggle(state, fighter) ? { ...intent, sheathe: true, attack: false, block: false } : intent;
   }
 
