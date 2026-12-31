@@ -142,10 +142,10 @@ The user asked for it: a Prefab now has one skill, so a tint by skill said littl
 | Hamster | hamster 0.7 × 0.8 | Longsword + **Flurry** | Showoff + Quick, Hopper, Thrower | Fuma Shuriken | 50 | ×0.4 |  |
 | Vampiress | vampiress 1.05 × 0.9 | Longsword + **Life Link** | Aggressive | no | 80 | ×0.7 |  |
 | Wizard | wizard 1.15 × 0.85 | Quarterstaff + **Crescent Wave** | Skirmisher + Watchful | Throwing Daggers | 80 | ×0.8 | Throwable Bandolier |
-| Fortune Teller | seer 0.85 × 1 | Dagger + **Primed Blade** | Counter + Watchful | Throwing Daggers | 70 | ×0.5 |  |
+| Fortune Teller | seer 0.85 × 1 | Dagger + **Primed Blade** | Counter + Watchful | Explosive Ace | 70 | ×0.5 |  |
 | Wraith | wraith 1.15 × 0.85 | Flail + **Hook and Fling** | Pack Hunter | no | 90 | ×0.7 |  |
 | Prince | prince 0.95 × 0.9 | Arming Sword + **Aegis** | Defensive | Throwing Daggers | 75 | ×0.6 |  |
-| Duelist | duelist 1 × 0.95 | Longsword + **Primed Blade** | Counter | Throwing Daggers | 75 | ×0.6 |  |
+| Duelist | duelist 1 × 0.95 | Longsword + **Primed Blade** | Counter | Explosive Ace | 75 | ×0.6 |  |
 | Librarian | librarian 1 × 0.9 | Quarterstaff + **Earthshaker** | Chambermaster | no | 85 | ×0.7 |  |
 | Slickman | slickman 1.05 × 0.95 | Quarterstaff + **Aegis** | Balanced + Quick | no | 80 | ×0.85 |  |
 | Dancing Swords | invisible 1 × 1 | Twin Swords + **Whirlwind** | Showoff + Watchful | no (its hands are full) | 80 | ×0.75 |  |
@@ -154,7 +154,7 @@ The user asked for it: a Prefab now has one skill, so a tint by skill said littl
 | Troop | Body, height × thickness | Weapon + Special | Style + Quirks | Throws | HP | Damage | Relics, tiers |
 |---|---|---|---|---|---|---|---|
 | Wraith Lord | wraith 1.4 × 1.25 | Flail + **Life Link** | Aggressive + Juggernaut, Watchful | Grappling Hook | 300 | ×0.93 | Heavy Gauntlet |
-| Grand Duelist | duelist 1.3 × 1.2 | Longsword + **Flurry** | Counter + Juggernaut, Watchful | Throwing Daggers | 250 | ×0.45 |  |
+| Grand Duelist | duelist 1.3 × 1.2 | Longsword + **Flurry** | Counter + Juggernaut, Watchful | Explosive Ace | 250 | ×0.45 |  |
 | Warden | uruk 1.3 × 1.35 | Flail + **Earthshaker** | Aggressive + Juggernaut, Watchful | Throwing Spear | 250 | ×0.93 | Throwable Bandolier |
 
 ### What was added for it
