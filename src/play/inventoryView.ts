@@ -249,6 +249,9 @@ export function pickupInfoLines(tuning: ItemTuning, kind: ItemKind, name: string
 /** How much a part-drunk potion has left of what its Grade holds (docs/plans/potion-tiers.md): "70 of 100 HP left". */
 export const hpLeftWords = (tuning: Pick<TuningData, 'consumables'>, item: Item & { readonly hp: number }): string => `${item.hp} of ${consumableCapacity(tuning, item)} HP left`;
 
+/** What a combined Throwable's extra ammo (`Item.ammo`) adds up to: "+2 ammo from combining: carry 3". */
+export const ammoWords = (tuning: Pick<TuningData, 'dagger' | 'throwables'>, name: string, ammo: number): string => `+${ammo} ammo from combining: carry ${throwableTuning(tuning, name).count + ammo}`;
+
 const action = (label: string, reason: string | null): ActionView => ({ label, available: reason === null, reason });
 
 /** The keys of the Weapon slots and the belt (`inventoryKeys.ts`), by slot. */
@@ -263,7 +266,7 @@ function itemView(tuning: ItemTuning, kind: ItemKind, item: Item, marked: boolea
   const { name, grade } = item;
   const enchants = enchantsOf(item);
   const special = itemSpecial(tuning, kind, name, item.special);
-  return { name, grade, kind, label: itemLabel(name, grade, enchants.length), shownName: name, enchants: enchants.length, sockets: kind === 'weapon' ? enchantCap(grade) : 0, icon: itemIcon(tuning, name), lines: [...pickupInfoLines(tuning, kind, name, grade, enchants, item.special, !plain), ...notes], ...(special !== undefined && { special }), marked };
+  return { name, grade, kind, label: itemLabel(name, grade, enchants.length), shownName: name, enchants: enchants.length, sockets: kind === 'weapon' ? enchantCap(grade) : 0, icon: itemIcon(tuning, name), lines: [...pickupInfoLines(tuning, kind, name, grade, enchants, item.special, !plain), ...(item.ammo === undefined || plain ? [] : [ammoWords(tuning, name, item.ammo)]), ...notes], ...(special !== undefined && { special }), marked };
 }
 
 /**
@@ -460,6 +463,8 @@ export interface CombineOutcome {
   /** A two-Weapon combine: the Relics that would overflow to the bag (`bagged`) and to the floor (`dropped`); each absent when none would. */
   readonly bagged?: readonly Item[];
   readonly dropped?: readonly Item[];
+  /** Two Throwables: the extra ammo the one made has (`ammoWords`). */
+  readonly ammo?: string;
   /** A `Pour`: the HP that would move, and the HP left in the potion poured from (0: used up). */
   readonly poured?: { readonly hp: number; readonly left: number };
 }
@@ -469,7 +474,7 @@ export interface CombineOutcome {
  * enchant (`isEnchant`) names the Weapon with one more enchantment; a socket raise the Relic raised in its socket; else the item at the higher Grade + 1,
  * with the Relics a two-Weapon combine would overflow to the bag or floor; each with its strikes' window (`combineWindow`). Null when a slot is empty. Pure.
  */
-export function combineOutcome(fighter: FighterState | undefined, tuning: Pick<TuningData, 'dungeon' | 'upgrades' | 'weapons' | 'consumables' | 'throwables'>, combine: InventoryCombine): CombineOutcome | null {
+export function combineOutcome(fighter: FighterState | undefined, tuning: Pick<TuningData, 'dagger' | 'dungeon' | 'upgrades' | 'weapons' | 'consumables' | 'throwables'>, combine: InventoryCombine): CombineOutcome | null {
   const inv = fighter?.inventory;
   const x = inv && itemAt(inv, combine.a);
   const y = inv && itemAt(inv, combine.b);
@@ -494,7 +499,7 @@ export function combineOutcome(fighter: FighterState | undefined, tuning: Pick<T
   }
   if (parts) return { verb: 'Enchant', label: itemLabel(result.name, result.grade, enchantsOf(result).length), grade: result.grade, windowMs, to: parts.to, ...fallback };
   const overflow = { ...(made.bagged ? { bagged: made.bagged } : {}), ...(made.dropped ? { dropped: made.dropped } : {}) };
-  return { verb: 'Combine', label: itemLabel(result.name, result.grade, enchantsOf(result).length), grade: result.grade, windowMs, to: mainSlot(combine), ...fallback, ...overflow };
+  return { verb: 'Combine', label: itemLabel(result.name, result.grade, enchantsOf(result).length), grade: result.grade, windowMs, to: mainSlot(combine), ...fallback, ...overflow, ...(result.ammo === undefined ? {} : { ammo: ammoWords(tuning, result.name, result.ammo) }) };
 }
 
 /** One of the two Specials a combine may keep: which slot's it is, its name, what it does, and the Weapon it is on now. */
@@ -525,7 +530,7 @@ export function specialOptions(fighter: FighterState | undefined, tuning: Pick<T
 /**
  * The Combine slot's note under the button for `outcome` (`combineOutcome`), when nothing refuses it: the strikes' window and what a miss loses (for a
  * socket raise, plainly the whole Weapon and all its Relics), with the Weapon the Fighter would switch to; then the Relics a two-Weapon combine would
- * overflow to the bag and to the floor. Empty when there is nothing to say.
+ * overflow to the bag and to the floor, or the ammo of the Throwable made. Empty when there is nothing to say.
  */
 export function combineNote(outcome: CombineOutcome | null): string {
   if (!outcome) return '';
@@ -535,6 +540,7 @@ export function combineNote(outcome: CombineOutcome | null): string {
   const names = (items: readonly Item[]): string => items.map((r) => labelOf(r.name, r.grade)).join(', ');
   return [
     `Strike window ${(outcome.windowMs / 1000).toFixed(2)} s · miss one and ${lost}${switched}`,
+    outcome.ammo ?? '',
     outcome.bagged ? `To bag: ${names(outcome.bagged)}` : '',
     outcome.dropped ? `To floor: ${names(outcome.dropped)}` : '',
   ]

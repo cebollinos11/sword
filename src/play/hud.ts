@@ -14,7 +14,7 @@ import { delverMapStatus, viewReveal } from './floorMap';
 import { FloorMapView } from './floorMapView';
 import { iconSpan } from './dom';
 import { itemIcon, specialIcon, upgradeIcon, weaponIcon } from './icons';
-import { BELT_KEY_LABELS, itemLabel, itemSpecial, hpLeftWords, pickupInfoLines, TRAIT_LINE } from './inventoryView';
+import { ammoWords, BELT_KEY_LABELS, itemLabel, itemSpecial, hpLeftWords, pickupInfoLines, TRAIT_LINE } from './inventoryView';
 import { daggerCapacity, playerName, type RunBuild } from './runBuilds';
 import { disarmedLine, showLine } from './disarmedLine';
 import { ChargeRing } from './chargeRing';
@@ -843,13 +843,13 @@ export class Hud {
       const at = mark && view.project!(mark.at);
       tag.hidden = !at;
       if (!mark || !at) return;
-      const key = `${mark.kind}|${mark.text}|${mark.grade}|${(mark.enchants ?? []).map((e) => `${e.name}:${e.grade}`).join(',')}|${mark.special ?? ''}|${mark.hp ?? ''}`;
+      const key = `${mark.kind}|${mark.text}|${mark.grade}|${(mark.enchants ?? []).map((e) => `${e.name}:${e.grade}`).join(',')}|${mark.special ?? ''}|${mark.hp ?? ''}|${mark.ammo ?? ''}`;
       if (slot.key !== key) {
         slot.key = key;
         slot.name.textContent = itemLabel(mark.text, mark.grade, mark.enchants?.length ?? 0);
         const special = itemSpecial(tuning, mark.kind, mark.text, mark.special);
         slot.info.replaceChildren(
-          ...[...pickupInfoLines(tuning, mark.kind, mark.text, mark.grade, mark.enchants, mark.special), ...(mark.hp === undefined ? [] : [hpLeftWords(tuning, { name: mark.text, grade: mark.grade, hp: mark.hp })])].map((line, i) => {
+          ...[...pickupInfoLines(tuning, mark.kind, mark.text, mark.grade, mark.enchants, mark.special), ...(mark.hp === undefined ? [] : [hpLeftWords(tuning, { name: mark.text, grade: mark.grade, hp: mark.hp })]), ...(mark.ammo === undefined ? [] : [ammoWords(tuning, mark.text, mark.ammo)])].map((line, i) => {
             const el = document.createElement('div');
             el.textContent = line;
             // A Weapon's special move: its icon before the words.
