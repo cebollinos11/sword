@@ -616,6 +616,17 @@ export const THROWABLE_ART = {
     c.part(fpoly(f, [[19, -9], [24, -9], [24, 9], [19, 9]]), GOLD, { depth: 2 });
     c.part(fpoly(f, [[36, -9], [43, -12], [43, 12], [36, 9]]), GOLD, { depth: 2 });
   }),
+  // The ace of hearts, sparks flying off its corner.
+  card: draw((c) => {
+    for (let i = 0; i < 8; i++) {
+      const g = frame(47, 14, i * 45);
+      c.part(seg(g(5, 0), g(i % 2 ? 11 : 15, 0), 1.4), i % 2 ? GOLD : RED, { shade: 'flat', tone: 1 });
+    }
+    const f = frame(21, 54, -68);
+    c.part(fpoly(f, [[0, -14], [3, -17], [43, -17], [46, -14], [46, 14], [43, 17], [3, 17], [0, 14]]), PAPER, { depth: 2 });
+    c.part(heartAlong(f, 23, 10), RED, { shade: 'flat' });
+    c.part(heartAlong(f, 38, 4, -11), RED, { shade: 'flat', outline: false });
+  }),
 } as const;
 
 // ---------------------------------------------------------------------------------------------------------------------------

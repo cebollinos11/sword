@@ -405,3 +405,33 @@ describe('AI: a Throw it cannot see', () => {
     expect(ofType(run, 'DaggerBlocked').filter((e) => e.defender === 0)).toHaveLength(1);
   });
 });
+
+describe('the AI and the Explosive Ace', () => {
+  const ACE = 'Explosive Ace';
+  const still = () => scriptedController(wait(1));
+
+  it('throws one, but not with an ally beside the target', () => {
+    const cards = (ally: { x: number; z: number }) =>
+      [1, 2, 3].reduce((n, seed) => n + ofType(duel(seed, [{ x: 0, z: 0 }, { x: 0, z: 6 }, ally], [1, 0, 0], ['Arming Sword', 'Arming Sword', 'Arming Sword'], [null, ACE, null], [still(), createAiController(repo, thrower()), still()], 200), 'DaggerThrown').length, 0);
+    expect(cards({ x: 9, z: 6 })).toBeGreaterThan(0);
+    expect(cards({ x: 1, z: 0 })).toBe(0);
+  });
+
+  it('Blocks one coming, slow as it is, as it would a dagger', () => {
+    const { thrown, hit } = dodging(ACE, calm('Expert', { defendRate: 1, mistakeRate: 0 }), 7, 8);
+    expect(thrown).toBeGreaterThan(6);
+    expect(hit).toBeLessThan(thrown / 3);
+  });
+
+  it('walks away from its ally with one in it, and its ally from it, before it goes off', () => {
+    const at = [{ x: 0, z: 0 }, { x: 0, z: 9 }, { x: 1, z: 0 }];
+    const s = createInitialState(repo, 1, at.map((position, i) => ({ position, facing: i === 1 ? Math.PI : 0 })), ['Arming Sword', 'Arming Sword', 'Arming Sword'], [0, 1, 0]);
+    const armed: SimState = { ...s, fighters: s.fighters.map((f, i) => (i === 1 ? withThrowable(f, ACE, repo) : f)) };
+    const gap = (ai: boolean) => {
+      const run = runControllers(repo, armed, [ai ? createAiController(repo, calm('Expert', { defendRate: 0 })) : still(), scriptedController([...wait(5), ...hold(1, { throw: true }), ...wait(400)]), ai ? createAiController(repo, calm('Expert', { defendRate: 0 })) : still()], 320);
+      return ofType(run, 'DaggerHit').filter((e) => e.splash).length;
+    };
+    expect(gap(false)).toBe(2);
+    expect(gap(true)).toBe(1);
+  });
+});

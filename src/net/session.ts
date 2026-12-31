@@ -59,7 +59,7 @@
  * `tick(localIntent)` once per Tick.
  */
 import { arenaTuning, floorOf, warbandPools, warbandsFit } from '../sim/delver';
-import { battlefieldOf, companionSlot, createMatch, hashValue, IDLE_INTENT, restore, snapshot, squadsPerTeam, stepMatch, takeOverFighter, TICK_RATE, waveLineCount, type Battlefield, type CrowdState } from '../sim';
+import { battlefieldOf, companionSlot, createMatch, fuseOf, hashValue, IDLE_INTENT, restore, snapshot, squadsPerTeam, stepMatch, takeOverFighter, TICK_RATE, waveLineCount, type Battlefield, type CrowdState } from '../sim';
 import type { Intent, MatchFormat, MatchOptions, MatchState, Snapshot } from '../sim';
 import { DEFAULT_STYLE, defaultWeaponName, startingTickets, tuningDataHash, weaponMotion, type BattleTuning, type TuningData } from '../tuning';
 import {
@@ -1064,6 +1064,7 @@ class Session implements RollbackSession, PeerIntentSource {
     if (!state.duel.fighters.every((f) => f.action.kind !== 'Cast' || this.tuning.specials.specials[f.action.name]?.kind === 'cast')) return;
     if (!state.duel.fighters.every((f) => f.action.kind !== 'Hold' || this.tuning.specials.specials[f.action.name]?.kind === 'hold')) return;
     if (!state.duel.daggers.every((d) => d.kind === undefined || Object.hasOwn(this.tuning.throwables, d.kind) || Object.hasOwn(this.tuning.projectiles, d.kind))) return;
+    if (!(state.duel.lodged ?? []).every((l) => fuseOf(l.dagger.kind, this.tuning) !== undefined && (l.on?.fighter === undefined || l.on.fighter < state.duel.fighters.length))) return;
     if (!state.duel.fighters.every(({ action: a }) => a.kind !== 'Attack' || a.wave === undefined || (Object.hasOwn(this.tuning.specials.specials, a.wave.name) && this.tuning.specials.specials[a.wave.name]!.kind === 'wave'))) return;
     // A wave where its kind has an arc and nowhere else, of lines that arc has.
     const arcOf = (kind: string | undefined) => (kind !== undefined && Object.hasOwn(this.tuning.projectiles, kind) ? this.tuning.projectiles[kind]!.arc : undefined);

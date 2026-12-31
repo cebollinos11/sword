@@ -118,7 +118,7 @@
     { "name": "Wizard", "tint": "#8e9096", "body": "wizard", "weapon": "Quarterstaff", "special": "Crescent Wave", "size": [1.15, 0.85], "rarity": "rare", "style": "Skirmisher", "quirks": ["Watchful", "Eager"], "mods": { "damage": 0.8 }, "variants": [
       { "difficulty": "Expert", "hp": 80, "relics": ["Throwable Bandolier"] }
     ] },
-    { "name": "Fortune Teller", "tint": "#10b0b0", "body": "seer", "weapon": "Dagger", "special": "Primed Blade", "size": [0.85, 1], "rarity": "rare", "style": "Counter", "quirks": ["Watchful", "Eager"], "mods": { "damage": 0.5 }, "variants": [
+    { "name": "Fortune Teller", "tint": "#10b0b0", "body": "seer", "weapon": "Dagger", "special": "Primed Blade", "size": [0.85, 1], "rarity": "rare", "throwable": "Explosive Ace", "style": "Counter", "quirks": ["Watchful", "Eager"], "mods": { "damage": 0.5 }, "variants": [
       { "difficulty": "Expert", "hp": 70 }
     ] },
     { "name": "Wraith", "tint": "#88e8c0", "body": "wraith", "weapon": "Flail", "special": "Hook and Fling", "size": [1.15, 0.85], "rarity": "rare", "style": "Pack Hunter", "quirks": ["NoThrow", "Eager"], "mods": { "damage": 0.7 }, "variants": [
@@ -128,7 +128,7 @@
     { "name": "Prince", "tint": "#6a30b8", "body": "prince", "weapon": "Arming Sword", "special": "Aegis", "size": [0.95, 0.9], "rarity": "rare", "style": "Defensive", "quirks": ["Eager"], "mods": { "damage": 0.6 }, "variants": [
       { "difficulty": "Expert", "hp": 75 }
     ] },
-    { "name": "Duelist", "tint": "#24262c", "body": "duelist", "weapon": "Longsword", "special": "Primed Blade", "size": [1, 0.95], "rarity": "rare", "style": "Counter", "quirks": ["Eager"], "mods": { "damage": 0.6 }, "variants": [
+    { "name": "Duelist", "tint": "#24262c", "body": "duelist", "weapon": "Longsword", "special": "Primed Blade", "size": [1, 0.95], "rarity": "rare", "throwable": "Explosive Ace", "style": "Counter", "quirks": ["Eager"], "mods": { "damage": 0.6 }, "variants": [
       { "difficulty": "Expert", "hp": 75 },
       { "name": "Grand Duelist", "tint": "#f4f0e6", "boss": true, "size": [1.3, 1.2], "difficulty": "Expert", "style": "Counter", "hp": 250, "special": "Flurry", "mods": { "damage": 0.45 }, "quirks": ["Juggernaut", "Watchful", "Eager"] }
     ] },

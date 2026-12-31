@@ -98,5 +98,32 @@
       "distance": 1.6,
       "ticks": 20
     }
+  },
+  "Explosive Ace": {
+    "count": 2,
+    "delveKills": 3,
+    "speed": 9,
+    "gravity": 0,
+    "loft": 0,
+    "homingCone": 70,
+    "homingRange": 20,
+    "homingTurn": 150,
+    "radius": 0.06,
+    "maxTicks": 180,
+    "damage": 5,
+    "blockImpact": 0.3,
+    "motion": "Throw",
+    "onHit": "knockdown",
+    "knockdownSlide": 2,
+    "knockdownSlideTicks": 24,
+    "shieldOnly": false,
+    "pierces": false,
+    "friendlyFire": false,
+    "look": "card",
+    "blast": {
+      "radius": 2,
+      "damage": 20,
+      "fuse": 150
+    }
   }
 }

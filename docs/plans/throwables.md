@@ -1,6 +1,6 @@
 # Throwables: the Throwing Spear and the Fuma Shuriken
 
-> A fourth Throwable, the Grappling Hook, came later: `hook.md`; and a fifth, the Fireworks Cannon: `fireworks-cannon.md`.
+> A fourth Throwable, the Grappling Hook, came later: `hook.md`; a fifth, the Fireworks Cannon: `fireworks-cannon.md`; and a sixth, the Explosive Ace: `explosive-ace.md`.
 
 > Status: built (Stages 1 to 6, 2026-12-08); the hands-on playtest and its tuning are left to the user. Scope agreed with the user (2026-12-08), open points settled the same day. Decisions under **Decisions** are the user's answers and are fixed. Items marked _(default)_ are Claude's proposals the user has not ruled on: change them here before Stage 1 if they are wrong. Numbers are starting values for tuning.
 

@@ -2,7 +2,8 @@ import { defaultWeaponName, hasShield, projectileTuning, sizedTuning, storedSize
 import { advanceBlockImpact, backflip, kickTimings, stompsOver, stompSpot, castOf, dashOf, roundIn, cartwheel, cartwheelPlayback, cartwheelSide, atRelease, holdOf, holdTimings, ropeOut, BACKFLIP_MAX_CROUCH, fall, spinFacing, IDLE_MOTION, IDLE_ACTION, idleMotionFor, LAND_SOFT_MOTION, SHEATHED_IDLE_MOTION, SHEATHED_RUN_MOTION, updateAction, advancePunchSlow, punchSlowed, rollSlideTo, shieldLowering, sheatheTimings, type ActionUpdate } from './actions';
 import { advanceSlide, startSlide } from './slide';
 import { resolveChambers } from './chamber';
-import { advanceDaggers, kindOf, launchDagger, launchShots, sightTarget } from './dagger';
+import { advanceDaggers, kindOf, launchDagger, launchShots, sightTarget, type DaggerSweep } from './dagger';
+import { fuseOf, lodgeInFighter, lodgeInGround, lodgeInSoldier, stepLodged } from './lodged';
 import { resolveShocks } from './shock';
 import { resolveDashes } from './dash';
 import { resolveBlasts, type Burst } from './blast';
@@ -31,7 +32,7 @@ import { followMotion } from './motion';
 import { bladeAndLeg, motionPose, withPose } from './pose';
 import { createRng, nextFloat } from './rng';
 import type { Placement } from './skeleton';
-import type { Action, Airborne, Death, DeathBlow, FighterState, HoldAction, KickAction, MotionPlayback, SimState, Vec2 } from './state';
+import type { Action, Airborne, Death, DeathBlow, FighterState, HoldAction, KickAction, LodgedState, MotionPlayback, SimState, Vec2 } from './state';
 import { daggerCapacity, fighterTuning, walkSpeedOf } from './mods';
 import { stepRage } from './rage';
 import { absorbs, wound } from './wound';
@@ -786,7 +787,12 @@ export function step(state: SimState, intents: readonly Intent[], tuning: Tuning
   });
   let flying = flight.daggers;
   // Those that explode, where they stopped short of any body.
-  const bursts: Burst[] = flight.sweeps.flatMap((s, k) => (s.ended && kindOf(s.dagger, tuning).blast ? [{ sweep: k, at: s.bursts ?? s.to }] : []));
+  // (One that sticks first, `blast.fuse`, only as its Ticks run out in mid-air; whatever it meets, it lodges in: `lodged.ts`.)
+  const bursts: Burst[] = flight.sweeps.flatMap((s, k) => (s.ended && !s.lodges && kindOf(s.dagger, tuning).blast ? [{ sweep: k, at: s.bursts ?? s.to }] : []));
+  // Those stuck already go along with their bearers, and off when their time is up; those that stick this Tick start theirs.
+  const landed: LodgedState[] = [];
+  const intoGround = (spent?: ReadonlySet<number>) => flight.sweeps.forEach((s, k) => s.lodges && !spent?.has(k) && landed.push(lodgeInGround(s.dagger, s.lodges.at, s.lodges.into, tick, tuning)));
+  if (!fighting) intoGround();
   if (fighting) fighters = resolveChambers(state.fighters, fighters, tuning);
   if (fighting) {
     const contacts = findContacts(state.fighters, fighters, arena, tuning);
@@ -829,10 +835,19 @@ export function step(state: SimState, intents: readonly Intent[], tuning: Tuning
       const soldier = crowdHit?.spent.has(k) ? reached.find((c) => c.sweep === k) : undefined;
       const at = soldier?.point ?? resolved.stopAt.get(k);
       if (!at) return;
+      if (fuseOf(s.dagger.kind, tuning) !== undefined) {
+        const early = bursts.findIndex((b) => b.sweep === k);
+        if (early >= 0) bursts.splice(early, 1);
+        const on = resolved.lodged.get(k);
+        if (soldier) landed.push(lodgeInSoldier(s.dagger, soldier.soldier, crowd!, field!, soldier.point, tick, tuning));
+        else if (on) landed.push(lodgeInFighter(s.dagger, on.fighter, fighters[on.fighter]!, on.point, on.shield, tick, tuning));
+        return;
+      }
       const fighter = soldier ? undefined : resolved.direct.get(k);
       const missed = bursts.findIndex((b) => b.sweep === k);
       bursts.splice(missed < 0 ? bursts.length : missed, missed < 0 ? 0 : 1, { sweep: k, at, ...(fighter !== undefined && { fighter }), ...(soldier && { soldier: soldier.soldier }) });
     });
+    intoGround(new Set([...resolved.spent, ...(crowdHit?.spent ?? [])]));
     // `flight.daggers` holds a survivor for each sweep that did not end, in order.
     let survivor = 0;
     flying = flight.sweeps.flatMap((sweep, k) => {
@@ -846,7 +861,11 @@ export function step(state: SimState, intents: readonly Intent[], tuning: Tuning
     });
   }
   // Everyone near what explodes is caught in it, once every Throwable has struck.
-  if (bursts.length > 0) ({ fighters, crowd } = resolveBlasts(bursts, flight.sweeps, fighters, crowd, field, arena, tick, fighting, tuning, emit, delve, state.rng.seed));
+  const stuck = stepLodged(state.lodged ?? [], fighters, crowd, field, arena, tick, tuning);
+  const lodged = [...stuck.lodged, ...landed];
+  const sweeps = [...flight.sweeps, ...stuck.off.map((dagger): DaggerSweep => ({ from: dagger.position, to: dagger.position, ended: true, dagger }))];
+  stuck.off.forEach((d, k) => bursts.push({ sweep: flight.sweeps.length + k, at: d.position }));
+  if (bursts.length > 0) ({ fighters, crowd } = resolveBlasts(bursts, sweeps, fighters, crowd, field, arena, tick, fighting, tuning, emit, delve, state.rng.seed));
   // A body a hold threw has landed: its thrower's blow.
   fighters = resolveSlams(state.fighters, fighters, arena, fighting, tuning, emit, delve);
   // A body knocked down and driven into a Wall is hurt by it, and goes no further.
@@ -882,5 +901,5 @@ export function step(state: SimState, intents: readonly Intent[], tuning: Tuning
   const duel = state.crowd && state.delver === undefined ? state.duel : updateDuel(state.duel, fighters, tick, emit, state.delver !== undefined);
 
   // The seeded generator advances every Tick, so whatever draws from it (the AI Controller) sees a fresh value each Tick.
-  return { tick, arena: state.arena, rng: nextFloat(state.rng)[1], fighters, daggers, duel, events, ...(state.delver === undefined ? {} : { delver: state.delver }), ...(crowd === undefined ? {} : { crowd }) };
+  return { tick, arena: state.arena, rng: nextFloat(state.rng)[1], fighters, daggers, ...(lodged.length > 0 && { lodged }), duel, events, ...(state.delver === undefined ? {} : { delver: state.delver }), ...(crowd === undefined ? {} : { crowd }) };
 }

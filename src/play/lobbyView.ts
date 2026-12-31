@@ -8,7 +8,7 @@
  * the Skirmish setup, the online Room Lobby and the in-game Match setup alike; who may change what follows the Lobby
  * (the host edits Seats and settings, everyone their own Weapon and Seat).
  */
-import { ARENA_SEED_RANGE, MATCH_FORMATS, MAX_TEAM_SIZE, OPEN_FIELD, duelRooms, parseGeneratedName, parseRoomArena, roomArenaName } from '../sim';
+import { ARENA_SEED_RANGE, MATCH_FORMATS, MAX_TEAM_SIZE, OPEN_FIELD, duelRooms, parseGeneratedName, parseRoomArena, roomArenaName, TICK_RATE } from '../sim';
 import { armySizeCap, battleMapPicked, DEFAULT_STYLE, RANDOM_PICK, standardArmySize, startingTickets, storedSize, throwableNames, throwableTuning, THROWING_DAGGERS, type BattleKnobs, type BattleMapLobby, type Size, type TuningData } from '../tuning';
 import { duelTroopTier, resolveTroop, troopLabel, type ResolvedTroop, type TroopRef } from '../sim/delver';
 import { teamColour } from '../render/fighterView';
@@ -1082,6 +1082,7 @@ export function throwableLine(tuning: TuningData, name: string): string {
   const blocked = t.shieldOnly ? 'only a shield Blocks it' : 'any Block stops it';
   const hit = t.onHit === 'knockdown' ? 'knocks down' : t.onHit === 'slow' ? 'wounds and slows' : 'staggers';
   const through = t.pierces ? ', cuts through everyone in its path' : '';
+  if (t.blast?.fuse) return `${t.count} a Duel · homes in, sticks and explodes ${t.blast.fuse / TICK_RATE} s later, knocking down everyone near it, you too · any Block turns it aside, but it sticks to a shield`;
   if (t.blast) return `${t.count} a Duel · explodes, knocking down everyone near it, you too · a shield stops only the direct hit`;
   return `${t.count} a Duel · ${hit}${through} · ${blocked}`;
 }

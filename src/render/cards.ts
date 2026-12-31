@@ -22,6 +22,8 @@ const GILT = 0xf0c860;
 
 /** The hand, in order: what each card of a cast's `shots` is, leftmost first. */
 export const CARD_RANKS = ['10', 'J', 'Q', 'K', 'A'] as const;
+/** The Explosive Ace's card: the ace of hearts. */
+export const ACE = CARD_RANKS.indexOf('A');
 
 /** A stroke of a rank's glyph, on a grid one wide and two high from its bottom left. */
 type Stroke = readonly [x0: number, y0: number, x1: number, y1: number];

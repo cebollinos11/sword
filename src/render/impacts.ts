@@ -38,8 +38,8 @@ export interface ImpactBurst {
   readonly bloodless?: true;
 }
 
-/** Whether an event is a Hit by a Throwable that explodes (a `blast`), direct or by the explosion: it sheds sparks, not blood. */
-export const explodes = (e: SimEvent, tuning: TuningData): boolean => (e.type === 'DaggerHit' || e.type === 'SoldierHit' || e.type === 'DaggerBlocked') && e.kind !== undefined && projectileTuning(tuning, e.kind).blast !== undefined;
+/** Whether an event is a Hit by a Throwable that explodes (a `blast`), direct or by the explosion: it sheds sparks, not blood. (What sticks before it goes off, `blast.fuse`, only by the explosion.) */
+export const explodes = (e: SimEvent, tuning: TuningData): boolean => (e.type === 'DaggerHit' || e.type === 'SoldierHit' || e.type === 'DaggerBlocked') && e.kind !== undefined && projectileTuning(tuning, e.kind).blast !== undefined && (projectileTuning(tuning, e.kind).blast!.fuse === undefined || ('splash' in e && e.splash === true));
 
 /** Whether an event drew its blow on a Body that never bleeds. */
 export type BloodlessHit = (e: SimEvent) => boolean;

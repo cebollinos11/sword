@@ -15,12 +15,12 @@ export const THROWING_DAGGERS = 'Throwing Daggers';
 export const THROWABLE_ON_HIT = ['slow', 'knockdown', 'stagger', 'hook'] as const;
 export type ThrowableOnHit = (typeof THROWABLE_ON_HIT)[number];
 
-/** How a Throwable is drawn and heard (render-only): a small blade spinning end over end, a long shaft flying point first, a big star spinning flat, an iron hook on a rope, a firework rocket shot from a shouldered cannon. */
-export const THROWABLE_LOOKS = ['dagger', 'spear', 'fuma', 'hook', 'rocket'] as const;
+/** How a Throwable is drawn and heard (render-only): a small blade spinning end over end, a long shaft flying point first, a big star spinning flat, an iron hook on a rope, a firework rocket shot from a shouldered cannon, a playing card spinning flat (`src/render/cards.ts`). */
+export const THROWABLE_LOOKS = ['dagger', 'spear', 'fuma', 'hook', 'rocket', 'card'] as const;
 export type ThrowableLook = (typeof THROWABLE_LOOKS)[number];
 
-/** What is never carried may also be a playing card spinning flat (`src/render/cards.ts`), or a crescent of light: one with an `arc`, and only that (`src/render/waveView.ts`). */
-const PROJECTILE_LOOKS = [...THROWABLE_LOOKS, 'card', 'crescent'] as const;
+/** What is never carried may also be a crescent of light: one with an `arc`, and only that (`src/render/waveView.ts`). */
+const PROJECTILE_LOOKS = [...THROWABLE_LOOKS, 'crescent'] as const;
 export type ProjectileLook = (typeof PROJECTILE_LOOKS)[number];
 
 /**
@@ -67,6 +67,11 @@ export interface BlastTuning {
   readonly radius: number;
   /** What it does to each it reaches, but the one struck directly (which takes the kind's `damage` instead). */
   readonly damage: number;
+  /**
+   * It does not go off as it lands: it sticks there (in a body, a shield that Blocked it, a Wall or the floor) and goes off this many Ticks later (`src/sim/lodged.ts`). The one it
+   * strikes takes the kind's `damage` then, and stays on its feet; the explosion spares nobody. A Block without a shield turns it aside for good. Absent: it explodes at once.
+   */
+  readonly fuse?: number;
 }
 
 /** The kickback of a Throwable that throws its thrower back as it leaves (the Fireworks Cannon): a Slide on the ground; in the air, as much speed added to its flight. */
@@ -214,11 +219,11 @@ function parseTether(raw: unknown, where: string, { pierces, bounces, friendlyFi
   return { reach: positiveNumber(t, 'reach', where), walkFactor, haulSpeed: positiveNumber(t, 'haulSpeed', where), gap: nonNegativeNumber(t, 'gap', where), chargeSeconds: positiveNumber(t, 'chargeSeconds', where) };
 }
 
-/** The `blast` of the Throwable at `where`, whose `flight` must stop at the first thing it meets, and knock down whoever it reaches, friend or foe. */
+/** The `blast` of the Throwable at `where`, whose `flight` must stop at the first thing it meets, and knock down whoever it reaches, friend or foe (one with a `fuse` flies past friends: only its explosion spares none). */
 function parseBlast(raw: unknown, where: string, { onHit, pierces, bounces, friendlyFire }: Pick<ProjectileTuning, 'onHit' | 'pierces' | 'bounces' | 'friendlyFire'>): BlastTuning {
-  if (onHit !== 'knockdown' || pierces || bounces !== 0 || !friendlyFire) throw new TuningDataError(`${where} needs onHit "knockdown", pierces false, bounces 0 and friendlyFire true`);
   const b = record(raw, where);
-  return { radius: positiveNumber(b, 'radius', where), damage: nonNegativeNumber(b, 'damage', where) };
+  if (onHit !== 'knockdown' || pierces || bounces !== 0 || !(friendlyFire || b.fuse !== undefined)) throw new TuningDataError(`${where} needs onHit "knockdown", pierces false, bounces 0 and friendlyFire true`);
+  return { radius: positiveNumber(b, 'radius', where), damage: nonNegativeNumber(b, 'damage', where), ...(b.fuse === undefined ? {} : { fuse: wholeCount(b, 'fuse', where) }) };
 }
 
 function parseKickback(raw: unknown, where: string): KickbackTuning {

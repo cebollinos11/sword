@@ -1,7 +1,7 @@
 import * as THREE from 'three';
-import { castOf, fighterPose, groundBelow, roundIn, throwTimings, TICK_SECONDS, wallCrossing, type DaggerState, type FighterState, type SimState, type SkeletonPose, type Vec3 } from '../sim';
+import { castOf, fighterPose, fuseOf, groundBelow, placeOn, roundIn, sinceBeat, throwTimings, TICK_SECONDS, wallCrossing, type DaggerState, type FighterState, type LodgedState, type SimState, type SkeletonPose, type Vec3 } from '../sim';
 import { projectileTuning, type ArenaGeometry, type ProjectileLook, type TuningData } from '../tuning';
-import { CARD_LENGTH, cardAt, cardMesh, cardSpin, fannedCard, orientCard, placeFanned } from './cards';
+import { ACE, CARD_LENGTH, cardAt, cardMesh, cardSpin, fannedCard, orientCard, placeFanned } from './cards';
 import { CARD_COLOUR } from './effectColours';
 import type { FireworkEffects } from './fireworks';
 import { bladeSteel } from './steel';
@@ -122,6 +122,7 @@ const lerpAngle = (a: number, b: number, t: number): number => a + Math.atan2(Ma
 const FORWARD = new THREE.Vector3(0, 0, 1);
 const spin = new THREE.Quaternion();
 const SIDE = new THREE.Vector3(1, 0, 0);
+const UP = new THREE.Vector3(0, 1, 0);
 
 /** How fast (turns per second) a dagger in flight spins end over end, as a dagger thrown by its point does. Render-only. */
 export const SPIN_TURNS_PER_SECOND = 2.5;
@@ -253,6 +254,45 @@ interface Spent {
   age: number;
 }
 
+/** How a stuck card counts down (render-only): over how many Ticks each beat's flash dies away, and from how many Ticks before it goes off it swells, and by how much. */
+const FLASH_TICKS = 9;
+const SWELL_TICKS = 24;
+const SWELL = 0.5;
+/** Its flash's colour, how wide (m) it glows about it, and in a Wall or floor, how far (radians) it is rolled about its edge, so its face shows. */
+const FLASH = 0xff3010;
+const GLOW = 0.8;
+const ROLL = 1;
+/** In a body or a shield it lies nearly flat, its face out: how far its top leans in, and how far (m) its middle stands off. */
+const LEANS_IN = 0.35;
+const STANDS_OFF = 0.05;
+/** A soft round light, fading to nothing at its edge; made once and shared. */
+let halo: THREE.DataTexture | undefined;
+function haloTexture(): THREE.DataTexture {
+  if (halo) return halo;
+  const n = 32;
+  const data = new Uint8Array(n * n * 4);
+  for (let k = 0; k < n * n; k++) {
+    const r = Math.hypot((k % n) - (n - 1) / 2, Math.floor(k / n) - (n - 1) / 2) / (n / 2);
+    data.set([255, 255, 255, Math.round(255 * Math.max(0, 1 - r) ** 2)], k * 4);
+  }
+  halo = new THREE.DataTexture(data, n, n);
+  halo.magFilter = halo.minFilter = THREE.LinearFilter;
+  halo.needsUpdate = true;
+  return halo;
+}
+
+/** Turn a card stuck in a body or a shield, the way in being `into`: its face out, its top up and cut in. */
+function plaster(mesh: THREE.Object3D, into: THREE.Vector3): void {
+  const face = into.clone().negate().addScaledVector(UP, LEANS_IN).normalize();
+  const top = UP.clone().addScaledVector(face, -face.y);
+  if (top.lengthSq() < 1e-6) top.set(0, 0, 1).addScaledVector(face, -face.z);
+  top.normalize();
+  mesh.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3().crossVectors(face, top), face, top));
+}
+
+/** How brightly (0 to 1) a card `left` Ticks from going off flashes: on each beat of its countdown (`sinceBeat`), as it beeps. */
+export const flashOf = (left: number): number => Math.max(0, 1 - sinceBeat(Math.max(0, left)) / FLASH_TICKS);
+
 /** Which dagger it is across Ticks: no two share an owner, a throw start and a place in it. */
 const key = (d: DaggerState): string => `${d.owner}:${d.thrownAt}:${d.shot ?? ''}`;
 
@@ -291,6 +331,8 @@ export class DaggerViews {
   onLodge: ((point: Vec3, look: DrawnLook) => void) | null = null;
   private readonly stuck: { mesh: THREE.Group; left: number }[] = [];
   private readonly spent: Spent[] = [];
+  /** The cards stuck and counting down (`SimState.lodged`), by their key, each with a paint of its own to flash. */
+  private readonly lodged = new Map<string, { mesh: THREE.Group; paint: THREE.MeshLambertMaterial; glow: THREE.Sprite }>();
   /** Daggers sticking out of a Fighter for as long as its Slow lasts (render-only, from `DaggerHit` and `slow`). */
   private readonly embedded: { embed: Embed; mesh: THREE.Group }[] = [];
   /** Spears in a Fighter for as long as it lies down (until it starts to rise), or dead (render-only, from a Spear's `DaggerHit`). */
@@ -333,9 +375,12 @@ export class DaggerViews {
         if (e.type === 'DaggerThrown' && this.lookOf(e.kind) === 'rocket') this.fired.add(e.thrower);
         // (A wave is no Throwable: `waveView.ts` draws it, and `impacts.ts` what it cuts.)
         if ((e.type === 'DaggerHit' || e.type === 'DaggerBlocked') && this.isWave(e.kind)) continue;
+        // (What sticks and goes off later is drawn from the state: `drawLodged`.)
+        const fused = 'kind' in e && this.fuse(e.kind) !== undefined;
+        if (fused && (e.type === 'DaggerStuck' || e.type === 'DaggerHit' || (e.type === 'DaggerBlocked' && e.lodged))) continue;
         if (e.type === 'DaggerStuck') this.plant(this.lookOf(e.kind), e.point, e.direction);
         else if (e.type === 'DaggerHit') this.hit(this.lookOf(e.kind), e.defender, e.point, this.incoming(prev, curr, e.thrower, e.defender, e.point), curr);
-        else if (e.type === 'DaggerBlocked') this.deflect(this.lookOf(e.kind), e.point, this.incoming(prev, curr, e.thrower, e.defender, e.point), deflectRandom(curr.tick, e.thrower, e.defender, blocked++));
+        else if (e.type === 'DaggerBlocked') this.deflect(this.lookOf(e.kind), e.point, this.incoming(prev, curr, e.thrower, e.defender, e.point), deflectRandom(curr.tick, e.thrower, e.defender, blocked++), fused ? ACE : undefined);
       }
       this.lastTick = curr.tick;
     }
@@ -350,7 +395,7 @@ export class DaggerViews {
       let flight = this.flying.get(k);
       if (!flight) {
         const held = look === 'fuma' ? this.heldNormals[d.owner] : undefined;
-        flight = { look, mesh: this.meshOf(look, d.shot), ...(held && { tilt: fumaTilt(held, d.velocity) }) };
+        flight = { look, mesh: this.meshOf(look, this.fuse(d.kind) === undefined ? d.shot : ACE), ...(held && { tilt: fumaTilt(held, d.velocity) }) };
         this.flying.set(k, flight);
         this.root.add(flight.mesh);
       }
@@ -433,7 +478,7 @@ export class DaggerViews {
       const look = this.lookOf(f.throwable);
       if (hand?.look !== look) {
         if (hand) this.root.remove(hand.mesh);
-        hand = { look, ...(look === 'rocket' ? cannonMesh(this.materials) : { mesh: this.meshOf(look) }) };
+        hand = { look, ...(look === 'rocket' ? cannonMesh(this.materials) : { mesh: this.meshOf(look, ACE) }) };
         this.held[i] = hand;
         this.root.add(hand.mesh);
       }
@@ -467,6 +512,7 @@ export class DaggerViews {
 
     this.fired.clear();
     this.drawRopes(curr, poses);
+    this.drawLodged(prev, curr, alpha, poses);
 
     for (let i = this.embedded.length - 1; i >= 0; i--) {
       const { embed, mesh } = this.embedded[i]!;
@@ -519,7 +565,7 @@ export class DaggerViews {
    */
   private ranOut(was: DaggerState, curr: SimState): boolean {
     // A rocket goes off wherever it ends.
-    if (this.lookOf(was.kind) === 'rocket') return false;
+    if (this.lookOf(was.kind) === 'rocket' || this.fuse(was.kind) !== undefined) return false;
     // A hook drops at the end of its rope, or as its thrower lets go of it, wherever that is.
     if (this.lookOf(was.kind) === 'hook') return !curr.events.some((e) => (e.type === 'DaggerHit' || e.type === 'DaggerBlocked' || e.type === 'SoldierHit' ? e.thrower === was.owner : e.type === 'DaggerStuck' && e.kind === was.kind));
     const max = was.kind !== undefined && this.tuning && (was.kind in this.tuning.throwables || was.kind in this.tuning.projectiles) ? projectileTuning(this.tuning, was.kind).maxTicks : undefined;
@@ -589,6 +635,71 @@ export class DaggerViews {
   private lookOf(kind: string | undefined): DrawnLook {
     const look = kind === undefined || !this.tuning ? 'dagger' : projectileTuning(this.tuning, kind).look;
     return look === 'crescent' ? 'dagger' : look;
+  }
+
+  /** How many Ticks one of `kind` stays stuck before it goes off; undefined for all that do not. */
+  private fuse(kind: string | undefined): number | undefined {
+    return this.tuning && fuseOf(kind, this.tuning);
+  }
+
+  /** The cards stuck in bodies, shields, Walls and floors, each flashing as it counts down, faster and faster, and swelling at the last. */
+  private drawLodged(prev: SimState, curr: SimState, alpha: number, poses: readonly (SkeletonPose | undefined)[]): void {
+    const seen = new Set<string>();
+    for (const l of curr.lodged ?? []) {
+      const fuse = this.fuse(l.dagger.kind);
+      if (fuse === undefined) continue;
+      const k = key(l.dagger);
+      seen.add(k);
+      let card = this.lodged.get(k);
+      if (!card) {
+        const paint = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, emissive: FLASH, emissiveIntensity: 0 });
+        const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: haloTexture(), color: FLASH, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false }));
+        card = { mesh: cardMesh(ACE, paint), paint, glow };
+        this.lodged.set(k, card);
+        this.root.add(card.mesh, glow);
+      }
+      const { at, into } = this.lodgedAt(l, prev, curr, alpha, poses);
+      const left = l.since + fuse - (curr.tick - 1 + alpha);
+      const flash = flashOf(left);
+      card.paint.emissiveIntensity = flash;
+      if (l.on) plaster(card.mesh, into);
+      else card.mesh.quaternion.setFromUnitVectors(FORWARD, into).multiply(spin.setFromAxisAngle(FORWARD, ROLL));
+      // In a Wall or floor its top edge is in, and most of it stands out.
+      card.mesh.position.copy(at).addScaledVector(into, l.on ? -STANDS_OFF : -CARD_LENGTH * 0.3);
+      card.mesh.scale.setScalar(1 + SWELL * Math.max(0, 1 - left / SWELL_TICKS));
+      card.glow.position.copy(card.mesh.position);
+      card.glow.scale.setScalar(GLOW * (0.6 + 0.4 * flash));
+      card.glow.material.opacity = 0.9 * flash;
+      card.glow.visible = flash > 0;
+    }
+    for (const [k, card] of this.lodged) if (!seen.has(k)) this.dropLodged(k, card);
+  }
+
+  /** Where the edge of the stuck card `l` goes in, and which way (unit), as its bearer is drawn. */
+  private lodgedAt({ dagger, on, since }: LodgedState, prev: SimState, curr: SimState, alpha: number, poses: readonly (SkeletonPose | undefined)[]): { at: THREE.Vector3; into: THREE.Vector3 } {
+    const { x, y, z } = dagger.velocity;
+    const way = new THREE.Vector3(x, y, z).normalize();
+    const vec = (v: Vec3) => new THREE.Vector3(v.x, v.y, v.z);
+    const f = on?.fighter === undefined ? undefined : curr.fighters[on.fighter];
+    const joints = on?.fighter === undefined ? undefined : poses[on.fighter]?.joints;
+    if (on && f && joints && this.tuning && (on.joint || on.shield !== undefined)) {
+      const facing = lerpAngle((prev.fighters[on.fighter!] ?? f).facing, f.facing, alpha);
+      const spot = (offset: Vec3) => vec(placeOn({ ...on, offset }, { ...f, facing }, joints, this.tuning!));
+      const at = spot(on.offset);
+      const into = (on.joint ? vec(joints[on.joint]) : spot({ ...on.offset, z: on.offset.z - 1 })).sub(at);
+      return { at, into: into.lengthSq() > 1e-4 ? into.normalize() : way };
+    }
+    const was = since === curr.tick ? undefined : prev.lodged?.find((p) => key(p.dagger) === key(dagger))?.dagger.position;
+    const at = vec(was ? lerp(was, dagger.position, alpha) : dagger.position);
+    // (The Simulation's point is a little off the Wall or floor it is in.)
+    return { at: on ? at : at.addScaledVector(way, CARD_LENGTH * 0.6), into: way };
+  }
+
+  private dropLodged(k: string, { mesh, paint, glow }: { mesh: THREE.Group; paint: THREE.Material; glow: THREE.Sprite }): void {
+    this.root.remove(mesh, glow);
+    paint.dispose();
+    glow.material.dispose();
+    this.lodged.delete(k);
   }
 
   private isWave(kind: string | undefined): boolean {
@@ -690,9 +801,9 @@ export class DaggerViews {
     this.spears.push({ embed: spearEmbed(defender, point, incoming, frame), mesh });
   }
 
-  private deflect(look: DrawnLook, point: Vec3, incoming: Vec3, random: () => number): void {
+  private deflect(look: DrawnLook, point: Vec3, incoming: Vec3, random: () => number, card = cardAt(point)): void {
     if (look === 'rocket') return;
-    const mesh = this.meshOf(look, cardAt(point));
+    const mesh = this.meshOf(look, card);
     const velocity = deflectVelocity(incoming, random);
     const axis = new THREE.Vector3(random() - 0.5, random() - 0.5, random() - 0.5);
     if (axis.lengthSq() < 1e-6) axis.set(1, 0, 0);
@@ -800,6 +911,7 @@ export class DaggerViews {
     for (const { mesh } of this.flying.values()) this.root.remove(mesh);
     this.flying.clear();
     this.fired.clear();
+    for (const [k, card] of this.lodged) this.dropLodged(k, card);
     for (const s of this.stuck.splice(0)) this.root.remove(s.mesh);
     for (const f of this.spent.splice(0)) {
       this.root.remove(f.mesh);
