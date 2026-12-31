@@ -235,7 +235,7 @@ The Throwable that explodes (`docs/plans/fireworks-cannon.md`, `src/sim/blast.ts
 _Avoid_: rocket launcher, bazooka
 
 **Explosive Ace**:
-The Throwable that sticks and explodes later (`docs/plans/explosive-ace.md`, `src/sim/lodged.ts`), 2 per Duel: a slow playing card that homes hard. A Hit does 5 and no Stagger, and the card stays in its victim (Lodged, `SimState.lodged`), as it does in a Wall or the floor; `blast.fuse` later (2.5 s, with beeps and flashes that quicken) it explodes: 20 to everyone within 2 m, all knocked down, its thrower and bearer too. Any Block turns it aside for good, but a shield's: it lodges in the shield, and goes off at once if the shield is Sheathed, swapped for another Weapon or Disarmed.
+The Throwable that sticks and explodes later (`docs/plans/explosive-ace.md`, `src/sim/lodged.ts`), 1 per Duel: a slow playing card that homes hard. A Hit does 5 and no Stagger, and the card stays in its victim (Lodged, `SimState.lodged`), as it does in a Wall or the floor; `blast.fuse` later (2.5 s, with beeps and flashes that quicken) it explodes: 20 to everyone within 2 m, all knocked down, its thrower and bearer too. Any Block turns it aside for good, but a shield's: it lodges in the shield, and goes off at once if the shield is Sheathed, swapped for another Weapon or Disarmed.
 _Avoid_: Playing Card (what a Royal Flush throws), sticky bomb
 
 **Grappling Hook**:

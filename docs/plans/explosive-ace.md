@@ -14,7 +14,7 @@ A Throwable that is a playing card: slow, homing hard, it sticks where it lands 
 - **A Block** raised since it left the hand stops it as it stops a dagger: it flutters off and never explodes.
 - **A shield's Block**: it sticks in the shield instead and explodes as usual, its bearer in it. If the bearer starts to Sheathe, takes up another Weapon or is Disarmed, it explodes at once.
 - **Who has it**: the Lobby, Delver loot, and two enemies: the Fortune Teller and the Duelist (so the Grand Duelist too).
-- _(default)_ 2 carried; one back with a kill, or with 3 in a Delve. Several may be stuck in one body, each with its own countdown.
+- 1 carried (asked for after the first version, which had 2); it comes back with a kill, or with 3 in a Delve. Several may be stuck in one body, each with its own countdown.
 - _(default)_ It flies past the thrower's teammates; only the explosion spares nobody. Out of Ticks in mid-air (3 s, 27 m), it explodes there.
 - _(default)_ An invulnerable Fighter takes no harm from the card, but carries it. Poise does not soak the explosion, as with the cannon.
 - _(default)_ It sticks in a Crowd Soldier as well, and stays with it through a Promotion.
