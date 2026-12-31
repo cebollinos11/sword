@@ -31,7 +31,7 @@ describe('bodySplashes', () => {
     expect(run.states.flatMap((s) => bodySplashes(s, tuning))).toEqual([]);
   });
 
-  it('a Throwing Dagger bloodies too, a Hit without damage does not', () => {
+  it('a Throwing Knife bloodies too, a Hit without damage does not', () => {
     const fighters = createInitialState(tuning, 1, duelPlacements(1.3)).fighters;
     const point = { x: 0, y: 1.2, z: 0.3 };
     expect(bodySplashes({ fighters, events: [{ type: 'DaggerHit', thrower: 0, defender: 1, zone: 'torso', point, damage: 4 }] }, tuning)).toHaveLength(1);

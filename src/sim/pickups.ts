@@ -5,7 +5,7 @@
  * its inventory. What each holds is a pure pick of (Run seed, Floor, slot), so every peer agrees with nothing sent. They are plain data, hashed
  * and snapshotted with the Run, and gone when the Floor changes. The AI allies never take loot: only `runPlayers`' Fighters do.
  */
-import { atLeast, dropBase, dropBonusRow, weaponSpecialNames, type Grade, type GradeTuning, type TuningData } from '../tuning';
+import { atLeast, dropBase, dropBonusRow, throwableNames, weaponSpecialNames, type Grade, type GradeTuning, type TuningData } from '../tuning';
 import { runPick } from './runPick';
 import { inDuel } from './duel';
 import { presentPlayers, standsWithin } from './party';
@@ -80,8 +80,8 @@ const standsOn = (at: PickupAt, f: Pick<FighterState, 'position' | 'y'>): boolea
 /**
  * The item for pick slot `slot` of Floor `floor` (the caller's one number for a source, an index and a k: `delverLoot.ts`'s `lootSlot`): a Relic,
  * a Consumable, a Potion (a `heal` Consumable, by its own weight), a Weapon or a Throwable by `dungeon.loot.weights` (that order along the pick, so a Tuning Data without a Consumable or Throwable weight picks as before
- * they were), then a name, both by `runPick` on (Run seed, Floor, slot); every Weapon of the roster (file order) is in the pool, and every Throwable but
- * the Throwing Daggers (data/throwables.json order; docs/plans/throwables.md, Stage 5). A Weapon's, Relic's, Consumable's or Throwable's Grade is then `rollGrade` for `source` (a Consumable's Grade sets how much it holds, docs/plans/potion-tiers.md). Names in `avoid` (the items already picked for this Player's set)
+ * they were), then a name, both by `runPick` on (Run seed, Floor, slot); every Weapon of the roster (file order) is in the pool, and every Throwable
+ * (`throwableNames`: the Throwing Knives, then data/throwables.json's order; docs/plans/throwables.md, Stage 5). A Weapon's, Relic's, Consumable's or Throwable's Grade is then `rollGrade` for `source` (a Consumable's Grade sets how much it holds, docs/plans/potion-tiers.md). Names in `avoid` (the items already picked for this Player's set)
  * are skipped while others remain. A kind with no names (no Relics, say) is never picked while another has some.
  */
 export function pickItemAt(tuning: TuningData, seed: number, floor: number, slot: number, avoid: readonly Dropped[], source: LootSource): Dropped {
@@ -91,7 +91,7 @@ export function pickItemAt(tuning: TuningData, seed: number, floor: number, slot
     ['consumable', Consumable, tuning.consumables.filter((c) => c.effect !== 'heal').map((c) => c.name)],
     ['consumable', Potion, tuning.consumables.filter((c) => c.effect === 'heal').map((c) => c.name)],
     ['weapon', Weapon, Object.keys(tuning.weapons)],
-    ['throwable', Throwable ?? 0, Object.keys(tuning.throwables ?? {})],
+    ['throwable', Throwable ?? 0, throwableNames(tuning)],
   ];
   const live = pools.filter(([, weight, names]) => weight > 0 && names.length > 0);
   // Every weighted kind empty: whichever kind has names, Weapons last (the roster is never empty).

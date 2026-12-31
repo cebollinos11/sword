@@ -134,7 +134,7 @@ describe('Death: the cut', () => {
     expect(blow).not.toHaveProperty('cut');
   });
 
-  it('a Throwing Dagger does not cut', () => {
+  it('a Throwing Knife does not cut', () => {
     let s = createInitialState(tuning, 1, [{ position: { x: 0, z: 0 }, facing: 0 }, { position: { x: 0, z: 5 }, facing: 0 }]);
     s = { ...s, fighters: s.fighters.map((f, i) => (i === 1 ? { ...f, hp: 1 } : f)) };
     const t = s.fighters[1]!;

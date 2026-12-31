@@ -13,7 +13,7 @@ export interface RunBuild {
   readonly name: string;
   /** The Weapon wielded, or null when it had none. */
   readonly weapon: Item | null;
-  /** The Throwable equipped (docs/plans/throwables.md, Stage 5); absent: the Throwing Daggers. */
+  /** The Throwable equipped (docs/plans/throwables.md, Stage 5); absent: none. */
   readonly throwable?: Item;
   readonly equipped: readonly Item[];
   readonly carried: readonly Item[];
@@ -51,8 +51,8 @@ export function runBuilds(match: MatchState, nameOf: (fighter: number) => string
     });
 }
 
-/** How many Throwing Daggers the Fighter starts a Duel with (`daggerCapacity` in the Simulation). The HUD shows this many pips. */
-export const daggerCapacity = (tuning: Pick<TuningData, 'dagger' | 'throwables'>, f: Pick<FighterState, 'mods' | 'throwable'> | undefined): number => (f ? fighterDaggerCapacity(tuning, f) : tuning.dagger.count);
+/** How many Throwables the Fighter starts a Duel with (`daggerCapacity` in the Simulation): none with an empty Throwable slot. The HUD shows this many pips. */
+export const daggerCapacity = (tuning: Pick<TuningData, 'dagger' | 'throwables'>, f: Pick<FighterState, 'mods' | 'throwable' | 'noThrowable'> | undefined): number => (f?.noThrowable ? 0 : f ? fighterDaggerCapacity(tuning, f) : tuning.dagger.count);
 
 /** The name of Fighter `fighter`'s Player: the Lobby's name for it (index = Player number), else "Player N". The same on every peer. */
 export function playerName(lineup: Lineup | null, names: readonly string[] | null | undefined, fighter: number): string {

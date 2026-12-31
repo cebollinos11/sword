@@ -37,7 +37,7 @@ const TRAVEL_EPSILON = 1e-4;
 export const routTicks = (tuning: TuningData): number => Math.max(1, secondsToTicks(tuning.battle.rout.seconds));
 
 /**
- * The Players' records with this Tick's kills counted: a Fighter that fell to a Hit, Kick, Throwing Dagger or Chain Knockdown (one the
+ * The Players' records with this Tick's kills counted: a Fighter that fell to a Hit, Kick, Throwing Knife or Chain Knockdown (one the
  * Player's blow started) of a Player's Fighter (one of the first `players` slots) on another Team is that Player's kill, while it plays (not once it has left);
  * so is a Soldier in the Crowd its Throwable killed (`SoldierHit.killed`; `soldierTeams` the Crowd's `team`).
  */

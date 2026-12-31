@@ -174,7 +174,7 @@ export interface WhirlwindTurnCue extends Placed {
 /**
  * Something wounded a Fighter. `strength` is 0..1, from the damage dealt. `by` is what landed: a blade's
  * cutting Head, a flail's spiked ball or a hammer's head (its Head), wood (a halberd's or hammer's haft behind the Head, or any of a
- * quarterstaff), any other shaft, a Kick (or a Punch), a Throwing Dagger, a Throwing Spear or a Fuma Shuriken.
+ * quarterstaff), any other shaft, a Kick (or a Punch), a Throwing Knife, a Throwing Spear or a Fuma Shuriken.
  */
 export interface HitCue extends Placed, Voiced {
   readonly sound: 'Hit';
@@ -1006,7 +1006,7 @@ const FUMA_SPIN_UP_SECONDS = 0.35;
 /** A body dragged on a hook's rope scrapes once every this many Ticks, each scrape running into the next. */
 export const DRAG_TICKS = 10;
 
-/** The look of what Fighter `f` winds up to Throw; undefined if it does not, or the Throwing Daggers. */
+/** The look of what Fighter `f` winds up to Throw; undefined if it does not, or the Throwing Knives. */
 function winding(f: FighterState, tuning: TuningData): ThrowableLook | undefined {
   const a = f.action;
   return !f.death && a.kind === 'Throw' && a.phase === 'Wind-up' && f.throwable !== undefined && f.throwable in tuning.throwables ? throwableTuning(tuning, f.throwable).look : undefined;

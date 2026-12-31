@@ -50,7 +50,7 @@ describe('a Weapon in hand', () => {
   const weaponsOf = (...weapons: Item[]): Inventory => ({ ...startingInventory('Arming Sword'), weapons, weapon: 0 });
   const dagger = tuning.dagger.count;
 
-  it('gives a Dagger its effects and a Throwing Dagger more; equipping the Arming Sword takes them away and gives Block Impact', () => {
+  it('gives a Dagger its effects and a Throwing Knife more; equipping the Arming Sword takes them away and gives Block Impact', () => {
     const f = fighter();
     expect(f.daggers).toBe(dagger);
     const inv = weaponsOf(gradeOneItem('Dagger'), gradeOneItem('Arming Sword'));
@@ -177,12 +177,12 @@ describe('placeItem', () => {
     expect(r.inventory.bag).toEqual([gradeOneItem('Whetstone'), null, gradeOneItem(POTION)]);
   });
 
-  it('swaps a Throwable into the Throwable slot, and takes it out back to the Throwing Daggers', () => {
+  it('swaps a Throwable into the Throwable slot, trading places with the Throwing Knives, and takes it out, leaving the slot empty', () => {
     const spear = Object.keys(tuning.throwables).find((n) => itemKind(tuning, n) === 'throwable')!;
     const inv: Inventory = { ...base, bag: [rare(spear)] };
     const on = place(inv, { from: { kind: 'bag', slot: 0 }, to: { kind: 'throwable', slot: 0 } })!.inventory;
     expect(on.throwable).toEqual(rare(spear));
-    expect(on.bag).toEqual([]);
+    expect(on.bag).toEqual([gradeOneItem('Throwing Knives')]);
     expect(place(on, { from: { kind: 'throwable', slot: 0 }, to: { kind: 'bag', slot: 2 } })!.inventory).not.toHaveProperty('throwable');
   });
 });
@@ -313,11 +313,11 @@ describe('combining two identical Items', () => {
     expect([one.daggers, daggerCapacity(tuning, one)]).toEqual([count + 1, count + 1]);
     const two = useCombine({ ...one, daggers: 0 }, { a: bag(1), b: slot }, tuning).fighter;
     expect([two.daggers, daggerCapacity(tuning, two)]).toEqual([1, count + 2]);
-    // Off and on again, spent or full: what is left stays, up to what the one in hand holds.
+    // Off and on again, spent or full: what is left stays, no more and no fewer.
     const off = (g: typeof f) => useInventory(g, { place: { from: slot, to: bag(0) } }, tuning).fighter;
     const on = (g: typeof f) => useInventory(g, { place: { from: bag(0), to: slot } }, tuning).fighter;
-    for (const left of [0, 1, count + 2]) expect(on(off({ ...two, daggers: left })).daggers, String(left)).toBe(Math.min(left, tuning.dagger.count));
-    expect(daggerCapacity(tuning, off(two))).toBe(tuning.dagger.count);
+    for (const left of [0, 1, count + 2]) expect(on(off({ ...two, daggers: left })).daggers, String(left)).toBe(left);
+    expect(off(two).noThrowable).toBe(true);
     // A failed combine loses the ammo with the Throwable.
     const again = { ...two, inventory: { ...two.inventory!, bag: [gradeOneItem('Throwing Spear')] } };
     const lost = useCombine(again, { a: bag(0), b: slot, missed: true }, tuning).fighter;

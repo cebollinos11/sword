@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { loadTuningData, throwableNames, throwableTuning, THROWING_DAGGERS, type ArenaGeometry } from '../tuning';
+import { loadTuningData, throwableNames, throwableTuning, THROWING_KNIVES, type ArenaGeometry } from '../tuning';
 import { createInitialState, daggerCapacity, hashState, IDLE_INTENT, step, throwTimings, withThrowable, type Intent, type Placement, type SimState } from './index';
 import type { SimEvent } from './events';
 
@@ -45,8 +45,8 @@ function throwAndWatch(s: SimState, others: (n: number) => Record<number, Partia
 const hits = (events: SimEvent[]) => events.filter((e): e is Extract<SimEvent, { type: 'DaggerHit' }> => e.type === 'DaggerHit');
 
 describe('Throwables in Tuning Data', () => {
-  it('lists the Throwing Daggers first, then the Spear, the Fuma, the hook, the cannon and the ace', () => {
-    expect(throwableNames(tuning)).toEqual([THROWING_DAGGERS, SPEAR, FUMA, 'Grappling Hook', 'Fireworks Cannon', 'Explosive Ace']);
+  it('lists the Throwing Knives first, then the Spear, the Fuma, the hook, the cannon and the ace', () => {
+    expect(throwableNames(tuning)).toEqual([THROWING_KNIVES, SPEAR, FUMA, 'Grappling Hook', 'Fireworks Cannon', 'Explosive Ace']);
     expect(throwableTuning(tuning)).toBe(tuning.dagger);
     expect(() => throwableTuning(tuning, 'Boomerang')).toThrow(/Unknown Throwable/);
   });
@@ -55,7 +55,7 @@ describe('Throwables in Tuning Data', () => {
     const s = createInitialState(tuning, 1);
     const f = s.fighters[0]!;
     expect(f.throwable).toBeUndefined();
-    expect(withThrowable(f, THROWING_DAGGERS, tuning)).toEqual(f);
+    expect(withThrowable(f, THROWING_KNIVES, tuning)).toEqual(f);
     const armed = withThrowable(f, SPEAR, tuning);
     expect(armed.throwable).toBe(SPEAR);
     expect(armed.daggers).toBe(spear.count);
@@ -189,7 +189,7 @@ describe('Fuma Shuriken', () => {
 
   it('a Spear or a dagger never bounces', () => {
     expect(spear.bounces).toBe(0);
-    expect(throwableTuning(tuning, THROWING_DAGGERS).bounces).toBe(0);
+    expect(throwableTuning(tuning, THROWING_KNIVES).bounces).toBe(0);
   });
 
   it('rewards no kill of a teammate', () => {

@@ -4,7 +4,7 @@
  * object, never state. A Floor's Battle Tuning carries this list as its `troops` (`delverBattle`), so a Floor's Crowd indexes its Troops in
  * it; the Battles' own `battle.troops` are never a Floor's. Which Prefabs a Floor fields is `floorPrefabs`.
  */
-import { eliteRelicSets, fieldedIn, quirkByName, STANDARD_SIZE, TROOP_RARITIES, troopRarity, type DelverTuning, type RelicEffects, type Size, type TroopTuning, type TuningData } from '../../tuning';
+import { eliteRelicSets, fieldedIn, quirkByName, STANDARD_SIZE, THROWING_KNIVES, TROOP_RARITIES, troopRarity, type DelverTuning, type RelicEffects, type Size, type TroopTuning, type TuningData } from '../../tuning';
 import type { DelverFloorTuning, DelverPrefab, DelverVariant } from '../../tuning/delver';
 import { runPick } from '../runPick';
 import { relicMods, relicOf } from '../inventory';
@@ -72,7 +72,8 @@ function build(delver: DelverTuning): FloorTroops {
       style: v.style,
       relics,
       ...(v.quirks ? { quirks: v.quirks } : {}),
-      ...(v.throwable ? { throwable: v.throwable } : {}),
+      // As on a Fighter: the Throwing Knives go unnamed, and carrying none is said.
+      ...(v.throwable === undefined ? { noThrowable: true as const } : v.throwable === THROWING_KNIVES ? {} : { throwable: v.throwable }),
       ...(v.special ? { special: v.special } : {}),
       hp: v.hp,
       damage: v.damage,
@@ -250,7 +251,7 @@ export interface ResolvedTroop {
   readonly quirks: readonly string[];
   /** The Relics it wears (its Variant's). */
   readonly relics: readonly string[];
-  /** The Throwable it carries (its Variant's; docs/plans/throwables.md, Stage 5), or null for the Throwing Daggers. */
+  /** The Throwable it carries (its Variant's; docs/plans/throwables.md, Stage 5), or null when it carries none. */
   readonly throwable: string | null;
   /** The Special its Weapon has in place of its kind's (its Variant's), or null for its kind's. */
   readonly special: string | null;
@@ -300,7 +301,7 @@ export function resolveTroop(tuning: Pick<TuningData, 'delver' | 'relics' | 'ai'
     style: troop.style ?? p.variants[variant]!.style,
     quirks: troop.quirks ?? [],
     relics: troop.relics ?? [],
-    throwable: troop.throwable ?? null,
+    throwable: troop.noThrowable ? null : (troop.throwable ?? THROWING_KNIVES),
     special: troop.special ?? null,
     mods: troopMods(tuning, troop),
     maxHp,

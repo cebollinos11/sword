@@ -7,7 +7,7 @@ import { floorThrowers, throwChecks, throwIssues, type ThrowCheck } from './thro
 const tuning = loadTuningData();
 const troops = floorTroops(tuning.delver).troops;
 
-/** Every Troop that throws something other than the Throwing Daggers, sorted: the hardest Variant of each Prefab, and the Bosses. */
+/** Every Troop that throws something other than the Throwing Knives, sorted: the hardest Variant of each Prefab, and the Bosses. */
 const THROWERS = ['Cutthroat (Skilled)', 'Duelist (Expert)', 'Fortune Teller (Expert)', 'Grand Duelist', 'Halberdier (Skilled)', 'Hamster (Expert)', 'Jester (Expert)', 'Pirate Queen (Expert)', 'Warden', 'Wraith Lord'];
 
 /** The throw check of every thrower Floor `floor` of `seed` fields. */
@@ -51,7 +51,7 @@ describe("the AI check's throw check (docs/plans/throwables.md, Stage 5)", () =>
     expect([...thrown.keys()].sort()).toEqual(THROWERS);
   }, 60_000);
 
-  it('a Troop of the Throwing Daggers is never checked, and a Common Prefab never throws (NoThrow)', () => {
+  it('a Troop of the Throwing Knives is never checked, and a Common Prefab never throws (NoThrow)', () => {
     const goblin = tuning.delver.troops.findIndex((p) => p.name === 'Goblin');
     for (const k of floorTroops(tuning.delver).plain[goblin]!) {
       expect(troops[k]!.throwable).toBeUndefined();

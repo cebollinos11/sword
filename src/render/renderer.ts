@@ -175,7 +175,7 @@ export class Renderer {
   }
 
   /**
-   * Called when a Blocked Throwing Dagger, flying off, lands at `point` on Arena `arena` (render-only, so its clatter comes from
+   * Called when a Blocked Throwing Knife, flying off, lands at `point` on Arena `arena` (render-only, so its clatter comes from
    * here, not the Simulation's events).
    */
   set onDaggerClatter(play: ((point: Vec3, look: DrawnLook, arena: string) => void) | null) {

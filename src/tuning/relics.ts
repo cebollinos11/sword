@@ -79,7 +79,7 @@ export interface RelicTuning {
 /** How each addition is read, for the errors. */
 const ADDITION_RULES: Readonly<Record<(typeof RELIC_ADDITIONS)[number], string>> = {
   maxHp: 'a share of max HP above 0 (0.2 is +20%)',
-  daggers: 'a whole number of Throwing Daggers, at least 1',
+  daggers: 'a whole number of Throwing Knives, at least 1',
   healOnKill: 'a whole number of HP, at least 1',
   poise: 'a whole number of Hits its armour soaks before it Staggers, at least 1',
 };

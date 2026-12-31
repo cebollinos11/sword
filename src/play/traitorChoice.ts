@@ -36,7 +36,8 @@ export function traitorCards(match: MatchState, me: number, tuning: TuningData):
   const cards: TroopCard[] = prefabs.slice(0, 9).map((p, i) => {
     const prefab = floor.delver.troops[p]!;
     const s = picks[p] ?? -1;
-    const stats = s >= 0 && crowd ? { throwable: throwableLook(floor, troopOf(floor.battle, crowd, s).throwable), maxHp: crowd.maxHp?.[s] ?? troopOf(floor.battle, crowd, s).hp } : {};
+    const soldier = s >= 0 && crowd ? troopOf(floor.battle, crowd, s) : null;
+    const stats = soldier ? { ...(soldier.noThrowable ? {} : { throwable: throwableLook(floor, soldier.throwable) }), maxHp: crowd!.maxHp?.[s] ?? soldier.hp } : {};
     return { key: String(i + 1), troop: p, name: prefab.name, left: counts[p] ?? 0, chosen: chosen === p, ...stats };
   });
   cards.push({ key: '0', troop: -1, name: 'Any', left: counts.reduce((a, b) => a + b, 0), chosen: chosen < 0 || !cards.some((c) => c.chosen) });

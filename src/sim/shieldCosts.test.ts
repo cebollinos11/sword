@@ -102,7 +102,7 @@ describe('Shield: no Chamber', () => {
 });
 
 describe('Shield: no Throw while drawn', () => {
-  it('a shield-bearer starts a Duel with its Throwing Daggers, as anyone', () => {
+  it('a shield-bearer starts a Duel with its Throwing Knives, as anyone', () => {
     expect(me(fresh(SHIELD)).daggers).toBe(tuning.dagger.count);
     expect(me(fresh(SWORD)).daggers).toBe(tuning.dagger.count);
   });

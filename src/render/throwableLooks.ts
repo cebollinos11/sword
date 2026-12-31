@@ -49,7 +49,7 @@ interface ThrowableModel {
   readonly fittings: THREE.BufferGeometry;
 }
 
-/** The Throwing Dagger: a flat leaf of a blade, broadest near its shoulders, on a bound handle with an iron end; its tip at z = DAGGER_BLADE, the origin where they meet. */
+/** The Throwing Knife: a flat leaf of a blade, broadest near its shoulders, on a bound handle with an iron end; its tip at z = DAGGER_BLADE, the origin where they meet. */
 function daggerModel(): ThrowableModel {
   return {
     steel: pointingForward(blade([[-0.005, -0.016, 0.016, 0.022], [0.045, -0.034, 0.034, 0.022], [0.12, -0.028, 0.028, 0.021], [DAGGER_BLADE, 0, 0, 0]], 'double')),

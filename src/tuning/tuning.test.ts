@@ -294,7 +294,7 @@ describe('Tuning Data', () => {
     const t = loadTuningData();
     const card = t.projectiles['Playing Card']!;
     expect(card).toMatchObject({ damage: 20, homingCone: 12, homingRange: 12, homingTurn: 60, onHit: 'slow', slow: { factor: 0.6, ticks: 90 }, perVictim: 1, look: 'card' });
-    expect(throwableNames(t)).toEqual(['Throwing Daggers', 'Throwing Spear', 'Fuma Shuriken', 'Grappling Hook', 'Fireworks Cannon', 'Explosive Ace']);
+    expect(throwableNames(t)).toEqual(['Throwing Knives', 'Throwing Spear', 'Fuma Shuriken', 'Grappling Hook', 'Fireworks Cannon', 'Explosive Ace']);
     const raw = (projectiles: object) => ({ ...t, weapons: Object.values(t.weapons), motions: Object.values(t.motions), motionOverrides: {}, projectiles });
     const crescent = t.projectiles.Crescent!;
     const bad = (more: object) => () => parseTuningData(raw({ Crescent: crescent, 'Playing Card': { ...card, ...more } }));

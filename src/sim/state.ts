@@ -208,7 +208,7 @@ export interface WhirlwindAction {
 }
 
 /**
- * A Throw: the off (left) hand takes a Throwing Dagger by its point, draws it back behind the head and throws it, driven by the Throw Motion's
+ * A Throw: the off (left) hand takes a Throwing Knife by its point, draws it back behind the head and throws it, driven by the Throw Motion's
  * `windUpEnd` / `releaseEnd` markers like an Attack. Like an Attack's, its Wind-up holds at its held pose while throw is held (up to
  * `dagger.maxHoldTicks`). The dagger leaves the hand on the first Tick of Release. The Fighter can still walk, turn and crouch, but not Attack,
  * Block, Kick, Feint or cancel. A Throwable on a rope (a `tether`: the Grappling Hook) keeps it in its Release for as long as the rope is out (`src/sim/hook.ts`).
@@ -409,7 +409,7 @@ export interface Slide {
 /** The Slow a dagger Hit leaves: walking and air steering run at `dagger.slowFactor` (or its own `factor`) for these many more Ticks (never stored as zero). */
 export interface Slow {
   readonly ticks: number;
-  /** The share of its speed the Fighter keeps, for a projectile with a Slow of its own (`ProjectileTuning.slow`). Absent for a Throwing Dagger's, so it hashes as it always did. */
+  /** The share of its speed the Fighter keeps, for a projectile with a Slow of its own (`ProjectileTuning.slow`). Absent for a Throwing Knife's, so it hashes as it always did. */
   readonly factor?: number;
 }
 
@@ -474,7 +474,7 @@ export interface FighterState {
   /** Its max HP: `fighter.maxHp`, or in a Gauntlet Run an enemy's scaled one (docs/plans/gauntlet.md). HP never rises above it. */
   readonly maxHp: number;
   /**
-   * Its equipped Relics folded into one record (`foldMods`): every Hit, Throwing Dagger, Kick, Block Impact, heal and its max HP read the
+   * Its equipped Relics folded into one record (`foldMods`): every Hit, Throwing Knife, Kick, Block Impact, heal and its max HP read the
    * Fighter's own. Absent while they are `NO_MODS` (see `modsOf`), set only by `setMods`, at a Hall's start or on an equip.
    */
   readonly mods?: StoredMods;
@@ -519,10 +519,16 @@ export interface FighterState {
   /** The kicking (right) leg this Tick, solved from the Skeleton. Last Tick's leg bounds the Kick's sweep, as last Tick's blade bounds the Blade Sweep. */
   readonly kickLeg: KickLeg;
   /**
-   * The Throwable it carries (Tuning Data `throwables`, docs/plans/throwables.md): absent for the Throwing Daggers, every Fighter's unless
+   * The Throwable it carries (Tuning Data `throwables`, docs/plans/throwables.md): absent for the Throwing Knives, every Fighter's unless
    * it is given another, so a Fighter with daggers hashes as it always did. Fixed for the Match, or in a Run changed by an equip.
    */
   readonly throwable?: string;
+  /**
+   * Present on a Fighter whose Throwable slot is empty: it carries no Throwable at all, so it cannot Throw (`canThrow`) and a kill gives it none back.
+   * Its `throwable` is then absent, and its `daggers` and `throwKills` wait, unseen, for the next one it equips (so emptying the slot is never a refill).
+   * Absent on every other Fighter, so its state hashes as it always did.
+   */
+  readonly noThrowable?: true;
   /**
    * The Special its Weapon has in place of its kind's (docs/plans/specials.md, "A Weapon's own Special"): its wielded Item's (`Item.special`), or its
    * Troop's. Absent when it is its kind's, so a Fighter with an ordinary Weapon hashes as it always did. Read through `specialOf`.
@@ -711,7 +717,7 @@ export interface BlockImpact {
 
 /** A thrown Throwable in flight (ADR 0008; any kind, docs/plans/throwables.md). Ordered in `SimState.daggers` by when it was thrown. */
 export interface DaggerState {
-  /** Its kind (Tuning Data `throwables`, or `projectiles` for what is never carried): absent for a Throwing Dagger, so a dagger hashes as it always did. */
+  /** Its kind (Tuning Data `throwables`, or `projectiles` for what is never carried): absent for a Throwing Knife, so a dagger hashes as it always did. */
   readonly kind?: string;
   /** A charged hook's (`tether.chargeSeconds`): no Block stops it. Absent for all else. */
   readonly unblockable?: true;
@@ -857,7 +863,7 @@ export interface SimState {
   readonly arena: string;
   readonly rng: RngState;
   readonly fighters: readonly FighterState[];
-  /** Throwing Daggers in flight, in the order they were thrown. */
+  /** Throwing Knives in flight, in the order they were thrown. */
   readonly daggers: readonly DaggerState[];
   /** What has stuck and will explode (`src/sim/lodged.ts`), in the order it did. Absent while there is none, so every other state hashes as it always did. */
   readonly lodged?: readonly LodgedState[];

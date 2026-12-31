@@ -41,7 +41,7 @@ export interface Sighting {
   readonly sheathed: boolean;
   /** It has no Weapon at all (`weaponless`): its hands and its slots are empty for anyone to see. Absent when it has one. */
   readonly noWeapon?: true;
-  /** The Throwable it carries (anyone can see a Spear or a Fuma on it), when it is not the Throwing Daggers. */
+  /** The Throwable it carries (anyone can see a Spear or a Fuma on it), when it is not the Throwing Knives. */
   readonly throwable?: string;
   /** The Special it has switched on (a Primed Blade, or an effect running), by name, as its glow shows anyone; `fading` in an effect's last second, which flickers. Absent without one. */
   readonly special?: { readonly name: string; readonly fading?: true };

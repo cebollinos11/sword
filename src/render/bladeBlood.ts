@@ -58,7 +58,7 @@ export function alongBlade(blade: BladeTransform, point: Vec3): number {
 
 /**
  * The blood one Tick's events lay on Weapons, in event order: a Hit that does damage with the Weapon's Head bloodies the
- * attacker's Weapon where it connected. A shaft Hit (behind the Head) leaves the striking parts clean, as does a Throwing Dagger.
+ * attacker's Weapon where it connected. A shaft Hit (behind the Head) leaves the striking parts clean, as does a Throwing Knife.
  */
 export function bladeSplashes(duel: Pick<SimState, 'events' | 'fighters'>, tuning: TuningData): BladeSplash[] {
   const out: BladeSplash[] = [];

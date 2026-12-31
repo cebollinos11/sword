@@ -9,7 +9,7 @@ export type LocalButton = 'attack' | 'block' | 'jump' | 'crouch' | 'kick' | 'thr
 /** The key that Jumps. */
 const JUMP_KEY = 'Space';
 
-/** The key that throws a Throwing Dagger. */
+/** The key that throws a Throwing Knife. */
 const THROW_KEY = 'KeyE';
 
 /** The key that Kicks. */

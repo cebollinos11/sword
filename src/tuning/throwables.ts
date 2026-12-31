@@ -1,5 +1,5 @@
 /**
- * Throwables (docs/plans/throwables.md): the kind of thrown weapon a Fighter carries. Throwing Daggers are the default and live in
+ * Throwables (docs/plans/throwables.md): the kind of thrown weapon a Fighter carries. Throwing Knives are the default and live in
  * data/dagger.json (`dagger`, with the Throw's own settings: the hold, the walk, the Slow); every other kind lives in
  * data/throwables.json (`throwables`, keyed by name). Each kind flies and strikes by its own rules: what a Hit does (`onHit`),
  * whether only a shield Blocks it (`shieldOnly`), whether it cuts on through the Fighters it hits (`pierces`) and whether it
@@ -8,8 +8,8 @@
  */
 import { finiteNumber, nonEmptyString, nonNegativeNumber, positiveNumber, record, TuningDataError } from './validate';
 
-/** The default Throwable, every Fighter's unless it is given another: the Throwing Daggers (data/dagger.json). */
-export const THROWING_DAGGERS = 'Throwing Daggers';
+/** The default Throwable, every Fighter's unless it is given another: the Throwing Knives (data/dagger.json). */
+export const THROWING_KNIVES = 'Throwing Knives';
 
 /** What a Throwable's Hit does beside its damage. */
 export const THROWABLE_ON_HIT = ['slow', 'knockdown', 'stagger', 'hook'] as const;
@@ -121,7 +121,7 @@ export interface ProjectileTuning {
   readonly bounces: number;
   /** How it is drawn, in the hand and in flight, and how it sounds. */
   readonly look: ProjectileLook;
-  /** `onHit` slow: the Slow of its own it leaves, the share of its speed its victim keeps (0 to 1) and for how many Ticks. Absent: the Throwing Daggers'. */
+  /** `onHit` slow: the Slow of its own it leaves, the share of its speed its victim keeps (0 to 1) and for how many Ticks. Absent: the Throwing Knives'. */
   readonly slow?: { readonly factor: number; readonly ticks: number };
   /** Thrown several at once: how many of one throw one Fighter may be Hit by, or Block. The rest that reach it stop at its body and do nothing. Absent: every one. */
   readonly perVictim?: number;
@@ -146,7 +146,7 @@ export interface ThrowableTuning extends ProjectileTuning {
   readonly kickback?: KickbackTuning;
 }
 
-/** The Throwing Daggers' fixed rules (data/dagger.json holds only their numbers). */
+/** The Throwing Knives' fixed rules (data/dagger.json holds only their numbers). */
 export const DAGGER_RULES = {
   motion: 'Throw',
   onHit: 'slow',
@@ -296,10 +296,10 @@ export function parseProjectiles(raw: unknown, throwables: readonly string[]): R
   );
 }
 
-/** data/throwables.json: every Throwable but the Throwing Daggers, keyed by name, in file order. Absent: none. */
+/** data/throwables.json: every Throwable but the Throwing Knives, keyed by name, in file order. Absent: none. */
 export function parseThrowables(raw: unknown, motions: readonly string[]): Readonly<Record<string, ThrowableTuning>> {
   if (raw === undefined) return {};
   const all = record(raw, 'throwables');
-  if (THROWING_DAGGERS in all) throw new TuningDataError(`throwables: "${THROWING_DAGGERS}" live in data/dagger.json`);
+  if (THROWING_KNIVES in all) throw new TuningDataError(`throwables: "${THROWING_KNIVES}" live in data/dagger.json`);
   return Object.fromEntries(Object.entries(all).map(([name, t]) => [name, parseThrowable(t, `throwables.${name}`, motions)]));
 }

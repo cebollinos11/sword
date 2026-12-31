@@ -52,11 +52,13 @@ describe('Lineup: a Delver Troop on an AI slot (docs/plans/enemy-behaviours.md, 
     const options = lineupMatch(tuning, vsTroop(), ['Longsword'], { bestOf: 1 });
     expect(options.weapons).toEqual(['Longsword', 'Sledge Hammer']);
     expect(options.sizes).toEqual([undefined, t.size]);
-    expect(options.troops).toEqual([null, { body: 'uruk', maxHp: t.maxHp, mods: t.mods }]);
+    expect(options.troops).toEqual([null, { body: 'uruk', maxHp: t.maxHp, mods: t.mods, noThrowable: true }]);
     const match = createMatch(tuning, options);
     // Stored without the pace Mods at 1 (`storedMods`).
     expect(match.duel.fighters[1]).toMatchObject({ weapon: 'Sledge Hammer', hp: t.maxHp, maxHp: t.maxHp, size: t.size, mods: storedMods(t.mods) });
     expect(match.config.troops![1]!.body).toBe('uruk');
+    // A Troop that never throws has nothing to throw.
+    expect(match.duel.fighters.map((f) => f.noThrowable)).toEqual([undefined, true]);
   });
 
   it('gives a Lineup without a Troop the options it always had (no `troops`)', () => {
@@ -144,9 +146,9 @@ describe("Lineup: each Fighter's Throwable (docs/plans/throwables.md, Stage 3)",
     expect(lineupMatch(tuning, armed(undefined, SPEAR), ['Longsword'], { bestOf: 1 }).throwables).toEqual([null, SPEAR]);
   });
 
-  it('gives the options it always did when everyone carries Throwing Daggers', () => {
+  it('gives the options it always did when everyone carries Throwing Knives', () => {
     expect('throwables' in lineupMatch(tuning, armed(), ['Longsword'], { bestOf: 1 })).toBe(false);
-    expect('throwables' in lineupMatch(tuning, armed('Throwing Daggers'), ['Longsword'], { bestOf: 1 })).toBe(false);
+    expect('throwables' in lineupMatch(tuning, armed('Throwing Knives'), ['Longsword'], { bestOf: 1 })).toBe(false);
   });
 
   it("gives a Troop's slot its Troop's Throwable, whatever the slot picks (Stage 5), and refuses an unknown Throwable", () => {

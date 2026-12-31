@@ -299,7 +299,7 @@ export function hudBarFighters(match: MatchState, me: number, tagged = false): n
 
 const css = (colour: number): string => `#${colour.toString(16).padStart(6, '0')}`;
 
-/** The look of a Throwable of `kind` (absent: Throwing Daggers); an unknown kind is drawn as a dagger. */
+/** The look of a Throwable of `kind` (absent: Throwing Knives); an unknown kind is drawn as a dagger. */
 export function throwableLook(tuning: Pick<TuningData, 'dagger' | 'throwables'>, kind: string | undefined): ThrowableLook {
   return kind === undefined || !(kind in tuning.throwables) ? 'dagger' : throwableTuning(tuning, kind).look;
 }
@@ -677,7 +677,7 @@ export class Hud {
     // Who is Benched changes the bars and labels.
     const benched = match.duel.fighters.map((f) => Boolean(f.benched));
     const kind = throwableLook(this.matchTuning ?? this.tuning, match.duel.fighters[me]?.throwable);
-    const dots = killDots(this.matchTuning ?? this.tuning, match.duel.fighters[me]?.throwable, Boolean(match.delver));
+    const dots = match.duel.fighters[me]?.noThrowable ? 0 : killDots(this.matchTuning ?? this.tuning, match.duel.fighters[me]?.throwable, Boolean(match.delver));
     const tagged = Boolean(view.tagged);
     const key = JSON.stringify([teams, me, view.lineup, view.names, benched, tagged, match.delver?.away, daggerCapacity(this.matchTuning ?? this.tuning, match.duel.fighters[me]), kind, dots, poiseGauge(match.duel.fighters[me], 0, this.matchTuning ?? this.tuning)?.max ?? 0]);
     if (key !== this.built) this.build(match, me, myTeam, view.lineup, view.names, key, tagged);
@@ -978,7 +978,7 @@ export class Hud {
       if (fighter === me) {
         const mine = match.duel.fighters[me];
         const t = this.matchTuning ?? this.tuning;
-        box.append(this.buildDaggers(daggerCapacity(t, mine), throwableLook(t, mine?.throwable), killDots(t, mine?.throwable, Boolean(match.delver))));
+        box.append(this.buildDaggers(daggerCapacity(t, mine), throwableLook(t, mine?.throwable), mine?.noThrowable ? 0 : killDots(t, mine?.throwable, Boolean(match.delver))));
         const poise = poiseGauge(mine, 0, t);
         if (poise) box.append(this.buildPoise(poise.max));
         if (match.config.format === 'Battle') {

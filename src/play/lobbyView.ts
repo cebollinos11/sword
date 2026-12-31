@@ -9,7 +9,7 @@
  * (the host edits Seats and settings, everyone their own Weapon and Seat).
  */
 import { ARENA_SEED_RANGE, MATCH_FORMATS, MAX_TEAM_SIZE, OPEN_FIELD, duelRooms, parseGeneratedName, parseRoomArena, roomArenaName, TICK_RATE } from '../sim';
-import { armySizeCap, battleMapPicked, DEFAULT_STYLE, RANDOM_PICK, standardArmySize, startingTickets, storedSize, throwableNames, throwableTuning, THROWING_DAGGERS, type BattleKnobs, type BattleMapLobby, type Size, type TuningData } from '../tuning';
+import { armySizeCap, battleMapPicked, DEFAULT_STYLE, RANDOM_PICK, standardArmySize, startingTickets, storedSize, throwableNames, throwableTuning, THROWING_KNIVES, type BattleKnobs, type BattleMapLobby, type Size, type TuningData } from '../tuning';
 import { duelTroopTier, resolveTroop, troopLabel, type ResolvedTroop, type TroopRef } from '../sim/delver';
 import { teamColour } from '../render/fighterView';
 import { BODY_LABELS, type BodyModelName } from '../render/bodyModel';
@@ -529,7 +529,7 @@ export function troopLine(tuning: TuningData, ref: TroopRef): string {
   }
   const hp = `${Math.round(t.maxHp)} HP ${t.troop.boss ? '(Boss)' : `(Floor tier ${t.tier})`}`;
   const relics = t.relics.length > 0 ? t.relics.join(', ') : 'no Relics';
-  // Its Throwable when not the Throwing Daggers (docs/plans/throwables.md, Stage 5).
+  // Its Throwable when not the Throwing Knives (docs/plans/throwables.md, Stage 5).
   return `${t.body} · ${t.unarmed ? 'Unarmed' : t.weapon}${t.special ? ` (${t.special})` : ''}${t.throwable ? ` · ${t.throwable}` : ''} · ${hp} · ${t.difficulty} ${t.style}${quirksTag(t.quirks)} · ${relics}`;
 }
 
@@ -569,16 +569,16 @@ function weaponSelect(ctx: LobbyViewContext, at: SeatRef, seat: Extract<Seat, { 
 /** Whether the Lobby's Format picks each Fighter's Throwable here: Duels only (a Run's are its Inventory's; a Battle's Soldiers never throw). */
 const picksThrowables = (state: LobbyState): boolean => !isGauntlet(state) && !isBattle(state);
 
-/** " · <Throwable>" after a Weapon, for one other than the Throwing Daggers in Duels; nothing otherwise. */
+/** " · <Throwable>" after a Weapon, for one other than the Throwing Knives in Duels; nothing otherwise. */
 const throwableTag = (state: LobbyState, throwable: string | undefined): string => (throwable !== undefined && picksThrowables(state) ? ` · ${throwable}` : '');
 
-/** Host: an AI Seat's Throwable (docs/plans/throwables.md, Stage 3), the Throwing Daggers first. */
+/** Host: an AI Seat's Throwable (docs/plans/throwables.md, Stage 3), the Throwing Knives first. */
 function throwableSelect(ctx: LobbyViewContext, at: SeatRef, seat: Extract<Seat, { kind: 'AI' }>): HTMLSelectElement {
   const kinds = throwableNames(ctx.tuning).map((t) => [t, t] as const);
-  return select('AI Throwable', kinds, seat.throwable ?? THROWING_DAGGERS, (t) =>
+  return select('AI Throwable', kinds, seat.throwable ?? THROWING_KNIVES, (t) =>
     ctx.lobby.edit((s) => {
       const { throwable: _old, ...rest } = seat;
-      return setSeat(s, at, t === THROWING_DAGGERS ? rest : { ...rest, throwable: t });
+      return setSeat(s, at, t === THROWING_KNIVES ? rest : { ...rest, throwable: t });
     }),
   );
 }
@@ -1061,7 +1061,7 @@ function armsBlock(ctx: LobbyViewContext, state: LobbyState, mine: Member): HTML
 
 /** Your Throwable (docs/plans/throwables.md, Stage 3): one button per kind, its icon and name, and what it does under them. Duels only. */
 function throwablePicker(ctx: LobbyViewContext, mine: Member): HTMLElement {
-  const picked = mine.throwable ?? THROWING_DAGGERS;
+  const picked = mine.throwable ?? THROWING_KNIVES;
   const row = h('div', 'lb-throwables');
   row.setAttribute('aria-label', 'Your Throwable');
   for (const name of throwableNames(ctx.tuning)) {
@@ -1070,7 +1070,7 @@ function throwablePicker(ctx: LobbyViewContext, mine: Member): HTMLElement {
     b.querySelector('.lb-throwable-icon')!.innerHTML = throwableIcon(t.look);
     b.title = `${name}: ${t.count} a Duel`;
     b.setAttribute('aria-pressed', String(name === picked));
-    b.addEventListener('click', () => ctx.lobby.setMine({ throwable: name === THROWING_DAGGERS ? undefined : name }));
+    b.addEventListener('click', () => ctx.lobby.setMine({ throwable: name === THROWING_KNIVES ? undefined : name }));
     row.append(b);
   }
   return h('div', 'lb-throwable-pick', null, row, h('p', 'lb-throwable-line', throwableLine(ctx.tuning, picked)));

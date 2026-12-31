@@ -409,7 +409,7 @@ function weaponNames(x: unknown, path: string): { weapons?: string[] } {
   return { weapons: [...v.arrayOf(x, path, (w, p) => v.string(w, p))] };
 }
 
-/** Optional Throwables of a Duel (docs/plans/throwables.md, Stage 3): one per Fighter, a Throwable name or null for the Throwing Daggers. */
+/** Optional Throwables of a Duel (docs/plans/throwables.md, Stage 3): one per Fighter, a Throwable name or null for the Throwing Knives. */
 function throwableList(x: unknown, path: string): { throwables?: (string | null)[] } {
   if (x === undefined) return {};
   return { throwables: [...v.arrayOf(x, path, (t, p) => v.nullable(t, p, (n, q) => v.string(n, q)))] };

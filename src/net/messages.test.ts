@@ -207,7 +207,7 @@ describe('Peer message validation', () => {
   });
 
   it('carries both ends of a hook\'s rope through a resync, and refuses half a rope or a malformed one', () => {
-    let m = createMatch(tuning, { bestOf: 3, distance: 9, seed: 3, arena: 'circle', throwables: ['Grappling Hook', 'Throwing Daggers'] });
+    let m = createMatch(tuning, { bestOf: 3, distance: 9, seed: 3, arena: 'circle', throwables: ['Grappling Hook', 'Throwing Knives'] });
     const until = (kept: (m: MatchState) => boolean): MatchState => {
       for (let n = 0; n < 200 && !kept(m); n++) m = stepMatch(m, [{ ...IDLE_INTENT, throw: true }, IDLE_INTENT], tuning);
       expect(kept(m)).toBe(true);
@@ -1018,8 +1018,8 @@ describe('Peer message validation: a Gauntlet Run (docs/plans/delver.md)', () =>
     for (const g of [0, 1000, 2.5, -1, '3', null]) expect(parseNetMessage(resync(withGrade(g), ai)), String(g)).toBeNull();
   });
 
-  it('accepts an Intent that wields, places, uses a Consumable, buys an Upgrade, combines or chooses a Troop, refuses malformed ones, and the protocol is 105', () => {
-    expect(PROTOCOL_VERSION).toBe(110);
+  it('accepts an Intent that wields, places, uses a Consumable, buys an Upgrade, combines or chooses a Troop, refuses malformed ones, and the protocol is 111', () => {
+    expect(PROTOCOL_VERSION).toBe(111);
     const bag = { kind: 'bag', slot: 0 };
     for (const extra of [{ wield: 1 }, { wield: 0 }, { wield: 1, wieldFor: 2 }, { buy: 0, buyFor: 2 }, { use: { ...bag, of: 2 } }, { place: { from: { ...bag, of: 2 }, to: bag } }, { place: { from: bag, to: { ...bag, of: 4 } } }, { place: { from: bag, to: { kind: 'relic', slot: 2 } } }, { place: { from: { kind: 'weapon', slot: 1 }, to: 'drop' } }, { place: { from: bag, to: 'destroy' } }, { place: { from: { kind: 'throwable', slot: 0 }, to: { kind: 'belt', slot: 1 } } }, { troop: 2 }, { troop: -1 }, { soldier: 7 }, { soldier: -1 }, { use: { kind: 'belt', slot: 1 } }, { use: bag }, { buy: 0 }, { buy: 6 }, { combine: { a: bag, b: { kind: 'relic', slot: 1 } } }, { combine: { a: bag, b: { kind: 'relic', slot: 1 }, missed: true } }, { combine: { a: bag, b: { kind: 'weapon', slot: 0 }, special: 'b' } }, { wield: 0, place: { from: bag, to: bag }, use: { kind: 'belt', slot: 0 } }]) {
       const m = intents([{ ...IDLE_INTENT, ...extra }]);
@@ -1361,5 +1361,18 @@ describe("Peer message validation: a Duel's Throwables (docs/plans/throwables.md
 describe("Peer message validation: a hello's Match options never name Throwables", () => {
   it('refuses throwables in hello.match (the Lineup carries them)', () => {
     expect(parseNetMessage({ type: 'hello', protocol: 1, tuningHash: 'abcd1234', match: { bestOf: 3, throwables: ['Throwing Spear', null] } })).toBeNull();
+  });
+
+  it('a resync carries a Troop with no Throwable and its Fighter, and refuses either marked with anything but true, or with a Throwable too', () => {
+    const troop = { body: 'goblin', maxHp: 70, noThrowable: true as const };
+    const good = JSON.parse(JSON.stringify(createMatch(tuning, { bestOf: 3, distance: 1.3, seed: 3, troops: [null, troop] }))) as MatchState;
+    expect(good.duel.fighters.map((f) => f.noThrowable)).toEqual([undefined, true]);
+    expect(parseNetMessage(resync(good))).toEqual(resync(good));
+    const marked = (over: object) => ({ ...good, duel: { ...good.duel, fighters: good.duel.fighters.map((f, i) => (i === 1 ? { ...f, ...over } : f)) } }) as unknown as MatchState;
+    for (const bad of [false, 1, null]) {
+      expect(parseNetMessage(resync({ ...good, config: { ...good.config, troops: [null, { ...troop, noThrowable: bad }] } } as unknown as MatchState))).toBeNull();
+      expect(parseNetMessage(resync(marked({ noThrowable: bad })))).toBeNull();
+    }
+    expect(parseNetMessage(resync(marked({ throwable: 'Throwing Spear' })))).toBeNull();
   });
 });

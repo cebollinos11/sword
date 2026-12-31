@@ -351,8 +351,8 @@ describe("a Duel's Throwables (docs/plans/throwables.md, Stage 3)", () => {
   const SPEAR = 'Throwing Spear';
   const FUMA = 'Fuma Shuriken';
 
-  it('leaves a Match of Throwing Daggers as it always was', () => {
-    for (const throwables of [undefined, [], [null, null], ['Throwing Daggers', undefined]]) {
+  it('leaves a Match of Throwing Knives as it always was', () => {
+    for (const throwables of [undefined, [], [null, null], ['Throwing Knives', undefined]]) {
       const m = createMatch(tuning, { bestOf: 3, throwables });
       expect('throwables' in m.config).toBe(false);
       expect(hashValue(m)).toBe(hashValue(createMatch(tuning, { bestOf: 3 })));

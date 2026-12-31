@@ -12,7 +12,7 @@
  * A Skirmish uses the same host Lobby offline, with no guests.
  */
 import type { Size, TuningData } from '../tuning';
-import { quirkByName, RANDOM_PICK, storedSize, THROWING_DAGGERS, tuningDataHash } from '../tuning';
+import { quirkByName, RANDOM_PICK, storedSize, THROWING_KNIVES, tuningDataHash } from '../tuning';
 import { isArenaName } from '../sim';
 import { resolveTroop, type TroopRef } from '../sim/delver';
 import { PROTOCOL_VERSION, splitTransport, type Channels, type Transport } from '../net';
@@ -274,7 +274,7 @@ export class GuestLobby extends Base implements Lobby {
   status: LobbyStatus = 'Joining';
   private readonly channels: Channels;
   private readonly tuningHash: string;
-  /** `throwable` always present (undefined: the Throwing Daggers), so laying it over the host's state takes it back to the daggers too. */
+  /** `throwable` always present (undefined: the Throwing Knives), so laying it over the host's state takes it back to the daggers too. */
   private mine: { name: string; weapon: string; body: string; size?: Size; throwable: string | undefined; ready: boolean };
   private seq = 0;
   private acked = -1;
@@ -407,9 +407,9 @@ export class GuestLobby extends Base implements Lobby {
   }
 }
 
-/** Whether Tuning Data has Throwable `name` (absent: the Throwing Daggers, which it always has). */
+/** Whether Tuning Data has Throwable `name` (absent: the Throwing Knives, which it always has). */
 function knownThrowable(tuning: TuningData, name: string | undefined): boolean {
-  return name === undefined || name === THROWING_DAGGERS || tuning.throwables[name] !== undefined;
+  return name === undefined || name === THROWING_KNIVES || tuning.throwables[name] !== undefined;
 }
 
 /** Whether Tuning Data has the Troop `ref` names (`resolveTroop` does not throw). */

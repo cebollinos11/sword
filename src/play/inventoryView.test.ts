@@ -6,6 +6,7 @@ import { flatFloors } from '../sim/delver/flat.testdata';
 import { loadTuningData, type TuningData } from '../tuning';
 import { characterSheet, characterSheetKey } from './characterSheet';
 import { itemName, relicCount, relicWords } from './loot';
+import { daggerCapacity } from './runBuilds';
 import { placeRefusal, stageRefusal, arrowWords, buyRefusalWords, canPlace, canStageCombine, combineLock, combineNote, combineOutcome, delverContextOf, inventoryLock, inventoryView, inventoryViewKey, itemInfo, itemLabel, itemSpecial, pickupInfoLines, TRAIT_LINE, upgradesView, upgradesViewKey, type DelverContext, type ItemView } from './inventoryView';
 
 const tuning = loadTuningData();
@@ -73,8 +74,8 @@ describe('the inventory view', () => {
     expect(v.stats.slice(0, 6).map(({ label, value }) => ({ label, value }))).toEqual([
       { label: 'Damage', value: String(Number((base * 1.1).toFixed(1))) },
       { label: 'Max HP', value: String(Math.round(tuning.fighter.maxHp)) },
-      { label: 'Throwing Daggers damage', value: String(tuning.dagger.damage) },
-      { label: 'Daggers', value: `${tuning.dagger.count} / ${tuning.dagger.count}` },
+      { label: 'Throwing Knives damage', value: String(tuning.dagger.damage) },
+      { label: 'Knives', value: `${tuning.dagger.count} / ${tuning.dagger.count}` },
       { label: 'Kick damage', value: String(tuning.kick.knockdownDamage) },
       { label: 'Damage taken', value: '×0.9' },
     ]);
@@ -639,13 +640,22 @@ describe('the Upgrades tab greys its Buys by the Simulation\'s rule (buyRefusal)
 describe('inventoryView: the Throwable slot (docs/plans/throwables.md, Stage 5)', () => {
   const SPEAR = 'Throwing Spear';
   const FUMA = 'Fuma Shuriken';
+  const KNIVES = 'Throwing Knives';
 
-  it('shows the Throwing Daggers faintly in the empty slot, with their count', () => {
-    const v = inventoryView(fighter(), tuning, EXPLORING)!;
+  it('shows an empty slot as empty, with no throwing numbers on the character sheet nor pips on the HUD', () => {
+    const empty = fighter({ throwable: undefined });
+    const v = inventoryView(empty, tuning, EXPLORING)!;
     expect(v.throwable.ref).toEqual({ kind: 'throwable', slot: 0 });
     expect(v.throwable.item).toBeNull();
-    expect(v.throwable.placeholder).toMatchObject({ name: 'Throwing Daggers' });
-    expect(characterSheet(fighter(), tuning).find((n) => n.label === 'Daggers')!.value).toBe(`${tuning.dagger.count} / ${tuning.dagger.count}`);
+    expect(characterSheet(empty, tuning).filter((n) => n.key === 'daggers' || n.key === 'daggerDamage')).toEqual([]);
+    expect(daggerCapacity(tuning, empty)).toBe(0);
+  });
+
+  it('shows the Throwing Knives equipped as any Item, with their count', () => {
+    const f = fighter({ throwable: gradeOneItem(KNIVES) });
+    expect(inventoryView(f, tuning, EXPLORING)!.throwable.item).toMatchObject({ name: KNIVES, kind: 'throwable' });
+    expect(itemInfo(tuning, 'throwable', KNIVES, 1)).toMatchObject({ kind: 'Throwable', damage: tuning.dagger.damage });
+    expect(characterSheet(f, tuning).find((n) => n.label === 'Knives')!.value).toBe(`${tuning.dagger.count} / ${tuning.dagger.count}`);
   });
 
   it('shows an equipped Spear with its Grade damage; a Fuma carried in the bag, which may be swapped in', () => {

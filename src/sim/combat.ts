@@ -391,7 +391,8 @@ export function rewardKill(out: FighterState[], killer: number, hpBefore: number
   if (hpBefore <= 0 || hpAfter > 0 || k.hp <= 0) return;
   const m = mods ?? modsOf(k);
   const hp = Math.min(k.maxHp, k.hp + m.healOnKill);
-  const full = k.daggers >= daggerCapacity(tuning, k);
+  // With an empty Throwable slot there is nothing to give back.
+  const full = k.noThrowable === true || k.daggers >= daggerCapacity(tuning, k);
   const need = delve ? throwableTuning(tuning, k.throwable).delveKills : 1;
   const kills = full ? (k.throwKills ?? 0) : (k.throwKills ?? 0) + 1;
   const back = kills >= need;
@@ -583,7 +584,7 @@ export function caughtInBlast(before: readonly FighterState[], out: FighterState
 }
 
 /**
- * The Slow a Hit of `kind` leaves on a Fighter that has `was` (absent: none): the kind's own (`ProjectileTuning.slow`), or a Throwing Dagger's. It starts afresh;
+ * The Slow a Hit of `kind` leaves on a Fighter that has `was` (absent: none): the kind's own (`ProjectileTuning.slow`), or a Throwing Knife's. It starts afresh;
  * but a weaker one never frees a Fighter of the stronger it is under.
  */
 function slowBy(kind: ProjectileTuning, was: Slow | undefined, tuning: TuningData): Slow {
@@ -739,7 +740,7 @@ function awayFrom(attacker: FighterState, defender: FighterState): { dx: number;
  * or, in the air, is knocked down and pushed away from the attacker (`hitInAir`). A Heavy Blow knocks it down
  * wherever it is and pushes it away (`heavyBlow.knockdownSlide`); the Quarterstaff's only when a side swing lands on the legs (`heavyBlow.legSweep`).
  * A hit on a teammate Staggers it all the same but deals no damage (and is never a Heavy Blow). The damage is scaled by the Fighters'
- * `mods` (`src/sim/mods.ts`, which writes down the order and that nothing is rounded), and a Hit that fells its victim heals its attacker (`healOnKill`) and gives it a Throwing Dagger back (`rewardKill`).
+ * `mods` (`src/sim/mods.ts`, which writes down the order and that nothing is rounded), and a Hit that fells its victim heals its attacker (`healOnKill`) and gives it a Throwing Knife back (`rewardKill`).
  * An armoured defender (a `poise` Mod) on the ground and standing may soak the Hit (`spendPoise`): it takes the damage but neither Staggers
  * nor, from a Heavy Blow, is knocked down; a teammate's blade never Staggers it. An invulnerable one (`absorbs`) is Hit for nothing: the blade lands, and
  * that is all; its Block never breaks.

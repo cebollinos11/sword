@@ -22,7 +22,7 @@
  * so a whole Match hashes (`hashValue`) and snapshots (`snapshot`) exactly
  * for Rollback.
  */
-import { defaultWeaponName, isStandardSize, storedSize, throwableTuning, THROWING_DAGGERS, weaponByName, type ConsumableEffect, type Size, type TuningData } from '../tuning';
+import { defaultWeaponName, isStandardSize, storedSize, throwableTuning, THROWING_KNIVES, weaponByName, type ConsumableEffect, type Size, type TuningData } from '../tuning';
 import { secondsToTicks } from './constants';
 import type { Intent } from './intent';
 import type { FighterState, SimState } from './state';
@@ -136,9 +136,9 @@ export interface MatchConfig {
    */
   readonly fighterMods?: readonly (StoredMods | null)[];
   /**
-   * Each Fighter's Throwable in a Duel (docs/plans/throwables.md, Stage 3): a Tuning Data Throwable name, or null for the Throwing Daggers.
+   * Each Fighter's Throwable in a Duel (docs/plans/throwables.md, Stage 3): a Tuning Data Throwable name, or null for the Throwing Knives.
    * Kept across Duels, and laid on its Fighter with a full count at every Duel's start (`initialDuel`). Absent unless some Fighter carries
-   * another than the Throwing Daggers, so every other Match's config is as it always was. Duels only.
+   * another than the Throwing Knives, so every other Match's config is as it always was. Duels only.
    */
   readonly throwables?: readonly (string | null)[];
 }
@@ -156,6 +156,8 @@ export interface DuelTroop {
   readonly mods?: StoredMods;
   /** It fights with no Weapon (`disarmed`); absent for an armed Troop. */
   readonly unarmed?: true;
+  /** It carries no Throwable (`FighterState.noThrowable`). Absent: the one `throwables` gives it. */
+  readonly noThrowable?: true;
   /** The Special its Weapon has in place of its kind's; absent for its kind's. */
   readonly special?: string;
 }
@@ -166,7 +168,7 @@ export interface TraitorSeat {
 }
 
 export interface MatchOptions extends Partial<Omit<MatchConfig, 'sizes' | 'troops' | 'fighterMods' | 'throwables'>> {
-  /** Each Fighter's Throwable in a Duel (a Tuning Data Throwable name; default, null or THROWING_DAGGERS: the Throwing Daggers); Duels only. */
+  /** Each Fighter's Throwable in a Duel (a Tuning Data Throwable name; default, null or THROWING_KNIVES: the Throwing Knives); Duels only. */
   readonly throwables?: readonly (string | null | undefined)[];
   /** Each Fighter's Size (default: the standard body). */
   readonly sizes?: readonly (Size | undefined)[];
@@ -499,7 +501,7 @@ function startPlacements(tuning: TuningData, config: MatchConfig, arena: string)
 
 /**
  * A Duel at its start: every Fighter at its place, at full HP. A Fighter with a Delver Troop (`config.troops`) then takes the Troop's HP, max HP
- * and Mods, as a promoted Soldier does on a Floor (`promotedFighter`: its Throwing Daggers are not moved by them). A Fighter with a Throwable
+ * and Mods, as a promoted Soldier does on a Floor (`promotedFighter`: its Throwing Knives are not moved by them). A Fighter with a Throwable
  * of its own (`config.throwables`) carries a full count of it.
  */
 function initialDuel(tuning: TuningData, config: MatchConfig, arena: string, seed: number, before: readonly FighterState[] | null = null): SimState {
@@ -517,7 +519,7 @@ function initialDuel(tuning: TuningData, config: MatchConfig, arena: string, see
       // A Troop holds its full count of Throwables with its Mods (a Bandolier among its Relics adds one), as a promoted Soldier does.
       if (t) {
         const troop = { ...f, hp: t.maxHp, maxHp: t.maxHp, ...(t.mods ? { mods: storedMods(t.mods) } : {}) };
-        return { ...(t.unarmed ? disarmed(troop, tuning) : withWeaponSpecial(troop, t.special, tuning)), daggers: daggerCapacity(tuning, troop) };
+        return { ...(t.unarmed ? disarmed(troop, tuning) : withWeaponSpecial(troop, t.special, tuning)), ...(t.noThrowable ? { noThrowable: true as const } : {}), daggers: daggerCapacity(tuning, troop) };
       }
       const mods = fighterMods?.[i];
       if (!mods) return f;
@@ -559,7 +561,7 @@ function troopsOf(count: number, given: readonly (DuelTroop | null | undefined)[
     if (typeof t.body !== 'string' || t.body.length === 0) throw new RangeError(`Fighter ${i}'s Troop needs a Body, got ${JSON.stringify(t.body)}`);
     if (!Number.isFinite(t.maxHp) || t.maxHp <= 0) throw new RangeError(`Fighter ${i}'s Troop HP must be positive, got ${t.maxHp}`);
     if (t.mods) checkMods(t.mods, `Fighter ${i}'s Troop Mods`);
-    return { body: t.body, maxHp: t.maxHp, ...(t.mods && !isNoMods(t.mods) ? { mods: storedMods(t.mods) } : {}), ...(t.unarmed ? { unarmed: true as const } : {}), ...(t.special ? { special: t.special } : {}) };
+    return { body: t.body, maxHp: t.maxHp, ...(t.mods && !isNoMods(t.mods) ? { mods: storedMods(t.mods) } : {}), ...(t.unarmed ? { unarmed: true as const } : {}), ...(t.noThrowable ? { noThrowable: true as const } : {}), ...(t.special ? { special: t.special } : {}) };
   });
   return { troops };
 }
@@ -593,11 +595,11 @@ function fighterModsOf(count: number, given: readonly (StoredMods | null | undef
 }
 
 /**
- * `{ throwables }` for the Fighters' Throwables (a missing one, null or THROWING_DAGGERS: the Throwing Daggers), or nothing when every Fighter
- * carries the Throwing Daggers (so a Match without others has the config it always had). Throws on an unknown Throwable.
+ * `{ throwables }` for the Fighters' Throwables (a missing one, null or THROWING_KNIVES: the Throwing Knives), or nothing when every Fighter
+ * carries the Throwing Knives (so a Match without others has the config it always had). Throws on an unknown Throwable.
  */
 function throwablesOf(tuning: TuningData, count: number, given: readonly (string | null | undefined)[] | undefined): { throwables?: (string | null)[] } {
-  const own = (t: string | null | undefined) => (t === undefined || t === null || t === THROWING_DAGGERS ? null : t);
+  const own = (t: string | null | undefined) => (t === undefined || t === null || t === THROWING_KNIVES ? null : t);
   if (!given?.some((t) => own(t))) return {};
   if (given.length > count) throw new RangeError(`throwables names ${given.length} Fighters, the Match has ${count}`);
   return { throwables: Array.from({ length: count }, (_, i) => { const t = own(given[i]); return t && (throwableTuning(tuning, t), t); }) };

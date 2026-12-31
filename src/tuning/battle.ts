@@ -7,7 +7,7 @@ import { parseArena, type WalkSurface, type WallSegment } from './arena';
 import { RELIC_MULTIPLIERS, type RelicEffects } from './relics';
 import { MAX_SIZE, MIN_SIZE, type Size } from './size';
 import { array, nonEmptyString, nonNegativeNumber, positiveNumber, record, TuningDataError } from './validate';
-import { THROWING_DAGGERS } from './throwables';
+import { THROWING_KNIVES } from './throwables';
 
 export interface BattlefieldTuning {
   /** The side of the square field (m), centred on the origin. */
@@ -259,10 +259,12 @@ export interface TroopTuning {
   readonly quirks?: readonly string[];
   /**
    * The Throwable a promoted Soldier of it carries (docs/plans/throwables.md, Stage 5; a name from data/throwables.json), with a full count at
-   * its Promotion. Absent: the Throwing Daggers. A Battle's Soldiers still never throw (`battle.soldier.style` keeps `throwRate` 0), but a Player
+   * its Promotion. Absent: the Throwing Knives. A Battle's Soldiers still never throw (`battle.soldier.style` keeps `throwRate` 0), but a Player
    * who takes one over throws it.
    */
   readonly throwable?: string;
+  /** A Delver Floor's Troop only (never parsed from `battle.json`): its Fighter carries no Throwable at all (its Variant names none), so it never throws, whoever plays it. */
+  readonly noThrowable?: true;
   /** The Special (a name of data/specials.json) a promoted Soldier's Weapon has in place of its kind's. Absent: its kind's. */
   readonly special?: string;
   /** A Delver Floor's Boss Troop only. */
@@ -658,8 +660,8 @@ function parseTroops(raw: unknown, soldier: SoldierTuning, crowd: CrowdTuning, w
       hitChance: t.hitChance === undefined ? generic.hitChance : share(t, 'hitChance', where),
       engageReach: t.engageReach === undefined ? generic.engageReach : positiveNumber(t, 'engageReach', where),
       mods,
-      // The Throwing Daggers are left out, as on a Fighter.
-      ...(throwable !== undefined && throwable !== THROWING_DAGGERS ? { throwable } : {}),
+      // The Throwing Knives are left out, as on a Fighter.
+      ...(throwable !== undefined && throwable !== THROWING_KNIVES ? { throwable } : {}),
       ...(special !== undefined ? { special } : {}),
     };
   });
