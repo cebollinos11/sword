@@ -22,7 +22,7 @@ export interface Holders {
   readonly allies: readonly AllyView[];
 }
 
-type PlaceTuning = Pick<TuningData, 'dungeon' | 'upgrades' | 'weapons' | 'consumables' | 'throwables'>;
+type PlaceTuning = Pick<TuningData, 'dagger' | 'dungeon' | 'upgrades' | 'weapons' | 'consumables' | 'throwables'>;
 
 /** `names`, each one given more than once numbered in order: "Hard AI 1", "Hard AI 2". */
 export function numbered(names: readonly string[]): string[] {

@@ -3,6 +3,7 @@ import { combinedGrade, enchantCap, loadTuningData, strikeWindow } from '../tuni
 import { createMatch, MAX_TEAM_SIZE } from './match';
 import { addItem, bagOnly, combineItems, combineWindow, combineRefusal, potionPour, mainSlot, mergedEnchants, raisedSocket, gradeOneItem, holdInventory, inventoryMods, inventorySees, isEnchant, itemKind, placeItem, relicMods, spendConsumable, startingInventory, useCombine, useInventory, wieldedWeapon, wieldSlot, withStartingRelics, xpSpent, type Inventory, type Item } from './inventory';
 import type { InventoryCombine, InventoryPlace } from './intent';
+import { daggerCapacity } from './mods';
 
 const tuning = loadTuningData();
 const sizes = tuning.dungeon.inventory;
@@ -291,7 +292,36 @@ describe('combining two identical Items', () => {
     expect(combineRefusal(weapons, { a: bag(0), b: bag(1) }, sizes, kindOf)).toBeNull();
     expect(combineItems(weapons, { a: bag(0), b: bag(1) }, false, kindOf, sizes).result).toEqual({ name: 'Halberd', grade: 8 });
     const spears: Inventory = { ...inv, bag: [{ name: 'Throwing Spear', grade: 4 }] };
-    expect(combineItems(spears, { a: bag(0), b: { kind: 'throwable', slot: 0 } }, false, kindOf, sizes).inventory.throwable).toEqual({ name: 'Throwing Spear', grade: 5 });
+    expect(combineItems(spears, { a: bag(0), b: { kind: 'throwable', slot: 0 } }, false, kindOf, sizes).inventory.throwable).toEqual({ name: 'Throwing Spear', grade: 5, ammo: 1 });
+  });
+
+  it('gives a Throwable made the higher extra ammo + 1, whatever the Grades', () => {
+    const spear = (grade: number, ammo?: number): Item => ({ name: 'Throwing Spear', grade, ...(ammo === undefined ? {} : { ammo }) });
+    const made = (a: Item, b: Item) => combineItems({ ...inv, bag: [a, b] }, { a: bag(0), b: bag(1) }, false, kindOf, sizes).result;
+    expect(made(spear(3), spear(1))).toEqual(spear(4, 1));
+    expect(made(spear(3, 2), spear(1, 1))).toEqual(spear(4, 3));
+    expect(made(spear(5), spear(2, 1))).toEqual(spear(6, 2));
+  });
+
+  it('puts the ammo gained in hand at once, and never refills by a swap', () => {
+    const count = tuning.throwables['Throwing Spear']!.count;
+    const slot = { kind: 'throwable', slot: 0 } as const;
+    const f = createMatch(tuning, { format: 'Gauntlet', bestOf: 1, seed: 7, arena: 'gen:greybox:4242', teams: [0, 0, ...Array<number>(MAX_TEAM_SIZE).fill(1)] }).duel.fighters[0]!;
+    const start = holdInventory(f, { ...startingInventory('Arming Sword'), throwable: gradeOneItem('Throwing Spear'), bag: [gradeOneItem('Throwing Spear'), gradeOneItem('Throwing Spear')] }, tuning);
+    expect(start.daggers).toBe(count);
+    const one = useCombine(start, { a: bag(0), b: slot }, tuning).fighter;
+    expect([one.daggers, daggerCapacity(tuning, one)]).toEqual([count + 1, count + 1]);
+    const two = useCombine({ ...one, daggers: 0 }, { a: bag(1), b: slot }, tuning).fighter;
+    expect([two.daggers, daggerCapacity(tuning, two)]).toEqual([1, count + 2]);
+    // Off and on again, spent or full: what is left stays, up to what the one in hand holds.
+    const off = (g: typeof f) => useInventory(g, { place: { from: slot, to: bag(0) } }, tuning).fighter;
+    const on = (g: typeof f) => useInventory(g, { place: { from: bag(0), to: slot } }, tuning).fighter;
+    for (const left of [0, 1, count + 2]) expect(on(off({ ...two, daggers: left })).daggers, String(left)).toBe(Math.min(left, tuning.dagger.count));
+    expect(daggerCapacity(tuning, off(two))).toBe(tuning.dagger.count);
+    // A failed combine loses the ammo with the Throwable.
+    const again = { ...two, inventory: { ...two.inventory!, bag: [gradeOneItem('Throwing Spear')] } };
+    const lost = useCombine(again, { a: bag(0), b: slot, missed: true }, tuning).fighter;
+    expect([lost.daggers, daggerCapacity(tuning, lost)]).toEqual([1, tuning.dagger.count]);
   });
 
   it('times the strikes by the Grade made, or the Weapon\'s Grade for an enchant, tighter each Grade with no lower limit', () => {
