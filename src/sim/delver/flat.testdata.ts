@@ -3,6 +3,7 @@
  * Stage 5's plus the new fields (every `y` 0) and its compiled map is byte for byte Stage 5's. Delver tests whose expectations are about a
  * flat Floor run on it.
  */
+import roomArt from '../../../data/delver/roomArt.json';
 import type { TuningData } from '../../tuning';
 
 /** `tuning` with 1 or 2 Rest Halls on every Floor (no `delver.restEvery`), as before the campfires went to the even Floors. */
@@ -59,13 +60,81 @@ export function noRoundRest(tuning: TuningData): TuningData {
   return { ...tuning, delver: { ...tuning.delver, floor: { ...f, features, galleries } } };
 }
 
+/** `tuning` without `delver.floor.setPieces.rooms`, its `weights.room` 1 again: a Hall gets a drawn room by its roll alone, so a Floor is the one of `DELVER_VERSION` 40 byte for byte. */
+export function noRoomCount(tuning: TuningData): TuningData {
+  const { rooms: _, ...setPieces } = tuning.delver.floor.setPieces;
+  if (_ === undefined) return tuning;
+  return { ...tuning, delver: { ...tuning.delver, floor: { ...tuning.delver.floor, setPieces: { ...setPieces, weights: { ...setPieces.weights, room: 1 } } } } };
+}
+
+/** `tuning` without `delver.floor.edges` (docs/plans/delver-feature-audit.md, item 2): lava 4 m down and 6 m from every Hall's centre and splits a level deep, so a Floor is the one of `DELVER_VERSION` 39 byte for byte. */
+export function noEdges(tuning: TuningData): TuningData {
+  const { edges: _, ...floor } = tuning.delver.floor;
+  return { ...tuning, delver: { ...tuning.delver, floor } };
+}
+
+/** `tuning` without `delver.floor.posts` (docs/plans/delver-feature-audit.md): every guard at its Hall's centre or on its Deck. */
+export function noPosts(tuning: TuningData): TuningData {
+  const { posts: _, ...floor } = tuning.delver.floor;
+  return { ...tuning, delver: { ...tuning.delver, floor } };
+}
+
+/** `tuning` with its guards on their ground, but chasing at once (no `delver.floor.posts.hold`). */
+export function noHold(tuning: TuningData): TuningData {
+  const { hold: _, ...posts } = tuning.delver.floor.posts!;
+  return { ...tuning, delver: { ...tuning.delver, floor: { ...tuning.delver.floor, posts } } };
+}
+
+/** `tuning` with the lava pit's old weight, 2, and lava's old chances (docs/plans/delver-big-rooms.md: 3 since the big rooms left it few great halls): each Hall has the lava it had, so the Floors found or pinned before that are unchanged. */
+export function rarePits(tuning: TuningData): TuningData {
+  const { floor } = tuning.delver;
+  return { ...tuning, delver: { ...tuning.delver, floor: { ...floor, lava: { ...floor.lava, percent: [20, 55, 70], weights: { ...floor.lava.weights, pit: 2 } } } } };
+}
+
+/** `tuning` with vast halls as `DELVER_VERSION` 50 had them (docs/plans/delver-big-rooms.md): no gallery and pit at once, no extra Warbands and the old sizes, so a Floor is that version's byte for byte. */
+export function noVastBoth(tuning: TuningData): TuningData {
+  const { floor } = tuning.delver;
+  return { ...tuning, delver: { ...tuning.delver, floor: { ...floor, great: { ...floor.great, vast: { percent: floor.great.vast!.percent, half: [20, 26] } } } } };
+}
+
+/** `tuning` without `delver.floor.great.vast` and `features` and with the great halls' old lengths and the old climbs (docs/plans/delver-big-rooms.md): flat great halls over two cells, so a Floor is the one of `DELVER_VERSION` 49 byte for byte. */
+export function noBigRooms(tuning: TuningData): TuningData {
+  const { floor } = tuning.delver;
+  return { ...tuning, delver: { ...tuning.delver, floor: { ...floor, great: { count: floor.great.count, half: [18, 22] }, ...(floor.heights ? { heights: { ...floor.heights, changePercent: 60, dropPercent: 50 } } : {}) } } };
+}
+
+/** `noBigRooms(noPosts(noEdges(noRoomCount(tuning))))` without `delver.floor.heights` and `pairs` (docs/plans/delver-heights.md): low ceilings, one level a Passage and one feature a Hall, so a Floor is the one of `DELVER_VERSION` 38 byte for byte. */
+export function noHeights(tuning: TuningData): TuningData {
+  const { heights: _, pairs: _p, ...floor } = noBigRooms(noPosts(noEdges(noRoomCount(tuning)))).delver.floor;
+  return { ...tuning, delver: { ...tuning.delver, floor } };
+}
+
+/** `noHeights(tuning)` without `delver.floor.skeleton` (docs/plans/delver-variety.md, part 3): every Floor a warren, no suite, side room or wide Passage, so a Floor is the one of `DELVER_VERSION` 37 byte for byte. */
+export function noSkeleton(tuning: TuningData): TuningData {
+  const { skeleton: _, ...floor } = noHeights(tuning).delver.floor;
+  return { ...tuning, delver: { ...tuning.delver, floor } };
+}
+
+/** `tuning` without `delver.floor.angledPercent` (docs/plans/free-brushes.md, Stage 12): no L turns angled, so with `noSkeleton` a Floor is the one of `DELVER_VERSION` 35 byte for byte. */
+export function noAngled(tuning: TuningData): TuningData {
+  const { angledPercent: _, ...floor } = tuning.delver.floor;
+  return { ...tuning, delver: { ...tuning.delver, floor } };
+}
+
+/** `noSkeleton(tuning)` without `delver.floor.shapes.weights.octagon`, `round` and `cavern` (docs/plans/free-brushes.md, Stages 11a to 11c): no Hall has an outline, so a Floor is the one of `DELVER_VERSION` 32 byte for byte. */
+export function noFreeHalls(tuning: TuningData): TuningData {
+  const f = noAngled(noSkeleton(tuning)).delver.floor;
+  const { octagon: _, round: _r, cavern: _c, ...weights } = f.shapes.weights;
+  return { ...tuning, delver: { ...tuning.delver, floor: { ...f, shapes: { ...f.shapes, weights } } } };
+}
+
 /**
  * `tuning` with `delver.floor.setPieces.weights.room` 0 and no drawn rooms (docs/plans/delver.md, Stage 7g), the rest unchanged: no room is picked, so a Floor is 7f's byte for byte whatever room files are committed.
  * Since free Brushes Stage 6 it also takes the free pillars and cover off (`noFreePillars`), since Stage 7 the free lava shapes (`noFreeLava`) and since Stage 8 the free daises and
- * spiral galleries (`noFreeVerticals`), so every pin taken on it before holds.
+ * spiral galleries (`noFreeVerticals`) and since Stage 11a the octagonal Halls (`noFreeHalls`), so every pin taken on it before holds.
  */
 export function noRooms(tuning: TuningData): TuningData {
-  const f = noRoutes(noFreeVerticals(noFreeLava(noFreePillars(tuning)))).delver.floor;
+  const f = noRoutes(noFreeHalls(noFreeVerticals(noFreeLava(noFreePillars(tuning))))).delver.floor;
   return { ...tuning, delver: { ...tuning.delver, floor: { ...f, setPieces: { ...f.setPieces, weights: { ...f.setPieces.weights, room: 0 } }, drawnRooms: [] } } };
 }
 
@@ -123,3 +192,22 @@ export function plainHalls(tuning: TuningData): TuningData {
   const f = t.delver.floor;
   return { ...t, delver: { ...t.delver, floor: { ...f, shapes: { ...f.shapes, percent: 0 }, pillars: { ...f.pillars, percent: 0 } } } };
 }
+
+/** `tuning` without `delver.floor.themes` and the castle's own new rooms (docs/plans/castle-dungeon.md): every room dealt on every Floor, caverns and diamond pillars rolled, the rooms picked by their weights then, so a Floor is the one of `DELVER_VERSION` 45. */
+export function noThemes(tuning: TuningData): TuningData {
+  const { themes: _, ...floor } = tuning.delver.floor;
+  const old = new Set(['gaol', 'crypt', 'divan', 'alcazar', 'geode', 'grotto', 'maw', 'brimstone']);
+  const weights: Readonly<Record<string, number>> = { bastion: 2, crypt: 8, gaol: 1, rafters: 2 };
+  const drawnRooms = floor.drawnRooms.filter((r) => r.theme !== 'frostkeep' && (old.has(r.name) || !(r.name in roomArt))).map((r) => (r.name in weights ? { ...r, weight: weights[r.name]! } : r));
+  return { ...tuning, delver: { ...tuning.delver, floor: { ...floor, drawnRooms } } };
+}
+
+/** `noThemes(tuning)` without the themed rooms (docs/plans/room-art.md): the drawn rooms are dealt as before them, so a Floor is the one of `DELVER_VERSION` 44, on whose Floors a suite's seeds were found. */
+export function noThemedRooms(tuning: TuningData): TuningData {
+  const { floor } = noThemes(tuning).delver;
+  const drawnRooms = floor.drawnRooms.filter((r) => !(r.name in roomArt));
+  return { ...tuning, delver: { ...tuning.delver, floor: { ...floor, drawnRooms } } };
+}
+
+/** `tuning` with no guard at the Stairs (`delver.stairsGuard` off), for the cases about the other Warbands. */
+export const noStairsGuard = (tuning: TuningData): TuningData => ({ ...tuning, delver: { ...tuning.delver, stairsGuard: false } });

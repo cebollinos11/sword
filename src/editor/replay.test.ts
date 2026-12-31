@@ -143,13 +143,20 @@ describe('Replay files', () => {
     expect(() => parseReplay(JSON.stringify(broken))).toThrow(/intents\[0\]/);
   });
 
-  it('round-trips an Intent with the Whirlwind held', () => {
-    const a = [...hold(5, { whirlwind: true, direction: 'Left' as const }), ...wait(5)];
+  it('round-trips an Intent with the Special button held', () => {
+    const a = [...hold(5, { special: true, direction: 'Left' as const }), ...wait(5)];
     const { replay } = playAndRecord(duelSandbox(tuning), createInitialState(tuning, 1, duelPlacements(1.3)), [scriptedController(a), scriptedController(wait(10))], 10);
     const back = parseReplay(serializeReplay(replay));
-    expect(back.intents.some((tickIntents) => tickIntents[0]!.whirlwind === true)).toBe(true);
-    expect(back.intents[0]![0]!).toMatchObject({ whirlwind: true });
-    expect(back.intents[9]![0]!.whirlwind).not.toBe(true);
+    expect(back.intents.some((tickIntents) => tickIntents[0]!.special === true)).toBe(true);
+    expect(back.intents[0]![0]!).toMatchObject({ special: true });
+    expect(back.intents[9]![0]!.special).not.toBe(true);
+  });
+
+  it('reads the Special button of a version 2 replay, which called it `whirlwind`', () => {
+    const { replay } = playAndRecord(duelSandbox(tuning), createInitialState(tuning, 1, duelPlacements(1.3)), [scriptedController(hold(3, { special: true })), scriptedController(wait(3))], 3);
+    const old = JSON.stringify({ ...JSON.parse(serializeReplay(replay)), version: 2 }).replaceAll('"special":true', '"whirlwind":true');
+    expect(old).toContain('whirlwind');
+    expect(parseReplay(old).intents).toEqual(parseReplay(serializeReplay(replay)).intents);
   });
 
   it('stores runs of repeated Intents compactly', () => {

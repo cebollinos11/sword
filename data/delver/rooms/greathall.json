@@ -1,0 +1,25 @@
+{
+  "name": "greathall",
+  "half": [13, 13],
+  "doorways": {"e": 0, "s": 0, "w": 0},
+  "centre": [0, -1],
+  "weight": 20,
+  "boss": true,
+  "material": "keep",
+  "theme": "castle",
+  "brushes": [
+    {"kind":"platform","id":"dais","rect":{"x0":-7,"z0":7,"x1":7,"z1":11},"top":2,"material":"keep"},
+    {"kind":"platform","id":"dais-e","rect":{"x0":1,"z0":11,"x1":7,"z1":13},"top":2,"material":"keep"},
+    {"kind":"platform","id":"dais-w","rect":{"x0":-7,"z0":11,"x1":-1,"z1":13},"top":2,"material":"keep"},
+    {"kind":"ramp","id":"steps","rect":{"x0":-3,"z0":3,"x1":3,"z1":7},"lo":0,"hi":2,"up":"n","material":"stone"},
+    {"kind":"block","id":"throne","rect":{"x0":-1,"z0":11,"x1":1,"z1":13},"top":8},
+    {"kind":"block","id":"pillar-ne","rect":{"x0":7,"z0":5,"x1":9,"z1":7},"top":8},
+    {"kind":"block","id":"pillar-nw","rect":{"x0":-9,"z0":5,"x1":-7,"z1":7},"top":8},
+    {"kind":"block","id":"pillar-se","rect":{"x0":9,"z0":-7,"x1":11,"z1":-5},"top":8},
+    {"kind":"block","id":"pillar-sw","rect":{"x0":-11,"z0":-7,"x1":-9,"z1":-5},"top":8},
+    {"kind":"rail","id":"table-e","a":{"x":5,"z":-9},"b":{"x":9,"z":-9},"y":0,"height":1,"material":"stone"},
+    {"kind":"rail","id":"table-w","a":{"x":-9,"z":-9},"b":{"x":-5,"z":-9},"y":0,"height":1,"material":"stone"},
+    {"kind":"rail","id":"rail-e","a":{"x":3,"z":7},"b":{"x":7,"z":7},"y":2,"height":1,"material":"stone"},
+    {"kind":"rail","id":"rail-w","a":{"x":-7,"z":7},"b":{"x":-3,"z":7},"y":2,"height":1,"material":"stone"}
+  ]
+}

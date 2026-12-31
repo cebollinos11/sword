@@ -2,12 +2,12 @@ import { describe, expect, it } from 'vitest';
 import { LOOKS, moteSeed, pillarLight, restoreBursts, ringAt } from './restoreEffects';
 
 const fighters = [{ position: { x: 1, z: 2 }, y: 0 }, { position: { x: 5, z: 6 }, y: 1 }];
-const item = { name: 'Health Potion', rarity: 'Common' } as const;
+const item = { name: 'Health Potion', grade: 1 } as const;
 
 describe('restoreBursts', () => {
   it('a Rest and a Health Potion heal, a Revived revives, each at its Fighter', () => {
     expect(restoreBursts([{ type: 'Rested', fighter: 1, healed: 4 }], fighters)).toEqual([{ kind: 'heal', at: { x: 5, y: 1, z: 6 } }]);
-    expect(restoreBursts([{ type: 'ItemUsed', fighter: 0, item, effect: 'healFull' }], fighters)).toEqual([{ kind: 'heal', at: { x: 1, y: 0, z: 2 } }]);
+    expect(restoreBursts([{ type: 'ItemUsed', fighter: 0, item, effect: 'heal' }], fighters)).toEqual([{ kind: 'heal', at: { x: 1, y: 0, z: 2 } }]);
     expect(restoreBursts([{ type: 'Revived', fighter: 0, fire: -2 }], fighters)).toEqual([{ kind: 'revive', at: { x: 1, y: 0, z: 2 } }]);
   });
   it('other events, other Consumables and unknown Fighters make nothing', () => {

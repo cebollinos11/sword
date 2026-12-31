@@ -68,18 +68,28 @@ describe('Kick Action', () => {
     expect(s.tick - start).toBe(timings.end - (timings.windUpEnd + 3) + 1);
   });
 
-  it('commits the Fighter: it cannot walk, turn, Block, Attack or Jump, but can look up and down', () => {
-    let s = tick(fresh(), { kick: true, face: 1 });
+  it('commits the Fighter: it cannot walk, Block, Attack or Jump, but can look up and down', () => {
+    let s = tick(fresh(), { kick: true });
     const at = kicker(s).position;
-    const facing = kicker(s).facing;
-    s = ticks(s, 10, { move: { x: 1, z: 1 }, attack: true, block: true, direction: 'Left', face: 1, pitch: 0.3 });
+    s = ticks(s, 10, { move: { x: 1, z: 1 }, attack: true, block: true, direction: 'Left', pitch: 0.3 });
     expect(kicker(s).action.kind).toBe('Kick');
     expect(kicker(s).position).toEqual(at);
-    expect(kicker(s).facing).toBe(facing);
     expect(kicker(s).pitch).toBeGreaterThan(0);
     s = ticks(s, 5, { jump: true, attack: true, direction: 'Thrust' });
     expect(kicker(s).air).toBeUndefined();
     expect(kicker(s).action.kind).toBe('Kick');
+  });
+
+  it('turns with its aim through Wind-up and Release, then holds its facing', () => {
+    const early = ticks(tick(fresh(), { kick: true }), timings.windUpEnd - 1, { face: 0.5 });
+    expect(kicker(early).facing).toBeCloseTo(0.5, 9);
+    let s = early;
+    while (kicker(s).action.kind === 'Kick' && (kicker(s).action as { phase: string }).phase !== 'Recovery') s = tick(s, { face: 1 });
+    const { facing } = kicker(s);
+    expect(facing).toBeCloseTo(1, 9);
+    s = ticks(s, 10, { face: -1 });
+    expect(kicking(s)).toBe(true);
+    expect(kicker(s).facing).toBe(facing);
   });
 
   it('cannot be cancelled: pressing Block and Attack does not shorten it', () => {

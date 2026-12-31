@@ -1,0 +1,27 @@
+{
+  "name": "catacombs",
+  "half": [12, 12],
+  "doorways": {"n": 0, "e": 0, "s": 0, "w": 0},
+  "centre": [0, 0],
+  "weight": 3,
+  "material": "dungeon",
+  "theme": "castle",
+  "brushes": [
+    {"kind":"platform","id":"crypt-ne","rect":{"x0":6,"z0":8,"x1":12,"z1":12},"top":2,"material":"dungeon"},
+    {"kind":"platform","id":"landing-ne","rect":{"x0":10,"z0":6,"x1":12,"z1":8},"top":2,"material":"dungeon"},
+    {"kind":"ramp","id":"stair-ne","rect":{"x0":6,"z0":6,"x1":10,"z1":8},"lo":0,"hi":2,"up":"e","material":"stone"},
+    {"kind":"block","id":"long-ne","rect":{"x0":4,"z0":4,"x1":10,"z1":6},"top":8},
+    {"kind":"block","id":"short-ne","rect":{"x0":4,"z0":8,"x1":6,"z1":12},"top":8},
+    {"kind":"platform","id":"crypt-sw","rect":{"x0":-12,"z0":-12,"x1":-6,"z1":-8},"top":2,"material":"dungeon"},
+    {"kind":"platform","id":"landing-sw","rect":{"x0":-12,"z0":-8,"x1":-10,"z1":-6},"top":2,"material":"dungeon"},
+    {"kind":"ramp","id":"stair-sw","rect":{"x0":-10,"z0":-8,"x1":-6,"z1":-6},"lo":0,"hi":2,"up":"w","material":"stone"},
+    {"kind":"block","id":"long-sw","rect":{"x0":-10,"z0":-6,"x1":-4,"z1":-4},"top":8},
+    {"kind":"block","id":"short-sw","rect":{"x0":-6,"z0":-12,"x1":-4,"z1":-8},"top":8},
+    {"kind":"rail","id":"tomb-nw","a":{"x":-8,"z":10},"b":{"x":-10,"z":10},"y":0,"height":1,"material":"stone"},
+    {"kind":"block","id":"long-nw","rect":{"x0":-10,"z0":4,"x1":-4,"z1":6},"top":8},
+    {"kind":"block","id":"short-nw","rect":{"x0":-6,"z0":8,"x1":-4,"z1":12},"top":8},
+    {"kind":"rail","id":"tomb-se","a":{"x":8,"z":-10},"b":{"x":10,"z":-10},"y":0,"height":1,"material":"stone"},
+    {"kind":"block","id":"long-se","rect":{"x0":4,"z0":-6,"x1":10,"z1":-4},"top":8},
+    {"kind":"block","id":"short-se","rect":{"x0":4,"z0":-12,"x1":6,"z1":-8},"top":8}
+  ]
+}

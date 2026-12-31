@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { loadTuningData } from '../tuning';
+import { swordWhirls } from '../sim/whirlwindWeapons.testdata';
 import { createInitialState, IDLE_INTENT, step, whirlwindTimings, type FighterState, type Intent, type SimState } from '../sim';
 import { ARMED_GLOW, armedFlash, FLASH_TICKS, TRAIL_ARC, TRAIL_FADE_TICKS, TRAIL_INNER, TRAIL_SEGMENTS, trailFan, whirlTrail } from './whirlwindView';
 
-const tuning = loadTuningData();
+const tuning = swordWhirls(loadTuningData());
 const t = whirlwindTimings(tuning);
 const tick = (s: SimState, intent: Partial<Intent> = {}): SimState => step(s, [{ ...IDLE_INTENT, ...intent }], tuning);
 const ticks = (s: SimState, n: number, intent: Partial<Intent> = {}): SimState => {
@@ -15,7 +16,7 @@ const fresh = (): SimState => createInitialState(tuning, 1, undefined, ['Arming 
 const DEG = Math.PI / 180;
 
 /** Hold the Whirlwind `n` Ticks toward `direction`. */
-const held = (direction: 'Left' | 'Right', n: number): SimState => ticks(fresh(), n, { whirlwind: true, direction });
+const held = (direction: 'Left' | 'Right', n: number): SimState => ticks(fresh(), n, { special: true, direction });
 /** The Tick the Spin begins (Spin ticks 0). */
 const spinStart = (direction: 'Left' | 'Right'): SimState => tick(held(direction, t.armTicks + 1), { direction });
 

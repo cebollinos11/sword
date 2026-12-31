@@ -109,6 +109,20 @@ describe('the palette', () => {
     mossy: 'mossy',
     keep: 'keep',
     onyx: 'onyx',
+    palace: 'palace',
+    geode: 'geode',
+    brimstone: 'brimstone',
+    nightpalace: 'nightpalace',
+    restpalace: 'restpalace',
+    whitepalace: 'whitepalace',
+    redpalace: 'redpalace',
+    barepalace: 'barepalace',
+    wardstone: 'wardstone',
+    wardrest: 'wardrest',
+    wardhoard: 'wardhoard',
+    wardseal: 'wardseal',
+    wardcell: 'wardcell',
+    wardrime: 'wardrime',
   };
 
   it('names each material so the game’s texturing gives it the Surface meant', () => {

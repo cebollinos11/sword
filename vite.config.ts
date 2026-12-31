@@ -13,7 +13,7 @@ function saveThumbs(): Plugin {
     configureServer(server) {
       server.middlewares.use('/__thumbs/', (req, res) => {
         const path = decodeURIComponent((req.url ?? '').split('?')[0]!.replace(/^\//, ''));
-        if (req.method !== 'POST' || !/^[a-z]+\/[a-z0-9-]+\.webp$/.test(path)) {
+        if (req.method !== 'POST' || !/^[a-z]+\/[a-z0-9_-]+\.webp$/.test(path)) {
           res.statusCode = 400;
           return res.end('POST /__thumbs/<folder>/<name>.webp');
         }
@@ -40,15 +40,18 @@ export default defineConfig({
   test: {
     environment: 'node',
     fsModuleCache: false,
-    // The Rollback session tests replay hundreds of Ticks; under a full parallel run they can need more than the default 5 s.
-    testTimeout: 20_000,
+    // Many tests simulate thousands of Ticks. The same test can take over twice as long on a slow CI runner (8 s on one, 20 s
+    // on another), so this only has to catch a hang, not a slow machine.
+    testTimeout: 60_000,
     // Two tiers. `npm test` runs "fast" (everything but `*.slow.test.ts`); `npm run test:slow` the whole-Battle, soak and
     // Rollback-budget tests that take minutes; `npm run test:all` both. CI runs the fast tier before each deploy and the
     // slow tier nightly. Each slow scenario has its own file so the workers can run them side by side: Vitest
-    // parallelises per file, not per test.
+    // parallelises per file, not per test. "timing" (`*.timing.test.ts`) holds the budgets in ms that other tests' load would
+    // spoil: `test:slow` and `test:all` run it too, one file at a time, once every other project is done (`groupOrder`).
     projects: [
-      { extends: true, test: { name: 'fast', include: ['src/**/*.test.ts'], exclude: [...configDefaults.exclude, 'src/**/*.slow.test.ts'] } },
+      { extends: true, test: { name: 'fast', include: ['src/**/*.test.ts'], exclude: [...configDefaults.exclude, 'src/**/*.slow.test.ts', 'src/**/*.timing.test.ts'] } },
       { extends: true, test: { name: 'slow', include: ['src/**/*.slow.test.ts'] } },
+      { extends: true, test: { name: 'timing', include: ['src/**/*.timing.test.ts'], fileParallelism: false, sequence: { groupOrder: 1 } } },
     ],
   },
 });

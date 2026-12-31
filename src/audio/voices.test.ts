@@ -4,9 +4,10 @@ import { describe, expect, it } from 'vitest';
 import { loadTuningData, voiceOf, VOICE_LINES, VOICE_PACKS, type VoiceTuning } from '../tuning';
 import { parseVoices } from '../tuning/voices';
 import { BODY_MODELS } from '../render/bodyModel';
+import type { MatchState } from '../sim';
 import type { SoundCue } from './cues';
 import { SimAudio } from './listener';
-import { allVoiceClips, speechFor } from './voices';
+import { allVoiceClips, silencedBy, speechFor } from './voices';
 
 const tuning = loadTuningData();
 const voices = tuning.audio.voices;
@@ -45,6 +46,7 @@ describe('Voices (Tuning Data audio.voices)', () => {
     expect(() => parseVoices(withBody({ pack: 'elf' }))).toThrow(/pack/);
     expect(() => parseVoices(withBody({ pack: 'monster', speed: 2 }))).toThrow(/speed/);
     expect(() => parseVoices(withBody({ pack: 'monster', pitch: 0 }))).toThrow(/pitch/);
+    expect(() => parseVoices({ ...raw, pickupEvery: 0 })).toThrow(/pickupEvery/);
     expect(() => parseVoices({ ...raw, packs: { ...(raw.packs as object), elf: {} } })).toThrow(/elf/);
     expect(() => parseVoices({ ...raw, packs: { ...(raw.packs as object), male: { shout: [] } } })).toThrow(/shout/);
     expect(() => parseVoices({ ...raw, packs: { ...(raw.packs as object), male: { death: ['death-0.mp3'] } } })).toThrow(/clip names/);
@@ -96,6 +98,37 @@ describe('speechFor', () => {
   });
 });
 
+describe('the Fuma, pickup and freed lines', () => {
+  it('each pack has its own clip, and letting a Throw go is not called out', () => {
+    for (const [body, pack] of [['goblin', 'monster'], ['female', 'female'], ['monk', 'male']] as const) {
+      expect(speechFor({ sound: 'FumaCry', fighter: 1, body }, voices)).toMatchObject({ line: 'fuma', speaker: 'f1', clips: [`voice-${pack}-fuma-0`] });
+      expect(speechFor({ sound: 'PickUp', fighter: 1, body }, voices)).toMatchObject({ line: 'pickup', speaker: 'f1', clips: [`voice-${pack}-pickup-0`] });
+      expect(speechFor({ sound: 'PrisonerFreed', fighter: 1, body }, voices)).toMatchObject({ line: 'freed', speaker: 'f1', clips: [`voice-${pack}-freed-0`] });
+    }
+    expect(speechFor({ sound: 'Throw', fighter: 1, look: 'fuma' }, voices)).toBeNull();
+  });
+
+  it('a Fighter speaks of every 4th item it takes up, each counted alone; a Prisoner speaks each time one is freed', () => {
+    const played: SoundCue[] = [];
+    const audio = new SimAudio({ play: (cue) => played.push(cue) }, tuning);
+    audio.setBodies({ fighter: (i) => (i === 2 ? 'goblin' : undefined), soldier: () => undefined });
+    const spokenAt = (tick: number, events: unknown[]) => {
+      played.length = 0;
+      audio.onMatchTick({ tick, events, duel: { events: [], fighters: [], arena: 'library' } } as unknown as MatchState);
+      return played.map((c) => ('fighter' in c ? `${c.sound}${c.fighter}` : c.sound));
+    };
+    const take = (fighter: number) => ({ type: 'ItemTaken', fighter });
+    const spoke: number[] = [];
+    for (let t = 1; t <= 9; t++) if (spokenAt(t, [take(0)]).length > 0) spoke.push(t);
+    expect(spoke).toEqual([4, 8]);
+    // Fighter 1's takes are its own: its 4th here, though Fighter 0 took nine.
+    expect(spokenAt(10, [take(1), take(1), take(1)])).toEqual([]);
+    expect(spokenAt(11, [take(1)])).toEqual(['PickUp1']);
+    expect(spokenAt(12, [{ type: 'PrisonerFreed', fighter: 2, troop: 0 }])).toEqual(['PrisonerFreed2']);
+    expect(played[0]).toMatchObject({ body: 'goblin' });
+  });
+});
+
 describe('SimAudio: who speaks', () => {
   it('gives each voiced cue its speaker’s Body (a Fighter’s, a Soldier’s), and leaves the rest alone', () => {
     const played: SoundCue[] = [];
@@ -113,5 +146,32 @@ describe('SimAudio: who speaks', () => {
       { sound: 'Spotted', warband: 0, soldier: -1 },
       { sound: 'Kick', fighter: 1 },
     ]);
+  });
+});
+
+describe('the dead fall silent', () => {
+  it('a death silences whoever speaks any other line, and nothing else does', () => {
+    const lines: SoundCue[] = [
+      { sound: 'FumaCry', fighter: 1, body: 'goblin' },
+      { sound: 'PickUp', fighter: 1, body: 'goblin' },
+      { sound: 'PrisonerFreed', fighter: 1, body: 'goblin' },
+      { sound: 'WhirlwindCry', fighter: 1, body: 'goblin' },
+      { sound: 'Hit', defender: 1, zone: 'torso', strength: 1, by: 'Edge', body: 'goblin' },
+    ];
+    for (const cue of lines) {
+      expect(speechFor(cue, voices)!.speaker, cue.sound).toBe(silencedBy({ sound: 'Death', fighter: 1, cause: 'Hit' }));
+      expect(silencedBy(cue), cue.sound).toBeNull();
+    }
+  });
+
+  it('a Soldier that called out from the Crowd is silenced by its death there, or as the Fighter it was promoted into', () => {
+    const played: SoundCue[] = [];
+    const audio = new SimAudio({ play: (cue) => played.push(cue) });
+    const spotted = speechFor({ sound: 'Spotted', warband: 0, soldier: 40 }, voices)!.speaker;
+    expect(silencedBy({ sound: 'CrowdFall', soldier: 40 })).toBe(spotted);
+    const standing = { position: { x: 0, z: 0 }, y: 0, action: { kind: 'Idle' } };
+    const deaths = [0, 1].map((fighter) => ({ type: 'Death', fighter, cause: 'Hit' }));
+    audio.onMatchTick({ tick: 1, events: [], duel: { events: deaths, fighters: [standing, { ...standing, soldier: { index: 40, since: 0 } }], arena: 'library' } } as unknown as MatchState);
+    expect(played.map(silencedBy)).toEqual(['f0', spotted]);
   });
 });

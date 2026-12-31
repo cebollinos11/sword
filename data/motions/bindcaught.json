@@ -1,0 +1,137 @@
+{
+  "name": "BindCaught",
+  "duration": 0.45,
+  "loop": false,
+  "poseKeys": [
+    {
+      "time": 0,
+      "ease": "linear",
+      "rightHand": {
+        "position": {
+          "x": 0.16,
+          "y": 1.1,
+          "z": 0.36
+        },
+        "rotation": {
+          "x": -40,
+          "y": 0,
+          "z": 0
+        }
+      },
+      "leftHand": {
+        "position": {
+          "x": -0.26,
+          "y": 1.0,
+          "z": 0.1
+        }
+      },
+      "torso": {
+        "twist": 0,
+        "lean": 6
+      },
+      "hip": {
+        "x": 0,
+        "y": 0.88,
+        "z": 0.03
+      },
+      "leftFoot": "idle",
+      "rightFoot": "idle"
+    },
+    {
+      "time": 0.15,
+      "ease": "easeOut",
+      "rightHand": {
+        "position": {
+          "x": 0.14,
+          "y": 1.12,
+          "z": 0.34
+        },
+        "rotation": {
+          "x": -40,
+          "y": 0,
+          "z": 0
+        }
+      },
+      "leftHand": {
+        "position": {
+          "x": -0.28,
+          "y": 1.02,
+          "z": 0.1
+        }
+      },
+      "torso": {
+        "twist": 4,
+        "lean": 12
+      },
+      "hip": {
+        "x": 0,
+        "y": 0.84,
+        "z": 0.05
+      }
+    },
+    {
+      "time": 0.3,
+      "ease": "easeInOut",
+      "rightHand": {
+        "position": {
+          "x": 0.14,
+          "y": 1.08,
+          "z": 0.38
+        },
+        "rotation": {
+          "x": -40,
+          "y": 0,
+          "z": 0
+        }
+      },
+      "leftHand": {
+        "position": {
+          "x": -0.4,
+          "y": 1.1,
+          "z": 0.02
+        }
+      },
+      "torso": {
+        "twist": -22,
+        "lean": 14
+      },
+      "hip": {
+        "x": -0.06,
+        "y": 0.83,
+        "z": 0.04
+      }
+    },
+    {
+      "time": 0.45,
+      "ease": "easeIn",
+      "rightHand": {
+        "position": {
+          "x": 0.16,
+          "y": 1.16,
+          "z": 0.42
+        },
+        "rotation": {
+          "x": -40,
+          "y": 0,
+          "z": 0
+        }
+      },
+      "leftHand": {
+        "position": {
+          "x": -0.46,
+          "y": 1.2,
+          "z": -0.1
+        }
+      },
+      "torso": {
+        "twist": 26,
+        "lean": -4
+      },
+      "hip": {
+        "x": 0.07,
+        "y": 0.89,
+        "z": -0.03
+      }
+    }
+  ]
+}

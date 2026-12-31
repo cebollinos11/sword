@@ -16,8 +16,10 @@
   "closeIn": 4,
   "arrive": 3,
   "wander": { "radius": 8, "seconds": 9, "pace": 0.5, "stay": 0.3 },
+  "doors": { "percent": { "boss": 100, "prize": 100, "rest": 100, "plain": 70 }, "openSeconds": 0.3, "holdSeconds": 3, "near": 2.5, "fight": 6 },
   "elitePosts": 1,
   "postFill": 75,
+  "stairsGuard": true,
   "patrolFill": 100,
   "perPlayerSoldiers": 1,
   "easyPerPlayerSoldiers": 0.5,
@@ -25,187 +27,190 @@
   "tierHp": [0.6, 1, 1.5],
   "tierRooms": [7, 10, 20],
   "restEvery": 2,
-  "traitor": { "minDistance": 20, "respawnSeconds": 8, "respawnStep": 4, "respawnMax": 30, "lockSeconds": 4 },
+  "traitor": { "minDistance": 20, "respawnSeconds": 8, "respawnStep": 4, "respawnMax": 30, "lockSeconds": 4, "startRage": [45, 75, 90] },
   "prefabsPerFloor": 8,
-  "rarityMix": { "common": 3, "uncommon": 3, "rare": 2 },
-  "skillTints": { "Easy": "#8e8e8e", "Beginner": "#8e8e8e", "Normal": "#b3261e", "Skilled": "#b3261e", "Hard": "#1c1c1c", "Expert": "#1c1c1c" },
+  "rarityMix": { "common": 2, "uncommon": 3, "rare": 3 },
   "troops": [
-    { "name": "Sellsword", "body": "female", "weapon": "Arming Sword", "rarity": "uncommon", "style": "Balanced", "variants": [
-      { "difficulty": "Beginner", "hp": 40 },
-      { "difficulty": "Skilled", "hp": 50 },
-      { "difficulty": "Expert", "hp": 60 }
+    { "name": "Goblin", "tint": "#c23b22", "body": "goblin", "weapon": "Arming Sword", "size": [0.7, 0.7], "rarity": "common", "windUp": 1.5, "style": "Tricky", "quirks": ["Dumb", "NoThrow", "Dabbler"], "variants": [
+      { "difficulty": "Beginner", "hp": 25 }
     ] },
-    { "name": "Bruiser", "body": "brawler", "weapon": "Sledge Hammer", "rarity": "uncommon", "minTier": 2, "style": "Reckless", "mods": { "damage": 0.6 }, "variants": [
-      { "difficulty": "Beginner", "hp": 60, "quirks": ["Dumb"] },
-      { "difficulty": "Skilled", "hp": 75 },
-      { "difficulty": "Expert", "hp": 90 }
+    { "name": "Goblin Halberdier", "tint": "#2f6fd0", "body": "goblin", "weapon": "Halberd", "size": [0.7, 0.7], "rarity": "common", "windUp": 1.5, "style": "Tricky", "quirks": ["Dumb", "NoThrow", "Dabbler"], "engageReach": 2.2, "mods": { "damage": 0.45 }, "variants": [
+      { "difficulty": "Beginner", "hp": 25 }
     ] },
-    { "name": "Cutthroat", "body": "snake", "weapon": "Dagger", "rarity": "uncommon", "throwable": "Fuma Shuriken", "style": "Skirmisher", "mods": { "damage": 0.45 }, "variants": [
-      { "difficulty": "Beginner", "hp": 30, "relics": ["Throwable Bandolier"] },
-      { "difficulty": "Skilled", "hp": 36, "relics": ["Throwable Bandolier"] },
-      { "difficulty": "Expert", "hp": 42, "relics": ["Throwable Bandolier", "Honed Daggers"] }
+    { "name": "Goblin Knifer", "tint": "#8a3fc0", "body": "goblin", "weapon": "Dagger", "size": [0.7, 0.7], "rarity": "common", "windUp": 1.5, "style": "Tricky", "quirks": ["Dumb", "NoThrow", "Dabbler"], "mods": { "damage": 0.45 }, "variants": [
+      { "difficulty": "Beginner", "hp": 22 }
     ] },
-    { "name": "Acolyte", "body": "monk", "weapon": "Quarterstaff", "rarity": "uncommon", "style": "Defensive", "variants": [
-      { "difficulty": "Beginner", "hp": 45 },
-      { "difficulty": "Skilled", "hp": 55 },
-      { "difficulty": "Expert", "hp": 65, "relics": ["Buckler Rim"] }
+    { "name": "Old Bones", "tint": "#8a5a34", "body": "bones", "weapon": "Arming Sword", "size": [1, 0.8], "rarity": "common", "windUp": 1.5, "theme": "castle", "style": "Aggressive", "quirks": ["Dumb", "NoThrow", "Dabbler"], "variants": [
+      { "difficulty": "Beginner", "hp": 30 }
     ] },
-    { "name": "Fencer", "body": "duelist", "weapon": "Longsword", "rarity": "uncommon", "style": "Counter", "variants": [
-      { "difficulty": "Beginner", "hp": 40 },
-      { "difficulty": "Skilled", "hp": 50 },
-      { "difficulty": "Expert", "hp": 60 },
-      { "name": "Duelist", "boss": true, "size": [1.2, 1.2], "mods": {}, "difficulty": "Expert", "style": "Counter", "hp": 250, "quirks": ["Juggernaut"] }
+    { "name": "Old Bones Guard", "tint": "#2f8f88", "body": "bones", "weapon": "Sword and Shield", "size": [1, 0.8], "rarity": "common", "windUp": 1.5, "theme": "castle", "style": "Defensive", "quirks": ["NoThrow", "Dabbler"], "variants": [
+      { "difficulty": "Beginner", "hp": 30 }
     ] },
-    { "name": "Halberdier", "body": "asturian", "weapon": "Halberd", "rarity": "uncommon", "throwable": "Throwing Spear", "style": "Balanced", "engageReach": 2.2, "variants": [
-      { "difficulty": "Beginner", "hp": 50, "relics": ["Throwable Bandolier"] },
-      { "difficulty": "Skilled", "hp": 60, "relics": ["Throwable Bandolier"] },
-      { "difficulty": "Expert", "hp": 70, "relics": ["Throwable Bandolier"] }
+    { "name": "Sultan's Guard", "tint": "#12a89a", "body": "guard", "weapon": "Halberd", "size": [1.15, 1.15], "rarity": "common", "windUp": 1.5, "theme": "palace", "style": "Defensive", "quirks": ["Slow", "NoThrow", "Dabbler"], "engageReach": 2.2, "mods": { "damage": 0.5 }, "variants": [
+      { "difficulty": "Beginner", "hp": 38 }
     ] },
-    { "name": "Flagellant", "body": "templar", "weapon": "Flail", "rarity": "uncommon", "style": "Aggressive", "quirks": ["Armored"], "variants": [
-      { "difficulty": "Beginner", "hp": 50 },
-      { "difficulty": "Skilled", "hp": 60 },
-      { "difficulty": "Expert", "hp": 70, "relics": ["Berserker Mask"] }
+    { "name": "Keep Warden", "tint": "#7fc4e8", "body": "warden", "weapon": "Quarterstaff", "rarity": "common", "windUp": 1.5, "theme": "frostkeep", "style": "Defensive", "quirks": ["NoThrow", "Dabbler"], "variants": [
+      { "difficulty": "Beginner", "hp": 35 }
     ] },
-    { "name": "Lorekeeper", "body": "librarian", "weapon": "Quarterstaff", "rarity": "uncommon", "style": "Chambermaster", "variants": [
-      { "difficulty": "Beginner", "hp": 35 },
-      { "difficulty": "Skilled", "hp": 45 },
-      { "difficulty": "Expert", "hp": 55 }
+    { "name": "Sellsword", "tint": "#6f8f2a", "body": "female", "weapon": "Arming Sword", "rarity": "uncommon", "windUp": 1.25, "throwable": "Throwing Knives", "style": "Balanced", "variants": [
+      { "difficulty": "Skilled", "hp": 50 }
     ] },
-    { "name": "Squire", "body": "prince", "weapon": "Arming Sword", "rarity": "uncommon", "style": "Defensive", "variants": [
-      { "difficulty": "Beginner", "hp": 45 },
-      { "difficulty": "Skilled", "hp": 55, "quirks": ["Hopper"] },
-      { "difficulty": "Expert", "hp": 65, "quirks": ["Hopper"], "relics": ["Iron Plate"] }
+    { "name": "Mercenary", "tint": "#8a2350", "body": "female", "weapon": "Longsword", "rarity": "uncommon", "windUp": 1.25, "throwable": "Throwing Knives", "style": "Balanced", "variants": [
+      { "difficulty": "Skilled", "hp": 50 }
     ] },
-    { "name": "Revenant", "body": "wraith", "weapon": "Longsword", "rarity": "rare", "style": "Pack Hunter", "variants": [
-      { "difficulty": "Beginner", "hp": 45 },
-      { "difficulty": "Skilled", "hp": 55 },
-      { "difficulty": "Expert", "hp": 70 },
-      { "name": "Wraith Lord", "boss": true, "size": [1.2, 1.2], "mods": {}, "difficulty": "Expert", "style": "Aggressive", "hp": 300, "relics": ["Heavy Gauntlet"], "quirks": ["Juggernaut"] }
+    { "name": "Ork Smasher", "tint": "#a01818", "body": "uruk", "weapon": "Sledge Hammer", "size": [1.05, 1.15], "rarity": "uncommon", "windUp": 1.25, "style": "Reckless", "quirks": ["Slow", "NoThrow"], "mods": { "damage": 0.53 }, "variants": [
+      { "difficulty": "Skilled", "hp": 75 }
     ] },
-    { "name": "Uruk", "size": [1.1, 1.1], "body": "uruk", "weapon": "Sledge Hammer", "rarity": "rare", "throwable": "Throwing Spear", "minTier": 2, "style": "Reckless", "quirks": ["Slow"], "mods": { "damage": 0.6 }, "variants": [
-      { "difficulty": "Beginner", "hp": 80, "relics": ["Throwable Bandolier"] },
-      { "difficulty": "Skilled", "hp": 95, "relics": ["Throwable Bandolier"] },
-      { "difficulty": "Expert", "hp": 110, "relics": ["Throwable Bandolier"] }
+    { "name": "Ork", "tint": "#5f3a8c", "body": "uruk", "weapon": "Halberd", "size": [1.05, 1.15], "rarity": "uncommon", "windUp": 1.25, "style": "Aggressive", "quirks": ["NoThrow"], "engageReach": 2.2, "mods": { "damage": 0.46 }, "variants": [
+      { "difficulty": "Skilled", "hp": 70 }
     ] },
-    { "name": "Warden", "body": "uruk", "weapon": "Flail", "rarity": "rare", "throwable": "Throwing Spear", "variants": [
-      { "name": "Warden", "boss": true, "size": [1.2, 1.2], "mods": {}, "difficulty": "Skilled", "style": "Aggressive", "hp": 250, "quirks": ["Juggernaut"], "relics": ["Throwable Bandolier"] }
+    { "name": "Crusader", "tint": "#f0ece0", "body": "templar", "weapon": "Sword and Shield", "size": [1, 1.1], "rarity": "uncommon", "windUp": 1.25, "theme": "castle", "style": "Defensive", "quirks": ["Armored", "NoThrow"], "variants": [
+      { "difficulty": "Skilled", "hp": 60 }
     ] },
-    { "name": "Goblin", "size": [0.7, 0.7], "body": "goblin", "weapon": "Arming Sword", "rarity": "common", "maxTier": 2, "style": "Tricky", "quirks": ["NoThrow"], "variants": [
-      { "difficulty": "Beginner", "hp": 25, "quirks": ["Dumb", "NoThrow"] },
-      { "difficulty": "Skilled", "hp": 32 },
-      { "difficulty": "Expert", "hp": 38 }
+    { "name": "Flagellant", "tint": "#7d1420", "body": "templar", "weapon": "Flail", "size": [1, 0.9], "rarity": "uncommon", "windUp": 1.25, "theme": "castle", "style": "Aggressive", "quirks": ["NoThrow"], "mods": { "damage": 0.47 }, "variants": [
+      { "difficulty": "Skilled", "hp": 60 }
     ] },
-    { "name": "Ork", "size": [0.9, 0.9], "body": "uruk", "weapon": "Arming Sword", "rarity": "common", "minTier": 2, "style": "Aggressive", "quirks": ["NoThrow"], "variants": [
-      { "difficulty": "Beginner", "hp": 55, "quirks": ["Dumb", "NoThrow"] },
-      { "difficulty": "Skilled", "hp": 70 },
-      { "difficulty": "Expert", "hp": 85 }
+    { "name": "Acolyte", "tint": "#d0661a", "body": "monk", "weapon": "Quarterstaff", "size": [0.95, 1], "rarity": "uncommon", "windUp": 1.25, "style": "Defensive", "quirks": ["Hopper", "NoThrow"], "variants": [
+      { "difficulty": "Skilled", "hp": 55 }
     ] },
-    { "name": "Ranger", "body": "ranger", "weapon": "Longsword", "rarity": "uncommon", "style": "Skirmisher", "variants": [
-      { "difficulty": "Beginner", "hp": 40 },
-      { "difficulty": "Skilled", "hp": 50 },
-      { "difficulty": "Expert", "hp": 60, "relics": ["Honed Daggers"] }
+    { "name": "Cutthroat", "tint": "#8ad01f", "body": "snake", "weapon": "Dagger", "size": [1, 0.85], "rarity": "uncommon", "windUp": 1.25, "throwable": "Fuma Shuriken", "style": "Skirmisher", "mods": { "damage": 0.45 }, "variants": [
+      { "difficulty": "Skilled", "hp": 42, "relics": ["Throwable Bandolier"] }
     ] },
-    { "name": "Tin Man", "size": [1.1, 1.1], "body": "tinman", "weapon": "Halberd", "rarity": "rare", "minTier": 2, "style": "Defensive", "quirks": ["Slow", "Armored"], "engageReach": 2.2, "variants": [
-      { "difficulty": "Beginner", "hp": 70 },
-      { "difficulty": "Skilled", "hp": 85 },
-      { "difficulty": "Expert", "hp": 100, "relics": ["Iron Plate"] }
+    { "name": "Halberdier", "tint": "#2558c8", "body": "asturian", "weapon": "Halberd", "size": [1.1, 1.1], "rarity": "uncommon", "windUp": 1.25, "throwable": "Throwing Spear", "style": "Balanced", "engageReach": 2.2, "mods": { "damage": 0.46 }, "variants": [
+      { "difficulty": "Skilled", "hp": 60, "relics": ["Throwable Bandolier"] }
     ] },
-    { "name": "Croc", "body": "croc", "weapon": "Halberd", "rarity": "rare", "minTier": 2, "style": "Aggressive", "engageReach": 2.2, "variants": [
-      { "difficulty": "Beginner", "hp": 65 },
-      { "difficulty": "Skilled", "hp": 80 },
+    { "name": "Ranger", "tint": "#2c7a3c", "body": "ranger", "weapon": "Twin Swords", "size": [1.05, 0.9], "rarity": "uncommon", "windUp": 1.25, "throwable": "Throwing Knives", "style": "Skirmisher", "quirks": ["Watchful"], "variants": [
+      { "difficulty": "Skilled", "hp": 50 }
+    ] },
+    { "name": "Pugilist", "tint": "#e02a30", "body": "brawler", "unarmed": true, "size": [1.1, 1.15], "rarity": "uncommon", "style": "Aggressive", "quirks": ["Armored", "NoThrow"], "mods": { "damage": 0.4 }, "variants": [
+      { "difficulty": "Skilled", "hp": 70, "relics": ["Steel Boots"] }
+    ] },
+    { "name": "Palace Dancer", "tint": "#e8489c", "body": "dancer", "weapon": "Twin Swords", "size": [1, 0.9], "rarity": "uncommon", "windUp": 1.25, "theme": "palace", "throwable": "Throwing Knives", "style": "Showoff", "quirks": ["Quick"], "mods": { "damage": 0.4 }, "variants": [
+      { "difficulty": "Skilled", "hp": 42 }
+    ] },
+    { "name": "Gaoler", "tint": "#33373f", "body": "gaoler", "weapon": "Sledge Hammer", "size": [1.15, 1.2], "rarity": "uncommon", "windUp": 1.25, "theme": "frostkeep", "style": "Aggressive", "quirks": ["Slow", "Armored", "NoThrow"], "mods": { "damage": 0.53 }, "variants": [
+      { "difficulty": "Skilled", "hp": 75 }
+    ] },
+    { "name": "Cinder", "tint": "#ff5a1a", "body": "cinder", "weapon": "Sledge Hammer", "special": "Hellfire", "size": [1.15, 1.1], "rarity": "rare", "minTier": 2, "style": "Reckless", "quirks": ["Armored", "NoThrow", "Eager"], "mods": { "damage": 0.65 }, "variants": [
       { "difficulty": "Expert", "hp": 95 }
     ] },
-    { "name": "Vampiress", "body": "vampiress", "weapon": "Longsword", "rarity": "rare", "style": "Showoff", "variants": [
-      { "difficulty": "Beginner", "hp": 45 },
-      { "difficulty": "Skilled", "hp": 55 },
-      { "difficulty": "Expert", "hp": 70 }
-    ] },
-    { "name": "Goblin Halberdier", "size": [0.7, 0.7], "body": "goblin", "weapon": "Halberd", "rarity": "common", "maxTier": 2, "style": "Tricky", "engageReach": 2.2, "quirks": ["NoThrow"], "variants": [
-      { "difficulty": "Beginner", "hp": 25, "quirks": ["Dumb", "NoThrow"] },
-      { "difficulty": "Skilled", "hp": 32 },
-      { "difficulty": "Expert", "hp": 38 }
-    ] },
-    { "name": "Snowman", "body": "snowman", "weapon": "Twin Swords", "rarity": "rare", "minTier": 2, "style": "Reckless", "variants": [
-      { "difficulty": "Beginner", "hp": 80 },
-      { "difficulty": "Skilled", "hp": 100 },
-      { "difficulty": "Expert", "hp": 120 }
-    ] },
-    { "name": "Hamster", "size": [0.7, 0.7], "body": "hamster", "weapon": "Twin Swords", "rarity": "rare", "minTier": 2, "style": "Showoff", "variants": [
-      { "difficulty": "Beginner", "hp": 50 },
-      { "difficulty": "Skilled", "hp": 50 },
-      { "difficulty": "Expert", "hp": 50 }
-    ] },
-    { "name": "Dancing Swords", "body": "invisible", "weapon": "Twin Swords", "rarity": "rare", "minTier": 2, "style": "Showoff", "variants": [
-      { "difficulty": "Beginner", "hp": 40 },
-      { "difficulty": "Skilled", "hp": 50 },
+    { "name": "Jester", "tint": "#a838e0", "body": "jester", "weapon": "Dagger", "special": "Royal Flush", "size": [0.85, 0.8], "rarity": "rare", "throwable": "Fireworks Cannon", "style": "Tricky", "quirks": ["Quick", "Hopper", "Eager"], "mods": { "damage": 0.55 }, "variants": [
       { "difficulty": "Expert", "hp": 60 }
     ] },
-    { "name": "Crusader", "size": [0.9, 0.9], "body": "templar", "weapon": "Sword and Shield", "rarity": "common", "minTier": 2, "style": "Defensive", "quirks": ["NoThrow"], "variants": [
-      { "difficulty": "Beginner", "hp": 50, "quirks": ["Dumb", "NoThrow"] },
-      { "difficulty": "Skilled", "hp": 65 },
-      { "difficulty": "Expert", "hp": 80, "relics": ["Buckler Rim"] }
+    { "name": "Pirate Queen", "tint": "#146a78", "body": "pirate", "weapon": "Arming Sword", "special": "Hook and Fling", "rarity": "rare", "throwable": "Grappling Hook", "style": "Aggressive", "quirks": ["Eager"], "mods": { "damage": 0.6 }, "variants": [
+      { "difficulty": "Expert", "hp": 80 }
+    ] },
+    { "name": "Snowman", "tint": "#d62828", "body": "snowman", "weapon": "Sledge Hammer", "special": "Royal Flush", "size": [1.25, 1.4], "rarity": "rare", "minTier": 2, "style": "Reckless", "quirks": ["Slow", "Armored", "NoThrow", "Eager"], "mods": { "damage": 0.95 }, "variants": [
+      { "difficulty": "Expert", "hp": 130 }
+    ] },
+    { "name": "Croc", "tint": "#a89a30", "body": "croc", "weapon": "Halberd", "special": "Whirlwind", "size": [1.2, 1.2], "rarity": "rare", "minTier": 2, "style": "Aggressive", "quirks": ["Armored", "NoThrow", "Eager"], "engageReach": 2.4, "mods": { "damage": 0.85 }, "variants": [
+      { "difficulty": "Expert", "hp": 120 }
+    ] },
+    { "name": "Tin Man", "tint": "#c8824a", "body": "tinman", "weapon": "Halberd", "special": "Earthshaker", "size": [1.2, 1.3], "rarity": "rare", "minTier": 2, "style": "Defensive", "quirks": ["Slow", "Armored", "NoThrow", "Eager"], "engageReach": 2.4, "mods": { "damage": 1.2 }, "variants": [
+      { "difficulty": "Expert", "hp": 130 }
+    ] },
+    { "name": "Hamster", "tint": "#141418", "body": "hamster", "weapon": "Longsword", "special": "Flurry", "size": [0.7, 0.8], "rarity": "rare", "throwable": "Fuma Shuriken", "style": "Showoff", "quirks": ["Quick", "Hopper", "Thrower", "Eager"], "mods": { "damage": 0.4 }, "variants": [
+      { "difficulty": "Expert", "hp": 50 }
+    ] },
+    { "name": "Vampiress", "tint": "#980018", "body": "vampiress", "weapon": "Longsword", "special": "Life Link", "size": [1.05, 0.9], "rarity": "rare", "style": "Aggressive", "quirks": ["NoThrow", "Eager"], "mods": { "damage": 0.7 }, "variants": [
+      { "difficulty": "Expert", "hp": 80 }
+    ] },
+    { "name": "Wizard", "tint": "#8e9096", "body": "wizard", "weapon": "Quarterstaff", "special": "Crescent Wave", "size": [1.15, 0.85], "rarity": "rare", "throwable": "Throwing Knives", "style": "Skirmisher", "quirks": ["Watchful", "Eager"], "mods": { "damage": 0.8 }, "variants": [
+      { "difficulty": "Expert", "hp": 80, "relics": ["Throwable Bandolier"] }
+    ] },
+    { "name": "Fortune Teller", "tint": "#10b0b0", "body": "seer", "weapon": "Dagger", "special": "Primed Blade", "size": [0.85, 1], "rarity": "rare", "throwable": "Explosive Ace", "style": "Counter", "quirks": ["Watchful", "Eager"], "mods": { "damage": 0.5 }, "variants": [
+      { "difficulty": "Expert", "hp": 70 }
+    ] },
+    { "name": "Wraith", "tint": "#88e8c0", "body": "wraith", "weapon": "Flail", "special": "Hook and Fling", "size": [1.15, 0.85], "rarity": "rare", "style": "Pack Hunter", "quirks": ["NoThrow", "Eager"], "mods": { "damage": 0.7 }, "variants": [
+      { "difficulty": "Expert", "hp": 90 },
+      { "name": "Wraith Lord", "tint": "#c01030", "boss": true, "size": [1.4, 1.25], "difficulty": "Expert", "style": "Aggressive", "hp": 300, "special": "Life Link", "throwable": "Grappling Hook", "relics": ["Heavy Gauntlet"], "mods": { "damage": 0.93 }, "quirks": ["Juggernaut", "Watchful", "Eager"] }
+    ] },
+    { "name": "Prince", "tint": "#6a30b8", "body": "prince", "weapon": "Arming Sword", "special": "Aegis", "size": [0.95, 0.9], "rarity": "rare", "throwable": "Throwing Knives", "style": "Defensive", "quirks": ["Eager"], "mods": { "damage": 0.6 }, "variants": [
+      { "difficulty": "Expert", "hp": 75 }
+    ] },
+    { "name": "Duelist", "tint": "#24262c", "body": "duelist", "weapon": "Longsword", "special": "Primed Blade", "size": [1, 0.95], "rarity": "rare", "throwable": "Explosive Ace", "style": "Counter", "quirks": ["Eager"], "mods": { "damage": 0.6 }, "variants": [
+      { "difficulty": "Expert", "hp": 75 },
+      { "name": "Grand Duelist", "tint": "#f4f0e6", "boss": true, "size": [1.3, 1.2], "difficulty": "Expert", "style": "Counter", "hp": 250, "special": "Flurry", "mods": { "damage": 0.45 }, "quirks": ["Juggernaut", "Watchful", "Eager"] }
+    ] },
+    { "name": "Librarian", "tint": "#7a5230", "body": "librarian", "weapon": "Quarterstaff", "special": "Earthshaker", "size": [1, 0.9], "rarity": "rare", "style": "Chambermaster", "quirks": ["NoThrow", "Eager"], "mods": { "damage": 0.7 }, "variants": [
+      { "difficulty": "Expert", "hp": 85 }
+    ] },
+    { "name": "Slickman", "tint": "#2b2d36", "body": "slickman", "weapon": "Quarterstaff", "special": "Aegis", "size": [1.05, 0.95], "rarity": "rare", "style": "Balanced", "quirks": ["Quick", "NoThrow", "Eager"], "mods": { "damage": 0.85 }, "variants": [
+      { "difficulty": "Expert", "hp": 80 }
+    ] },
+    { "name": "Dancing Swords", "tint": "#c8a0ff", "body": "invisible", "weapon": "Twin Swords", "special": "Whirlwind", "rarity": "rare", "style": "Showoff", "quirks": ["Watchful", "NoThrow", "Eager"], "mods": { "damage": 0.75 }, "variants": [
+      { "difficulty": "Expert", "hp": 80 }
+    ] },
+    { "name": "Warden", "tint": "#1c1c1c", "body": "uruk", "weapon": "Flail", "special": "Earthshaker", "rarity": "rare", "throwable": "Throwing Spear", "style": "Aggressive", "quirks": ["Eager"], "variants": [
+      { "name": "Warden", "boss": true, "size": [1.3, 1.35], "difficulty": "Skilled", "style": "Aggressive", "hp": 250, "relics": ["Throwable Bandolier"], "mods": { "damage": 0.93 }, "quirks": ["Juggernaut", "Watchful", "Eager"] }
     ] }
   ],
   "warbands": [
     {
       "guard": [
-        { "troops": [{ "skill": "Beginner", "count": 1, "rarity": "common" }], "hpScale": 1 },
-        { "troops": [{ "skill": "Beginner", "count": 2, "rarity": "common" }], "hpScale": 1 },
-        { "troops": [{ "skill": "Beginner", "count": 3, "rarity": "common" }], "hpScale": 1 },
-        { "troops": [{ "skill": "Skilled", "count": 1, "rarity": "uncommon" }], "hpScale": 1 },
-        { "troops": [{ "skill": "Beginner", "count": 1, "rarity": "common" }, { "skill": "Skilled", "count": 1, "rarity": "uncommon" }], "hpScale": 1 }
-
-
+        { "troops": [{ "count": 1, "rarity": "common" }], "hpScale": 1 },
+        { "troops": [{ "count": 2, "rarity": "common" }], "hpScale": 1 },
+        { "troops": [{ "count": 3, "rarity": "common" }], "hpScale": 1 },
+        { "troops": [{ "count": 1, "rarity": "uncommon" }], "hpScale": 1 },
+        { "troops": [{ "count": 1, "rarity": "common" }, { "count": 1, "rarity": "uncommon" }], "hpScale": 1 }
       ],
       "patrol": [
-        { "troops": [{ "skill": "Beginner", "count": 1, "rarity": "common" }], "hpScale": 1 },
-        { "troops": [{ "skill": "Beginner", "count": 2, "rarity": "common" }], "hpScale": 1 },
-        { "troops": [{ "skill": "Beginner", "count": 3, "rarity": "common" }], "hpScale": 1 },
-        { "troops": [{ "skill": "Beginner", "count": 1, "rarity": "common" }, { "skill": "Skilled", "count": 1, "rarity": "uncommon" }], "hpScale": 1 }
+        { "troops": [{ "count": 1, "rarity": "common" }], "hpScale": 1 },
+        { "troops": [{ "count": 2, "rarity": "common" }], "hpScale": 1 },
+        { "troops": [{ "count": 3, "rarity": "common" }], "hpScale": 1 },
+        { "troops": [{ "count": 1, "rarity": "common" }, { "count": 1, "rarity": "uncommon" }], "hpScale": 1 }
       ],
       "elite": [
-        { "relics": ["Whetstone"], "troops": [{ "skill": "Skilled", "count": 1, "rarity": "rare" }, { "skill": "Beginner", "count": 2, "rarity": "common" }], "hpScale": 1.5 }
+        { "relics": ["Whetstone"], "troops": [{ "count": 2, "rarity": "common" }, { "count": 1, "rarity": "rare" }], "hpScale": 1.5 }
       ],
       "boss": { "troop": "Warden", "guard": [
-        { "troops": [{ "skill": "Beginner", "count": 2, "rarity": "uncommon" }], "hpScale": 1 }
+        { "troops": [{ "count": 2, "rarity": "common" }], "hpScale": 1 },
+        { "troops": [{ "count": 1, "rarity": "uncommon" }], "hpScale": 1 }
       ] }
     },
     {
       "guard": [
-        { "troops": [{ "skill": "Skilled", "count": 1, "rarity": "common" }, { "skill": "Expert", "count": 1, "rarity": "uncommon" }], "hpScale": 1 },
-        { "troops": [{ "skill": "Beginner", "count": 2, "rarity": "common" }, { "skill": "Skilled", "count": 1, "rarity": "uncommon" }], "hpScale": 1 },
-        { "troops": [{ "skill": "Beginner", "count": 1, "rarity": "common" }, { "skill": "Skilled", "count": 1, "rarity": "common" }, { "skill": "Expert", "count": 1, "rarity": "uncommon" }], "hpScale": 1 }
+        { "troops": [{ "count": 2, "rarity": "common" }, { "count": 1, "rarity": "uncommon" }], "hpScale": 1 },
+        { "troops": [{ "count": 3, "rarity": "common" }, { "count": 1, "rarity": "uncommon" }], "hpScale": 1 },
+        { "troops": [{ "count": 1, "rarity": "common" }, { "count": 2, "rarity": "uncommon" }], "hpScale": 1 },
+        { "troops": [{ "count": 2, "rarity": "uncommon" }], "hpScale": 1 },
+        { "troops": [{ "count": 2, "rarity": "common" }, { "count": 1, "rarity": "rare" }], "hpScale": 1 }
       ],
       "patrol": [
-        { "troops": [{ "skill": "Beginner", "count": 3, "rarity": "common" }, { "skill": "Expert", "count": 1, "rarity": "uncommon" }], "hpScale": 1 },
-        { "troops": [{ "skill": "Skilled", "count": 2, "rarity": "uncommon" }, { "skill": "Beginner", "count": 2, "rarity": "common" }], "hpScale": 1 },
-        { "troops": [{ "skill": "Beginner", "count": 3, "rarity": "common" }, { "skill": "Skilled", "count": 1, "rarity": "common" }, { "skill": "Expert", "count": 1, "rarity": "uncommon" }], "hpScale": 1 }
+        { "troops": [{ "count": 3, "rarity": "common" }, { "count": 1, "rarity": "uncommon" }], "hpScale": 1 },
+        { "troops": [{ "count": 2, "rarity": "common" }, { "count": 2, "rarity": "uncommon" }], "hpScale": 1 },
+        { "troops": [{ "count": 4, "rarity": "common" }], "hpScale": 1 },
+        { "troops": [{ "count": 2, "rarity": "common" }, { "count": 1, "rarity": "rare" }], "hpScale": 1 }
       ],
       "elite": [
-        { "relics": ["Whetstone"], "troops": [{ "skill": "Expert", "count": 1, "rarity": "rare" }, { "skill": "Skilled", "count": 1, "rarity": "common" }], "hpScale": 1.5 },
-        { "relics": ["Heavy Gauntlet", "Glass Cannon"], "troops": [{ "skill": "Expert", "count": 1, "rarity": "rare" }, { "skill": "Beginner", "count": 2, "rarity": "common" }], "hpScale": 2 }
+        { "relics": ["Whetstone"], "troops": [{ "count": 2, "rarity": "common" }, { "count": 1, "rarity": "rare" }], "hpScale": 1.5 },
+        { "relics": ["Heavy Gauntlet", "Glass Cannon"], "troops": [{ "count": 2, "rarity": "uncommon" }, { "count": 1, "rarity": "rare" }], "hpScale": 1.5 }
       ],
-      "boss": { "troop": "Duelist", "guard": [
-        { "troops": [{ "skill": "Expert", "count": 1, "rarity": "uncommon" }, { "skill": "Skilled", "count": 1, "rarity": "uncommon" }], "hpScale": 1 }
+      "boss": { "troop": "Grand Duelist", "guard": [
+        { "troops": [{ "count": 2, "rarity": "uncommon" }], "hpScale": 1 },
+        { "troops": [{ "count": 2, "rarity": "common" }, { "count": 1, "rarity": "uncommon" }], "hpScale": 1 }
       ] }
     },
     {
       "guard": [
-        { "troops": [{ "skill": "Skilled", "count": 2, "rarity": "common" }], "hpScale": 1 },
-        { "troops": [{ "skill": "Skilled", "count": 3, "rarity": "common" }], "hpScale": 1 },
-        { "troops": [{ "skill": "Expert", "count": 1, "rarity": "rare" }, { "skill": "Skilled", "count": 1, "rarity": "uncommon" }], "hpScale": 1 },
-        { "troops": [{ "skill": "Expert", "count": 1, "rarity": "rare" }, { "skill": "Beginner", "count": 2, "rarity": "common" }], "hpScale": 1 }
+        { "troops": [{ "count": 2, "rarity": "common" }, { "count": 1, "rarity": "uncommon" }, { "count": 1, "rarity": "rare" }], "hpScale": 1 },
+        { "troops": [{ "count": 1, "rarity": "uncommon" }, { "count": 1, "rarity": "rare" }], "hpScale": 1 },
+        { "troops": [{ "count": 2, "rarity": "uncommon" }, { "count": 1, "rarity": "rare" }], "hpScale": 1 },
+        { "troops": [{ "count": 3, "rarity": "uncommon" }], "hpScale": 1 },
+        { "troops": [{ "count": 3, "rarity": "common" }, { "count": 1, "rarity": "rare" }], "hpScale": 1 }
       ],
       "patrol": [
-        { "troops": [{ "skill": "Skilled", "count": 4, "rarity": "common" }], "hpScale": 1 },
-        { "troops": [{ "skill": "Skilled", "count": 3, "rarity": "common" }, { "skill": "Beginner", "count": 1, "rarity": "common" }], "hpScale": 1 },
-        { "troops": [{ "skill": "Expert", "count": 1, "rarity": "rare" }, { "skill": "Skilled", "count": 2, "rarity": "uncommon" }, { "skill": "Beginner", "count": 2, "rarity": "common" }], "hpScale": 1 }
+        { "troops": [{ "count": 3, "rarity": "common" }, { "count": 1, "rarity": "rare" }], "hpScale": 1 },
+        { "troops": [{ "count": 2, "rarity": "common" }, { "count": 1, "rarity": "uncommon" }, { "count": 1, "rarity": "rare" }], "hpScale": 1 },
+        { "troops": [{ "count": 4, "rarity": "common" }, { "count": 1, "rarity": "uncommon" }], "hpScale": 1 },
+        { "troops": [{ "count": 1, "rarity": "common" }, { "count": 2, "rarity": "uncommon" }, { "count": 1, "rarity": "rare" }], "hpScale": 1 }
       ],
       "elite": [
-        { "relics": ["Heavy Gauntlet", "Glass Cannon"], "troops": [{ "skill": "Expert", "count": 1, "rarity": "rare" }, { "skill": "Skilled", "count": 2, "rarity": "rare" }], "hpScale": 2 }
+        { "relics": ["Heavy Gauntlet", "Glass Cannon"], "troops": [{ "count": 1, "rarity": "uncommon" }, { "count": 2, "rarity": "rare" }], "hpScale": 1.25 },
+        { "relics": ["Whetstone"], "troops": [{ "count": 3, "rarity": "common" }, { "count": 2, "rarity": "rare" }], "hpScale": 1.25 }
       ],
       "boss": { "troop": "Wraith Lord", "guard": [
-        { "troops": [{ "skill": "Expert", "count": 1, "rarity": "rare" }, { "skill": "Skilled", "count": 2, "rarity": "uncommon" }], "hpScale": 1 }
+        { "troops": [{ "count": 2, "rarity": "uncommon" }, { "count": 1, "rarity": "rare" }], "hpScale": 1 }
       ] }
     }
   ],
@@ -232,11 +237,18 @@
     "galleries": { "wrapPercent": 40, "uPercent": 30, "stairPercent": 60, "spiralPercent": [20, 45, 70], "ringPercent": [25, 50, 75] },
     "features": { "percent": 80, "weights": { "split": 1, "pit": 1 }, "threePercent": 40, "deepPercent": [25, 40, 55], "daisPercent": 60, "daisFree": { "percent": [30, 50, 70], "roundPercent": 50, "stepPercent": [40, 50, 60] }, "pitRound": [25, 50, 75] },
     "turnPercent": 30,
-    "great": { "count": [1, 2], "half": [18, 22] },
-    "shapes": { "percent": 50, "weights": { "L": 3, "T": 2, "cross": 2, "ring": 2 } },
+    "angledPercent": [25, 45, 65],
+    "skeleton": { "growth": { "warren": 1, "spine": 2, "hub": 2 }, "suitePercent": 65, "sideRooms": { "percent": 60, "half": [5, 7] }, "widths": [5, 7, 9, 11], "archPercent": 95, "widePercent": 40 },
+    "heights": { "ceilingPercent": 70, "changePercent": 80, "dropPercent": 65, "maxDrop": 3 },
+    "pairs": { "galleryLava": [20, 45, 60], "galleryPillars": 40, "daisPillars": 60, "lavaPillars": 40, "pitPillars": 60 },
+    "edges": { "dry": 4, "wide": [4, 6], "lavaDepth": 1.5, "deepSplit": [20, 65, 80] },
+    "posts": { "percent": 85, "weights": { "brink": 3, "bank": 3, "high": 3, "hidden": 2 }, "hold": { "distance": 6.5, "seconds": 8, "leash": 9, "leashSeconds": 8, "down": 6 } },
+    "great": { "count": [1, 2], "half": [20, 26], "vast": { "percent": [35, 45, 60], "half": [24, 26], "both": [60, 75, 85], "posts": [0, 1, 1] }, "features": { "percent": 80, "bossPercent": 35, "weights": { "split": 5, "pit": 3, "gallery": 5 } } },
+    "shapes": { "percent": 50, "weights": { "L": 3, "T": 2, "cross": 2, "ring": 2, "octagon": [1, 5, 10], "round": [1, 3, 7], "cavern": [0, 0, 7] } },
     "pillars": { "percent": 40, "weights": { "colonnade": 1, "grid": 1 }, "shapes": { "square": [6, 3, 2], "octagon": [1, 2, 3], "diamond": [1, 2, 3] }, "cover": { "percent": [10, 25, 40], "highPercent": 40 } },
-    "lava": { "percent": [20, 55, 70], "weights": { "pit": 2, "river": 2, "trough": 3 }, "twoPercent": 40, "free": { "percent": [15, 40, 60], "roundPercent": 50, "diagonalPercent": 50 } },
-    "setPieces": { "percent": [60, 60, 50], "weights": { "cross": 1, "uphill": 1, "spiral": 1, "room": 1 } },
-    "prisoners": { "percent": [80, 40, 33] }
+    "lava": { "percent": [22, 58, 77], "weights": { "pit": 3, "river": 2, "trough": 3 }, "twoPercent": 40, "free": { "percent": [15, 40, 60], "roundPercent": 50, "diagonalPercent": 50 } },
+    "setPieces": { "percent": [60, 60, 50], "rooms": [2, 3, 5], "weights": { "cross": 1, "uphill": 1, "spiral": 1, "room": 0 } },
+    "prisoners": { "percent": [80, 40, 33] },
+    "themes": ["castle", "palace", "frostkeep"]
   }
 }

@@ -51,6 +51,7 @@
     "Left",
     "Right"
   ],
+  "special": "Hellfire",
   "look": "flail",
   "chain": 0.87,
   "walkCarry": {

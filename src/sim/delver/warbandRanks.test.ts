@@ -4,7 +4,7 @@ import { BOSS, ELITE, GUARD, PLAIN } from '../warband';
 import type { FloorPlan } from './plan';
 import { floorPrefabs, floorTroops } from './troops';
 import { warbandHomes, warbandPools, warbandsFit } from './warbands';
-import { tuning, SEEDS, TIMEOUT, noElites, deal, planOf, FACINGS, members } from './warbands.testdata';
+import { tuning, SEEDS, TIMEOUT, noElites, deal, planOf, FACINGS, members, rarityOf } from './warbands.testdata';
 
 /** The bundled Tuning with every tier's elite templates wearing Vital Charm (+20% max HP), so the Relic share shows in an elite's HP. */
 const charmed: TuningData = {
@@ -31,9 +31,9 @@ describe('elite Warbands', { timeout: TIMEOUT }, () => {
         const elite = t.delver.warbands[tier - 1]!.elite![w.encounter[deepest]!]!;
         const ft = floorTroops(tuning.delver);
         const set = ft.elite[ft.eliteSet[tier - 1]![w.encounter[deepest]!]!]!;
-        const expected = elite.troops.flatMap((r) => new Array<string>(r.count).fill(r.skill));
+        const expected = elite.troops.flatMap((r) => new Array<string | undefined>(r.count).fill(r.rarity));
         const ids = members(crowd, deepest);
-        expect(ids.map((i) => t.battle.troops[crowd.troop[i]!]!.difficulty)).toEqual(expected);
+        expect(ids.map((i) => rarityOf(t, crowd, i))).toEqual(expected);
         for (const i of ids) {
           const troop = t.battle.troops[crowd.troop[i]!]!;
           expect(set.flat()).toContain(crowd.troop[i]);
@@ -82,15 +82,18 @@ describe('elite Warbands', { timeout: TIMEOUT }, () => {
     }
   });
 
-  it('gives the party\'s extras the first row\'s skill, as elites', () => {
+  it('gives the party\'s extras the first row\'s Troop Rarity, as elites', () => {
     const { plan, crowd, t } = deal(7, 4, 4);
     const w = crowd.warbands!;
     const q = guardsOf(crowd, plan).find((k) => w.rank[k] === ELITE)!;
     const ids = members(crowd, q);
     const own = tuning.delver.warbands[1]!.elite![w.encounter[q]!]!.troops.reduce((n, r) => n + r.count, 0);
     expect(ids.length).toBeGreaterThan(own);
-    const first = tuning.delver.warbands[1]!.elite![w.encounter[q]!]!.troops[0]!.skill;
-    for (const i of ids.slice(own)) expect(t.battle.troops[crowd.troop[i]!]!).toMatchObject({ difficulty: first, name: expect.stringMatching(/\(elite\)$/) });
+    const first = tuning.delver.warbands[1]!.elite![w.encounter[q]!]!.troops[0]!.rarity;
+    for (const i of ids.slice(own)) {
+      expect(rarityOf(t, crowd, i)).toBe(first);
+      expect(t.battle.troops[crowd.troop[i]!]!.name).toMatch(/\(elite\)$/);
+    }
   });
 
   it('deals no elite at elitePosts 0, and the same Crowd as with every elite pool empty', () => {
@@ -163,19 +166,19 @@ describe('the Boss Warband', { timeout: TIMEOUT }, () => {
       expect(t.battle.troops[index]!.name).toBe(boss.troop);
       expect(crowd.hp[ids[0]!]).toBeCloseTo(250);
       expect(crowd.maxHp![ids[0]!]).toBe(crowd.hp[ids[0]!]);
-      // A Boss is 1.2 tall and thick (its Variant's `size`), whatever its HP.
-      expect(crowd.sizeHeight[ids[0]!]).toBe(1.2);
-      expect(crowd.sizeThick[ids[0]!]).toBe(1.2);
+      // The Warden is 1.3 tall and 1.35 thick (its Variant's `size`), whatever its HP.
+      expect(crowd.sizeHeight[ids[0]!]).toBe(1.3);
+      expect(crowd.sizeThick[ids[0]!]).toBe(1.35);
       expect(crowd.look[ids[0]!]).toBe(0);
       expect(crowd.place[ids[0]!]).toBe(0);
       const guard = boss.guard[crowd.warbands!.encounter[q]!]!;
-      const rows = guard.troops.flatMap((r) => new Array<string>(r.count).fill(r.skill));
-      expect(ids.slice(1).map((i) => t.battle.troops[crowd.troop[i]!]!.difficulty)).toEqual(rows);
+      const rows = guard.troops.flatMap((r) => new Array<string | undefined>(r.count).fill(r.rarity));
+      expect(ids.slice(1).map((i) => rarityOf(t, crowd, i))).toEqual(rows);
       ids.slice(1).forEach((i) => expect(crowd.hp[i]).toBeCloseTo(t.battle.troops[crowd.troop[i]!]!.hp * guard.hpScale * t.delver.tierHp[0]!));
     }
   });
 
-  it('adds the party\'s extras of the guard\'s first row\'s skill for 4 humans, never a second Boss, held to the Squad size', () => {
+  it('adds the party\'s extras of the guard\'s first row\'s Troop Rarity for 4 humans, never a second Boss, held to the Squad size', () => {
     for (const seed of SEEDS) {
       const { crowd, t } = deal(seed, 3, 4);
       const q = bossOf(crowd);
@@ -184,7 +187,7 @@ describe('the Boss Warband', { timeout: TIMEOUT }, () => {
       const own = guard.troops.reduce((n, r) => n + r.count, 0);
       expect(ids.length).toBeGreaterThan(1 + own);
       expect(ids.length).toBeLessThanOrEqual(t.battle.squad.size);
-      for (const i of ids.slice(1 + own)) expect(t.battle.troops[crowd.troop[i]!]!.difficulty).toBe(guard.troops[0]!.skill);
+      for (const i of ids.slice(1 + own)) expect(rarityOf(t, crowd, i)).toBe(guard.troops[0]!.rarity);
       expect(crowd.troop.filter((tr) => t.battle.troops[tr]!.boss === true)).toHaveLength(1);
     }
   });
@@ -225,7 +228,8 @@ describe('the Boss Warband', { timeout: TIMEOUT }, () => {
       expect(homes.posts[boss.markers.posts.length]).toMatchObject({ x: boss.markers.boss!.x, z: boss.markers.boss!.z });
       const plain = deal(seed, 2).plan;
       expect(plain.markers.boss).toBeUndefined();
-      expect(warbandHomes(plain).posts).toHaveLength(plain.markers.posts.length);
+      // Its last post is the Stairs' (`stairsPost`).
+      expect(warbandHomes(plain).posts).toHaveLength(plain.markers.posts.length + 1);
     }
   });
 });

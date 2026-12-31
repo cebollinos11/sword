@@ -1,18 +1,17 @@
 import { clampSize, MAX_SIZE, MIN_SIZE, SIZE_STEP, storedSize, STANDARD_SIZE, type Size, type TuningData } from '../tuning';
 import { BODY_LABELS, BODY_MODELS, type BodyModelName } from '../render/bodyModel';
-import { cleanName, MAX_NAME, member, startProblem, type Lobby } from '../lobby';
+import { cleanName, FORMAT_LABELS, MAX_NAME, member, startProblem, type Lobby } from '../lobby';
 import { devMode } from '../devMode';
-import { button, h, select, thumb, thumbImage } from './dom';
+import { button, h, iconSpan, select, thumbImage } from './dom';
+import { specialIcon } from './icons';
 import type { FeatureRun } from './duelScreen';
 import { isBossFloor } from '../sim/delver/troops';
-import { arenaLabel, lobbyBody } from './lobbyView';
+import { arenaLabel, formatTabs, lobbyParts } from './lobbyView';
 import { ensurePlayStyles } from './styles';
 import { isTouchDevice } from './touch';
 
 /** What the player can ask for from the menus; the game decides what happens. */
 export interface MenuHandlers {
-  /** Set up a Skirmish (you and AIs): the game opens its Lobby. */
-  onSkirmish(): void;
   /** Start the Set Piece Gallery (offered only with ?dev=1): a solo Delver Run of one Floor holding every set piece, one after another. */
   onSetPieceGallery(): void;
   /** Start a Feature Run (offered only with ?dev=1): a solo Delver Run with the free Brushes picked forced into every Hall that may take them. */
@@ -22,13 +21,13 @@ export interface MenuHandlers {
   onJoinRoom(room: string, broker: string): void;
   /** The Lobby's main button: start the Match (host), or restart it with the current settings (in game). */
   onStart(): void;
-  /** Leave the Lobby (close the Room, leave it, or drop the Skirmish setup) for the title screen. */
+  /** Leave the Lobby (close the Room, or leave it) for the Skirmish Lobby, or give up connecting to one. */
   onLeaveLobby(): void;
   /** Close the in-game menu. */
   onResume(): void;
   /** Host, online, in game: end the Match for everyone and gather in the Lobby. */
   onBackToLobby(): void;
-  /** In game: stop playing and leave (the Room too) for the title screen. */
+  /** In game: stop playing and leave (the Room too) for the Skirmish Lobby. */
   onQuit(): void;
   /** The collider view turned on or off (see Menu.colliders; offered only with ?dev=1). */
   onColliders(on: boolean): void;
@@ -40,7 +39,7 @@ export interface RoomInvite {
   readonly link: string;
 }
 
-type Screen = 'title' | 'online' | 'settings' | 'controls' | 'connecting' | 'lobby' | 'pause' | 'features';
+type Screen = 'online' | 'options' | 'controls' | 'connecting' | 'lobby' | 'pause' | 'features';
 
 import { getLookSensitivity, setLookSensitivity, SENSITIVITY_MAX, SENSITIVITY_MIN } from '../controllers/lookSensitivity';
 import { footstepsEnabled, setFootstepsEnabled } from '../audio/footstepsSetting';
@@ -67,6 +66,8 @@ const FEATURE_CHOICES = [
   { key: 'pit', label: 'Pit', note: 'Every Hall that may take a pit; round where it is wide enough', options: [['round', 'Round 2 m pit']] },
   { key: 'dais', label: 'Dais', note: 'Boss and Treasure Halls only (pick a Boss Floor)', options: [['octagon', 'Octagonal'], ['round', 'Round'], ['roundStep', 'Stepped round']] },
   { key: 'gallery', label: 'Gallery', note: 'Every Hall with room takes a gallery; spiral or ring only where it fits', options: [['spiral', 'Spiral Ramp'], ['ring', 'Ring']] },
+  { key: 'hall', label: 'Hall', note: 'Every Hall that may take a shape, where its corners can be cut', options: [['octagon', 'Octagon'], ['round', 'Round'], ['cavern', 'Cavern']] },
+  { key: 'passage', label: 'Passages', note: 'Every turning Passage that joins diagonal neighbours runs at 45 degrees, and more Passages turn', options: [['angled', 'Angled']] },
 ] as const;
 
 /** The Feature Run picked last (dev mode), or nothing forced from Floor 1; anything unknown is left out. */
@@ -155,8 +156,8 @@ function toggleFullscreen(): void {
   }
 }
 
-/** The controls, as [keys, what they do]. */
-const KEYS: readonly (readonly [string, string])[] = [
+/** The controls, as [keys, what they do, the Special they do (its icon is shown)]. */
+const KEYS: readonly (readonly [string, string, string?])[] = [
   ['Mouse', 'Aim the camera; the last way you moved picks the Direction (up = Overhead, down = Thrust)'],
   ['Hold left mouse', 'Wind up an Attack; let go to swing'],
   ['Mouse wheel up / down', 'Quick Overhead / Thrust Attack, queued to follow your current swing'],
@@ -164,34 +165,45 @@ const KEYS: readonly (readonly [string, string])[] = [
   ['W A S D', 'Walk'],
   ['Space', 'Jump'],
   ['S + Space', 'Backflip: a somersault backwards you cannot act in until it lands; hit in the air, you are knocked down'],
+  ['A or D + Space', 'Cartwheel: a quick leap to that side, to get off the path of a throw. You can attack in it, or take off winding up or holding a swing and let go in the air; you cannot block or steer, and hit in the air, you are knocked down (with W held too: a running Jump)'],
   ['A or D (knocked down)', 'Recovery Roll: once you lie on the ground, roll away to that side and get up sooner (you can still be hit)'],
   ['C or Left Ctrl (hold)', 'Crouch'],
-  ['F', 'Kick'],
-  ['G (hold)', 'Whirlwind: hold 1 s to coil it to the side you last moved (left or right), let go to spin five turns that hit everyone in reach; the mouse steers, crouch lowers the blade, Space jumps'],
-  ['E (hold)', 'Throw a dagger: hold to draw it back, let go to throw'],
-  ['Left Shift', 'Sheathe your Weapon to run (you cannot Attack or Block), or Draw it again'],
-  ['Q', 'Feint, during a Wind-up, into the Direction you last moved (or the opposite one, if that is the one you swing in)'],
-  ['P', 'First-person view on or off (it steps back to third person during a Whirlwind, a Backflip or a Knockdown)'],
+  ['F', 'Kick: a boot to the chest. Close to an enemy lying knocked down, a Stomp instead'],
+  ['Q (Arming Sword)', 'Special, the Primed Blade: press to switch it on (your blade glows) or off. While it is on, the next time blades meet you wrench your enemy\'s out of their hand, unless someone hits you first: it parries a blow from in front by itself, whichever way it comes, and catches the blade of whoever Blocks yours. Only that costs Rage, 40, which you need in hand to switch it on', 'Primed Blade'],
+  ['Q (Longsword)', 'Special, the Crescent Wave: hold to wind up a right swing, your blade burning rose, and let go once it flares, after a second or whenever you like. The swing sends a wide wave of light flying far, to where your crosshair is, cutting everyone it meets. Let go sooner and nothing happens. Swing standing and it flies high: they duck under it. Swing crouched and it flies low: they jump over it. Only a shield Blocks it. It costs its Rage, half the bar, as it leaves', 'Crescent Wave'],
+  ['Q (Twin Swords)', 'Special, Flurry: for 5 seconds your swings are much faster, one straight into the next while you hold attack', 'Flurry'],
+  ['Q (Dagger)', 'Special, Life Link: for 8 seconds half the damage your dagger does heals you', 'Life Link'],
+  ['Q (Sword and Shield)', 'Special, Aegis: for 4 seconds no blow or fall can harm you. Lava, burning oil, spikes, water and an Abyss still kill', 'Aegis'],
+  ['Q (Flail)', 'Special, Hellfire: for 8 seconds the ball burns, cannot be Blocked, and is always at full spin', 'Hellfire'],
+  ['Q (Rapier)', 'Special, the Flèche: you draw the blade back, then dash 5 m straight ahead, running through everyone in the way and ending up behind them. No Block helps them; getting off the line, a Cartwheel best, does. A Wall stops you, a ledge does not. 50 Rage.', 'Fleche'],
+  ['Q (Sledge Hammer)', 'Special, the Earthshaker: you raise the hammer and slam the ground, and every enemy standing within 4 m, inside the ring, is knocked down. Started in a jump, it strikes as you land. No Block helps them; a jump does. It takes 10 Rage as you start and 40 more as the slam lands: a blow on you before that stops it, and you keep the 40', 'Earthshaker'],
+  ['Q (Halberd)', 'Special, Hook and Fling: you reach out and hook the enemy in front of you, within 2.2 m, heave them over your head and slam them down behind you. No Block helps them, and those they fall on are bowled over. It catches a jumper too, and one falling or lying down. It is seen and heard coming: the Weapon is drawn back glowing green. Crouch under it, step back or strike first to escape it. It takes 10 Rage as you start and 40 more as you catch someone: a miss keeps you the 40, but leaves you open', 'Hook and Fling'],
+  ['Q (bare hands)', 'Special, the Suplex, whenever your Weapon is Sheathed or lost: you grab an enemy at arm\'s length, one jumping or knocked down too, carry them on your shoulders for up to 3 seconds, then throw them the way you face; Q or attack throws sooner. Crouch under it, step back or strike first to escape it. Be hit while you carry them, and you drop them. It takes 10 Rage as you start and 40 more as you catch someone', 'Suplex'],
+  ['Q (hold)', 'Special, the Whirlwind with the Quarterstaff. It costs half your Rage bar, which fills as you hit, Block, Chamber, kill and take damage. Hold 1 s to coil it to the side you last moved (left or right), let go to spin five turns that hit everyone in reach; the mouse steers, crouch lowers the blade, Space jumps', 'Whirlwind'],
+  ['E (hold)', 'Throw your Throwable, the Throwing Knives to begin with: hold to draw it back, let go to throw. With an empty Throwable slot it does nothing. A Grappling Hook held back for a second bursts into flame: no Block stops it then. A Fireworks Cannon\'s rocket explodes on whatever it meets and knocks down everyone near, you too. An Explosive Ace homes in, sticks where it lands, a shield too, and explodes 2.5 seconds later; put that shield away and it explodes at once'],
+  ['Left Shift', 'Sheathe your Weapon to run, or Draw it again. Sheathed, attack Punches (nothing Blocks a fist) and block Draws'],
+  ['X', 'Feint, during a Wind-up, into the Direction you last moved (or the opposite one, if that is the one you swing in)'],
+  ['P', 'First-person view on or off (it steps back to third person during a Whirlwind, a Backflip, a Cartwheel or a Knockdown)'],
   ['Esc', 'Menu (frees the mouse)'],
 ];
 
 const TOUCH_HELP =
   'Drag the left thumb to walk and drag anywhere else to turn the camera. On the Attack pad, swipe left, right, up (Overhead) ' +
   'or down (Thrust) to wind up in that Direction, and lift to swing. A tap repeats the last Direction. Swipe a new way while ' +
-  'holding to feint. The Block pad works the same way. Sheathe puts your Weapon away to walk faster (you cannot Attack or Block); ' +
-  'tap it again (it now reads Draw) to take it back out. Knocked down, push the left thumb left or right to roll away and get up sooner. ☰ opens the menu.';
+  'holding to feint. The Block pad works the same way. Sheathe puts your Weapon away to walk faster: Attack then Punches (nothing Blocks a fist) and Block Draws; ' +
+  'tap it again (it now reads Draw) to take it back out. Tap Jump with the left thumb straight left or right to cartwheel that way, or straight back to backflip. Knocked down, push the left thumb left or right to roll away and get up sooner. ☰ opens the menu.';
 
 /**
- * The menus, drawn over the live 3D scene: the title screen (Skirmish, Play
- * Online, Character, How to Play, Editor), the online screen (host or join a
- * Room), the Lobby (Skirmish setup or a Room's Lobby), and in a Match the
- * in-game menu (resume, restart, change the Match setup, leave). They only
+ * The menus, drawn over the live 3D scene: the Lobby (the Skirmish's, which is
+ * where the game opens, or a Room's), the online screen (host or join a Room)
+ * and the Options (your name, How to Play, settings) opened from it, and in a
+ * Match the in-game menu (resume, restart, change the Match setup, leave). They only
  * show and ask; the game owns the Lobby and the Matches.
  */
 export class Menu {
   readonly root = h('div', 'menu');
   private readonly frame = h('div', 'menu-frame');
-  private screen: Screen = 'title';
+  private screen: Screen = 'lobby';
   private history: Screen[] = [];
   private message: string | null = null;
   private lobby: Lobby | null = null;
@@ -241,31 +253,18 @@ export class Menu {
     return !this.root.hidden;
   }
 
-  /** What the camera behind the menu should look at: your Fighter close up on the Character screen, else the scene. */
-  get focus(): 'character' | 'scene' {
-    return this.visible && this.screen === 'settings' ? 'character' : 'scene';
-  }
-
   /** In a Match, the in-game menu is up (it dims the Match instead of hiding it). */
   get paused(): boolean {
     return this.visible && this.inGame;
   }
 
-  /** The title screen, optionally with a message (a result, or why something failed). */
-  showTitle(message?: string): void {
-    this.setLobby(null);
-    this.inGame = false;
-    this.history = [];
-    this.go('title', message);
-  }
-
-  /** The online screen (host or join), optionally with a message. */
-  showOnline(message?: string): void {
+  /** The online screen (host or join) over the Skirmish Lobby `home`, optionally with a message. */
+  showOnline(home: Lobby, message?: string): void {
     // Back here with a message: joining or hosting failed, or the Room closed.
     if (message) this.sound('error');
-    this.setLobby(null);
+    this.setLobby(home);
     this.inGame = false;
-    this.history = ['title'];
+    this.history = ['lobby'];
     this.go('online', message);
   }
 
@@ -273,7 +272,7 @@ export class Menu {
   showConnecting(title: string, detail: string, code = ''): void {
     this.connecting = { title, detail, code };
     this.inGame = false;
-    this.history = ['title', 'online'];
+    this.history = ['lobby', 'online'];
     this.go('connecting');
   }
 
@@ -281,7 +280,7 @@ export class Menu {
   showLobby(lobby: Lobby, invite: RoomInvite | null = null, message?: string): void {
     this.setLobby(lobby, invite);
     this.inGame = false;
-    this.history = lobby.online ? ['title', 'online'] : ['title'];
+    this.history = [];
     this.go('lobby', message);
   }
 
@@ -305,8 +304,9 @@ export class Menu {
     this.root.classList.remove('menu-in-game');
   }
 
-  /** Esc in the menu: one screen back, or out of the in-game menu. */
+  /** Esc in the menu: one screen back, or out of the in-game menu; nothing in the Skirmish Lobby, which is the first screen. */
   back(): void {
+    if (this.screen === 'lobby' && !this.inGame && !this.lobby?.online) return;
     this.sound('back');
     this.goBack();
   }
@@ -365,7 +365,7 @@ export class Menu {
     this.message = message ?? null;
     this.root.hidden = false;
     this.root.classList.toggle('menu-in-game', this.inGame);
-    this.root.classList.toggle('menu-on-title', screen === 'title');
+    this.root.classList.toggle('menu-on-stage', screen === 'lobby');
     this.render();
   }
 
@@ -377,21 +377,19 @@ export class Menu {
 
   private render(): void {
     // Keep the focused field's text and caret when the Lobby re-renders under it.
-    const scrollers = [...this.frame.querySelectorAll('.menu-scroll')].map((e) => e.scrollTop);
+    const scrollers = [...this.frame.querySelectorAll('.menu-scroll')].map((e) => [e.scrollTop, e.scrollLeft] as const);
     const content = this.build();
     this.frame.className = `menu-frame menu-screen-${this.screen}`;
     this.frame.replaceChildren(content);
-    this.frame.querySelectorAll('.menu-scroll').forEach((e, i) => (e.scrollTop = scrollers[i] ?? 0));
+    this.frame.querySelectorAll('.menu-scroll').forEach((e, i) => ([e.scrollTop, e.scrollLeft] = scrollers[i] ?? [0, 0]));
   }
 
   private build(): HTMLElement {
     switch (this.screen) {
-      case 'title':
-        return this.titleScreen();
       case 'online':
         return this.onlineScreen();
-      case 'settings':
-        return this.settingsScreen();
+      case 'options':
+        return this.optionsScreen();
       case 'controls':
         return this.controlsScreen();
       case 'connecting':
@@ -410,15 +408,8 @@ export class Menu {
   }
 
   private labelFullscreen(b: HTMLButtonElement): void {
-    b.textContent = isFullscreen() ? 'Exit fullscreen' : 'Fullscreen';
+    b.querySelector('.nav-label')!.textContent = isFullscreen() ? 'Exit fullscreen' : 'Fullscreen';
     b.setAttribute('aria-pressed', String(isFullscreen()));
-  }
-
-  private fullscreenButton(): HTMLButtonElement | null {
-    if (!fullscreenSupported()) return null; // e.g. iPhone Safari has no Fullscreen API
-    const b = button('menu-fullscreen ghost', '', toggleFullscreen);
-    this.labelFullscreen(b);
-    return b;
   }
 
   private navItem(label: string, hint: string, onClick: () => void, className = ''): HTMLButtonElement {
@@ -632,9 +623,34 @@ export class Menu {
     return h('div', 'menu-card', null, h('div', 'card-head', null, this.backButton(), h('h2', 'card-title', title)), this.messageLine(), ...children);
   }
 
-  // --- Title ---
+  // --- Options ---
 
-  private titleScreen(): HTMLElement {
+  private fullscreenItem(): HTMLButtonElement | null {
+    if (!fullscreenSupported()) return null; // e.g. iPhone Safari has no Fullscreen API
+    const b = this.navItem('', 'The game over the whole screen', toggleFullscreen, 'menu-fullscreen');
+    this.labelFullscreen(b);
+    return b;
+  }
+
+  /** The settings the Options screen and the in-game menu both list. */
+  private settingItems(): (HTMLElement | null)[] {
+    return [
+      this.fullscreenItem(),
+      this.volumeItem('Sound Effects', effectsVolume),
+      this.volumeItem('Music', musicVolume),
+      this.sensitivityItem(),
+      this.goreItem(),
+      this.footstepSoundsItem(),
+      this.damageNumbersItem(),
+      this.dustItem(),
+      this.clutterItem(),
+      this.colliderItem(),
+      this.viewConesItem(),
+      this.footstepsItem(),
+    ];
+  }
+
+  private optionsScreen(): HTMLElement {
     // The Editor is for developers: only offered with ?dev=1 in the URL (the #/editor route itself stays open).
     let editor: HTMLAnchorElement | null = null;
     if (devMode()) {
@@ -643,33 +659,18 @@ export class Menu {
     }
     const nav = h(
       'nav',
-      'title-nav',
+      'menu-nav compact',
       null,
-      this.navItem('Skirmish', 'You and AI Fighters, up to 4 a side', () => this.handlers.onSkirmish(), 'primary'),
-      this.navItem('Play Online', 'Host or join a Room with a friend', () => this.open('online')),
-      this.navItem('Character', 'Your name and how you look', () => this.open('settings')),
-      this.navItem('How to Play', 'Directions, Blocks, Kicks and daggers', () => this.open('controls')),
-      this.goreItem(),
-      this.damageNumbersItem(),
+      this.navItem('How to Play', 'Directions, Blocks, Kicks and daggers', () => this.open('controls'), 'primary'),
+      ...this.settingItems(),
       this.battleItem(),
       this.battlePlayItem(),
       this.mapEditorItem(),
       this.galleryItem(),
       this.featureRunItem(),
-      this.colliderItem(),
       editor,
     );
-    const you = button('you-chip', '', () => this.open('settings'));
-    const face = h('span', 'you-avatar');
-    face.style.backgroundImage = `url("${thumb('bodies', this.body)}"), linear-gradient(135deg, #f5cd7a, #a8742a)`;
-    you.append(face, h('span', 'you-text', null, h('b', '', this.name), h('span', '', BODY_LABELS[this.body])));
-    return h(
-      'div',
-      'title-screen',
-      null,
-      h('div', 'title-hero', null, h('h1', 'logo', 'Sword'), h('p', 'tagline', 'Read the blade. Answer the blow.'), this.messageLine(), nav),
-      h('div', 'title-foot', null, you, this.fullscreenButton()),
-    );
+    return this.card('Options', h('div', 'menu-scroll', null, this.nameField(), nav));
   }
 
   // --- Online ---
@@ -739,27 +740,31 @@ export class Menu {
     return this.card('Play Online', this.nameField(), h('div', 'choice-grid', null, host, join), advanced);
   }
 
-  // --- Character ---
+  // --- Your look ---
 
   /**
-   * Your look (a grid of Bodies) and build (Height and Weight sliders), for the Character screen and the Lobby's portrait.
+   * Your look (a grid of heads) and build (Height and Weight sliders), for the Lobby.
    * A slider sends its value to the Lobby when let go (the Lobby redraws on every change, which would end a drag), and
    * meanwhile only moves its own number and your stored pick.
    */
   private lookControls(): { grid: HTMLElement; sliders: HTMLElement } {
-    const grid = h('div', 'body-grid');
-    for (const b of BODY_MODELS) {
-      const card = button('body-card', '', () => {
+    const grid = h('div', 'body-grid menu-scroll');
+    const card = (b: BodyModelName): HTMLElement => {
+      const label = BODY_LABELS[b];
+      const c = button('body-card', '', () => {
         this.body = b;
         store(BODY_STORAGE_KEY, b);
-        grid.querySelectorAll('.body-card').forEach((c) => c.setAttribute('aria-pressed', String(c === card)));
+        grid.querySelectorAll('.body-card').forEach((o) => o.setAttribute('aria-pressed', String(o === c)));
         this.lobby?.setMine({ body: b });
       });
-      card.append(h('span', 'body-picture', null, thumbImage('', 'bodies', b, BODY_LABELS[b])), h('span', 'body-name', BODY_LABELS[b]));
-      card.setAttribute('aria-pressed', String(b === this.body));
-      card.title = BODY_LABELS[b];
-      grid.append(card);
-    }
+      // The Invisible Man has no face to show.
+      c.append(h('span', 'body-picture', null, b === 'invisible' ? h('span', 'body-unseen', '?') : thumbImage('', 'heads', b)), h('span', 'body-name', label));
+      c.setAttribute('aria-pressed', String(b === this.body));
+      c.setAttribute('aria-label', label);
+      c.title = label;
+      return c;
+    };
+    grid.append(...BODY_MODELS.map(card));
     const sizeSlider = (label: string, part: keyof Size) => {
       const input = h('input', 'size-slider');
       input.type = 'range';
@@ -777,21 +782,9 @@ export class Menu {
       input.addEventListener('change', () => this.lobby?.setMine({ size: storedSize(this.size) }));
       return h('label', 'lb-row', null, h('span', 'field-label', label), input, value);
     };
-    return { grid, sliders: h('div', '', null, sizeSlider('Height', 'height'), sizeSlider('Weight', 'thick')) };
-  }
-
-  private settingsScreen(): HTMLElement {
-    const { grid, sliders } = this.lookControls();
-    const display = h('div', 'lb-row', null, h('span', 'field-label', 'Display'), this.fullscreenButton() ?? h('span', 'menu-help', 'Fullscreen is not available here.'));
-    return this.card(
-      'Character',
-      this.nameField(),
-      h('div', 'field', null, h('span', 'field-label', 'Look'), grid),
-      h('div', 'field', null, h('span', 'field-label', 'Build'), sliders),
-      h('p', 'menu-help', 'Height lengthens your body and your Weapon; weight widens you. Taller reaches further, wider is harder to miss and takes more room. Everyone sees it.'),
-      h('p', 'menu-help', 'Only you see your look: everyone else is drawn in a random one, and it never changes how a Fighter fights.'),
-      display,
-    );
+    const sliders = h('div', '', null, sizeSlider('Height', 'height'), sizeSlider('Weight', 'thick'));
+    sliders.title = 'Height lengthens your body and your Weapon; weight widens you. Taller reaches further, wider is harder to miss and takes more room.';
+    return { grid, sliders };
   }
 
   // --- How to Play ---
@@ -799,7 +792,7 @@ export class Menu {
   private controlsScreen(): HTMLElement {
     const body = isTouchDevice()
       ? h('p', 'menu-help big', TOUCH_HELP)
-      : h('dl', 'keys', null, ...KEYS.flatMap(([k, what]) => [h('dt', '', null, ...k.split(' + ').map((x) => h('kbd', '', x))), h('dd', '', what)]));
+      : h('dl', 'keys', null, ...KEYS.flatMap(([k, what, special]) => [h('dt', '', null, ...k.split(' + ').map((x) => h('kbd', '', x))), special === undefined ? h('dd', '', what) : h('dd', 'special-line', null, iconSpan('special-icon', specialIcon(special)), h('span', '', what))]));
     const tips = h(
       'ul',
       'tips',
@@ -807,8 +800,9 @@ export class Menu {
       h('li', '', 'A Block stops an Attack only from its Direction: watch the Wind-up, then answer it.'),
       h('li', '', 'Hold attack during Recovery to Chain straight into the next swing.'),
       h('li', '', 'A Kick knocks down a Fighter who moves into it, and only shoves one who stands still.'),
+      h('li', '', 'A Fighter knocked or thrown into a wall is slammed by it: extra damage, whatever sent it there.'),
       h('li', '', 'A Whirlwind can be Blocked on its mirrored side, ducked when high, jumped when low, and is stopped by any Hit, dagger or Kick.'),
-      h('li', '', 'Three daggers a Duel: a hit wounds and slows.'),
+      h('li', '', 'Throwing Knives: a hit wounds and slows.'),
     );
     return this.card('How to Play', h('div', 'menu-scroll', null, body, h('h3', 'lb-heading', 'Tips'), tips));
   }
@@ -858,9 +852,8 @@ export class Menu {
     const lobby = this.lobby;
     if (!lobby?.state) return this.connectingScreen();
     const state = lobby.state;
-    const title = !lobby.online ? 'Skirmish' : this.inGame ? 'Match setup' : lobby.isHost ? 'Your Room' : 'Room';
-    const leaveLabel = this.inGame ? 'Back' : lobby.online ? (lobby.isHost ? 'Close Room' : 'Leave Room') : 'Back';
-    const head = h('div', 'lb-header', null, h('div', 'lb-title', null, this.backButton(leaveLabel), h('h2', 'card-title', title)), this.inviteBlock());
+    const title = this.inGame ? 'Match setup' : !lobby.online ? 'Sword' : lobby.isHost ? 'Your Room' : 'Room';
+    const leaveLabel = this.inGame ? 'Back' : lobby.online ? (lobby.isHost ? 'Close Room' : 'Leave Room') : null;
 
     const me = lobby.me === null ? undefined : member(state, lobby.me);
     let status = '';
@@ -892,16 +885,18 @@ export class Menu {
       const toggle = button(ready ? 'cta secondary' : 'cta', ready ? 'Not ready' : 'Ready', () => lobby.setMine({ ready: !ready }));
       actions.push(toggle);
     }
-    const foot = h('div', 'lb-footer', null, h('p', 'lb-status', status), h('div', 'lb-actions', null, ...actions));
-    return h(
-      'div',
-      'menu-card wide lobby',
-      null,
-      head,
-      this.messageLine(),
-      h('div', 'menu-scroll', null, lobbyBody({ tuning: this.tuning, lobby, inGame: this.inGame, played: this.arenaInPlay, look: () => this.lookControls(), dev: devMode() })),
-      foot,
-    );
+    const ctx = { tuning: this.tuning, lobby, inGame: this.inGame, played: this.arenaInPlay, dev: devMode() };
+    const { figure, name, arms, match } = lobbyParts(ctx);
+    // (In a Match both are the in-game menu's: Options there, and no Room to open.)
+    const corner = this.inGame ? [] : [lobby.online ? null : button('ghost lb-online', 'Play Online', () => this.open('online')), button('ghost', 'Options', () => this.open('options'))];
+    const head = h('header', 'lb-header', null, h('div', 'lb-title', null, leaveLabel ? this.backButton(leaveLabel) : null, h('h2', leaveLabel ? 'card-title' : 'card-title logo', title)), formatTabs(ctx), h('div', 'lb-header-end', null, this.inviteBlock(), ...corner));
+    const go = h('div', 'lb-go', null, status ? h('p', 'lb-status', status) : null, ...actions);
+    // Watching (no Member of your own here): nothing of yours to show or pick.
+    if (!me) return h('div', 'lb-stage lb-stage-watching', null, head, this.messageLine(), h('div', 'lb-right', null, match, go));
+    const { grid, sliders } = this.lookControls();
+    sliders.className = 'lb-build';
+    const look = h('div', 'lb-look', null, name, grid);
+    return h('div', 'lb-stage', null, figure, head, this.messageLine(), h('div', 'lb-you', null, arms, sliders), look, h('div', 'lb-right', null, match, go));
   }
 
   // --- In-game menu ---
@@ -910,34 +905,20 @@ export class Menu {
     const lobby = this.lobby;
     const online = Boolean(lobby?.online);
     const host = lobby?.isHost ?? true;
-    const nav = h('nav', 'title-nav compact', null, this.navItem('Resume', 'Back to the fight (Esc)', () => this.handlers.onResume(), 'primary'));
+    const nav = h('nav', 'menu-nav compact', null, this.navItem('Resume', 'Back to the fight (Esc)', () => this.handlers.onResume(), 'primary'));
     const run = lobby?.state?.settings.format === 'Gauntlet';
     const restart = run
       ? this.navItem('Restart', online ? 'A new Run for everyone, on the next seed' : 'A new Run, on the next seed', () => this.handlers.onStart())
       : this.navItem('Restart Match', online ? 'A fresh Match for everyone, same settings' : 'Start over, same settings', () => this.handlers.onStart());
     if (host) nav.append(restart);
-    if (lobby) nav.append(this.navItem('Match setup', host ? 'Weapons, Map, teams, AI — then restart' : 'Your Weapon and Seat for the next Match', () => this.open('lobby')));
-    nav.append(this.navItem('Character', 'Your name and how you look', () => this.open('settings')));
+    if (lobby) nav.append(this.navItem('Match setup', host ? 'Your look, Weapons, Map, teams, AI — then restart' : 'Your look, Weapon and Seat for the next Match', () => this.open('lobby')));
     nav.append(this.navItem('How to Play', 'Controls and tips', () => this.open('controls')));
-    nav.append(this.volumeItem('Sound Effects', effectsVolume));
-    nav.append(this.volumeItem('Music', musicVolume));
-    nav.append(this.sensitivityItem());
-    nav.append(this.goreItem());
-    nav.append(this.footstepSoundsItem());
-    nav.append(this.damageNumbersItem());
-    nav.append(this.dustItem());
-    nav.append(this.clutterItem());
-    const colliders = this.colliderItem();
-    if (colliders) nav.append(colliders);
-    const cones = this.viewConesItem();
-    if (cones) nav.append(cones);
-    const footsteps = this.footstepsItem();
-    if (footsteps) nav.append(footsteps);
+    nav.append(...this.settingItems().filter((e) => e !== null));
     if (online && host) nav.append(this.navItem('Back to Lobby', 'End the Match for everyone, keep the Room', () => this.handlers.onBackToLobby()));
-    const leave = !online ? 'Quit to title' : host ? 'Close Room' : 'Leave Room';
+    const leave = !online ? 'Quit to menu' : host ? 'Close Room' : 'Leave Room';
     nav.append(this.navItem(leave, online ? 'Everyone else is told you left' : 'Leave this Skirmish', () => this.handlers.onQuit(), 'danger'));
     const settings = lobby?.state?.settings;
-    const where = settings ? `${arenaLabel(this.arenaInPlay ?? settings.arena)} · ${settings.format === 'Gauntlet' ? 'Gauntlet' : `Best of ${settings.bestOf}`}. ` : '';
+    const where = settings ? `${arenaLabel(this.arenaInPlay ?? settings.arena)} · ${settings.format === 'Gauntlet' ? FORMAT_LABELS.Gauntlet : `Best of ${settings.bestOf}`}. ` : '';
     const note = h('p', 'menu-help', where + (online ? 'Online Matches keep running while this menu is open.' : 'The Match waits for you.'));
     return h('div', 'menu-card narrow pause', null, h('h2', 'card-title', online ? 'Match menu' : 'Paused'), this.messageLine(), note, nav, this.inviteBlock());
   }

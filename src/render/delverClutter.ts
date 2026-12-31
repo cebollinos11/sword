@@ -20,7 +20,10 @@ import { isFreeRamp, type Rect } from '../map/source';
 import { surfaceHeight, surfacesAt } from '../sim';
 import type { ArenaGeometry } from '../tuning';
 import { PASSAGE_STOREY, type DelverHall, type DelverHallKind, type FloorPlan } from '../sim/delver/plan';
+import { insetBy, onPiece, turnsLeft } from '../sim/delver/geometry';
 import { lerp } from '../sim/vec';
+import { angledSides, outlineSides, type WallSide } from './delverTorches';
+import type { Fittings } from './fittings';
 import { MeshBuckets } from './meshBuckets';
 import { vary } from './mapProps';
 
@@ -102,6 +105,10 @@ export interface Clutter {
 export interface ClutterContext {
   readonly fireRadius: number;
   readonly flames?: readonly P3[];
+  /** Things drawn on its floor (`delverBraziers`), which no heap or crack lies under. */
+  readonly braziers?: readonly { readonly x: number; readonly z: number }[];
+  /** The Halls (by index) a Blender model dresses (`roomArt.ts`): they hold what it holds, and no clutter. */
+  readonly dressed?: ReadonlySet<number>;
 }
 
 /** How much clutter a Hall of each kind holds (a share of the full chances below). */
@@ -134,6 +141,8 @@ const SPAWN_CLEAR = 1.2;
 const POST_CLEAR = 1;
 const BOSS_CLEAR = 2.5;
 const FIRE_CLEAR = 0.8;
+/** Nor within this (m) of a brazier's middle. */
+const BRAZIER_CLEAR = 0.35;
 /** No chain within this (m) of a flame (a sconce's bracket). */
 const FLAME_CLEAR = 2;
 /** No clutter within this (m) of a Hall's lava (Stage 7d), nor a cobweb over it: a heap stands on floor, not on a Hole's rim, and a chain's foot never hangs over lava. */
@@ -143,8 +152,8 @@ const EPS = 0.04;
 
 const inside = (r: Rect, x: number, z: number, pad = 0): boolean => x > r.x0 - pad && x < r.x1 + pad && z > r.z0 - pad && z < r.z1 + pad;
 
-/** The four sides of `r`: each the segment from (ax, az) to (bx, bz), with its inward normal. */
-function sides(r: Rect): { ax: number; az: number; bx: number; bz: number; nx: number; nz: number }[] {
+/** The four sides of `r`. */
+function sides(r: Rect): WallSide[] {
   return [
     { ax: r.x0, az: r.z0, bx: r.x1, bz: r.z0, nx: 0, nz: 1 },
     { ax: r.x0, az: r.z1, bx: r.x1, bz: r.z1, nx: 0, nz: -1 },
@@ -182,7 +191,7 @@ export function clutterOf(plan: FloorPlan, arena: ArenaGeometry, context: Clutte
   const webs: Web[] = [];
   const cracks: Crack[] = [];
   const flames = context.flames ?? [];
-  const pieces = plan.passages.flatMap((p) => p.pieces.map((q) => q.rect));
+  const pieces = plan.passages.flatMap((p) => p.pieces);
   const key = `${plan.seed}:${plan.floor}`;
 
   const heights = (x: number, z: number): number[] => surfacesAt(arena, x, z).map((j) => surfaceHeight(arena, j, x, z));
@@ -224,19 +233,42 @@ export function clutterOf(plan: FloorPlan, arena: ArenaGeometry, context: Clutte
   const web = (w: Omit<Web, 'light'>) => webs.push({ ...w, light: lightAt(w.hub) });
 
   plan.halls.forEach((h, hi) => {
+    if (context.dressed?.has(hi)) return;
     const density = DENSITY[h.kind];
     const below = h.top - 0.5;
     const keep = keepOuts(h, hi, plan, context.fireRadius);
     /** Whether a disc `r` across at (x, z) is clear of everything it keeps off. */
     const clear = (x: number, z: number, r: number): boolean =>
-      !pieces.some((p) => inside(p, x, z, DOOR_CLEAR + r)) &&
+      !pieces.some((q) => onPiece(q, x, z, DOOR_CLEAR + r)) &&
       !h.pillars.some((p) => inside(p, x, z, PILLAR_CLEAR + r)) &&
       !keep.rects.some((k) => inside(k.rect, x, z, k.pad + r)) &&
-      !keep.discs.some((d) => Math.hypot(d.x - x, d.z - z) < d.r + r);
+      !keep.discs.some((d) => Math.hypot(d.x - x, d.z - z) < d.r + r) &&
+      !(context.braziers ?? []).some((b) => Math.hypot(b.x - x, b.z - z) < BRAZIER_CLEAR + r);
 
     h.rects.forEach((r, ri) => {
-      const other = (x: number, z: number) => h.rects.some((o) => o !== r && inside(o, x, z)) || pieces.some((p) => inside(p, x, z));
+      const other = (x: number, z: number) => h.rects.some((o) => o !== r && inside(o, x, z)) || pieces.some((q) => onPiece(q, x, z));
+      // A free Hall's corners (free Brushes, Stage 11a): each heap 1.41 m in along the middle of its corner, as a square one's; no doorway comes within a metre of one.
+      const outline = h.outline;
+      outline?.forEach((c, ci) => {
+        const unit = (p: { x: number; z: number }) => ({ x: (p.x - c.x) / Math.hypot(p.x - c.x, p.z - c.z), z: (p.z - c.z) / Math.hypot(p.x - c.x, p.z - c.z) });
+        const a = unit(outline[(ci + 1) % outline.length]!);
+        const b = unit(outline[(ci + outline.length - 1) % outline.length]!);
+        const mid = Math.hypot(a.x + b.x, a.z + b.z);
+        // The corner of a cavern's rock (free Brushes, Stage 11c) is no nook.
+        if (h.shape === 'cavern' && !turnsLeft(outline, ci)) return;
+        const [dx, dz] = [(a.x + b.x) / mid, (a.z + b.z) / mid];
+        const v = (salt: number) => vary(`${key}:${h.id}:${ri}:c${ci}`, salt);
+        const [hx, hz] = [c.x + dx * Math.SQRT2, c.z + dz * Math.SQRT2];
+        // An obtuse corner is a shallower nook than a square one, and a free Hall has more of them: half the chance.
+        if (v(1) < CHANCE.cornerHeap * density * 0.5 && clear(hx, hz, 0.9) && (h.shape !== 'cavern' || insetBy(outline, hx, hz, 0.9))) {
+          const yy = flatFloor(hx, hz, 0.9, below);
+          if (yy !== null) heaps.push({ x: hx, y: yy, z: hz, r: 0.95 + 0.3 * v(2), dx, dz, bones: v(3) < 0.5 ? 1 + Math.floor(v(4) * 2) : 0, skull: v(5) < 0.25, id: `${h.id}:${ri}:c${ci}` });
+        }
+        const y = floorAt(hx, hz, below);
+        if (y !== null && v(6) < CHANCE.cornerWeb * density * 0.5 && !(h.lava?.rects ?? []).some((q) => inside(q, hx, hz, 0.5))) web(cornerWeb({ x: c.x, y: ceilingAt(hx, hz, y, h.top), z: c.z }, a, b, 1.3 + 1.1 * v(7)));
+      });
       // Its corners: where two walls meet (not the seam with another of the Hall's floor rects, nor a doorway).
+      if (!outline)
       [
         [r.x0, r.z0, 1, 1],
         [r.x1, r.z0, -1, 1],
@@ -259,7 +291,7 @@ export function clutterOf(plan: FloorPlan, arena: ArenaGeometry, context: Clutte
       });
 
       // Along its walls: heaps at their bases, cracks a little out from them, webs along their tops and chains hanging on them.
-      for (const s of sides(r)) {
+      for (const s of outline ? outlineSides(outline) : sides(r)) {
         const len = Math.hypot(s.bx - s.ax, s.bz - s.az);
         const tx = (s.bx - s.ax) / len;
         const tz = (s.bz - s.az) / len;
@@ -326,7 +358,7 @@ export function clutterOf(plan: FloorPlan, arena: ArenaGeometry, context: Clutte
       const below = q.y0 + 0.5;
       const v0 = (salt: string) => (n: number) => vary(`${key}:${p.id}:${k}:${salt}`, n);
       const roof = (x: number, z: number) => ceilingAt(x, z, q.y0, q.y0 + PASSAGE_STOREY);
-      if (q.corner) {
+      if (q.corner && !q.outline) {
         // Its walls are the two sides it is neither entered nor left by; they meet in the corner away from the legs it joins.
         const walls = (['n', 'e', 's', 'w'] as const).filter((sd) => sd !== q.from && sd !== q.to);
         const cx = walls.includes('e') ? q.rect.x1 : q.rect.x0;
@@ -343,8 +375,8 @@ export function clutterOf(plan: FloorPlan, arena: ArenaGeometry, context: Clutte
         }
         return;
       }
-      // Along each long wall, clear of its ends (where it opens into a Hall or a corner).
-      const long = sides(q.rect).filter((s) => (q.axis === 'x' ? s.nx === 0 : s.nz === 0));
+      // Along each long wall, clear of its ends (where it opens into a Hall or a corner). An angled piece's run along its line.
+      const long = q.outline ? angledSides(q) : sides(q.rect).filter((s) => (q.axis === 'x' ? s.nx === 0 : s.nz === 0));
       for (const s of long) {
         const len = Math.hypot(s.bx - s.ax, s.bz - s.az);
         const tx = (s.bx - s.ax) / len;
@@ -385,11 +417,13 @@ function keepOuts(h: DelverHall, hi: number, plan: FloorPlan, fireRadius: number
     add(g.ramp);
     for (const d of g.wrap?.decks ?? []) add(d);
     // A ring gallery's corner fills (free Brushes, Stage 8): Deck past the Decks' inner corners, by their bounds.
-    for (const o of g.ring ?? []) add({ x0: Math.min(...o.map((c) => c.x)), z0: Math.min(...o.map((c) => c.z)), x1: Math.max(...o.map((c) => c.x)), z1: Math.max(...o.map((c) => c.z)) });
+    // And (Stage 11b) a round Hall's ring gallery's Deck out to its round wall.
+    for (const o of [...(g.ring ?? []), ...(g.rim ?? [])]) add({ x0: Math.min(...o.map((c) => c.x)), z0: Math.min(...o.map((c) => c.z)), x1: Math.max(...o.map((c) => c.x)), z1: Math.max(...o.map((c) => c.z)) });
   }
   const f = h.feature;
   if (f) {
     for (const s of f.steps) add(s.rect);
+    if (f.kind === 'split') for (const l of f.landings ?? []) add(l.rect);
     if (f.kind === 'pit') add(f.pit);
     if (f.kind === 'dais') add(f.rect);
     // Stage 7g: a drawn room's Platforms and Blocks (its rect Ramps are its steps; a free one, free Brushes Stage 5, by its bounds).
@@ -445,10 +479,75 @@ export function clutterShadeMaterial(): THREE.MeshBasicMaterial {
 }
 
 /**
- * The clutter's model: a group (`CLUTTER`) of at most four meshes, the stones (`Map_Rubble`, textured as rubble), the bones, the chains (iron)
+ * A palace's litter, made of `c` on Floor `plan` (docs/plans/palace-dungeon.md): cobwebs and cracked tiles only where nobody has lived for long (its empty Halls and its prison), chains
+ * only in the prison, no bones; its heaps are broken jars and fallen cushions.
+ */
+function palaceClutter(c: Clutter, plan: FloorPlan): Clutter {
+  const kind = (p: { readonly x: number; readonly z: number }): DelverHallKind | null => plan.halls.find((h) => p.x > h.rect.x0 - 0.5 && p.x < h.rect.x1 + 0.5 && p.z > h.rect.z0 - 0.5 && p.z < h.rect.z1 + 0.5)?.kind ?? null;
+  const left = (p: { readonly x: number; readonly z: number }): boolean => ['Empty', 'Prisoner'].includes(kind(p) ?? '');
+  return {
+    heaps: c.heaps.filter((h) => left(h) || kind(h) === 'Fight').map((h) => ({ ...h, r: h.r * 0.8, bones: 0, skull: false })),
+    chains: c.chains.filter((h) => kind(h) === 'Prisoner'),
+    webs: c.webs.filter((w) => left(w.hub)),
+    cracks: c.cracks.filter(left),
+  };
+}
+
+const SHERD: MaterialLook = { name: 'Map_ClothSherd', colour: 0xa06038 };
+const CUSHIONS: readonly MaterialLook[] = [0x8c2c28, 0x24686a, 0xb87c2c, 0x57305c].map((colour, k) => ({ name: `Map_ClothCushion${k}`, colour }));
+
+/** One thing of heap `h` at (x, z): its `k`th, a big one or a chip, `s` m wide; `v`: the heap's own chance numbers. */
+interface Scrap {
+  readonly h: Heap;
+  readonly k: number;
+  readonly big: boolean;
+  readonly x: number;
+  readonly z: number;
+  readonly s: number;
+  readonly v: (k: number) => number;
+}
+interface Shapes {
+  readonly stone: THREE.BufferGeometry;
+  readonly chip: THREE.BufferGeometry;
+}
+interface Litter {
+  /** What of a Floor's litter suits the place; absent: all of it. */
+  readonly of?: (c: Clutter, plan: FloorPlan) => Clutter;
+  scrap(buckets: MeshBuckets, shapes: Shapes, p: Scrap): void;
+}
+const placed = (x: number, y: number, z: number, turn: number, sx: number, sy: number, sz: number, tilt = 0): THREE.Matrix4 =>
+  new THREE.Matrix4().makeTranslation(x, y, z).multiply(new THREE.Matrix4().makeRotationY(turn)).multiply(new THREE.Matrix4().makeRotationX(tilt)).multiply(new THREE.Matrix4().makeScale(sx, sy, sz));
+
+const SHARD: MaterialLook = { name: 'Map_CrystalShard', colour: 0xb4d0e4 };
+const CHIP: MaterialLook = { name: 'Map_CrystalSlab', colour: 0x59626f };
+
+const LITTER: Readonly<Record<Fittings, Litter>> = {
+  // Broken slab and broken ice; what webs there were have long since frozen and fallen.
+  frost: {
+    of: (c) => ({ ...c, webs: [] }),
+    scrap: (buckets, shapes, { h, k, big, x, z, s, v }) => buckets.geometry(v(5 + k) < 0.55 ? SHARD : CHIP, big ? shapes.stone : shapes.chip, placed(x, h.y + s * 0.3, z, v(70 + k) * Math.PI, s, s * 0.55, s * 0.8, (v(80 + k) - 0.5) * 0.7)),
+  },
+  iron: { scrap: (buckets, shapes, { h, k, big, x, z, s, v }) => buckets.geometry(PROP_LOOKS.rubble, big ? shapes.stone : shapes.chip, placed(x, h.y + s * 0.35, z, v(70 + k) * Math.PI, s, s * 0.62, s * (0.75 + 0.4 * v(90 + k)))) },
+  palace: {
+    of: palaceClutter,
+    // A cushion or two against the wall, or a jar in pieces.
+    scrap: (buckets, shapes, { h, k, big, x, z, s, v }) => {
+      const soft = v(5) < 0.45;
+      if (soft && !big) return;
+      const w = soft ? 0.3 : s * 0.62;
+      buckets.geometry(soft ? CUSHIONS[Math.floor(v(200 + k) * 4) % 4]! : SHERD, soft ? shapes.stone : shapes.chip, placed(x, h.y + (soft ? 0.12 : w * 0.3), z, v(70 + k) * Math.PI, w, soft ? 0.13 : w * 0.45, w * (0.75 + 0.4 * v(90 + k)), soft ? 0 : v(60 + k) - 0.5));
+    },
+  },
+};
+
+/** The clutter `c` of Floor `plan`, less what does not suit a place of `fittings`. */
+export const litterOf = (c: Clutter, plan: FloorPlan, fittings: Fittings): Clutter => LITTER[fittings].of?.(c, plan) ?? c;
+
+/**
+ * The clutter's model: a group (`CLUTTER`) of at most four meshes, the stones (`Map_Rubble`, textured as rubble; or what `fittings` makes of them), the bones, the chains (iron)
  * and the cobwebs with the floor cracks (`CLUTTER_SHADE`).
  */
-export function clutterModel(c: Clutter): THREE.Group {
+export function clutterModel(c: Clutter, fittings: Fittings = 'iron'): THREE.Group {
   const group = new THREE.Group();
   group.name = CLUTTER;
   const buckets = new MeshBuckets();
@@ -461,8 +560,7 @@ export function clutterModel(c: Clutter): THREE.Group {
     shackle: new THREE.TorusGeometry(1, 0.2, 2, 8),
   };
   const m4 = () => new THREE.Matrix4();
-  const place = (x: number, y: number, z: number, turn: number, sx: number, sy: number, sz: number, tilt = 0) =>
-    m4().makeTranslation(x, y, z).multiply(m4().makeRotationY(turn)).multiply(m4().makeRotationX(tilt)).multiply(m4().makeScale(sx, sy, sz));
+  const place = placed;
 
   for (const h of c.heaps) {
     const v = (k: number) => vary(h.id, k);
@@ -491,7 +589,7 @@ export function clutterModel(c: Clutter): THREE.Group {
       }
       const x = h.x + Math.cos(a) * d;
       const z = h.z + Math.sin(a) * d;
-      buckets.geometry(PROP_LOOKS.rubble, big ? shapes.stone : shapes.chip, place(x, h.y + s * 0.35, z, v(70 + k) * Math.PI, s, s * 0.62, s * (0.75 + 0.4 * v(90 + k))));
+      LITTER[fittings].scrap(buckets, shapes, { h, k, big, x, z, s, v });
     }
     // Bones on the heap's near side, lying flat; a skull among them.
     for (let k = 0; k < h.bones; k++) {

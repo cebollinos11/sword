@@ -1,16 +1,19 @@
 /**
  * The Floor Map screen (docs/plans/delver.md, Stage 5), drawn in the DOM from `delverMapLayout`: one pixel-art canvas of the revealed Halls and
- * Passages inked on parchment (issue #162), the special Halls' names and the party's arrows. Render only; it reads the Match and changes nothing in it.
+ * Passages inked on parchment (issue #162), the special Halls' names and the party's arrows. In a Battle the same screen shows the Battlefield. Render only; it reads the Match and changes nothing in it.
  */
 import type { MatchState } from '../sim';
 import { TROOP_RARITIES, type TroopRarity, type TuningData } from '../tuning';
 import { floorOf } from '../sim/delver';
 import { delverMapFrame, delverMapLayout, delverMapStatus, viewReveal, type DelverMapLayout } from './floorMap';
 import { pickMapSoldier, spreadMapSoldiers, traitorMapSoldiers, type MapPicking, type MapSoldier } from './traitorMap';
-import { LAVA_MAP_COLOUR } from '../render/delverLava';
+import { pitMapColour } from '../render/themeLook';
+import type { ThemeName } from '../sim/delver/theme';
 import { markLabel } from '../render/delverMapMarks';
 import { paintKeyGlyph } from '../render/keyGlyph';
-import { ALLY, fillPolygon, INK, INK_FADED, ME, paintArrow, paintPlan, paintStub, paintText, paperSheet } from '../render/parchment';
+import { ALLY, fillPolygon, INK, INK_FADED, ME, paintArrow, paintPlan, paintSlantStub, paintStub, paintText, paperSheet } from '../render/parchment';
+import { paintBattleMap } from '../render/minimap';
+import { battleSites } from './battleHud';
 import { cursor } from './cursors';
 
 export const FLOOR_MAP_CSS = `
@@ -58,6 +61,8 @@ export class FloorMapView {
   private soldiers: MapSoldier[] = [];
   private readonly soldierLayer = document.createElement('canvas');
   private soldiersDrawn = '';
+  /** A Battle's field, painted anew each Tick it is open. */
+  private readonly field = document.createElement('canvas');
   /** The Soldier the pointer is over on the board (its line replaces the hint); -1: none. */
   private hovered = -1;
   /** The Soldier last clicked, until the Match holds it (so it shows chosen at once); undefined: none pending. */
@@ -148,10 +153,11 @@ export class FloorMapView {
     );
   }
 
-  /** Redraw from the Match if it is open and what it shows changed. Outside a Run there is no map. */
+  /** Redraw from the Match if it is open and what it shows changed. A Match of Duels has no map. */
   update(match: MatchState, tuning: TuningData): void {
     if (this.el.hidden) return;
     if (match.delver) this.updateDelver(match, tuning);
+    else if (match.config.format === 'Battle') this.updateBattle(match, tuning);
     this.updateSoldiers(match, tuning);
   }
 
@@ -194,6 +200,18 @@ export class FloorMapView {
     this.onSoldier(s);
   }
 
+  /** A Battle's map: the whole Battlefield as the corner minimap shows it (`paintBattleMap`), bigger. */
+  private updateBattle(match: MatchState, tuning: TuningData): void {
+    const key = `battle ${match.arena} ${match.tick}`;
+    if (key === this.built) return;
+    this.built = key;
+    this.title.replaceChildren('Battlefield');
+    this.board.classList.add('delver');
+    this.field.width = this.field.height = DELVER_MAP_PIXELS;
+    paintBattleMap(this.field.getContext('2d')!, tuning.battle, match.duel, this.me, battleSites(tuning.battle, match.arena));
+    if (this.field.parentElement !== this.board) this.board.replaceChildren(this.field);
+  }
+
   /** A Delver Run's Floor Map: the revealed Halls and Passages, the markers of the revealed Halls and the party. */
   private updateDelver(match: MatchState, tuning: TuningData): void {
     const run = match.delver!;
@@ -206,7 +224,7 @@ export class FloorMapView {
     const tier = Math.ceil(run.floor / tuning.delver.floorsPerTier);
     this.title.replaceChildren(`Floor ${run.floor} / ${run.floors}`);
     this.board.classList.add('delver');
-    this.board.replaceChildren(drawDelverMap(layout, tier), ...(this.soldierLayer.parentElement === this.board ? [this.soldierLayer] : []));
+    this.board.replaceChildren(drawDelverMap(layout, tier, plan.theme), ...(this.soldierLayer.parentElement === this.board ? [this.soldierLayer] : []));
   }
 
 }
@@ -299,9 +317,9 @@ function soldierLegend(): HTMLElement {
 
 /**
  * A Delver Floor's layout painted as pixel art on parchment (`parchment.ts`), DELVER_MAP_PIXELS square: the unexplored doorways' stubs, the
- * Passages and Halls in ink, a revealed Hall's lava in orange, the special Halls' names (`markLabel`), then the party's arrows, big, the local one red and last.
+ * Passages and Halls in ink, a revealed Hall's lava in orange (a castle's spiked pits dark, a frozen keep's black water cold blue, by `theme`), the special Halls' names (`markLabel`), then the party's arrows, big, the local one red and last.
  */
-function drawDelverMap(layout: DelverMapLayout, tier: number): HTMLCanvasElement {
+export function drawDelverMap(layout: DelverMapLayout, tier: number, theme?: ThemeName): HTMLCanvasElement {
   const n = DELVER_MAP_PIXELS;
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = n;
@@ -310,13 +328,14 @@ function drawDelverMap(layout: DelverMapLayout, tier: number): HTMLCanvasElement
   g.imageSmoothingEnabled = false;
   g.drawImage(paperSheet(n), 0, 0);
   const px = (r: { x0: number; y0: number; x1: number; y1: number }) => ({ x0: r.x0 * n, y0: r.y0 * n, x1: r.x1 * n, y1: r.y1 * n });
+  const shape = (r: DelverMapLayout['rects'][number]) => ({ ...px(r), ...(r.outline === undefined ? {} : { outline: r.outline.map((p) => ({ x: p.x * n, y: p.y * n })) }) });
   paintPlan(
     g,
-    layout.rects.filter((r) => !r.hall).map(px),
-    layout.rects.filter((r) => r.hall).map((r) => ({ ...px(r), ...(r.kind === undefined ? {} : { kind: r.kind }) })),
+    layout.rects.filter((r) => !r.hall).map(shape),
+    layout.rects.filter((r) => r.hall).map((r) => ({ ...shape(r), ...(r.kind === undefined ? {} : { kind: r.kind }) })),
   );
   // The revealed Halls' lava, orange over their floor (inside the Hall's outline).
-  g.fillStyle = LAVA_MAP_COLOUR;
+  g.fillStyle = pitMapColour(theme);
   for (const r of layout.lava) {
     if (r.points) {
       fillPolygon(g, r.points.map((p) => ({ x: p.x * n, y: p.y * n })));
@@ -328,7 +347,11 @@ function drawDelverMap(layout: DelverMapLayout, tier: number): HTMLCanvasElement
     g.fillRect(x, y, Math.max(1, Math.round(Math.max(q.x0, q.x1)) - x), Math.max(1, Math.round(Math.max(q.y0, q.y1)) - y));
   }
   // Over the plan, so each opens its Hall's outline.
-  for (const d of layout.doors) paintStub(g, px(d), d.edge);
+  const dot = (p: { readonly x: number; readonly y: number }) => ({ x: p.x * n, y: p.y * n });
+  for (const d of layout.doors) {
+    if (d.slant) paintSlantStub(g, dot(d.slant.from), dot(d.slant.to), d.slant.half * n);
+    else paintStub(g, px(d), d.edge);
+  }
   for (const m of layout.marks) {
     if (m.type === 'key') {
       paintKeyGlyph(g, m.bx * n, m.by * n, 2, m.key);

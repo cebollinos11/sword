@@ -2,7 +2,7 @@
  * The pure parts of the results screen's builds and the HUD's dagger pips (docs/plans/dungeon.md, Stage 3). Render only: they read the
  * Match, never change it.
  */
-import { daggerCapacity as fighterDaggerCapacity, equippedRelics, runPlayers, upgradeRank, xpSpent, type FighterState, type Item, type MatchState } from '../sim';
+import { daggerCapacity as fighterDaggerCapacity, equippedRelics, runPlayers, upgradeRank, wieldedItem, xpSpent, type FighterState, type Item, type MatchState } from '../sim';
 import type { Lineup } from '../controllers';
 import type { TuningData } from '../tuning';
 
@@ -11,8 +11,9 @@ export interface RunBuild {
   readonly fighter: number;
   /** Its Player's name (`playerName`). */
   readonly name: string;
-  readonly weapon: Item;
-  /** The Throwable equipped (docs/plans/throwables.md, Stage 5); absent: the Throwing Daggers. */
+  /** The Weapon wielded, or null when it had none. */
+  readonly weapon: Item | null;
+  /** The Throwable equipped (docs/plans/throwables.md, Stage 5); absent: none. */
   readonly throwable?: Item;
   readonly equipped: readonly Item[];
   readonly carried: readonly Item[];
@@ -42,7 +43,7 @@ export function runBuilds(match: MatchState, nameOf: (fighter: number) => string
     .flatMap((fighter) => {
       const inv = match.duel.fighters[fighter]?.inventory;
       if (!inv) return [];
-      const build: RunBuild = { fighter, name: nameOf(fighter), weapon: inv.weapons[inv.weapon]!, ...(inv.throwable ? { throwable: inv.throwable } : {}), equipped: equippedRelics(inv), carried: [...inv.belt, ...inv.bag].filter((item): item is Item => item !== null) };
+      const build: RunBuild = { fighter, name: nameOf(fighter), weapon: wieldedItem(inv), ...(inv.throwable ? { throwable: inv.throwable } : {}), equipped: equippedRelics(inv), carried: [...inv.belt, ...inv.bag].filter((item): item is Item => item !== null) };
       if (!tuning) return [build];
       const upgrades = tuning.upgrades.upgrades.flatMap((u, k) => (upgradeRank(inv, k) > 0 ? [{ name: u.name, rank: upgradeRank(inv, k), max: u.costs.length }] : []));
       const xpEarned = match.delver!.xp;
@@ -50,8 +51,8 @@ export function runBuilds(match: MatchState, nameOf: (fighter: number) => string
     });
 }
 
-/** How many Throwing Daggers the Fighter starts a Duel with (`daggerCapacity` in the Simulation). The HUD shows this many pips. */
-export const daggerCapacity = (tuning: Pick<TuningData, 'dagger' | 'throwables'>, f: Pick<FighterState, 'mods' | 'throwable'> | undefined): number => (f ? fighterDaggerCapacity(tuning, f) : tuning.dagger.count);
+/** How many Throwables the Fighter starts a Duel with (`daggerCapacity` in the Simulation): none with an empty Throwable slot. The HUD shows this many pips. */
+export const daggerCapacity = (tuning: Pick<TuningData, 'dagger' | 'throwables'>, f: Pick<FighterState, 'mods' | 'throwable' | 'noThrowable'> | undefined): number => (f?.noThrowable ? 0 : f ? fighterDaggerCapacity(tuning, f) : tuning.dagger.count);
 
 /** The name of Fighter `fighter`'s Player: the Lobby's name for it (index = Player number), else "Player N". The same on every peer. */
 export function playerName(lineup: Lineup | null, names: readonly string[] | null | undefined, fighter: number): string {

@@ -15,9 +15,9 @@ import { createMatch, stairsTicksNeeded, stepMatch, takeOverFighter, type MatchS
 import { restore, snapshot } from './snapshot';
 import type { FighterState } from './state';
 import { BOSS, CHASE, ELITE, GUARD, PATROL } from './warband';
-import { flatFloors, flatHalls } from './delver/flat.testdata';
+import { flatFloors, flatHalls, noStairsGuard } from './delver/flat.testdata';
 
-const base = flatFloors(loadTuningData());
+const base = noStairsGuard(flatFloors(loadTuningData()));
 /** Three Floors, one a tier (so Floor 1 is tier 1, Floor 2 tier 2, Floor 3 tier 3), with Warbands at the Tuning Data's own fill. */
 const tuning: TuningData = { ...base, delver: { ...base.delver, tiers: 3, floorsPerTier: 1 } };
 /** `tuning` with no Boss and no elite posts: the Stage 3 tests that count Warbands or pin their HP to a template run on it (every Floor of `tuning` is a Boss Floor). */
@@ -309,7 +309,8 @@ describe('a Floor with Warbands', { timeout: TIMEOUT }, () => {
 
   it('keeps the Stairs from counting while a Warband is on the party, promoted enemies beside it', () => {
     // On a Floor with no Boss: a Boss Floor's Stairs wait for its Boss (docs/plans/delver.md, Stage 4).
-    const nb: TuningData = { ...tuning, delver: { ...tuning.delver, warbands: tuning.delver.warbands.map(({ boss: _b, ...tier }) => tier) } };
+    // No Leash: the guard is put by the Stairs, far from its post.
+    const nb: TuningData = { ...tuning, delver: { ...tuning.delver, leash: 1e9, warbands: tuning.delver.warbands.map(({ boss: _b, ...tier }) => tier) } };
     let m = start(1, nb);
     const { zone } = planOf2(m, nb).markers.stairs;
     const cx = (zone.x0 + zone.x1) / 2;
@@ -325,6 +326,8 @@ describe('a Floor with Warbands', { timeout: TIMEOUT }, () => {
       x: c.x.map((x, i) => (them.includes(i) ? at(them.indexOf(i)).x : x)),
       z: c.z.map((z, i) => (them.includes(i) ? at(them.indexOf(i)).z : z)),
       surface: c.surface.map((s, i) => (them.includes(i) ? groundOf(t.battle, map.field, at(them.indexOf(i)).x, at(them.indexOf(i)).z, 0) : s)),
+      // Facing the zone, so a view cone sees the party there whichever way the guard was looking.
+      heading: c.heading.map((h, i) => (them.includes(i) ? Math.atan2(cx - at(them.indexOf(i)).x, cz - at(them.indexOf(i)).z) : h)),
     }));
     // The whole party in the zone: only the enemies keep it there.
     m = { ...m, duel: { ...m.duel, fighters: m.duel.fighters.map((f) => (f.team === 0 ? { ...f, position: { x: cx, z: cz }, y: 0 } : f)) } };
@@ -527,10 +530,10 @@ describe('the Prisoner Hall guard in a Run (docs/plans/prisoner.md, Stage 2)', {
   const stand = (m: MatchState, i: number, x: number, z: number): MatchState => ({ ...m, duel: { ...m.duel, fighters: m.duel.fighters.map((f, k) => (k === i ? { ...f, position: { x, z }, y: hall.y } : f)) } });
   const inCage = (x: number, z: number) => x > pr.cage.x0 && x < pr.cage.x1 && z > pr.cage.z0 && z < pr.cage.z1;
 
-  it('is the last Warband, an elite guard at the cage post', () => {
+  it('is the last Warband but the guard at the Stairs, an elite guard at the cage post', () => {
     expect(hall.kind).toBe('Prisoner');
     const w = m0.duel.crowd!.warbands!;
-    expect(q).toBe(w.mode.length - 1);
+    expect(q).toBe(w.mode.length - 2);
     expect([w.mode[q], w.rank[q], w.post[q]]).toEqual([GUARD, ELITE, prisonerPost(plan)]);
   });
 

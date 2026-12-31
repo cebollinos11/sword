@@ -1,26 +1,31 @@
 import * as THREE from 'three';
 import type { CameraCollider } from './cameraCollider';
 import { arenaOf, fighterPose, swingingBlade, type Layout, type MatchEvent, type Pickup, type SimState, type Vec3 } from '../sim';
-import { sizedTuning, weaponByName, type ThrowableLook, type TroopTuning, type TuningData } from '../tuning';
+import { sizedTuning, weaponByName, type TroopTuning, type TuningData } from '../tuning';
 import { BlobShadows } from './blobShadow';
-import { closeCameraFade } from './closeCamera';
-import { forcedBody, isBody, randomBody, type Body } from './bodyModel';
-import { DaggerViews } from './daggerView';
+import { closeCameraFade, inHoldWith, PARTNER_FADE } from './closeCamera';
+import { forcedBody, isBloodless, isBody, randomBody, type Body } from './bodyModel';
+import { DaggerViews, type DrawnLook } from './daggerView';
 import { DelverMarks, type DelverMarksView } from './delverMarks';
 import { wieldedStyles } from './enchantGlow';
+import { LostWeaponMark } from './lostWeaponMark';
 import { PickupFlights } from './pickupFlights';
 import { pickupIconHeight, PickupMarks } from './pickupMarks';
 import { ITEM_HEIGHT, type PickupView } from './pickupView';
 import { drawnPose, fighterColours, FighterView, type DrawnPose } from './fighterView';
 import { FlailSwing } from './flailSwing';
+import { HeadLooks } from './headLook';
+import { BodySways } from './bodySway';
 import { goreEnabled } from './gore';
 import { ImpactEffects } from './impacts';
-import { wieldedRarity } from './rarityColours';
+import { wieldedGrade } from './gradeColours';
 import { Stage } from './stage';
 import { SwingTrails } from './swingTrail';
 import { WhirlwindEffects } from './whirlwindView';
+import { effectTrail, EffectViews } from './effectView';
 import { ShaderWarmUp } from './warmUp';
 import { arenaTuning } from '../sim/delver';
+import { shutDoors } from '../sim/delver/doors';
 import { ViewCones } from './viewCones';
 import { FootstepRings } from './footstepRings';
 import { RestoreEffects } from './restoreEffects';
@@ -91,6 +96,7 @@ export class Renderer {
   private readonly shadows = new BlobShadows();
   private readonly trails: SwingTrails;
   private readonly whirls: WhirlwindEffects;
+  private readonly effects: EffectViews;
   private readonly delverMarks = new DelverMarks();
   /** The Warband Soldiers' view cones on a Delver Floor (a developer view; the game loop feeds and hides it). */
   readonly viewCones = new ViewCones();
@@ -103,12 +109,18 @@ export class Renderer {
   private pickups: readonly PickupView[] = [];
   /** The items flying from where they lay into the Fighters that took them (`takePickups`). */
   private readonly pickupFlights: PickupFlights;
+  /** The mark on the local Player's own Lost Weapon (docs/plans/disarm.md). */
+  private readonly lostMark: LostWeaponMark;
   /** Each Fighter's share of its model to show (`setFades`); null: all of every one. */
   private fades: ((fighter: number) => number) | null = null;
   /** The pose each Fighter was last drawn in, held for a slot fading out once it is no longer drawn. */
   private readonly lastPoses: (DrawnPose | undefined)[] = [];
   /** Each Fighter's flail ball swinging on its chain with the Fighter's inertia (drawing only). */
   private readonly swings: FlailSwing[] = [];
+  /** Each Fighter's head turning toward the enemy it faces (drawing only). */
+  private readonly heads = new HeadLooks();
+  /** Each Fighter's body leaning, breathing and jolted on top of its Motions (drawing only). */
+  private readonly sways = new BodySways();
   /** Compiles ahead what the scene may come to draw (`warmUp`); null until first asked. */
   private warm: ShaderWarmUp | null = null;
   /** Scratch for `toScreen`. */
@@ -126,6 +138,7 @@ export class Renderer {
     this.stage = new Stage(container, tuning);
     this.pickupMarks = new PickupMarks(tuning);
     this.pickupFlights = new PickupFlights(tuning);
+    this.lostMark = new LostWeaponMark(tuning.disarm.reach);
     this.impacts = new ImpactEffects(this.stage.scene, tuning);
     this.daggers = new DaggerViews(this.stage.scene);
     // A Throwable that ran out of Ticks falls on and lodges where it lands (render-only): a Fuma showers sparks there, as one the Simulation stuck does.
@@ -135,10 +148,16 @@ export class Renderer {
     };
     this.trails = new SwingTrails(this.stage.scene);
     this.whirls = new WhirlwindEffects(this.stage.scene);
+    this.effects = new EffectViews(this.stage.scene);
+    this.impacts.effects = this.effects;
+    this.daggers.fireworks = this.impacts.fireworks;
+    this.impacts.sways = this.sways;
+    this.impacts.bloodless = (i) => isBloodless(this.bodyOf(i));
     this.stage.scene.add(this.shadows.root);
     this.stage.scene.add(this.delverMarks.root);
     this.stage.scene.add(this.pickupMarks.root);
     this.stage.scene.add(this.pickupFlights.root);
+    this.stage.scene.add(this.lostMark.root);
     this.stage.scene.add(this.viewCones.root);
     this.stage.scene.add(this.footstepRings.root);
     this.stage.scene.add(this.restores.root);
@@ -156,20 +175,20 @@ export class Renderer {
   }
 
   /**
-   * Called when a Blocked Throwing Dagger, flying off, lands at `point` on Arena `arena` (render-only, so its clatter comes from
+   * Called when a Blocked Throwing Knife, flying off, lands at `point` on Arena `arena` (render-only, so its clatter comes from
    * here, not the Simulation's events).
    */
-  set onDaggerClatter(play: ((point: Vec3, arena: string) => void) | null) {
-    this.daggers.onClatter = play && ((point) => play(point, this.arena));
+  set onDaggerClatter(play: ((point: Vec3, look: DrawnLook, arena: string) => void) | null) {
+    this.daggers.onClatter = play && ((point, look) => play(point, look, this.arena));
   }
 
-  private lodgeSound: ((point: Vec3, look: ThrowableLook, arena: string) => void) | null = null;
+  private lodgeSound: ((point: Vec3, look: DrawnLook, arena: string) => void) | null = null;
 
   /**
    * Called when a Throwable that ran out of Ticks in mid-air, falling on, lodges at `point` in a Wall or the floor of Arena `arena` (render-only, like
    * a clatter), with its look.
    */
-  set onThrowableLodge(play: ((point: Vec3, look: ThrowableLook, arena: string) => void) | null) {
+  set onThrowableLodge(play: ((point: Vec3, look: DrawnLook, arena: string) => void) | null) {
     this.lodgeSound = play;
   }
 
@@ -183,6 +202,11 @@ export class Renderer {
     return this.stage.camera;
   }
 
+  /** Widen (or, negative, narrow) the game camera's view by `degrees`, until told otherwise. */
+  shiftFov(degrees: number): void {
+    this.stage.shiftFov(degrees);
+  }
+
   get canvas(): HTMLCanvasElement {
     return this.stage.canvas;
   }
@@ -190,7 +214,10 @@ export class Renderer {
   /** Take the canvas out of the page and let go of the WebGL context (see `Stage.dispose`). */
   dispose(): void {
     this.whirls.dispose();
+    this.effects.dispose();
+    this.impacts.dispose();
     this.pickupFlights.dispose();
+    this.lostMark.dispose();
     this.warm?.dispose();
     this.stage.dispose();
   }
@@ -270,7 +297,7 @@ export class Renderer {
       if (!at) continue;
       const from = { x: at.x, y: at.y + (view ? pickupIconHeight(view) : ITEM_HEIGHT), z: at.z };
       const to = this.chestOf(e.fighter) ?? { x: from.x, y: from.y + 0.6, z: from.z };
-      this.pickupFlights.launch(e.id, e.item.name, e.item.rarity, from, e.fighter, to);
+      this.pickupFlights.launch(e.id, e.item.name, e.item.grade, from, e.fighter, to);
     }
   }
 
@@ -282,6 +309,8 @@ export class Renderer {
   /** A Delver Run's Floor marks (Stairs, fires and their rings) from the next frame on; null outside a Delver Run. */
   setDelver(view: DelverMarksView | null): void {
     this.delver = view;
+    // A Door standing shut stops the camera, as it stops bodies.
+    this.stage.collider.doors = view?.doors ? shutDoors(view.doors.plan, view.doors.state) : [];
   }
 
   /** Keeps the camera inside the Arena last drawn. */
@@ -332,6 +361,8 @@ export class Renderer {
     this.views.length = 0;
     // Sparse (only Fighters that drew a flail have one); the next Match makes them afresh.
     this.swings.length = 0;
+    this.heads.reset();
+    this.sways.reset();
   }
 
   /** Take a Fighter's view out of the scene and free what it made (its materials, and the pieces of a cut Body). */
@@ -367,9 +398,11 @@ export class Renderer {
     const tick = prev.tick + (curr.tick - prev.tick) * alpha;
     // Blood & gore off: a fallen body drops whole.
     const dismember = goreEnabled();
-    const poses = curr.fighters.map((f, i) => {
+    const arena = arenaOf(arenaTuning(world.tuning, curr.arena), curr.arena);
+    this.sways.step(prev, curr, alpha, world.tuning);
+    const solved = curr.fighters.map((f, i): DrawnPose | undefined => {
       if (f.benched) return undefined;
-      const pose = drawnPose(prev, curr, i, alpha, world.tuning, dismember);
+      const pose = drawnPose(prev, curr, i, alpha, world.tuning, dismember, (p) => this.sways.apply(i, prev, curr, p, world.tuning.sway));
       if (!pose.flail) {
         this.swings[i]?.reset();
         return pose;
@@ -377,6 +410,8 @@ export class Renderer {
       const swing = (this.swings[i] ??= new FlailSwing());
       return { ...pose, flail: swing.step(pose.flail, weaponByName(sizedTuning(world.tuning, f.size), f.weapon), seconds, tick) };
     });
+    const looks = this.heads.step(curr, solved, arena, seconds, tick);
+    const poses = solved.map((p, i) => p && { ...p, look: looks[i]! });
     curr.fighters.forEach((f, i) => {
       let slot = this.views[i];
       const fade = this.fades ? this.fades(i) : 1;
@@ -384,6 +419,8 @@ export class Renderer {
       // The player's own body fades as the camera (placed before this frame is drawn) comes close, so the view never shows its inside;
       // its Weapon stays, as in first person.
       const bodyFade = pose && i === this.player.fighter && i !== this.firstPerson ? closeCameraFade(this.stage.camera.position, pose, f.size?.height ?? 1) : 1;
+      // So does the whole of one it has in a hold, or has flung, as it goes past the camera, and of one that holds it.
+      const partnerFade = pose && inHoldWith(curr.fighters, i, this.player.fighter) ? closeCameraFade(this.stage.camera.position, pose, (f.size?.height ?? 1) * PARTNER_FADE) : 1;
       if (poses[i]) this.lastPoses[i] = poses[i];
       if (!pose || fade <= 0) {
         if (slot) slot.view.root.visible = false;
@@ -404,23 +441,25 @@ export class Renderer {
       }
       slot.view.root.visible = true;
       slot.view.bodyVisible = i !== this.firstPerson && bodyFade > 0;
-      slot.view.setFade(fade, bodyFade);
+      slot.view.setFade(fade * partnerFade, bodyFade);
       slot.view.setBlood(this.impacts.blades.marksOf(i));
       slot.view.setWounds(this.impacts.bodies.marksOf(i));
-      slot.view.setRarity(wieldedRarity(f));
+      slot.view.setGrade(wieldedGrade(f));
       slot.view.setEnchants(wieldedStyles(f, this.tuning), now / 1000);
       slot.view.update(pose, weaponByName(sizedTuning(this.tuning, f.size), f.weapon), f.size, pose.pieces);
       slot.view.setStrike(this.impacts.strikes.lookOf(i, tick, now / 1000));
     });
     // A smaller Match than the last one: hide the Fighters it does not have.
     for (let i = curr.fighters.length; i < this.views.length; i++) if (this.views[i]) this.views[i]!.view.root.visible = false;
-    const arena = arenaOf(arenaTuning(world.tuning, curr.arena), curr.arena);
-    this.delverMarks.update(curr.delver ? this.delver : null);
+    this.delverMarks.update(curr.delver ? this.delver : null, this.stage.glow);
     // A body in pieces casts its shadow from the piece with the pelvis.
     this.shadows.update(poses.map((p) => p?.pieces?.poses[0] ?? p), arena);
     this.delverMarks.animate(seconds);
     this.pickupMarks.update(this.pickups, seconds);
     this.pickupFlights.update(seconds, (i) => (poses[i] ? this.chestOf(i) : undefined));
+    const mine = curr.fighters[this.player.fighter];
+    this.lostMark.update(mine && mine.hp > 0 ? poses[this.player.fighter]?.lost : undefined, seconds);
+    this.impacts.fireworks.arena = arena;
     this.daggers.update(prev, curr, alpha, seconds, poses, arena, world.tuning);
     this.impacts.drip(poses, seconds);
     this.impacts.update(seconds);
@@ -428,9 +467,10 @@ export class Renderer {
     // A flail's trail follows its drawn ball (on the simulated one through Release, so it traces what hits).
     // A dual Weapon's trail and whirl follow the sword that swings.
     const swung = (i: number) => (curr.fighters[i] ? swingingBlade(poses[i]!, curr.fighters[i]!) : poses[i]!.blade);
-    this.trails.update(prev, curr, poses.map((p, i) => p && (p.flail ? { ...p.blade, tip: p.flail.ball } : swung(i))), seconds);
+    this.trails.update(prev, curr, poses.map((p, i) => p && (p.flail ? { ...p.blade, tip: p.flail.ball } : swung(i))), seconds, (i) => effectTrail(curr, i, world.tuning));
     // A Fighter hidden or faded out (a Battle's slot drawn as its impostor) shows no whirl either.
     this.whirls.update(prev, curr, alpha, poses.map((p, i) => ((this.fades ? this.fades(i) : 1) > 0 && p ? swung(i) : undefined)), world.tuning);
+    this.effects.update(prev, curr, alpha, poses.map((p, i) => ((this.fades ? this.fades(i) : 1) > 0 ? p : undefined)), world.tuning, this.firstPerson, arena);
     this.lastDraw = now;
     this.stage.draw();
   }

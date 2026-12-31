@@ -24,6 +24,8 @@
  *    a Wall on each side from under its floor to its roof, with a doorway (open `DOOR_HEIGHT` over its floor, a lintel above) centred where
  *    its `doors` name one. The Walls are stood line by line, so where Enclosures meet edge to edge one Wall stands (the earlier Brush's,
  *    as high as the higher roof) and a doorway in either opens through it (`WALL_<brush>_<side>d<n>`).
+ *    Where the sides of two Enclosures of one `group` face each other on a stretch neither stands (free Brushes, Stage 11c): convex pieces
+ *    edge to edge are one room, and a body in any of them is inside it.
  *  - **Blocks** (a Block stands on one floor, with nothing over it, unless it stands in an Enclosure to its ceiling: see Paint), Objectives, Bases, the settings and the Lobby's card carry straight through.
  *
  * A mirrored source (`mirror: true`, `mirror.ts`) compiles so that its map can be its own half turn (ADR 0022): each Brush's
@@ -38,10 +40,10 @@ import { TuningDataError } from '../tuning/validate';
 import { blockWalls } from '../sim/battlefield';
 import { surfaceHeight, surfacesAt } from '../sim/ground';
 import { walkCheck, type WalkReach } from '../sim/levels';
-import { ceilingRoom, DOOR_HEIGHT, enclosureTop, isFree, isFreeRamp, rampHeight, rampSlices, sliceParallel, RAIL, segmentCorners, SIDES, withOutline, type Brush, type EnclosureBrush, type GroundPoint, type MapSource, type PlatformBrush, type RectRamp, type Rect, type Side } from './source';
+import { ceilingRoom, DOOR_HEIGHT, enclosureEdges, enclosureTop, inRoom, isFree, isFreeRamp, rampHeight, rampSlices, sliceParallel, RAIL, segmentCorners, SIDES, withOutline, type Brush, type EnclosureBrush, type GroundPoint, type MapSource, type PlatformBrush, type RectRamp, type Rect, type Side } from './source';
 import { brushesTwin, inMirrorOrder } from './mirror';
 import { area2, inside, intersect, subtractRadial } from './pieces';
-import { mergeVectorFaces, piecePoints, platformSolid, rectPoly, vectorPass, type Leg, type Piece, type VectorFace } from './vector';
+import { LINK_EDGE, mergeVectorFaces, piecePoints, platformSolid, rectPoly, vectorPass, type Leg, type Piece, type VectorFace } from './vector';
 
 /** Something the compiler noticed that the game accepts but the author likely did not mean. */
 export interface CompileWarning {
@@ -288,17 +290,15 @@ function freePlatforms(brushes: readonly Brush[]): readonly Brush[] {
   });
 }
 
-/** The height a free Brush lays its floor at: a Platform's top, else its `y`. */
-const floorY = (b: Brush): number => (b.kind === 'platform' ? b.top : (b as { y: number }).y);
 
 /** Whether a Wall or Rail is free: a polyline, or a segment off the axes. */
 const freeSegment = (b: Brush): boolean => (b.kind === 'wall' || b.kind === 'rail') && (b.via !== undefined || (b.a.x !== b.b.x && b.a.z !== b.b.z));
 
 /**
- * Whether the source needs the vector pass (free Brushes, Stage 2): a Brush with an outline, a free Ramp (Stage 4), or a free Wall or Rail. A source with neither
- * compiles as it always has, to the same bytes.
+ * Whether the source needs the vector pass (free Brushes, Stage 2): a Brush with an outline, a free Ramp (Stage 4), a free Wall or Rail, or a room of several pieces
+ * (Stage 11c, a `group`). A source with none compiles as it always has, to the same bytes.
  */
-export const vectorNeeded = (brushes: readonly Brush[]): boolean => brushes.some((b) => isFree(b) || isFreeRamp(b) || freeSegment(b));
+export const vectorNeeded = (brushes: readonly Brush[]): boolean => brushes.some((b) => isFree(b) || isFreeRamp(b) || freeSegment(b) || (b.kind === 'enclosure' && b.group !== undefined));
 
 /** The floors and their faces by the raster, as every source without a free Brush compiles: its Walk Surfaces, the Ramps' sides and the floors' faces. */
 function rasterFloors(g: Grid, p: Painted, rects: readonly LevelRect[][], warnings: CompileWarning[]) {
@@ -510,6 +510,15 @@ function checkBrushes(brushes: readonly Brush[], levels: readonly number[]): voi
   brushes.forEach((b) => {
     if (b.kind === 'enclosure' && enclosureTop(b, levels) === null) throw new MapCompileError(`Enclosure ${b.id}'s ceiling is the level above its floor (${b.y}), but there is none: add a level above it`, [b.id]);
   });
+  // A room's pieces (a group: Stage 11c) are one room: one floor and one ceiling.
+  const first = new Map<string, EnclosureBrush>();
+  brushes.forEach((b) => {
+    if (b.kind !== 'enclosure' || b.group === undefined) return;
+    const o = first.get(b.group);
+    if (!o) first.set(b.group, b);
+    else if (o.y !== b.y || enclosureTop(o, levels) !== enclosureTop(b, levels))
+      throw new MapCompileError(`Enclosures ${o.id} and ${b.id} are pieces of one room (group ${b.group}) but their floors or ceilings differ`, [o.id, b.id]);
+  });
 }
 
 /**
@@ -587,6 +596,7 @@ function paint(g: Grid, masks: ReadonlyMap<string, Uint8Array>): Painted {
         break;
       }
       case 'enclosure':
+        if (isFree(b)) break;
         // Its floor, then its roof as a Deck lays one (the floor under it stays: that is the room).
         for (const y of floorLevels(b, levels)) {
           const l = levelOf.get(y)!;
@@ -629,17 +639,16 @@ function paint(g: Grid, masks: ReadonlyMap<string, Uint8Array>): Painted {
     // The free floors over it, not painted, read by their outlines (a free Platform by its solid; the vector pass cuts them by its rect),
     // less what a later Platform takes away at or under its top, as the vector pass does (an island's floor under a dais).
     const foot = rectPoly(b.rect);
-    const over = brushes.filter((f, q) => {
-      if (!isFree(f) || f.kind === 'hole') return false;
+    const over: { f: Brush; y: number }[] = brushes.flatMap((f, q) => (isFree(f) && f.kind !== 'hole' ? floorLevels(f, levels).filter((y) => liesOver(f, q, y)).map((y) => ({ f, y })) : []));
+    function liesOver(f: Brush & { readonly outline: readonly GroundPoint[] }, q: number, floor: number): boolean {
       let under = (solids[q] ?? [f.outline]).map((p) => intersect(p, foot)).filter((p): p is GroundPoint[] => p !== null);
       brushes.forEach((o, m) => {
-        if (m > q && o.kind === 'platform' && o.top >= floorY(f) - EPS) for (const s of platformSolid(brushes, m)) under = under.flatMap((p) => subtractRadial(p, s));
+        if (m > q && o.kind === 'platform' && o.top >= floor - EPS) for (const s of platformSolid(brushes, m)) under = under.flatMap((p) => subtractRadial(p, s));
       });
       return under.some((p) => Math.abs(area2(p)) > 1e-6);
-    });
-    if (!room) for (const f of over) lowest = Math.min(lowest, floorY(f));
-    for (const f of over) {
-      const y = floorY(f);
+    }
+    if (!room) for (const { y } of over) lowest = Math.min(lowest, y);
+    for (const { f, y } of over) {
       if (room && y < room.y - EPS && f.kind !== 'hazard') throw new MapCompileError(`Block ${b.id} stands in Enclosure ${room.id} over ${f.id} (at ${y}): only deadly ground may lie under an Enclosure's floor beneath a Block (move the floor or the Block)`, [b.id, room.id, f.id]);
       if (y > lowest + EPS && (!room || y < b.top - EPS)) throw new MapCompileError(`Block ${b.id} stands under ${f.id} (at ${y}): nothing may stand over a Block (make it a Platform)`, [b.id, f.id]);
     }
@@ -897,7 +906,7 @@ function rampSides(g: Grid, p: Painted, pieces: FacePiece[], beside: Beside): Wa
           if (ramp[n]! >= 0 && o === ramp[n]! + 1) continue;
           // An Enclosure's roof over a Ramp inside it (a Gallery's) is no floor beside the slope, as for any floor's face (`faceFrom`).
           const e = brushes[o - 1]!;
-          if (e.kind === 'enclosure' && h > e.y && withinCells(cellsOf(e.rect), i, j)) continue;
+          if (e.kind === 'enclosure' && h > e.y && (isFree(e) || e.group !== undefined ? inRoom(brushes, e, (g.xAt(i) + g.xAt(i + 1)) / 2, (g.zAt(j) + g.zAt(j + 1)) / 2) : withinCells(cellsOf(e.rect), i, j))) continue;
           if (h < lowest[t]!) lowest[t] = h;
           if (h > at(t + 1) + stepUp + EPS && h < top) [top, owner] = [h, o];
         }
@@ -1004,10 +1013,13 @@ function listWalls(g: Grid, source: MapSource, half: number, walk: readonly Walk
   return { walls, wallBrush, blocks, blockBrush, objectives };
 }
 
-/** One side of an Enclosure as its Wall stands: on the line `axis` = `line` (m), from `a` to `b` along it, its doorway's span (if any). */
+/**
+ * One side of an Enclosure as its Wall stands: on the line `axis` = `line` (m), from `a` to `b` along it, its doorway's span (if any). An
+ * outline's edge off the axes (free Brushes, Stage 9) is side `f`: its `a`, `b` and doorway are places along its own line (`slantedLines`).
+ */
 interface EnclosureSide {
   readonly owner: number;
-  readonly side: Side;
+  readonly side: Side | 'f';
   readonly axis: 'x' | 'z';
   readonly line: number;
   readonly a: number;
@@ -1015,13 +1027,20 @@ interface EnclosureSide {
   readonly y: number;
   readonly top: number;
   readonly door: readonly [number, number] | null;
+  /** Its room's group (Stage 11c), and whether its Enclosure lies on the line's low side: two sides of one group facing each other are a seam. */
+  readonly group?: string;
+  readonly low: boolean;
 }
+
+/** Whether `s` and `o`, two sides on one stretch, are the two sides of a seam between two pieces of one room (Stage 11c). */
+const seam = (s: EnclosureSide, o: EnclosureSide): boolean => s.group !== undefined && s.group === o.group && s.low !== o.low;
 
 /**
  * The Enclosures' Walls, by Brush (Brush order, as `brushes`): each side from under its floor (`y` - BELOW) to its roof, less its doorway
  * (open from under the floor to `DOOR_HEIGHT` over it, the lintel standing over that to the roof). Stood line by line, so sides on one line
  * (Enclosures edge to edge) stand one Wall: where any of them stands solid it is solid, as high as the highest roof, and a doorway in any
- * of them opens through it. The earliest Enclosure on a stretch owns it (`WALL_<brush>_<side>d<n>`, merged along the line).
+ * of them opens through it. The earliest Enclosure on a stretch owns it (`WALL_<brush>_<side>d<n>`, merged along the line). An outline's edges
+ * on the axes stand among the rects' sides (so a Passage meets a polygon Hall as it does a rect one); its slanted ones (`fd<n>`) after them.
  */
 function standEnclosures(brushes: readonly Brush[], levels: readonly number[], stepUp: number, warnings: CompileWarning[]): WallSegment[][] {
   const out: WallSegment[][] = brushes.map(() => []);
@@ -1030,9 +1049,11 @@ function standEnclosures(brushes: readonly Brush[], levels: readonly number[], s
     if (b.kind !== 'enclosure') return;
     const top = enclosureTop(b, levels)!;
     if (top - b.y < DOOR_HEIGHT - EPS) warnings.push({ message: `Enclosure ${b.id} is ${top - b.y} m high: under ${DOOR_HEIGHT} m the tallest Fighters cannot stand in it (raise the level above its floor)`, brush: b.id });
-    for (const side of SIDES) sides.push(enclosureSide(b, k, side, top));
+    if (isFree(b)) sides.push(...outlineSides(b, k, top));
+    else for (const side of SIDES) sides.push(enclosureSide(b, k, side, top));
   });
-  if (sides.length === 0) return out;
+  doorwayGaps(brushes, levels);
+  if (!brushes.some((b) => b.kind === 'enclosure')) return out;
   // The lines, in one order: x lines (east and west sides) then z lines, each by its coordinate.
   const lines = new Map<string, EnclosureSide[]>();
   for (const s of sides) {
@@ -1047,17 +1068,23 @@ function standEnclosures(brushes: readonly Brush[], levels: readonly number[], s
     return pa! < qa! ? -1 : pa! > qa! ? 1 : Number(pl) - Number(ql);
   });
   const counts = new Map<string, number>();
-  for (const key of keys) {
+  const straight = keys.map((key) => {
     const on = lines.get(key)!;
+    const { axis, line } = on[0]!;
+    return { on, at: (t: number): GroundPoint => (axis === 'x' ? { x: line, z: t } : { x: t, z: line }) };
+  });
+  for (const { on, at } of [...straight, ...slantedLines(brushes, levels)]) {
     const cuts = [...new Set(on.flatMap((s) => [s.a, s.b, ...(s.door ?? [])]))].sort((p, q) => p - q);
     // Each stretch between two cuts: who owns it and the heights it stands solid over.
-    type Stretch = { a: number; b: number; owner: number; side: Side; solid: [number, number][] };
+    type Stretch = { a: number; b: number; owner: number; side: Side | 'f'; solid: [number, number][] };
     const stretches: Stretch[] = [];
     for (let n = 0; n + 1 < cuts.length; n++) {
       const a = cuts[n]!;
       const b = cuts[n + 1]!;
       const mid = (a + b) / 2;
-      const here = on.filter((s) => s.a < mid && mid < s.b);
+      const all = on.filter((s) => s.a < mid && mid < s.b);
+      // Between two pieces of one room (Stage 11c) neither stands a Wall.
+      const here = all.filter((s) => !all.some((o) => seam(s, o)));
       if (here.length === 0) continue;
       const owner = here.reduce((p, q) => (q.owner < p.owner ? q : p));
       const solid: [number, number][] = [];
@@ -1081,14 +1108,11 @@ function standEnclosures(brushes: readonly Brush[], levels: readonly number[], s
       let b = p.b;
       while (e < stretches.length && stretches[e]!.a === b && stretches[e]!.owner === p.owner && stretches[e]!.side === p.side && JSON.stringify(stretches[e]!.solid) === JSON.stringify(p.solid)) b = stretches[e++]!.b;
       const id = brushes[p.owner]!.id;
-      const axis = on[0]!.axis;
-      const line = on[0]!.line;
       for (const [bottom, top] of p.solid) {
         const ck = `${p.owner}${p.side}`;
         const n = counts.get(ck) ?? 0;
         counts.set(ck, n + 1);
-        const [wa, wb] = axis === 'x' ? [{ x: line, z: p.a }, { x: line, z: b }] : [{ x: p.a, z: line }, { x: b, z: line }];
-        out[p.owner]!.push({ id: `WALL_${id}_${p.side}d${n}`, a: wa, b: wb, bottom, top });
+        out[p.owner]!.push({ id: `WALL_${id}_${p.side}d${n}`, a: at(p.a), b: at(b), bottom, top });
       }
       s = e;
     }
@@ -1105,7 +1129,98 @@ function enclosureSide(b: EnclosureBrush, k: number, side: Side, top: number): E
   const width = b.doors[side];
   const mid = (a + e) / 2;
   const door: [number, number] | null = width === undefined ? null : [Math.max(a, mid - width / 2), Math.min(e, mid + width / 2)];
-  return { owner: k, side, axis, line, a, b: e, y: b.y, top, door };
+  return { owner: k, side, axis, line, a, b: e, y: b.y, top, door, ...(b.group === undefined ? {} : { group: b.group }), low: side === 'e' || side === 'n' };
+}
+
+/** The sides of a free Enclosure `b` (Brush k) that lie on the axes, as `enclosureSide` gives a rect's: each edge its own length, its doorway centred on it. */
+function outlineSides(b: EnclosureBrush, k: number, top: number): EnclosureSide[] {
+  return SIDES.flatMap((side) => {
+    const e = enclosureEdges(b).find((v) => v.key === side);
+    if (!e) return [];
+    const { a, b: end } = e;
+    const rect = { x0: Math.min(a.x, end.x), z0: Math.min(a.z, end.z), x1: Math.max(a.x, end.x), z1: Math.max(a.z, end.z) };
+    // The edge as a flat rect: its side `side` is the edge itself.
+    return [enclosureSide({ ...b, rect }, k, side, top)];
+  });
+}
+
+/** Points this close (m) to a line, or along one, are on it, or one. */
+const ON_LINE = 1e-6;
+
+/**
+ * The free Enclosures' edges off the axes (Stage 9), by the line each lies on, in Brush order: places along a line are metres from its first
+ * edge's first corner, eastward. `at` gives back each corner as it is stored, and a jamb as its own edge's middle and half its width give it
+ * (so a mirrored map's twins stand exact half turns).
+ */
+function slantedLines(brushes: readonly Brush[], levels: readonly number[]): { on: EnclosureSide[]; at: (t: number) => GroundPoint }[] {
+  interface Line {
+    readonly o: GroundPoint;
+    readonly ux: number;
+    readonly uz: number;
+    readonly on: EnclosureSide[];
+    readonly places: { readonly t: number; readonly p: GroundPoint }[];
+  }
+  const lines: Line[] = [];
+  brushes.forEach((b, k) => {
+    if (b.kind !== 'enclosure' || !isFree(b)) return;
+    const top = enclosureTop(b, levels)!;
+    for (const e of enclosureEdges(b)) {
+      if (e.key === 'n' || e.key === 'e' || e.key === 's' || e.key === 'w') continue;
+      const [p, q] = e.a.x < e.b.x ? [e.a, e.b] : [e.b, e.a];
+      const len = Math.hypot(q.x - p.x, q.z - p.z);
+      const [ux, uz] = [(q.x - p.x) / len, (q.z - p.z) / len];
+      const off = (l: Line, v: GroundPoint) => Math.abs(l.ux * (v.z - l.o.z) - l.uz * (v.x - l.o.x));
+      let line = lines.find((l) => off(l, p) <= ON_LINE && off(l, q) <= ON_LINE);
+      if (!line) lines.push((line = { o: p, ux, uz, on: [], places: [] }));
+      const { o, places } = line;
+      const place = (v: GroundPoint): number => {
+        const t = (v.x - o.x) * line.ux + (v.z - o.z) * line.uz;
+        const had = places.find((s) => Math.abs(s.t - t) <= ON_LINE);
+        if (!had) places.push({ t, p: v });
+        return had ? had.t : t;
+      };
+      const [a, z] = [place(p), place(q)];
+      let door: [number, number] | null = null;
+      if (e.door !== undefined) {
+        const half = Math.min(e.door, len) / 2;
+        const mid = { x: (p.x + q.x) / 2, z: (p.z + q.z) / 2 };
+        door = e.door >= len - ON_LINE ? [a, z] : [place({ x: mid.x - ux * half, z: mid.z - uz * half }), place({ x: mid.x + ux * half, z: mid.z + uz * half })];
+      }
+      // An edge that runs eastward has its room to the north of it: on the line's low side is one that runs west.
+      line.on.push({ owner: k, side: 'f', axis: 'x', line: 0, a, b: z, y: b.y, top, door, ...(b.group === undefined ? {} : { group: b.group }), low: e.a.x > e.b.x });
+    }
+  });
+  return lines.map(({ on, places }) => ({ on, at: (t) => places.find((s) => s.t === t)!.p }));
+}
+
+/**
+ * Refuses a doorway, of a free Enclosure or facing one, that opens on another Enclosure whose edge runs along its own a little way off (under a
+ * body's width, `LINK_EDGE`): the two are not joined, and the slit between them is too thin to see in the editor.
+ */
+function doorwayGaps(brushes: readonly Brush[], levels: readonly number[]): void {
+  const rooms = brushes.flatMap((b) => (b.kind === 'enclosure' ? [{ b, edges: enclosureEdges(b), top: enclosureTop(b, levels)! }] : []));
+  if (!rooms.some((r) => isFree(r.b))) return;
+  for (const r of rooms)
+    for (const e of r.edges) {
+      if (e.door === undefined) continue;
+      const len = Math.hypot(e.b.x - e.a.x, e.b.z - e.a.z);
+      const [ux, uz] = [(e.b.x - e.a.x) / len, (e.b.z - e.a.z) / len];
+      const mid = { x: (e.a.x + e.b.x) / 2, z: (e.a.z + e.b.z) / 2 };
+      for (const o of rooms) {
+        // Only a room at the height the doorway is open: one passing over its lintel is nothing it opens on.
+        if (o === r || (r.b.group !== undefined && r.b.group === o.b.group) || !(isFree(r.b) || isFree(o.b)) || o.b.y >= Math.min(r.b.y + DOOR_HEIGHT, r.top) - EPS || r.b.y >= o.top - EPS) continue;
+        for (const f of o.edges) {
+          const flen = Math.hypot(f.b.x - f.a.x, f.b.z - f.a.z);
+          // Facing it: the other way round, on lines side by side.
+          const [vx, vz] = [(f.b.x - f.a.x) / flen, (f.b.z - f.a.z) / flen];
+          if (ux * vx + uz * vz > -0.99) continue;
+          const along = (mid.x - f.a.x) * vx + (mid.z - f.a.z) * vz;
+          const gap = Math.abs(vx * (mid.z - f.a.z) - vz * (mid.x - f.a.x));
+          if (along <= 0 || along >= flen || gap <= ON_LINE || gap >= LINK_EDGE) continue;
+          throw new MapCompileError(`Enclosure ${r.b.id}'s doorway at (${+mid.x.toFixed(2)}, ${+mid.z.toFixed(2)}) stops ${+gap.toFixed(3)} m off ${o.b.id}'s side: the two are not joined (lay both edges on one line)`, [r.b.id, o.b.id]);
+        }
+      }
+    }
 }
 
 /** Height ranges merged where they overlap or touch, ascending. */

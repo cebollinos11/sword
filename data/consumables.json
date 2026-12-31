@@ -1,5 +1,5 @@
 [
-  { "name": "Health Potion", "icon": "potion", "effect": "healFull" },
+  { "name": "Health Potion", "icon": "potion", "effect": "heal", "hpPerGrade": 100 },
   { "name": "Map", "icon": "map", "effect": "revealFloor" },
   { "name": "Resurrection Stone", "icon": "stone", "effect": "reviveFallen" }
 ]

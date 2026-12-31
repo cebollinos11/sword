@@ -87,7 +87,7 @@ describe('a Boss Floor of a Delver Run', { timeout: 60_000 }, () => {
     expect(r.delver!.wiped).toContain(q);
     expect(r.events).toContainEqual({ type: 'BossBeaten', floor: 1 });
     // The wipe drops the Exit Key (shared, its Warband's) and heals nobody; the gate stays shut, the party in the zone or not.
-    expect(keyOf(r)).toMatchObject({ owner: null, kind: 'key', item: { name: EXIT_KEY, rarity: 'Common' }, warband: q });
+    expect(keyOf(r)).toMatchObject({ owner: null, kind: 'key', item: { name: EXIT_KEY, grade: 1 }, warband: q });
     expect(r.events.filter((e) => e.type === 'Rested' || e.type === 'Revived')).toEqual([]);
     expect(r.delver!.unlocked).toBeUndefined();
     r = times(r, NEED + 2);

@@ -9,15 +9,16 @@
  * Verlet particles, one per joint plus three on the Weapon, held together by
  * distance constraints: the torso and head are rigid, the knees and elbows bend
  * only the way they bend in life (never backwards, sideways or flat), and everything lands on the Arena's Walk Surfaces: each particle on
- * the highest one under it, so a body that falls off a ledge drops to the floor below. A Sheathed Weapon stays in its slot: its
+ * the highest one under it, so a body that falls off a ledge drops to the floor below. The Arena's Walls stop each particle
+ * (`keepOutOfWall`), so a body knocked against one slides down it. A Sheathed Weapon stays in its slot: its
  * particles are held rigidly to the torso and fall with it.
  *
  * A Death whose cut severed bones (Dismemberment, src/render/dismember.ts) falls in pieces: each severed bone gets two
  * more particles, one stump end per side, and nothing holds one piece to another. A piece with the pelvis or the chest
  * stays a limp body; any other (a head, an arm, a leg) is one rigid body.
  */
-import { groundBelow, JOINT_NAMES, surfaceHeight, surfacesAt, type Death, type JointName, type SkeletonPose, type Vec3 } from '../sim';
-import type { ArenaGeometry, TuningData, WeaponTuning } from '../tuning';
+import { groundBelow, JOINT_NAMES, lowestGround, surfaceHeight, surfacesAt, wallsAround, WALLS_AROUND, type Death, type JointName, type SkeletonPose, type Vec3 } from '../sim';
+import type { ArenaGeometry, TuningData, WallSegment, WeaponTuning } from '../tuning';
 import { piecesOf, type Severed } from './dismember';
 import { sheathedBlade } from './sheathed';
 
@@ -443,10 +444,11 @@ function flat(x: number, z: number, fallback: Vec3 = { x: 0, y: 0, z: 1 }): Vec3
 /** How far above a particle's lowest point a Walk Surface still counts as under it (m): it may have sunk in a little. */
 const FLOOR_REACH = 0.3;
 
-/** Each particle's floor: the Walk Surface under it (or y 0 with no Arena, or off its Walk Surfaces). */
+/** Each particle's floor: the Walk Surface under it; the Arena's lowest ground where there is none (past a floor's edge, by a Wall); y 0 with no Arena. */
 function floors(p: Float64Array, radius: Float64Array, arena: ArenaGeometry | undefined, out: Float64Array): void {
+  const lowest = arena ? lowestGround(arena) : 0;
   for (let i = 0; i < radius.length; i++) {
-    out[i] = arena ? (groundBelow(arena, p[3 * i]!, p[3 * i + 2]!, p[3 * i + 1]! - radius[i]! + FLOOR_REACH)?.y ?? 0) : 0;
+    out[i] = arena ? (groundBelow(arena, p[3 * i]!, p[3 * i + 2]!, p[3 * i + 1]! - radius[i]! + FLOOR_REACH)?.y ?? lowest) : 0;
   }
 }
 
@@ -469,9 +471,88 @@ interface Solid {
   readonly height: number;
 }
 
+/** A particle's underside this little (m) under a Wall's top still rests on it (a ledge's edge, or a slope it slid down this step). */
+const WALL_TOP_SLACK = 0.02;
+/** How many times a particle is pushed out of the Walls round it: a corner's two Walls push it back into each other. */
+const WALL_PASSES = 3;
+
+/** Whether Wall `w` stands at the height of a particle `radius` thick at `y`. */
+const wallAt = (w: WallSegment, y: number, radius: number): boolean => w.bottom < y + radius && w.top > y - radius + WALL_TOP_SLACK;
+
+/** Whether the way from (ax, ay, az) to (bx, by, bz) goes through Wall `w`, for a particle `radius` thick. */
+function throughWall(w: WallSegment, ax: number, ay: number, az: number, bx: number, by: number, bz: number, radius: number): boolean {
+  const ex = w.b.x - w.a.x;
+  const ez = w.b.z - w.a.z;
+  const dx = bx - ax;
+  const dz = bz - az;
+  const denom = dx * ez - dz * ex;
+  if (Math.abs(denom) < 1e-12) return false;
+  const t = ((w.a.x - ax) * ez - (w.a.z - az) * ex) / denom;
+  const u = ((w.a.x - ax) * dz - (w.a.z - az) * dx) / denom;
+  return t >= 0 && t <= 1 && u >= 0 && u <= 1 && wallAt(w, ay + (by - ay) * t, radius);
+}
+
 /**
- * Set the particles at `p` right: the constraints, then the ground. Each lies on its floor, and one moved into the side
- * of higher ground (`inGround`) goes back across to where it was at the start of the step (`prev`), as against a wall.
+ * Keep particle `i` of `p`, `r` thick, on the side of every Wall that (ax, ay, az) is on, a place it is known to be free
+ * at (where it was at the start of the step): one that went through a Wall is brought back to its face, one closer to it
+ * than its thickness is pushed off it, and either still slides along it. If that leaves it through another Wall (a sharp
+ * corner), it goes back across to that place. Returns whether it was moved.
+ */
+function keepOutOfWall(p: Float64Array, i: number, r: number, ax: number, ay: number, az: number, arena: ArenaGeometry): boolean {
+  const o = 3 * i;
+  const y = p[o + 1]!;
+  // The Walls round where it was, unless it has gone too far for them to be all it can have met.
+  const near = Math.hypot(p[o]! - ax, p[o + 2]! - az) < WALLS_AROUND - 2 * r ? wallsAround(arena, ax, az) : null;
+  const count = near ? near.length : arena.walls.length;
+  const wall = (k: number): WallSegment => arena.walls[near ? near[k]! : k]!;
+  let moved = false;
+  for (let pass = 0; pass < WALL_PASSES; pass++) {
+    let pushed = false;
+    for (let k = 0; k < count; k++) {
+      const w = wall(k);
+      const x = p[o]!;
+      const z = p[o + 2]!;
+      const ex = w.b.x - w.a.x;
+      const ez = w.b.z - w.a.z;
+      const len = Math.hypot(ex, ez);
+      if (len < 1e-9) continue;
+      // The Wall's normal, toward the side it was on.
+      const side = (ax - w.a.x) * -ez + (az - w.a.z) * ex >= 0 ? 1 : -1;
+      const nx = (-ez / len) * side;
+      const nz = (ex / len) * side;
+      const off = (x - w.a.x) * nx + (z - w.a.z) * nz;
+      if (throughWall(w, ax, ay, az, x, y, z, r)) {
+        p[o] = x + nx * (r - off);
+        p[o + 2] = z + nz * (r - off);
+        pushed = true;
+        continue;
+      }
+      if (Math.abs(off) >= r || !wallAt(w, y, r)) continue;
+      const t = Math.min(1, Math.max(0, ((x - w.a.x) * ex + (z - w.a.z) * ez) / (len * len)));
+      const dx = x - w.a.x - ex * t;
+      const dz = z - w.a.z - ez * t;
+      const d = Math.hypot(dx, dz);
+      if (d >= r - 1e-9) continue;
+      p[o] = x + (d < 1e-9 ? nx : dx / d) * (r - d);
+      p[o + 2] = z + (d < 1e-9 ? nz : dz / d) * (r - d);
+      pushed = true;
+    }
+    if (!pushed) return moved;
+    moved = true;
+  }
+  for (let k = 0; k < count; k++) {
+    if (!throughWall(wall(k), ax, ay, az, p[o]!, y, p[o + 2]!, r)) continue;
+    p[o] = ax;
+    p[o + 2] = az;
+    break;
+  }
+  return moved;
+}
+
+/**
+ * Set the particles at `p` right: the constraints, then the ground and the Walls. Each lies on its floor, and one moved into the side
+ * of higher ground (`inGround`) goes back across to where it was at the start of the step (`prev`), as against a wall;
+ * and none goes through a Wall (`keepOutOfWall`).
  */
 function satisfy(p: Float64Array, prev: Float64Array, { cs, frames, hinges, limits }: Rig, radius: Float64Array, floor: Float64Array, ground: Solid | null): void {
   const bodies: Torso[] = [];
@@ -504,6 +585,7 @@ function satisfy(p: Float64Array, prev: Float64Array, { cs, frames, hinges, limi
         p[3 * i] = prev[3 * i]!;
         p[3 * i + 2] = prev[3 * i + 2]!;
       }
+      if (ground) keepOutOfWall(p, i, radius[i]!, prev[3 * i]!, prev[3 * i + 1]!, prev[3 * i + 2]!, ground.arena);
     }
   }
 }
@@ -657,8 +739,10 @@ function fallFor(pose: SkeletonPose, death: Death, weapon: WeaponTuning, tuning:
   const { pos, prev } = start(pose, death, weapon, sheathed, severed);
   const radius = radii(tuning, severed);
   rest(pos, prev, radius, arena);
+  const held = rig(pos, sheathed, weapon, severed);
+  if (arena) pullBack(pos, prev, held, radius, { arena, height: tuning.fighter.height });
   const groups = groupsOf(severed, sheathed, weapon, radius.length);
-  const fall: Fall = { key, weapon, tuning, arena, pos, prev, rig: rig(pos, sheathed, weapon, severed), radius, floor: new Float64Array(radius.length), loose: looseOf(severed, radius.length), groups, energy: new Float64Array(groups.length).fill(Infinity), steps: 0, drawn: null };
+  const fall: Fall = { key, weapon, tuning, arena, pos, prev, rig: held, radius, floor: new Float64Array(radius.length), loose: looseOf(severed, radius.length), groups, energy: new Float64Array(groups.length).fill(Infinity), steps: 0, drawn: null };
   falls.delete(key);
   falls.set(key, fall);
   if (falls.size > MAX_FALLS) falls.delete(falls.keys().next().value!);
@@ -679,6 +763,30 @@ function rest(pos: Float64Array, prev: Float64Array, radius: Float64Array, arena
     pos[3 * i + 1] = pos[3 * i + 1]! + sunk;
     prev[3 * i + 1] = prev[3 * i + 1]! + sunk;
   }
+}
+
+/** How many times a body that fell reaching through a Wall is set right on its own side of it before it starts to fall. */
+const PULL_BACK = 20;
+
+/**
+ * Bring whatever starts through a Wall (a hand or a blade held into it: only a living Fighter's middle is kept out) back to
+ * the side its pelvis is on, and set the body right there, keeping the speeds it falls with. Left to the first step, the
+ * pull would be kept as speed and fling the body off the Wall.
+ */
+function pullBack(pos: Float64Array, prev: Float64Array, rig: Rig, radius: Float64Array, ground: Solid): void {
+  const speed = pos.map((v, i) => v - prev[i]!);
+  const [x, y, z] = [pos[3 * J.pelvis]!, pos[3 * J.pelvis + 1]!, pos[3 * J.pelvis + 2]!];
+  let moved = false;
+  for (let i = 0; i < radius.length; i++) if (keepOutOfWall(pos, i, radius[i]!, x, y, z, ground.arena)) moved = true;
+  if (!moved) return;
+  const floor = new Float64Array(radius.length);
+  const free = new Float64Array(pos.length);
+  for (let k = 0; k < PULL_BACK; k++) {
+    floors(pos, radius, ground.arena, floor);
+    free.set(pos);
+    satisfy(pos, free, rig, radius, floor, ground);
+  }
+  for (let i = 0; i < pos.length; i++) prev[i] = pos[i]! - speed[i]!;
 }
 
 /** Which particles belong to a severed piece with neither pelvis nor chest. */

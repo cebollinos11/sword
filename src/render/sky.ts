@@ -6,6 +6,8 @@ export interface SkyLook {
   readonly glow: number;
   readonly highlight: number;
   readonly horizon: number;
+  /** A crescent moon in it, if any: the way it hangs (any length) and its colour. */
+  readonly moon?: { readonly at: readonly [number, number, number]; readonly colour: number };
 }
 
 /** The dome's radius (m): well inside the camera's far plane. It follows the camera, so it is never reached. */
@@ -97,8 +99,22 @@ const fragmentShader = /* glsl */ `
   uniform samplerCube uSky;
   uniform vec3 uTint;
   uniform float uTintAmount;
+  uniform vec3 uMoon;
+  uniform vec3 uMoonColour;
   varying vec3 vDir;
   ${HASH_GLSL}
+
+  /** A crescent, horns up, the dark of its disc just seen, in a wide soft glow; \`cover\` is how much of the sky behind it hides. */
+  vec3 moon(vec3 dir, out float cover) {
+    vec3 side = normalize(cross(vec3(0.0, 1.0, 0.0), uMoon));
+    vec2 p = vec2(dot(dir, side), dot(dir, cross(uMoon, side))) / 0.085;
+    float front = step(0.0, dot(dir, uMoon));
+    float disc = smoothstep(1.0, 0.94, length(p)) * front;
+    float lit = disc * smoothstep(0.80, 0.88, length(p - vec2(0.24, 0.32)));
+    float away = 1.0 - dot(dir, uMoon);
+    cover = disc;
+    return uMoonColour * (lit + disc * 0.025 + 0.30 * exp(-away * 160.0) * (1.0 - disc) + 0.07 * exp(-away * 14.0));
+  }
 
   /** A sparse field of twinkling stars: one in a few hundred cells of a grid \`scale\` cells per unit of direction. */
   float stars(vec3 dir, float scale, float threshold) {
@@ -121,6 +137,11 @@ const fragmentShader = /* glsl */ `
     if (clear > 0.0) {
       float s = stars(dir, 140.0, 0.985) + 0.6 * stars(dir, 320.0, 0.992);
       color += vec3(0.9, 0.92, 1.0) * s * (1.0 - 0.6 * nebula.a) * clear;
+    }
+    if (uMoonColour.r > 0.0) {
+      float cover;
+      vec3 light = moon(dir, cover);
+      color = color * (1.0 - cover) + light;
     }
     color = mix(color, uTint, uTintAmount);
     gl_FragColor = vec4(color, 1.0);
@@ -247,6 +268,9 @@ function skyMaterial(look: SkyLook, vertexShader: string, params: THREE.ShaderMa
     uSky: { value: null as THREE.Texture | null },
     uTint: { value: new THREE.Color() },
     uTintAmount: { value: 0 },
+    uMoon: { value: new THREE.Vector3(...(look.moon?.at ?? [0, 1, 0])).normalize() },
+    // Black: no moon.
+    uMoonColour: { value: new THREE.Color(look.moon?.colour ?? 0) },
   };
   const material = new THREE.ShaderMaterial({ ...params, uniforms, vertexShader, fragmentShader, fog: false });
   material.onBeforeRender = (renderer) => {

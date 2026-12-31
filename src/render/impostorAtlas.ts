@@ -2,7 +2,7 @@
  * The impostor atlases (docs/plans/big-battle.md, Stage 2), baked in-engine when a Battle is drawn, one per look a Soldier can
  * have (a Troop's Body for each Team and its Weapon, `soldierLooks`): that Body and Weapon, posed frame by frame from its clips (`soldierClips`, recorded from the Simulation), rendered from
  * `IMPOSTOR_DIRECTIONS` directions round it into one texture (`atlasLayout`). Its team-coloured part is baked white and,
- * into a second texture of the same size and layout (drawn in the same pass), as a mask, so the impostor's shader tints it with each Team's
+ * into a second texture of the same size and layout (one channel, drawn in the same pass), as a mask, so the impostor's shader tints it with each Team's
  * colour: one atlas serves both Teams. Render-only.
  */
 import * as THREE from 'three';
@@ -89,16 +89,30 @@ export function portraitImage(portrait: AtlasPortrait, tint: number): string {
 
 const isModel = (body: string): body is BodyModelName => (BODY_MODELS as readonly string[]).includes(body);
 
-/** The atlas's target: its colour (texture 0) and its mask (texture 1), drawn together. */
-function target(width: number, height: number): THREE.WebGLRenderTarget {
+/**
+ * The atlas: its colour (texture 0) and its mask (texture 1, one channel), with mipmaps. It has no depth buffer: the cells are drawn in a
+ * target of their own (`cellTarget`) and copied in, so an atlas kept for a whole Battle holds no more than what is drawn from.
+ */
+function atlasTarget(width: number, height: number): THREE.WebGLRenderTarget {
   const rt = new THREE.WebGLRenderTarget(width, height, {
     minFilter: THREE.LinearMipmapLinearFilter,
     magFilter: THREE.LinearFilter,
     generateMipmaps: true,
-    depthBuffer: true,
+    depthBuffer: false,
     count: 2,
   });
-  rt.scissorTest = true;
+  const [colour, mask] = rt.textures as [THREE.Texture, THREE.Texture];
+  colour.colorSpace = THREE.SRGBColorSpace;
+  mask.colorSpace = THREE.NoColorSpace;
+  mask.format = THREE.RedFormat;
+  return rt;
+}
+
+/** Where one cell is drawn, its colour (texture 0) and its mask (texture 1) together, before it is copied into the atlas. Its mask is RGBA, so it can be read back everywhere. */
+function cellTarget(side: number): THREE.WebGLRenderTarget {
+  const rt = new THREE.WebGLRenderTarget(side, side, { depthBuffer: true, count: 2 });
+  rt.textures[0]!.colorSpace = THREE.SRGBColorSpace;
+  rt.textures[1]!.colorSpace = THREE.NoColorSpace;
   return rt;
 }
 
@@ -116,6 +130,8 @@ function maskShader(material: THREE.Material, value: 0 | 1): void {
 export interface SoldierLook {
   readonly body: string;
   readonly weapon: string;
+  /** It holds no Weapon (an `unarmed` Delver Prefab). */
+  readonly unarmed?: true | undefined;
 }
 
 /**
@@ -182,7 +198,7 @@ export async function bakeImpostorAtlas(
   renderer: THREE.WebGLRenderer,
   tuning: TuningData,
   soldier: SoldierLook,
-  clips: SoldierClips = soldierClips(tuning, weaponByName(tuning, soldier.weapon).name),
+  clips: SoldierClips = soldierClips(tuning, weaponByName(tuning, soldier.weapon).name, soldier.unarmed),
   pace?: () => Promise<void> | undefined,
 ): Promise<ImpostorAtlas> {
   if (!isModel(soldier.body)) throw new Error(`A Troop's Body "${soldier.body}" is not a Body model (${BODY_MODELS.join(', ')})`);
@@ -198,11 +214,11 @@ export async function bakeImpostorAtlas(
   const camera = new THREE.OrthographicCamera(-CELL_METRES / 2, CELL_METRES / 2, CELL_METRES - FEET_METRES, -FEET_METRES, 0.1, 20);
 
   const layout = atlasLayout(CELL_PIXELS, Math.min(MAX_PIXELS, renderer.capabilities.maxTextureSize));
-  // One target, two textures: each cell is drawn once, into the colour and the mask together.
-  const rt = target(layout.width, layout.height);
+  const rt = atlasTarget(layout.width, layout.height);
   const [colour, mask] = rt.textures as [THREE.Texture, THREE.Texture];
-  colour.colorSpace = THREE.SRGBColorSpace;
-  mask.colorSpace = THREE.NoColorSpace;
+  // Each cell is drawn once, into the colour and the mask together, and copied to its place in the atlas.
+  const side = layout.cell;
+  const cell = cellTarget(side);
   // Allocated with all their mip levels, then filled cell by cell without regenerating them; generated once at the end.
   renderer.initRenderTarget(rt);
   for (const t of rt.textures) t.generateMipmaps = false;
@@ -238,15 +254,22 @@ export async function bakeImpostorAtlas(
   const take = (): void => {
     renderer.setClearColor(0x000000, 0);
     renderer.autoClear = true;
-    renderer.setRenderTarget(rt);
+    renderer.setRenderTarget(cell);
   };
   const give = (): void => {
     renderer.setRenderTarget(saved.target);
     renderer.setClearColor(saved.clear, saved.alpha);
     renderer.autoClear = saved.autoClear;
   };
+  // The portrait: one idle cell read back, its colour and its mask.
+  let portrait: AtlasPortrait | undefined;
+  const read = (index: number): Uint8Array => {
+    const buffer = new Uint8Array(side * side * 4);
+    renderer.readRenderTargetPixels(cell, 0, 0, side, side, buffer, undefined, index);
+    return buffer;
+  };
+  const corner = new THREE.Vector2();
   take();
-  const side = layout.cell;
   for (const clip of IMPOSTOR_CLIPS)
     for (const [frame, pose] of clips.poses[clip].entries()) {
       const wait = pace?.();
@@ -262,27 +285,19 @@ export async function bakeImpostorAtlas(
         camera.position.set(Math.sin(yaw) * Math.cos(BAKE_ELEVATION), Math.sin(BAKE_ELEVATION), Math.cos(yaw) * Math.cos(BAKE_ELEVATION)).multiplyScalar(10);
         camera.lookAt(0, 0, 0);
         const { column, row } = atlasCell(layout, clip, frame, d);
-        rt.viewport.set(column * side, row * side, side, side);
-        rt.scissor.copy(rt.viewport);
-        renderer.setRenderTarget(rt);
+        renderer.setRenderTarget(cell);
         renderer.render(scene, camera);
+        if (clip === 'idle' && frame === 0 && d === PORTRAIT_DIRECTION) portrait = { side, colour: read(0), mask: read(1) };
+        corner.set(column * side, row * side);
+        for (const [k, texture] of rt.textures.entries()) renderer.copyTextureToTexture(cell.textures[k]!, texture, null, corner);
       }
     }
   for (const [mesh, material] of own) mesh.material = material;
   for (const copy of copies.values()) copy.dispose();
-  // The portrait: one idle cell read back, its colour and its mask.
-  const cell = atlasCell(layout, 'idle', 0, PORTRAIT_DIRECTION);
-  const read = (index: number): Uint8Array => {
-    const buffer = new Uint8Array(side * side * 4);
-    renderer.readRenderTargetPixels(rt, cell.column * side, cell.row * side, side, side, buffer, undefined, index);
-    return buffer;
-  };
-  const portrait: AtlasPortrait = { side, colour: read(0), mask: read(1) };
+  cell.dispose();
   // An empty draw into the target, which (with mipmaps on again) generates them once.
   renderer.autoClear = false;
   for (const t of rt.textures) t.generateMipmaps = true;
-  rt.viewport.set(0, 0, 1, 1);
-  rt.scissor.set(0, 0, 1, 1);
   renderer.setRenderTarget(rt);
   renderer.render(new THREE.Scene(), camera);
   renderer.setRenderTarget(saved.target);
@@ -295,7 +310,7 @@ export async function bakeImpostorAtlas(
     mask,
     layout,
     seconds: clips.seconds,
-    portrait,
+    ...(portrait && { portrait }),
     dispose() {
       rt.dispose();
     },

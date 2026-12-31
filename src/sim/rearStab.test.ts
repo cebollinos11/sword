@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { loadTuningData, type TuningData } from '../tuning';
+import { swingsAt } from '../controllers/ai/defence';
+import type { AiContext } from '../controllers/ai/context';
+import type { Sighting } from '../controllers/ai/types';
+import { loadTuningData, weaponByName, withWeapon, type TuningData } from '../tuning';
 import { attackTimings } from './actions';
 import { REAR_STAB_MOTION } from './actions/attack';
 import { createInitialState, hold, runDuel, runScript, wait, type AttackAction, type Intent, type ScriptRun, type Track } from './index';
@@ -111,5 +114,36 @@ describe('Rear Stab', () => {
     const { rearStab: _, ...fighter } = tuning.fighter;
     const run = duel(behind(1.3), [...hold(1, STAB), ...wait(5)], wait(1), { ...tuning, fighter });
     expect(actionAt(run, 1).rear).toBeUndefined();
+  });
+
+  it("the Rapier's lunge does not carry it forward, away from the enemy behind", () => {
+    expect(weaponByName(tuning, 'Rapier').lunge).toBeDefined();
+    const run = runDuel(tuning, { placements: behind(1.3), weapons: ['Rapier', SWORD], a: [...hold(1, STAB), ...wait(60)], b: wait(1) });
+    expect(actionAt(run, 1).rear).toBe(true);
+    expect(Math.max(...run.states.map((s) => s.fighters[0]!.position.z))).toBeLessThan(0.05);
+    expect(eventsOf(run, 'Hit')).toEqual([expect.objectContaining({ attacker: 0, defender: 1 })]);
+  });
+
+  it("stays committed under an effect whose swings flow on (Flurry), at its own one speed", () => {
+    const t = withWeapon(tuning, { special: 'Flurry' }, SWORD);
+    const placed = createInitialState(t, 1, behind(1.3), [SWORD, SWORD]);
+    const from = { ...placed, fighters: placed.fighters.map((f, i) => (i === 0 ? { ...f, special: { name: 'Flurry', until: 600, weapon: f.weapon } } : f)) };
+    // Attack stays held, with back let go.
+    const run = runScript(t, from, [[...hold(1, STAB), ...hold(200, { attack: true, direction: 'Left' })], wait(1)]);
+    const actions = run.states.slice(1).map((s) => s.fighters[0]!.action);
+    const ends = actions.findIndex((a) => !(a.kind === 'Attack' && a.rear));
+    // No `pace`: it plays no faster, so the Stagger it causes is no shorter.
+    expect(actions[0]).toEqual({ kind: 'Attack', direction: 'Thrust', phase: 'Wind-up', landed: false, rear: true });
+    expect(actions[ends]!.kind).toBe('Idle');
+  });
+
+  it('an AI that lets be what is not aimed at it still sees one coming from an enemy with its back turned', () => {
+    const run = duel(behind(1.3), [...hold(1, STAB), ...wait(5)]);
+    const [stabber, self] = run.states[1]!.fighters;
+    const ctx = { tuning, skill: { humanMistakes: 1 } } as unknown as AiContext;
+    const seen = stabber as unknown as Sighting;
+    expect(swingsAt(ctx, self!, seen, 1.3)).toBe(true);
+    const { rear: _, ...plain } = stabber!.action as AttackAction;
+    expect(swingsAt(ctx, self!, { ...seen, action: plain }, 1.3)).toBe(false);
   });
 });

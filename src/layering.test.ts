@@ -87,7 +87,7 @@ describe('import layering', () => {
     const start = file.indexOf('class RuleAi ');
     expect(start).toBeGreaterThan(0);
     const body = file.slice(start, file.indexOf('\n}\n', start));
-    expect([...body.matchAll(/^ {2}(?:private |public )?(\w+)\(/gm)].map((m) => m[1])).toEqual(['constructor', 'save', 'load', 'intent', 'walkTo']);
+    expect([...body.matchAll(/^ {2}(?:private |public )?(\w+)\(/gm)].map((m) => m[1])).toEqual(['constructor', 'save', 'load', 'intent', 'guard', 'walkTo']);
     const parts = files.filter((f) => f.path.startsWith('controllers/ai/'));
     expect(parts.length).toBeGreaterThanOrEqual(10);
     const lets = ['controllers/ai', ...parts.map((f) => f.path)].flatMap((p) => [...readFileSync(join(SRC, `${p}.ts`), 'utf8').matchAll(/^(?:export )?(?:let|var) (\w+)/gm)].map((m) => `${p}: ${m[1]}`));

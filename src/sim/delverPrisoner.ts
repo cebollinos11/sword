@@ -7,14 +7,15 @@
  * and drops one item per present Player at its exit instead (`cageDrops`). The Companion goes down the Stairs with the party, heals at a fire as a
  * Player does, and is never revived: once it falls it is gone (`RunState.companion` cleared), and a later cage may free another. Pure.
  */
-import { fieldedIn, type ArenaGeometry, type TuningData } from '../tuning';
+import { THROWING_KNIVES, type ArenaGeometry, type TuningData } from '../tuning';
 import { arenaOf } from './arena';
-import { floorTroops, tierOf, troopMods, troopSize } from './delver/troops';
+import { fieldedPrefabs, floorTroops, tierOf, troopMods, troopSize } from './delver/troops';
 import type { DelverPrisoner, FloorPlan } from './delver/plan';
 import { dropSpots } from './delverLoot';
 import { inDuel } from './duel';
 import type { MatchConfig } from './match';
-import { setMods, storedMods, withThrowable } from './mods';
+import { gradeOneItem, holdInventory, wieldedWeapon, type Inventory } from './inventory';
+import { daggerCapacity, storedMods } from './mods';
 import { presentPlayers } from './party';
 import { pickItemAt, type Pickup } from './pickups';
 import { runPick } from './runPick';
@@ -45,14 +46,15 @@ const PICK_SLOT = 0;
 export const companionSlot = (config: Pick<MatchConfig, 'teams' | 'traitors'>): number => config.teams.length + (config.traitors?.length ?? 0);
 
 /**
- * The Prisoner of Floor `floor` of the Run of `seed` (docs/plans/prisoner.md): one of the Prefabs the Floor's tier may field (`fieldedIn`, in
- * `delver.troops` order), picked by `runPick`, as its Variant of PRISONER_DIFFICULTY (absent: its last non-Boss Variant). An index into the Floor
+ * The Prisoner of Floor `floor` of the Run of `seed` (docs/plans/prisoner.md): one of the rare Prefabs the Floor's tier may field (`fieldedPrefabs`, in
+ * `delver.troops` order; of all it fields when none is rare), picked by `runPick`, as its Variant of PRISONER_DIFFICULTY (absent: its last non-Boss Variant). An index into the Floor
  * Troops (`floorTroops(delver).troops`). Every peer picks the same with nothing sent. Pure.
  */
 export function prisonerTroop(tuning: Pick<TuningData, 'delver'>, seed: number, floor: number): number {
   const { delver } = tuning;
-  const tier = tierOf(delver, floor);
-  const prefabs = delver.troops.flatMap((p, i) => (fieldedIn(p, tier) ? [i] : []));
+  const fielded = fieldedPrefabs(delver, floor);
+  const rares = fielded.filter((i) => delver.troops[i]!.rarity === 'rare');
+  const prefabs = rares.length > 0 ? rares : fielded;
   const prefab = prefabs[runPick(seed, floor, PICK_SLOT, PICK_SALT, prefabs.length)]!;
   const variants = delver.troops[prefab]!.variants;
   let variant = variants.findIndex((v) => !v.boss && v.difficulty === PRISONER_DIFFICULTY);
@@ -61,17 +63,35 @@ export function prisonerTroop(tuning: Pick<TuningData, 'delver'>, seed: number, 
 }
 
 /**
- * The Companion's Fighter of Troop `troop` (`prisonerTroop`'s index), standing at `at` on Team 0: its Troop's Weapon, its Troop's Mods (`troopMods`:
- * the Variant's, its Relics' and its Quirks' `body` parts) but for max HP, its Troop's Throwable, COMPANION_HP max HP, `hp` HP (default full, at most the max) and its Troop's
+ * What a freed Prisoner of Troop `troop` holds (docs/plans/ally-inventory.md): its Troop's Weapon (none for an `unarmed` one), with that one's own
+ * Special, and its Troop's Throwable (none when it carries none), as Grade 1 Items; and what it is by birth (`Inventory.born`): COMPANION_HP max HP and
+ * its Troop's Mods (`troopMods`: the Variant's, its Relics' and its Quirks' `body` parts) but for max HP. Pure.
+ */
+export function companionInventory(tuning: TuningData, troop: number): Inventory {
+  const t = floorTroops(tuning.delver).troops[troop]!;
+  // An Item names its Special only when it is not its kind's.
+  const special = t.special === undefined || t.special === tuning.weapons[t.weapon]!.special ? {} : { special: t.special };
+  return {
+    weapons: t.unarmed ? [] : [{ ...gradeOneItem(t.weapon), ...special }],
+    weapon: 0,
+    relics: [],
+    ...(t.noThrowable ? {} : { throwable: gradeOneItem(t.throwable ?? THROWING_KNIVES) }),
+    belt: [],
+    bag: [],
+    born: { maxHp: COMPANION_HP, mods: storedMods({ ...troopMods(tuning, t), maxHp: 0 }) },
+  };
+}
+
+/**
+ * The Companion's Fighter of Troop `troop` (`prisonerTroop`'s index), standing at `at` on Team 0, holding `inventory` (default what it was freed with,
+ * `companionInventory`): its Weapon, Mods, max HP and Throwable (a full count) follow from that, `hp` HP (default full, at most the max) and its Troop's
  * Size (`troopSize`). `tuning` is the Floor's (`arenaTuning`). Pure.
  */
-export function companionFighter(tuning: TuningData, arena: string, troop: number, at: Placement, hp = COMPANION_HP): FighterState {
+export function companionFighter(tuning: TuningData, arena: string, troop: number, at: Placement, hp = Infinity, inventory: Inventory = companionInventory(tuning, troop)): FighterState {
   const t = floorTroops(tuning.delver).troops[troop]!;
-  const made = standingFighter(tuning, arenaOf(tuning, arena), at, t.weapon, 0, troopSize(t));
-  // Its Troop's Throwable, if not the Throwing Daggers (docs/plans/throwables.md, Stage 5).
-  const fresh = t.throwable ? withThrowable(made, t.throwable, tuning) : made;
-  const armed = setMods({ ...fresh, hp: COMPANION_HP }, storedMods({ ...troopMods(tuning, t), maxHp: 0 }), COMPANION_HP);
-  return { ...armed, hp: Math.min(armed.maxHp, hp) };
+  const stood = standingFighter(tuning, arenaOf(tuning, arena), at, wieldedWeapon(inventory) ?? t.weapon, 0, troopSize(t));
+  const held = holdInventory(stood, inventory, tuning);
+  return { ...held, hp: Math.min(held.maxHp, hp), daggers: Math.max(0, daggerCapacity(tuning, held)) };
 }
 
 /** Whether the Companion's Fighter `f` still fights: in the Duel, not fallen. */
@@ -90,7 +110,7 @@ const cageSlot = (player: number): number => -1 - player;
 
 /**
  * What a cage drops when it stays shut (docs/plans/prisoner.md: a Companion was alive): for each present Player (`presentPlayers`, ascending)
- * one item picked by `pickItemAt` at an elite's Rarity odds, owned by that Player, every Player's on the same spot (`dropSpots` at the cage's exit),
+ * one item picked by `pickItemAt` at an elite's Grade roll (one tier deeper), owned by that Player, every Player's on the same spot (`dropSpots` at the cage's exit),
  * ids from `firstId` on. `tuning` is the Floor's. Pure.
  */
 export function cageDrops(

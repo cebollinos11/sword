@@ -3,13 +3,27 @@
  * an Uphill Room, a Spiral Stair or a drawn room. And, once the plan is done, the count of the set pieces a kind took for want of another Hall.
  */
 import type { Rect } from '../../../map/source';
+import { runPick } from '../../runPick';
 import { framedRoom, frameHalf, ROOM_FRAMES, type DrawnRoom } from '../../../tuning/delverRooms';
 import { LEVEL_RISE, MAX_SLOPE, MIN_LEG, PASSAGE_CLEAR, UPHILL_FOOT, UPHILL_TOP } from '../dims';
 import { apartBy, passagePieces, spiralGeometry } from '../geometry';
 import { SIDES } from '../lattice';
 import type { SetPieceKind } from '../plan';
+import { floorTheme } from '../theme';
 import type { FloorBuilder } from './builder';
 import { SALT } from './salt';
+
+/**
+ * The drawn rooms there were when the deal numbered them by their place in the file list (`DELVER_VERSION` 46). Each keeps that number, and a later room takes one from its
+ * name (`dealNumber`), so a new room file never deals the others anew. Nothing is added here.
+ */
+const FIRST_ROOMS: ReadonlySet<string> = new Set([
+  'alcazar', 'amphitheatre', 'anvil', 'aqueduct', 'armoury', 'bastion', 'brimstone', 'brink', 'caldera', 'cascade', 'catacombs', 'cauldrons',
+  'cellars', 'cells', 'chapel', 'chasm', 'colonnade', 'colosseum', 'crescent', 'crossing', 'crucible', 'crypt', 'delta', 'divan',
+  'fault', 'gaol', 'gauntlet', 'geode', 'greathall', 'grotto', 'helix', 'hourglass', 'judgement', 'labyrinth', 'maw', 'nave',
+  'pinwheel', 'prow', 'rafters', 'rampart', 'rotunda', 'ruin', 'spire', 'stones', 'summit', 'sunken', 'terraces', 'throne',
+  'torture', 'towers', 'well',
+]);
 
 export const SET_PIECE_KINDS: readonly SetPieceKind[] = ['cross', 'uphill', 'spiral', 'room'];
 
@@ -39,17 +53,19 @@ function roomFits(b: FloorBuilder, h: number, room: DrawnRoom, f: number): { rec
 }
 
 /** Whether every Passage re-cut against Hall `h`'s rect `rect` keeps clear of it (`roomFits`). */
-function roomClear(b: FloorBuilder, h: number, rect: Rect): boolean {
+export function roomClear(b: FloorBuilder, h: number, rect: Rect): boolean {
   const { passages, halls, w } = b;
   for (const p of passages) {
     const at = p.a === h ? 0 : p.b === h ? 1 : -1;
     const pieces = passagePieces(p.a === h ? rect : halls[p.a]!.rect, p.b === h ? rect : halls[p.b]!.rect, p.route, w, 0, 0);
     const meets = at === 0 ? 0 : pieces.length - 1;
+    // A side room stands off its lattice point, so nothing else keeps its archway long enough to slope.
+    const least = b.side[p.a] || b.side[p.b] ? b.t.minPassage : MIN_LEG;
     for (let q = 0; q < pieces.length; q++) {
       const pr = pieces[q]!.rect;
       if (at >= 0 && (pr.x1 - pr.x0 <= 0 || pr.z1 - pr.z0 <= 0)) return false;
       if (at >= 0 && q === meets) {
-        if ((pieces[q]!.axis === 'x' ? pr.x1 - pr.x0 : pr.z1 - pr.z0) < MIN_LEG || !apartBy(pr, rect, 0)) return false;
+        if ((pieces[q]!.axis === 'x' ? pr.x1 - pr.x0 : pr.z1 - pr.z0) < least || !apartBy(pr, rect, 0)) return false;
       } else if (!apartBy(pr, rect, PASSAGE_CLEAR)) return false;
     }
   }
@@ -61,7 +77,7 @@ function roomClear(b: FloorBuilder, h: number, rect: Rect): boolean {
  * (with 0, no pick at all), its kind a weighted pick. A Lava Bridge only reserves its Hall here (its fit is tested at 7d'', once the kinds and final rects
  * are known); an Uphill or a Spiral is set in `feat` when it fits the rect as it stands (a Boss Hall's growth only enlarges it), never on a great hall. A kind
  * that does not fit leaves the Hall plain; no other kind is tried. A reserved Hall, or one with an Uphill or a Spiral, takes no gallery, split, pit, dais,
- * other lava, shape or pillar.
+ * other lava, shape or pillar. With `setPieces.rooms` the Floor's drawn rooms go first (`placeRooms`), and the Halls they took are not rolled.
  */
 export function placeSetPieces(b: FloorBuilder): void {
   const { t, tier, halls, drops, gallery, pick, byWeight } = b;
@@ -69,12 +85,13 @@ export function placeSetPieces(b: FloorBuilder): void {
   const feat = b.feat;
   b.crossRes = new Array<boolean>(halls.length).fill(false);
   const crossRes = b.crossRes;
+  placeRooms(b);
   const setP = t.setPieces.percent[Math.min(tier, t.setPieces.percent.length) - 1]!;
   if (setP > 0) {
     const sw = t.setPieces.weights;
     halls.forEach((hall, h) => {
       const forced = gallery ? gallery.pieces[h] ?? null : undefined;
-      if (forced === null || b.prisonerRes[h]) return;
+      if (forced === null || b.prisonerRes[h] || b.side[h] || feat[h]) return;
       // 2026-12-07: the hinted Boss Hall takes a Boss-preferred room when one fits (it rolls no percent and no kind), else it is rolled as any Hall.
       if (h === b.bossHint && !hall.great && placeRoom(b, h, (room) => room.boss === true)) return;
       if (forced === undefined && pick(h, SALT.setPiece, 100) >= setP) return;
@@ -120,20 +137,68 @@ export function placeSetPieces(b: FloorBuilder): void {
   }
 }
 
+/** Whether `room` may stand on this Floor: a themed Floor deals only its own theme's rooms (docs/plans/castle-dungeon.md); the Set Piece Gallery shows them all. */
+const inTheme = (b: FloorBuilder, room: DrawnRoom): boolean => b.theme === undefined || !!b.gallery || room.theme === b.theme || !!room.alsoIn?.includes(b.theme);
+
+/** A later room's number in the deal, from its name: past any of `FIRST_ROOMS`. */
+const dealNumber = (name: string): number => {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < name.length; i++) h = Math.imul(h ^ name.charCodeAt(i), 0x01000193) >>> 0;
+  return 1000 + (h % 1_000_000);
+};
+
+/**
+ * The drawn rooms Floor `b.floor` tries first: the Run's rooms (but the Boss-preferred) in an order picked from the Run seed alone, dealt round the Floors of its theme
+ * (`FloorTheme.dealt`). So every peer deals the same, no two of them share one, and a Run shows more of them.
+ */
+function dealtRooms(b: FloorBuilder): Set<string> {
+  let first = 0;
+  const dealt = b.t.drawnRooms
+    .map((room) => ({ room, k: FIRST_ROOMS.has(room.name) ? first++ : dealNumber(room.name) }))
+    .filter(({ room }) => !room.boss && inTheme(b, room))
+    .map((x) => ({ ...x, key: runPick(b.seed, 0, x.k, SALT.roomDeal, 0x1_0000_0000) }))
+    .sort((x, y) => x.key - y.key || x.k - y.k);
+  const { dealt: over } = floorTheme(b.theme);
+  return new Set(dealt.filter((_, i) => i % over === (b.floor - 1) % over).map((x) => x.room.name));
+}
+
+/**
+ * The Floor's drawn rooms by count (`setPieces.rooms`, 2026-12-23), before any Hall is rolled: its tier's number of Halls, in a picked order, each takes a room that fits it and that the
+ * Floor does not have yet, first of those dealt to this Floor (`dealtRooms`), then of any. Never the hinted Boss Hall, a great hall, a side room or a leaf kept for the prisoner. A Floor
+ * whose Halls take too few has fewer. Without the count nothing is picked: the Halls roll for rooms as for any set piece.
+ */
+function placeRooms(b: FloorBuilder): void {
+  const { t, tier, halls, feat, pick } = b;
+  const counts = t.setPieces.rooms;
+  if (!counts || b.gallery) return;
+  const count = counts[Math.min(tier, counts.length) - 1]!;
+  const dealt = dealtRooms(b);
+  const used = new Set<string>();
+  const order = halls
+    .flatMap((hall, h) => (hall.great || b.side[h] || b.prisonerRes[h] || h === b.bossHint ? [] : [{ h, key: pick(h, SALT.roomHall, 0x1_0000_0000) }]))
+    .sort((x, y) => x.key - y.key || x.h - y.h);
+  for (const own of [true, false])
+    for (const { h } of order) {
+      if (used.size >= count) return;
+      const placed = feat[h] ? null : placeRoom(b, h, (room) => !room.boss && !used.has(room.name) && (!own || dealt.has(room.name)));
+      if (placed) used.add(placed.name);
+    }
+}
+
 /**
  * Stage 7g: Hall `h` takes a drawn room among those `allowed`: each (room, frame) that fits, then a room picked by `weight` among those with a
- * fitting frame, then one of its frames. The Hall takes the frame's size. Returns false, changing nothing, when none fits.
+ * fitting frame, then one of its frames. The Hall takes the frame's size. Returns the room, or null, changing nothing, when none fits.
  */
-function placeRoom(b: FloorBuilder, h: number, allowed: (room: DrawnRoom) => boolean): boolean {
+function placeRoom(b: FloorBuilder, h: number, allowed: (room: DrawnRoom) => boolean): DrawnRoom | null {
   const { t, pick, byWeight } = b;
-  const fits = t.drawnRooms.map((room) => (allowed(room) ? ROOM_FRAMES.filter((f) => roomFits(b, h, room, f) !== null) : []));
+  const fits = t.drawnRooms.map((room) => (allowed(room) && inTheme(b, room) ? ROOM_FRAMES.filter((f) => roomFits(b, h, room, f) !== null) : []));
   const rooms = t.drawnRooms.flatMap((_, k) => (fits[k]!.length > 0 ? [k] : []));
-  if (rooms.length === 0) return false;
+  if (rooms.length === 0) return null;
   // 2026-12-08: by each room's `weight` (1 when absent), so a room that fits few Halls is not crowded out.
   const k = rooms[byWeight(h, SALT.roomPick, rooms.map((r) => t.drawnRooms[r]!.weight ?? 1))]!;
   const frame = fits[k]![pick(h, SALT.roomFrame, fits[k]!.length)]!;
   setRoom(b, h, k, frame, roomFits(b, h, t.drawnRooms[k]!, frame)!);
-  return true;
+  return t.drawnRooms[k]!;
 }
 
 /** Hall `h` takes drawn room `k` in frame `frame`, at `fit` (`roomFits`): its rect, `roomAt` and `feat`. */

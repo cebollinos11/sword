@@ -2,7 +2,7 @@
   "name": "Sword and Shield",
   "grip": "oneHanded",
   "length": 0.8,
-  "damage": 26,
+  "damage": 22,
   "speed": 30,
   "gripLength": 0.12,
   "head": 0.8,
@@ -42,6 +42,7 @@
     "blockWalkFactor": 0.6,
     "heavyBlockSlide": 1.5
   },
+  "special": "Aegis",
   "look": "sword",
   "walkCarry": {
     "bob": 1,

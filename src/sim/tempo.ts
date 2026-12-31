@@ -83,6 +83,25 @@ export function unshiftedTick(motion: Motion, tempo: WeaponTempo, tick: number):
   return tick <= w + shift ? (tick * w) / (w + shift) : tick - shift;
 }
 
+/** Each Tuning Data's quickened copies, by the pace (a cache, as `stretched`). */
+const quickened = new WeakMap<TuningData, Map<number, TuningData>>();
+
+/**
+ * `tuning` with every Weapon's Attacks played `pace` times as fast, every phase alike (`AttackAction.pace`, a Flurry's). At 1, `tuning` itself. The copy is
+ * made once per Tuning Data and pace, and shares every other part.
+ */
+export function paceTuning(tuning: TuningData, pace: number): TuningData {
+  if (pace === 1) return tuning;
+  let byPace = quickened.get(tuning);
+  if (!byPace) quickened.set(tuning, (byPace = new Map()));
+  let out = byPace.get(pace);
+  if (!out) {
+    const quick = (t: WeaponTempo): WeaponTempo => ({ ...t, windUp: t.windUp / pace, release: t.release / pace, recovery: t.recovery / pace });
+    byPace.set(pace, (out = { ...tuning, weapons: Object.fromEntries(Object.entries(tuning.weapons).map(([name, w]) => [name, { ...w, tempo: quick(w.tempo) }])) }));
+  }
+  return out;
+}
+
 /** Each Tuning Data's Wind-up-stretched copies, by the factor (a cache: a miss just builds the same copy again). */
 const stretched = new WeakMap<TuningData, Map<number, TuningData>>();
 

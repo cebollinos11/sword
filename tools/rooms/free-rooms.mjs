@@ -22,6 +22,9 @@
  *    corners), and one curved Ramp along the pit's wall climbs from the pit floor at the east to a landing on the ledge at the north-east.
  *  - `prow` (Boss-preferred, 26 x 26 m): a ship's bow 2 m up juts from the north wall, its slanted sides at 45° meeting at a tip 6 m in front of the
  *    centre; a lava triangle lies each side of the tip along those sides, and a rotated Ramp climbs square onto each slanted side beside its lava.
+ *
+ * And a second set (2026-12-22), each described where it is written below: `cauldrons`, `pinwheel`, `hourglass`, `fault`, `gauntlet`, `labyrinth`,
+ * `rampart`, `crescent`, `terraces` and `amphitheatre` (Boss-preferred).
  */
 import { writeFileSync } from 'node:fs';
 
@@ -286,4 +289,235 @@ function fileText(room) {
   brushes.push({ kind: 'ramp', id: 'ramp-w', lo: 0, hi: 2, left: up.right.map(mirrorX), right: up.left.map(mirrorX), material: 'stone' });
   const room = { name: 'prow', half: [H, H], doorways: { e: 0, s: 0, w: 0 }, centre: [0, -8], boss: true, weight: 4, brushes };
   writeFileSync(new URL('prow.json', OUT), fileText(room));
+}
+
+// The second set (2026-12-22): ten rooms, each its own kind of fight, none over 26 m a side (a 28 m room hardly ever fits a Hall). ----------------------------------------------------------------------------
+/** The point `r` from `c` at `deg` degrees anticlockwise from east, on the vertex step. */
+const polar = (c, r, deg) => P(snap(c.x + r * Math.cos((deg * Math.PI) / 180), 1 / 16), snap(c.z + r * Math.sin((deg * Math.PI) / 180), 1 / 16));
+/** A regular `n`-gon round `c`, its first corner at `from` degrees. */
+const ngon = (c, r, n, from = 0) => Array.from({ length: n }, (_, k) => polar(c, r, from + (360 * k) / n));
+/** `p` turned a quarter clockwise about (0, 0). */
+const quarterTurn = (p) => P(p.z, -p.x);
+const platform = (id, ps, top, material) => ({ kind: 'platform', id, outline: ccw(ps), top, material });
+const lavaPool = (id, ps) => [
+  { kind: 'hole', id: `pool-${id}`, outline: ccw(ps), y: 0 },
+  { kind: 'hazard', id: `lava-${id}`, outline: ccw(ps), y: -4, hazard: 'lava' },
+];
+/** A free Ramp, its sides as seen walking up. */
+const freeRamp = (id, lo, hi, left, right, material = 'stone') => ({ kind: 'ramp', id, lo, hi, left, right, material });
+const bentWall = (id, corners, top) => ({ kind: 'wall', id, a: corners[0], b: corners.at(-1), via: corners.slice(1, -1), bottom: 0, top });
+const write = (room) => writeFileSync(new URL(`${room.name}.json`, OUT), fileText(room));
+
+// --- cauldrons -------------------------------------------------------------------------------------------------------------------------------
+{
+  // Four round pools of three sizes, one a quarter of the room, 2.5 m or more off the walls: a cross of floor between them, a lane behind each.
+  const H = 13;
+  const pools = [['ne', P(7, 7), 3.5], ['sw', P(-7, -7), 3.5], ['nw', P(-7, 7), 3], ['se', P(7, -7), 2.5]];
+  const brushes = pools.flatMap(([id, c, r]) => lavaPool(id, ngon(c, r, 12, 15)));
+  write({ name: 'cauldrons', half: [H, H], doorways: { n: 0, e: 0, s: 0, w: 0 }, centre: [0, 0], kinds: ['Fight', 'Empty'], island: 3, weight: 4, brushes });
+}
+
+// --- pinwheel --------------------------------------------------------------------------------------------------------------------------------
+{
+  // Four lava blades, quarter turns of one, round a dry island. Between two blades a bridge at 45° (4.24 m wide, its sides on x - z = 1 and 7: odd, so
+  // off the fields' dots) that misses the centre by 2.8 m: whoever crosses comes in at the island's side.
+  const H = 13;
+  let blade = [P(3, 4), P(5, 4), P(10, 9), P(-2, 9)];
+  const brushes = [];
+  for (const id of ['n', 'e', 's', 'w']) {
+    brushes.push(...lavaPool(id, blade));
+    blade = blade.map(quarterTurn);
+  }
+  write({ name: 'pinwheel', half: [H, H], doorways: { n: 0, e: 0, s: 0, w: 0 }, centre: [0, 0], kinds: ['Fight', 'Empty'], island: 3, weight: 4, brushes });
+}
+
+// --- hourglass -------------------------------------------------------------------------------------------------------------------------------
+{
+  // Two lava wedges from the side walls pinch a long room to a 5 m neck; past it a flared Ramp climbs to a terrace 2 m up. The lava runs on under the
+  // Ramp's sides and the terrace's front, so a body knocked off either burns.
+  const [W, D] = [10, 13];
+  const wedge = [P(2.5, 0), P(W, -4), P(W, 7), P(4, 7), P(2.5, 3)];
+  const brushes = [
+    ...lavaPool('e', wedge),
+    ...lavaPool('w', wedge.map(mirrorX)),
+    { kind: 'platform', id: 'terrace', rect: { x0: -W, z0: 7, x1: W, z1: D }, top: 2, material: 'sand' },
+    freeRamp('climb', 0, 2, [P(-2.5, 3), P(-4, 7)], [P(2.5, 3), P(4, 7)], 'sand'),
+  ];
+  write({ name: 'hourglass', half: [W, D], doorways: { n: 1, s: 0 }, centre: [0, -9], island: 5, weight: 12, brushes });
+}
+
+// --- fault -----------------------------------------------------------------------------------------------------------------------------------
+{
+  // The ground has slipped: the north-east half stands 2 m over the south-west one along a jagged line from wall to wall, with a crack of lava (3 m
+  // along z) under the cliff, and two Ramps where it has closed. Every piece is cut along x at the line's corners.
+  const H = 13;
+  const line = [P(-H, 6.5), P(-7, 8), P(-3, 8), P(1, 3), P(4, 1.5), P(8, 1.5), P(11, -3.5), P(H, -4.5)];
+  const ramps = { 1: 'west', 4: 'east' };
+  const brushes = [];
+  for (let k = 0; k + 1 < line.length; k++) {
+    const [a, b] = [line[k], line[k + 1]];
+    brushes.push(platform(`cliff-${k}`, [a, b, P(b.x, H), P(a.x, H)], 2, 'basalt'));
+  }
+  for (let k = 0; k + 1 < line.length; k++) {
+    const [a, b] = [line[k], line[k + 1]];
+    if (ramps[k]) brushes.push(freeRamp(`ramp-${ramps[k]}`, 0, 2, [P(a.x, a.z - 4), a], [P(b.x, b.z - 4), b], 'basalt'));
+    else brushes.push(...lavaPool(`crack-${k}`, [a, b, P(b.x, b.z - 3), P(a.x, a.z - 3)]));
+  }
+  write({ name: 'fault', half: [H, H], doorways: { n: 1, e: 1, s: 0, w: 0 }, centre: [-4, -6], island: 5, weight: 6, brushes });
+}
+
+// --- gauntlet ------------------------------------------------------------------------------------------------------------------------------
+{
+  // Two bent walls, half turns of each other, each from a side wall across the way in: no straight line from the n or s doorway to the centre, and a
+  // lava corner behind each. A wall leaves the side wall square (a slanted one would stand at a sharp corner to it), then slants.
+  const [W, D] = [10, 13];
+  const baffle = [P(-W, 5), P(-8, 5), P(2, 7)];
+  // (Four corners, not a triangle: the judge reads a pool at its box's middle, which lies on a right triangle's long side.)
+  const corner = [P(-W, 8), P(-6, 10), P(-5, D), P(-W, D)];
+  const brushes = [
+    bentWall('baffle-n', baffle, 3),
+    bentWall('baffle-s', baffle.map(half), 3),
+    ...lavaPool('nw', corner),
+    ...lavaPool('se', corner.map(half)),
+  ];
+  write({ name: 'gauntlet', half: [W, D], doorways: { n: 0, e: 0, s: 0, w: 0 }, centre: [0, 0], brushes });
+}
+
+// --- labyrinth -----------------------------------------------------------------------------------------------------------------------------
+{
+  // Two broken rings of curved walls. The inner one's four arcs stand before the doorways (3 m high e and w, waist high n and s), its gaps on the
+  // diagonals; the outer one's four stand on the diagonals, 3 m high, and hide the corners behind them.
+  const H = 13;
+  const arc = (r, from, to, n) => Array.from({ length: n + 1 }, (_, k) => polar(P(0, 0), r, from + ((to - from) * k) / n));
+  const brushes = [];
+  ['e', 'n', 'w', 's'].forEach((id, q) => brushes.push(bentWall(`inner-${id}`, arc(7, 90 * q - 30, 90 * q + 30, 4), q % 2 ? 1 : 3)));
+  ['ne', 'nw', 'sw', 'se'].forEach((id, q) => brushes.push(bentWall(`outer-${id}`, arc(10.75, 90 * q + 25, 90 * q + 65, 2), 3)));
+  write({ name: 'labyrinth', half: [H, H], doorways: { n: 0, e: 0, s: 0, w: 0 }, centre: [0, 0], weight: 4, brushes });
+}
+
+// --- rampart -------------------------------------------------------------------------------------------------------------------------------
+{
+  // A fort's wall across the south of the room, 2 m up, bowed out toward the s doorway, with a 6 m gate in its middle. Each half is a wall walk 3.5 m
+  // deep with a parapet on its outer side near the side wall, and a Ramp up to it from the yard, where the centre and the other doorways are.
+  const H = 13;
+  const inner = [P(-3, -6.5), P(-H, -4)];
+  const outer = [P(-H, -7.5), P(-11, -7.5), P(-7, -9.5), P(-3, -10.25)];
+  // Cut in two at x -11, where the outer side bends inward (a Platform is convex).
+  const cut = P(-11, -4.5);
+  // (Its outer side leaves the side wall square: slanted there, it would stand at a sharp corner to it.) The Ramp's head lies on the walk's inner side, from 3/10 to 7/10 of it, and its foot 4.25 m out square to it.
+  const on = (t) => P(inner[0].x + (inner[1].x - inner[0].x) * t, inner[0].z + (inner[1].z - inner[0].z) * t);
+  const out = (p) => P(p.x + 1, p.z + 4);
+  const [h0, h1] = [on(0.3), on(0.7)];
+  const brushes = [];
+  for (const [id, f] of [['w', (p) => p], ['e', mirrorX]]) {
+    brushes.push(platform(`butt-${id}`, [inner[1], outer[0], outer[1], cut].map(f), 2, 'brick'));
+    brushes.push(platform(`walk-${id}`, [cut, outer[1], outer[2], outer[3], inner[0]].map(f), 2, 'brick'));
+    // Walking up south: the east side is on the left.
+    const [l, r] = id === 'w' ? [h0, h1] : [h1, h0];
+    brushes.push(freeRamp(`stair-${id}`, 0, 2, [out(l), l].map(f), [out(r), r].map(f), 'brick'));
+    const rail = outer.slice(0, 3).map(f);
+    brushes.push({ kind: 'rail', id: `parapet-${id}`, a: rail[0], b: rail[2], via: [rail[1]], y: 2, height: 1 });
+  }
+  write({ name: 'rampart', half: [H, H], doorways: { n: 0, e: 0, s: 0, w: 0 }, centre: [0, 5], weight: 4, brushes });
+}
+
+// --- crescent ------------------------------------------------------------------------------------------------------------------------------
+{
+  // One long curved Ramp (16 slices of about 9°, 0.25 m each, 4 m wide) from the s doorway round the west to a landing 4 m up at the n doorway: a running
+  // fight on an open slope, floor on both sides of it. Rising clockwise, its inner side is on the right.
+  const H = 13;
+  const O = P(0, 0);
+  const [R0, R1] = [6, 10];
+  // Its head lies on the line 1 west to 2 north from O (116.565°), exactly, and the landing's west side runs on along that line to the wall: a side turning
+  // there left a sliver of floor behind the Ramp's head that the navmesh never reached.
+  const inner = P(-2.6875, 5.375);
+  const angles = Array.from({ length: 16 }, (_, k) => 258 - ((258 - 116.565) * k) / 16);
+  const brushes = [
+    freeRamp('sweep', 0, 4, [...angles.map((a) => polar(O, R1, a)), P(-4.5, 9)], [...angles.map((a) => polar(O, R0, a)), inner], 'marble'),
+    platform('landing', [inner, P(5, 7), P(5, H), P(-H / 2, H)], 4, 'marble'),
+  ];
+  write({ name: 'crescent', half: [H, H], doorways: { n: 2, e: 0, s: 0 }, centre: [6, -3], weight: 6, brushes });
+}
+
+// --- terraces ----------------------------------------------------------------------------------------------------------------------------
+{
+  // Two round terraces step up into the north-east corner, 2 m and 4 m: the n and e doorways open on the first. A Ramp climbs to it on the diagonal,
+  // another from it to the top beside the n wall, so the way up turns.
+  const H = 13;
+  const K = P(H, H);
+  const sector = (r, angles) => [K, ...angles.map((a) => polar(K, r, a))];
+  // A Ramp on the chord from `a0` to `a1` degrees at `r`, its foot `run` m out square to it.
+  const radial = (id, lo, hi, r, a0, a1, run) => {
+    const [p, q] = [polar(K, r, a0), polar(K, r, a1)];
+    const m = ((a0 + a1) / 2) * (Math.PI / 180);
+    const foot = (v) => P(snap(v.x + run * Math.cos(m), 1 / 16), snap(v.z + run * Math.sin(m), 1 / 16));
+    // Walking up toward K, the lower angle is on the left.
+    return freeRamp(id, lo, hi, [foot(p), p], [foot(q), q]);
+  };
+  const brushes = [
+    platform('low', sector(15.75, [180, 192, 205, 217.5, 232.5, 245, 258, 270]), 2, 'mossy'),
+    platform('high', sector(8.5, [180, 195, 217, 235, 252, 270]), 4, 'mossy'),
+    radial('steps-low', 0, 2, 15.75, 217.5, 232.5, 4.125),
+    radial('steps-high', 2, 4, 8.5, 195, 217, 4.125),
+  ];
+  write({ name: 'terraces', half: [H, H], doorways: { n: 1, e: 1, s: 0, w: 0 }, centre: [-7, -7], weight: 6, brushes });
+}
+
+// --- amphitheatre --------------------------------------------------------------------------------------------------------------------------
+{
+  // Boss-preferred: a stage (the centre) under two curved tiers of seats, 1 m and 2 m up, that fill the room's north; the n, e and w doorways open on the
+  // upper one, the s doorway on the stage. A grand Ramp climbs from the stage to the top on the middle line; a step goes up to each end of the
+  // lower tier, and one more from it to the upper. Every cut runs on a ray from the stage's middle C, at 30° steps but for the grand Ramp's two sides (1 across
+  // to 4 out) and the tiers' two ends (4 across to 1 down): every corner on those lies exactly on its line at the vertex step, so the Ramps fit them.
+  const H = 13;
+  const C = P(0, -6);
+  const [R1, R2] = [7, 11];
+  const ray = (a) => {
+    // Where the ray at `a` degrees leaves the room (its east or north wall; mirrored for the west).
+    const [c, s] = [Math.cos((a * Math.PI) / 180), Math.sin((a * Math.PI) / 180)];
+    const t = Math.min(H / Math.abs(c), s > 0 ? (H - C.z) / s : Infinity);
+    return P(snap(C.x + t * c, 1 / 16), snap(C.z + t * s, 1 / 16));
+  };
+  // On the grand Ramp's side (`east` or west), `z` north of C.
+  const side = (z, east) => P(C.x + (east ? z : -z) / 4, C.z + z);
+  // On the tiers' ends, `x` east or west of C.
+  const end = (x, east) => P(C.x + (east ? x : -x), C.z - x / 4);
+  // The corners at 15° and 45° are laid by hand: the faces next to the grand Ramp stand a little over 90° to its sides (on the rays they would be 75°, a
+  // sharp corner), and the upper tier's face between them runs 4 across to 9 up, so twelfths of it are on the vertex step (the rise's head).
+  const laid = { 15: [P(6.75, 2.25), P(10.75, 2.75)], 45: [P(4.9375, 6), P(7.75, 9.5)] };
+  const corner = (r, a) => {
+    if (a === 75 || a === 105) return side(r - 0.25, a === 75);
+    if (a === -15 || a === 195) return end(r - 0.25, a === -15);
+    const p = laid[a > 90 ? 180 - a : a][r === R1 ? 0 : 1];
+    return P(C.x + (a > 90 ? -p.x : p.x), C.z + p.z);
+  };
+  const edge = (a) => (a === 75 || a === 105 ? side(H - C.z, a === 75) : a === -15 || a === 195 ? end(H, a === -15) : ray(a));
+  const brushes = [];
+  const steps = [];
+  for (let k = 0; k < 7; k++) {
+    const [a0, a1] = [-15 + 30 * k, 15 + 30 * k];
+    const [p0, p1, q0, q1] = [corner(R1, a0), corner(R1, a1), corner(R2, a0), corner(R2, a1)];
+    const wall = [edge(a0), ...(k === 2 ? [P(H, H)] : k === 4 ? [P(-H, H)] : []), edge(a1)];
+    brushes.push(platform(`upper-${k}`, [q0, ...wall, q1], 2, 'marble'));
+    // Walking out from C, the higher angle is on the left.
+    if (k === 3) {
+      steps.push(freeRamp('grand', 0, 2, [side(6.5, false), q1], [side(6.5, true), q0], 'marble'));
+      continue;
+    }
+    brushes.push(platform(`lower-${k}`, [p0, q0, q1, p1], 1, 'stone'));
+    if (k === 1 || k === 5) {
+      // From the lower tier to the upper: 3.7 m wide in the middle of the upper's 7.4 m face, off the next faces (they bend inward, a sharp corner to its sides).
+      const at = (t) => P(snap(q0.x + (q1.x - q0.x) * t, 1 / 16), snap(q0.z + (q1.z - q0.z) * t, 1 / 16));
+      const [l, r] = [at(9 / 12), at(3 / 12)];
+      // Exactly square to the face, 2.46 m long.
+      const foot = (p) => P(p.x - (k === 1 ? 2.25 : -2.25), p.z - 1);
+      steps.push(freeRamp(`rise-${k === 1 ? 'e' : 'w'}`, 1, 2, [foot(l), l], [foot(r), r]));
+    }
+  }
+  // From the floor up onto each end of the lower tier, 2 m long, along the tier; the foot's outer corner leans 0.25 m in, so its side stands at over 90°
+  // to the upper tier's end.
+  const [e0, e1] = [corner(R1, -15), corner(R2, -15)];
+  const [f0, f1] = [P(e0.x - 0.5, e0.z - 2), P(e1.x - 0.75, e1.z - 1.9375)];
+  steps.push(freeRamp('step-e', 0, 1, [f0, e0], [f1, e1]), freeRamp('step-w', 0, 1, [f1, e1].map(mirrorX), [f0, e0].map(mirrorX)));
+  write({ name: 'amphitheatre', half: [H, H], doorways: { n: 1, e: 1, s: 0, w: 1 }, centre: [0, -6], boss: true, weight: 4, brushes: [...brushes, ...steps] });
 }

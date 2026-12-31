@@ -161,10 +161,11 @@ describe("A Delver Soldier's impostor (docs/plans/delver-troops.md)", () => {
     const { floorTroops } = await import('../sim/delver');
     const battle = floorBattle(tuning);
     const { plain } = floorTroops(tuning.delver);
+    const skilled = plain[tuning.delver.troops.findIndex((p) => p.rarity === 'uncommon')]![0]!;
     // Prefab 0 baked, Prefab 1 not: Soldier 0 a Skilled Variant of Prefab 0, Soldier 1 of Prefab 1 (and so the Soldier sharing its billboard, all on Team 1).
-    const view = new CrowdView(floorAtlases(battle, [0], [atlas]), battle, new THREE.Texture());
+    const view = new CrowdView(floorAtlases(battle, [tuning.delver.troops.findIndex((p) => p.rarity === 'uncommon')], [atlas]), battle, new THREE.Texture());
     const crowd = createMatch(tuning, { format: 'Battle', bestOf: 1, seed: 2 }).duel.crowd!;
-    const two = { ...crowd, team: crowd.team.map(() => 1), troop: crowd.troop.map((_, i) => (i % army === 1 ? plain[1]![0]! : plain[0]![1]!)), look: crowd.look.map(() => 0) };
+    const two = { ...crowd, team: crowd.team.map(() => 1), troop: crowd.troop.map((_, i) => (i % army === 1 ? plain[1]![0]! : skilled)), look: crowd.look.map(() => 0) };
     const hf = battlefieldOf(tuning.battle, createMatch(tuning, { format: 'Battle', bestOf: 1, seed: 2 }).arena)!.heights;
     view.update(two, 0, 0, hf, new THREE.PerspectiveCamera());
     const meshes = view.root.children.filter((o): o is THREE.Mesh => o instanceof THREE.Mesh && !(o instanceof THREE.InstancedMesh));
@@ -172,10 +173,10 @@ describe("A Delver Soldier's impostor (docs/plans/delver-troops.md)", () => {
     const geometry = meshes[1]!.geometry;
     const tint = geometry.getAttribute('aTint') as THREE.InstancedBufferAttribute;
     const size = geometry.getAttribute('aSize') as THREE.InstancedBufferAttribute;
-    const red = new THREE.Color().setHex(tuning.delver.skillTints.Skilled!);
-    expect(tint.getX(0)).toBeCloseTo(red.r, 6);
-    expect(tint.getY(0)).toBeCloseTo(red.g, 6);
-    expect(tint.getZ(0)).toBeCloseTo(red.b, 6);
+    const own = new THREE.Color().setHex(battle.troops[skilled]!.tint!);
+    expect(tint.getX(0)).toBeCloseTo(own.r, 6);
+    expect(tint.getY(0)).toBeCloseTo(own.g, 6);
+    expect(tint.getZ(0)).toBeCloseTo(own.b, 6);
     expect(size.getX(0)).toBeGreaterThan(0);
     expect([size.getX(1), size.getY(1)]).toEqual([0, 0]);
     expect(view.meshOf(two, 1)).toBeNull();
@@ -186,15 +187,16 @@ describe("A Delver Soldier's impostor (docs/plans/delver-troops.md)", () => {
     const { floorTroops } = await import('../sim/delver');
     const tinted = floorBattle(tuning);
     const { plain } = floorTroops(tuning.delver);
-    const troop = plain[0]![1]!;
-    // The same Troops, but this one's tint dropped (a skill `delver.skillTints` does not name).
+    const skilled = plain[tuning.delver.troops.findIndex((p) => p.rarity === 'uncommon')]![0]!;
+    const troop = skilled;
+    // The same Troops, but this one's tint dropped.
     const battle = { ...tinted, troops: tinted.troops.map((t, k) => (k === troop ? { ...t, tint: undefined } : t)) };
-    const view = new CrowdView(floorAtlases(battle, [0], [atlas]), battle, new THREE.Texture());
+    const view = new CrowdView(floorAtlases(battle, [tuning.delver.troops.findIndex((p) => p.rarity === 'uncommon')], [atlas]), battle, new THREE.Texture());
     const crowd = createMatch(tuning, { format: 'Battle', bestOf: 1, seed: 2 }).duel.crowd!;
     const hf = battlefieldOf(tuning.battle, createMatch(tuning, { format: 'Battle', bestOf: 1, seed: 2 }).arena)!.heights;
     const of = (t: number) => ({ ...crowd, team: crowd.team.map(() => 1), troop: crowd.troop.map(() => t), look: crowd.look.map(() => 0) });
     // First a tinted Soldier in billboard 0, then (the next Floor, drawn by the same view) an untinted one.
-    view.update(of(plain[0]![2]!), 0, 0, hf, new THREE.PerspectiveCamera());
+    view.update(of(plain[tuning.delver.troops.findIndex((p) => p.rarity === 'rare')]![0]!), 0, 0, hf, new THREE.PerspectiveCamera());
     view.update(of(troop), 1, 0, hf, new THREE.PerspectiveCamera());
     const meshes = view.root.children.filter((o): o is THREE.Mesh => o instanceof THREE.Mesh && !(o instanceof THREE.InstancedMesh));
     const tint = meshes[1]!.geometry.getAttribute('aTint') as THREE.InstancedBufferAttribute;

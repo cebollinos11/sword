@@ -6,12 +6,85 @@
 import type { BattleTuning } from './battle';
 import { RELIC_MULTIPLIERS, type RelicEffects } from './relics';
 import { DEFAULT_STYLE, quirkName } from './style';
-import { THROWING_DAGGERS } from './throwables';
 import { isSize, MAX_SIZE, MIN_SIZE, SIZE_STEP, STANDARD_SIZE } from './size';
 import { array, finiteNumber, record, TuningDataError } from './validate';
 import { parseRooms, type DrawnRoom } from './delverRooms';
+import { FLOOR_THEMES, THEMES, tierTheme, type ThemeName } from '../sim/delver/theme';
 /** The most Relics one list names: a Variant's own, or an elite template's set. An elite Soldier wears both (its Variant's, then the set's it lacks), so up to twice this. */
 export const MAX_ENEMY_RELICS = 2;
+
+/** Taller Halls and Passages (docs/plans/delver-heights.md); every percent in 100. */
+export interface DelverHeightsTuning {
+  /** The chance that a Hall wide enough has a ceiling over its least, by a picked height that grows with the Hall. */
+  readonly ceilingPercent: number;
+  /** The chance that a tree Passage climbs or falls, in place of `levels.changePercent`; and that one that does goes more than a level, where it is long enough. */
+  readonly changePercent: number;
+  readonly dropPercent: number;
+  /** The most levels a Passage climbs (whole, >= 1). */
+  readonly maxDrop: number;
+}
+
+/** Where a Fight Hall's guard Warband stands (docs/plans/delver-feature-audit.md, "Warbands take the ground"). */
+export interface DelverPostsTuning {
+  /** The chance in 100 that it takes ground, where its Hall has any; else it stands at the centre, or on a long Deck. */
+  readonly percent: number;
+  /** The weights of the grounds, picked among those its Hall has (`PostGround`): with its back to lava or a drop, past the lava from the way in, over the way in, hidden from it. */
+  readonly weights: { readonly brink: number; readonly bank: number; readonly high: number; readonly hidden: number };
+  /** Such a guard, once it notices the party, stands on its ground before it chases. Absent: it chases at once. */
+  readonly hold?: DelverHoldTuning;
+}
+
+/** How a guard that takes ground stands on it (`warbandStands`). */
+export interface DelverHoldTuning {
+  /** It fights once a party Fighter is this near (m) its ground by walking. */
+  readonly distance: number;
+  /** ...or after this long (s) on it. */
+  readonly seconds: number;
+  /** Then for `leashSeconds` it fights only a party Fighter within this walk (m) of its ground, else stands on it again. */
+  readonly leash: number;
+  readonly leashSeconds: number;
+  /** A guard standing on its ground may be promoted this far (m) above or below the party, in place of `battle.levels.promote`. */
+  readonly down: number;
+}
+
+/** What a Hall may hold two of (docs/plans/delver-heights.md); every percent in 100. */
+export interface DelverPairsTuning {
+  /** The chance, per Run tier, that a Hall with a gallery along one wall has lava along its Deck's front or a river across the Hall. */
+  readonly galleryLava: readonly number[];
+  /** The chance that a Hall with such a gallery (and no lava), a dais, or lava (a pit, river or troughs) stands pillars or cover too. */
+  readonly galleryPillars: number;
+  readonly daisPillars: number;
+  readonly lavaPillars: number;
+  /** The chance that a square pit wide enough has a column in each corner. */
+  readonly pitPillars: number;
+}
+
+/** How near the fight its edges come (docs/plans/delver-feature-audit.md, item 2). */
+export interface DelverEdgesTuning {
+  /** Half (whole m, 4 to 6) of the square round a Fight or an Empty Hall's centre that rolled lava keeps out of. Every other Hall keeps `LAVA_CENTRE` (6). */
+  readonly dry: number;
+  /** The widths (even whole m, ascending) a river or a trough takes in those Halls; one too wide for its Hall takes the widest that fits, down to 2. */
+  readonly wide: readonly number[];
+  /** How far (half m, 1.5 to 4) under its Hall's floor every pool of lava lies, a drawn room's too. */
+  readonly lavaDepth: number;
+  /** The chance (percent), per Run tier, that a split long and wide enough has its outer tiers two levels (4 m) down. */
+  readonly deepSplit: readonly number[];
+}
+
+/** How a Floor's Halls lie to each other (docs/plans/delver-variety.md, part 3); every percent in 100. */
+export interface DelverSkeletonTuning {
+  /** The weights of a Floor's growth: a warren (from any Hall), a spine with branches, or a hub with wings. */
+  readonly growth: { readonly warren: number; readonly spine: number; readonly hub: number };
+  /** The chance that two neighbours grow toward each other, until `minPassage` or a little more is left between them. */
+  readonly suitePercent: number;
+  /** The chance that a dead end is a small side room against its neighbour, and [min, max] of its half sizes (whole m, min >= 5, max at most `halfSize[1]`). */
+  readonly sideRooms: { readonly percent: number; readonly half: readonly [number, number] };
+  /** The widths (whole odd m, ascending, each over `passage`) an archway may take, and the chance that one does. */
+  readonly widths: readonly number[];
+  readonly archPercent: number;
+  /** The chance that a longer straight Passage takes the first of `widths`. */
+  readonly widePercent: number;
+}
 
 export interface DelverFloorTuning {
   /** Lattice columns (whole, >= 2). */
@@ -62,6 +135,21 @@ export interface DelverFloorTuning {
   readonly galleries: DelverGalleriesTuning;
   /** The chance (in 100) that a growth step takes a turning candidate (an L, S or Z Passage) when there is one; 0: no Passage ever turns (docs/plans/delver.md, Stage 7a). */
   readonly turnPercent: number;
+  /**
+   * Free Brushes, Stage 12 (docs/plans/free-brushes.md): the chance (in 100), per Run tier (the last for any deeper tier), that an L Passage turns angled (45 degrees:
+   * bent, or end to end between two octagonal Halls). Absent or 0: none does, and no pick is made.
+   */
+  readonly angledPercent?: readonly number[];
+  /** How a Floor's Halls lie to each other (docs/plans/delver-variety.md, part 3). Absent: Halls grown from any Hall, apart, joined by Passages `passage` wide, and no pick is made. */
+  readonly skeleton?: DelverSkeletonTuning;
+  /** Taller Halls and Passages (docs/plans/delver-heights.md). Absent: a ceiling at its least and a Passage that climbs a level at most, and no pick is made. */
+  readonly heights?: DelverHeightsTuning;
+  /** What a Hall may hold two of (docs/plans/delver-heights.md). Absent: one feature a Hall, and no pick is made. */
+  readonly pairs?: DelverPairsTuning;
+  /** Edges in the fight (docs/plans/delver-feature-audit.md). Absent: lava 4 m down and 6 m from every Hall's centre, splits a level deep, and no pick is made. */
+  readonly edges?: DelverEdgesTuning;
+  /** Guards on the ground their Hall's feature makes (docs/plans/delver-feature-audit.md). Absent: at its centre or on its Deck, and no pick is made. */
+  readonly posts?: DelverPostsTuning;
   /** The great halls (a Hall over two neighbouring lattice cells). */
   readonly great: DelverGreatTuning;
   /** The splits and pits a Hall may take (docs/plans/delver.md, Stage 7c). */
@@ -78,6 +166,11 @@ export interface DelverFloorTuning {
   readonly prisoners: DelverPrisonersTuning;
   /** The drawn rooms (docs/plans/delver.md, Stage 7g): `data/delver/rooms/*.json` in file order, the set-piece kind `room`'s pool. [] for none. */
   readonly drawnRooms: readonly DrawnRoom[];
+  /**
+   * What the Floors of each Run tier are built in (docs/plans/castle-dungeon.md; the last for any deeper tier): a Floor deals only drawn rooms of its theme. Absent: no
+   * theme, every room dealt on every Floor.
+   */
+  readonly themes?: readonly ThemeName[];
   /**
    * Dev only, never parsed from the JSON: the Set Piece Gallery (`galleryFloorTuning` in `sim/delver/plan.ts`). The lattice cells the Halls take, in
    * growth order (each joined to the one before), and the set piece each must hold (a drawn room by its name), null for a plain Hall. Absent on every Run's Floor.
@@ -115,6 +208,11 @@ export interface DelverPrisonersTuning {
 export interface DelverSetPiecesTuning {
   /** Per Run tier (the last for any deeper tier): the chance (in 100) that a Hall is rolled for a set piece. Non-empty. */
   readonly percent: readonly number[];
+  /**
+   * Per Run tier (the last for any deeper tier): how many drawn rooms a Floor places, before any Hall is rolled, none twice; a Boss Floor's Boss room comes on top. Fewer when they do
+   * not fit. Then `weights.room` is best 0. Absent: a Hall gets one by its roll alone.
+   */
+  readonly rooms?: readonly number[];
   /** The weights of a Lava Bridge, an Uphill, a Spiral and a drawn room (the rooms picked evenly within it) (whole, at least 0, summing to at least 1). */
   readonly weights: { readonly cross: number; readonly uphill: number; readonly spiral: number; readonly room: number };
 }
@@ -169,7 +267,12 @@ export interface DelverFeaturesTuning {
 /** How many Halls take a shape: the chance (in 100) that a Hall that may take one is picked for one, and the weights of L, T, cross and ring (whole, at least 0, summing to at least 1). */
 export interface DelverShapesTuning {
   readonly percent: number;
-  readonly weights: { readonly L: number; readonly T: number; readonly cross: number; readonly ring: number };
+  /**
+   * The weights of the shapes. `octagon` (free Brushes, Stage 11a, docs/plans/free-brushes.md): the rect with its four corners cut, one weight per Run tier (the last for
+   * the tiers after it); absent or 0: no octagon. `round` (Stage 11b): the rect with its corners rounded in three sides each, the same way. `cavern` (Stage 11c): the rect
+   * with a rock and a nook in each corner, the same way.
+   */
+  readonly weights: { readonly L: number; readonly T: number; readonly cross: number; readonly ring: number; readonly octagon?: readonly number[]; readonly round?: readonly number[]; readonly cavern?: readonly number[] };
 }
 
 /** How many Halls take pillars: the chance (in 100), and the weights of a colonnade and a grid (as `DelverShapesTuning`). */
@@ -194,6 +297,18 @@ export interface DelverGreatTuning {
   readonly count: readonly [number, number];
   /** [min, max] of a great hall's half length along its two cells (whole m; min above `halfSize[1]`). */
   readonly half: readonly [number, number];
+  /**
+   * docs/plans/delver-big-rooms.md: the chance (0 to 100, one per tier, the last for the tiers after it) that one great hall of a Floor (never the Boss Hall) is vast, over
+   * 2 x 2 cells, and [min, max] of its half on each axis. Absent: none, and no pick is made. `both` (0 to 100 a tier): the chance that it has a gallery and a pit at once, in place
+   * of the roll of `features`. `posts` (0 to 4 a tier): how many Warbands more than any Fight Hall's one it holds as a Fight Hall, each always there; the Rests and the Treasure
+   * then go elsewhere where they can. Each absent: none, and no pick is made.
+   */
+  readonly vast?: { readonly percent: readonly number[]; readonly half: readonly [number, number]; readonly both?: readonly number[]; readonly posts?: readonly number[] };
+  /**
+   * docs/plans/delver-big-rooms.md: the chance (0 to 100) that a great hall has a height feature, the chance (`bossPercent`) that a great Boss Hall has one (it then has no throne), and the weights of the kinds; one that does not fit gives way to the
+   * next. Absent: a great hall's floor is flat, and no pick is made.
+   */
+  readonly features?: { readonly percent: number; readonly bossPercent: number; readonly weights: { readonly split: number; readonly pit: number; readonly gallery: number } };
 }
 
 /** How a Floor grows levels: Halls at whole levels of `LEVEL_RISE` (2 m), sloped Passages and galleries. `max` 0 and `galleryPercent` 0 make every Floor flat. */
@@ -232,21 +347,22 @@ export interface DelverGalleriesTuning {
 export const TROOP_RARITIES = ['common', 'uncommon', 'rare'] as const;
 export type TroopRarity = (typeof TROOP_RARITIES)[number];
 
-/** A Warband template's row: `count` Soldiers of `skill`, of a Prefab of `rarity` when it names one. */
+/** A Warband template's row: `count` Soldiers of a Prefab of `rarity` when it names one, each a Variant of `skill` when it names one (absent: any that is not a Boss's). */
 export interface WarbandRow {
-  readonly skill: string;
+  readonly skill?: string;
   readonly count: number;
   readonly rarity?: TroopRarity;
 }
 
 /**
  * A Warband template (docs/plans/delver.md, Stage 3; its rows by skill since docs/plans/delver-troops.md): the Soldiers a Warband deploys
- * with, in list order (the first its rank and file), and its HP scale. Each row names an AI difficulty (its skill) and a count; each of its
- * Soldiers is a Variant of that skill of one of its Floor's Prefabs (`floorPrefabs`), picked from the Run seed.
+ * with, in list order (the first its rank and file, which a bigger party adds to), and its HP scale. Each row names a count and, if it likes, a
+ * Troop Rarity and an AI difficulty (its skill); each of its Soldiers is a Variant (of that skill) of one of its Floor's Prefabs (`floorPrefabs`, of
+ * that rarity), picked from the Run seed.
  */
 export interface WarbandTemplate {
   /**
-   * Each row's skill (a name from `ai.difficulties`), how many Soldiers of it, and the Troop Rarity its Soldiers' Prefabs are of (absent:
+   * Each row's skill (a name from `ai.difficulties`; absent: any), how many Soldiers of it, and the Troop Rarity its Soldiers' Prefabs are of (absent:
    * any of the Floor's Prefabs; see `rarityPrefabs`).
    */
   readonly troops: readonly WarbandRow[];
@@ -257,8 +373,7 @@ export interface WarbandTemplate {
 }
 
 /**
- * A Variant of a Delver Prefab (docs/plans/delver-troops.md): everything about a Soldier that is not drawn. Its tint is not its own: it
- * follows its difficulty (`delver.skillTints`).
+ * A Variant of a Delver Prefab (docs/plans/delver-troops.md): everything about a Soldier that is not drawn.
  */
 export interface DelverVariant {
   /** Its name, for people and for a tier's Boss to name it; unique over every Prefab's Variants. */
@@ -272,6 +387,11 @@ export interface DelverVariant {
    * its HP. Each part from MIN_SIZE to MAX_SIZE, on SIZE_STEP.
    */
   readonly size: readonly [number, number];
+  /**
+   * The colour (0xRRGGBB) of its team-coloured part, on its impostor and its promoted Fighter alike: its own (a Boss's), else its Prefab's.
+   * Absent: its Team's. Render-only.
+   */
+  readonly tint?: number;
   /** The AI Style it plays (a name from `ai.styles`). */
   readonly style: string;
   /** The Relics (0 to MAX_ENEMY_RELICS names) its promoted Fighter wears; an elite Soldier of it wears its template's set on top. */
@@ -282,11 +402,16 @@ export interface DelverVariant {
    */
   readonly quirks?: readonly string[];
   /**
-   * The Throwable its promoted Fighter carries (docs/plans/throwables.md, Stage 5; a name from data/throwables.json): its own, which
-   * replaces its Prefab's, or its Prefab's. Absent: the Throwing Daggers.
+   * The Throwable its promoted Fighter carries (docs/plans/throwables.md, Stage 5; the Throwing Knives, or a name from data/throwables.json): its own,
+   * which replaces its Prefab's, or its Prefab's. Absent: it carries none, and cannot Throw.
    */
   readonly throwable?: string;
-  /** A promoted Soldier's Mods, as a Relic's multipliers (default `battle.soldier.mods`). */
+  /**
+   * The Special its Weapon has in place of its kind's (docs/plans/specials.md, "A Weapon's own Special"; a name of data/specials.json): its own,
+   * which replaces its Prefab's, or its Prefab's. Absent: its kind's. An unarmed Prefab has none.
+   */
+  readonly special?: string;
+  /** A promoted Soldier's Mods, as a Relic's multipliers (default `battle.soldier.mods`), with its own or its Prefab's `windUp` in the data among them. */
   readonly mods: RelicEffects;
   /** Its Crowd stats (default the Crowd's own): a blow's damage, its chance and the engage reach. */
   readonly damage: readonly [number, number];
@@ -301,12 +426,19 @@ export interface DelverPrefab {
   readonly name: string;
   /** The Body model (a name from the Body roster, `src/render/bodyModel.ts`). Render-only. */
   readonly body: string;
-  /** The Weapon (a name from the Weapon roster). */
+  /** The Weapon (a name from the Weapon roster). An `unarmed` Prefab names none: its is the roster's first, which only names the Motions it plays. */
   readonly weapon: string;
+  /** Its Soldiers have no Weapon: they fight with their fists (Punches, Kicks and what they throw). Absent: armed. */
+  readonly unarmed?: true;
   /** The first tier (1 to `tiers`) whose Floors may field it in template rows (absent: 1, every tier). Its Boss Variants are a tier's Boss whatever this says. */
   readonly minTier?: number;
   /** The last tier (`minTier` to `tiers`) whose Floors may field it in template rows (absent: `tiers`, every tier from `minTier` on). Its Boss Variants are a tier's Boss whatever this says. */
   readonly maxTier?: number;
+  /**
+   * The theme whose Floors it belongs to (docs/plans/delver-troops.md, "Themed Troops"): it is fielded in template rows only on a Floor of that
+   * theme, and such a Floor always fields one themed Prefab of each Troop Rarity its theme has. Absent: on a Floor of any theme.
+   */
+  readonly theme?: ThemeName;
   /** Its Troop Rarity (absent: common): a template row naming a rarity is filled only with Prefabs of it (`rarityPrefabs`). */
   readonly rarity?: TroopRarity;
   readonly variants: readonly DelverVariant[];
@@ -343,6 +475,8 @@ export interface DelverNames {
   readonly relics: readonly string[];
   /** Every Throwable's name (`throwableNames`; absent: not checked). */
   readonly throwables?: readonly string[];
+  /** Every Special's name (absent: not checked). */
+  readonly specials?: readonly string[];
 }
 
 /** The Quirk every common Prefab's Variants must have (docs/plans/throwables.md: common Prefabs never throw), where `ai.quirks` has it. */
@@ -366,7 +500,7 @@ export interface DelverTuning {
   readonly sight: number;
   /** The full angle (degrees, more than 0, at most 360) of an unaware Warband's Soldier's view cone round its heading: it sees a party Fighter within `sight` only inside it. */
   readonly sightCone: number;
-  /** How near (m, flat) an unaware Warband's Soldier senses a party Fighter all round, outside its view cone (not negative, at most `sight`). */
+  /** How near (m) an unaware Warband's Soldier senses a party Fighter all round, outside its view cone (not negative, at most `sight`). */
   readonly sense: number;
   /**
    * How long (s) a party Fighter must stay inside an unaware Warband's Soldier's `sense` disc (outside every view cone) before that Warband spots it
@@ -392,6 +526,8 @@ export interface DelverTuning {
   readonly arrive: number;
   /** The share (whole percent, 0 to 100) of a Floor's posts that hold a guard. */
   readonly postFill: number;
+  /** Whether a plain guard Warband always holds the Stairs of every Floor that is no Boss Floor, over `postFill` (at `postFill` 0 there is none). Absent: false. */
+  readonly stairsGuard?: boolean;
   /** How many of a Floor's filled posts hold an elite Warband (whole, >= 0). */
   readonly elitePosts: number;
   /** The share (whole percent, 0 to 100) of a Floor's patrol loops that hold a patrol. */
@@ -426,13 +562,45 @@ export interface DelverTuning {
    * the mix leaves. Absent: the Floor's Prefabs are drawn whatever their rarity.
    */
   readonly rarityMix?: Readonly<Record<TroopRarity, number>>;
-  /** The colour (0xRRGGBB) of a Soldier's team-coloured part by its skill (its AI difficulty); a difficulty not named wears Team 1's colour. Render-only. */
-  readonly skillTints: Readonly<Record<string, number>>;
   /** The traitors' rules (docs/plans/delver.md, Stage 8a): Players on Team 1 who take over Warband Soldiers. */
   readonly traitor: TraitorTuning;
   /** How a guard strolls round its post while it sees no one (`delver.wander`). */
   readonly wander: WanderTuning;
+  /** The Doors of a Floor's Passages (docs/plans/doors.md). Absent: none. */
+  readonly doors?: DelverDoorTuning;
   readonly floor: DelverFloorTuning;
+}
+
+/** Where a Floor's Doors stand and how they open and shut (`delver.doors`; docs/plans/doors.md). */
+export interface DelverDoorTuning {
+  /** The chance (whole percent, 0 to 100) of a Door on a Passage that can hold one, by the Hall it leads to: the Boss Hall (whatever is at the other end), a Treasure or Prisoner Hall (`prize`), a Rest Hall, any other. */
+  readonly percent: { readonly boss: number; readonly prize: number; readonly rest: number; readonly plain: number };
+  /** How long (s) a pushed Door takes to open; it stands in the way until then (positive). */
+  readonly openSeconds: number;
+  /** How long (s) it stays open once nobody keeps it (positive). */
+  readonly holdSeconds: number;
+  /** A living body this near (m) keeps it open (at least 1). */
+  readonly near: number;
+  /** An aware enemy Fighter this near (m) keeps it open (at least `near`). */
+  readonly fight: number;
+}
+
+/** `delver.doors`, checked (absent: undefined, no Doors). */
+function parseDoors(v: unknown): DelverDoorTuning | undefined {
+  if (v === undefined) return undefined;
+  const w = 'delver.doors';
+  const t = record(v, w);
+  const p = record(t.percent, `${w}.percent`);
+  const percent = (key: string): number => {
+    const n = finiteNumber(p, key, `${w}.percent`);
+    if (!Number.isInteger(n) || n < 0 || n > 100) fail(`${w}.percent.${key}`, 'a whole percent from 0 to 100', n);
+    return n;
+  };
+  const near = finiteNumber(t, 'near', w);
+  if (near < 1) fail(`${w}.near`, 'a number >= 1', near);
+  const fight = finiteNumber(t, 'fight', w);
+  if (fight < near) fail(`${w}.fight`, `at least near (${near})`, fight);
+  return { percent: { boss: percent('boss'), prize: percent('prize'), rest: percent('rest'), plain: percent('plain') }, openSeconds: positive(t, 'openSeconds', w), holdSeconds: positive(t, 'holdSeconds', w), near, fight };
 }
 
 /** How a guard Warband wanders round its post while it guards (`delver.wander`; docs/plans/delver.md, Stage 3). */
@@ -479,10 +647,12 @@ export interface TraitorTuning {
    * watching traitor may choose the enemy type it comes back as (Intent `troop`). Absent in Tuning Data: 4.
    */
   readonly lockSeconds: number;
+  /** Per Run tier (the last for any deeper tier): the least Rage a traitor has as it takes over a Soldier; more it had is kept. Non-empty, each >= 0. Absent in Tuning Data: [0]. */
+  readonly startRage: readonly number[];
 }
 
 /** `delver.traitor` when Tuning Data names none. */
-const DEFAULT_TRAITOR: TraitorTuning = { minDistance: 20, respawnSeconds: 8, respawnStep: 4, respawnMax: 30, lockSeconds: 4 };
+const DEFAULT_TRAITOR: TraitorTuning = { minDistance: 20, respawnSeconds: 8, respawnStep: 4, respawnMax: 30, lockSeconds: 4, startRage: [0] };
 
 /** `delver.traitor`, checked (absent: DEFAULT_TRAITOR). */
 function parseTraitor(v: unknown): TraitorTuning {
@@ -500,7 +670,9 @@ function parseTraitor(v: unknown): TraitorTuning {
   const respawnMax = atLeast0('respawnMax');
   if (respawnMax < respawnSeconds) fail(`${w}.respawnMax`, `at least respawnSeconds (${respawnSeconds})`, respawnMax);
   const lockSeconds = t.lockSeconds === undefined ? DEFAULT_TRAITOR.lockSeconds : atLeast0('lockSeconds');
-  return { minDistance, respawnSeconds, respawnStep, respawnMax, lockSeconds };
+  const startRage = t.startRage === undefined ? DEFAULT_TRAITOR.startRage : t.startRage;
+  if (!Array.isArray(startRage) || startRage.length === 0 || !startRage.every((n) => typeof n === 'number' && Number.isFinite(n) && n >= 0)) fail(`${w}.startRage`, 'a non-empty list of numbers >= 0', startRage);
+  return { minDistance, respawnSeconds, respawnStep, respawnMax, lockSeconds, startRage: [...(startRage as readonly number[])] };
 }
 
 /**
@@ -522,7 +694,7 @@ const MAX_LEVELS = 12;
 export const MAX_FLOOR_TROOPS = 256;
 
 /** The most Prefabs `delver.troops` names. */
-export const MAX_PREFABS = 32;
+export const MAX_PREFABS = 48;
 
 function fail(where: string, what: string, v: unknown): never {
   throw new TuningDataError(`${where} must be ${what}, got ${JSON.stringify(v)}`);
@@ -619,11 +791,12 @@ function parsePool(raw: unknown, path: string, battle: Pick<BattleTuning, 'squad
       const w = `${where}.troops[${k}]`;
       const row = record(r, w);
       const skill = row.skill;
-      if (typeof skill !== 'string' || !names.difficulties.includes(skill)) fail(`${w}.skill`, `one of the AI difficulties (${names.difficulties.join(', ')})`, skill);
+      if (skill !== undefined && (typeof skill !== 'string' || !names.difficulties.includes(skill))) fail(`${w}.skill`, `one of the AI difficulties (${names.difficulties.join(', ')})`, skill);
       const count = whole(row, 'count', w, 1);
       total += count;
-      if (row.rarity === undefined) return { skill, count };
-      return { skill, count, rarity: oneOf(row, 'rarity', w, TROOP_RARITIES, 'a Troop Rarity') as TroopRarity };
+      // A row says who it wants: a mistyped key must not field just anyone.
+      for (const k of Object.keys(row)) if (k !== 'skill' && k !== 'count' && k !== 'rarity') fail(`${w}.${k}`, 'absent (a row has a skill, a count and a rarity)', row[k]);
+      return { ...(skill === undefined ? {} : { skill: skill as string }), count, ...(row.rarity === undefined ? {} : { rarity: oneOf(row, 'rarity', w, TROOP_RARITIES, 'a Troop Rarity') as TroopRarity }) };
     });
     if (total > room) fail(`${where}.troops`, `1 to ${room} Soldiers in all (battle.squad.size ${battle.squad.size}${opts.reserve ? ` less the Boss's ${opts.reserve}` : ''})`, total);
     let relics: string[] = [];
@@ -669,6 +842,16 @@ function soldierMods(raw: unknown, where: string): RelicEffects {
   return Object.fromEntries(Object.keys(md).map((k) => [k, positive(md, k, where)])) as RelicEffects;
 }
 
+/**
+ * `mods` with a Prefab's or Variant's `windUp` (`windUp`: how many times as long its Attack Wind-ups last; undefined: `mods` as they are) as the
+ * `windUp` Mod, so it multiplies with a Quirk's (Slow, Quick). `own`: the raw Prefab or Variant, whose own Mods may not name one too.
+ */
+function withWindUp(mods: RelicEffects, windUp: number | undefined, own: Record<string, unknown>, where: string): RelicEffects {
+  if (windUp === undefined) return mods;
+  if (own.windUp !== undefined && own.mods !== undefined && 'windUp' in record(own.mods, `${where}.mods`)) fail(`${where}.windUp`, 'absent when its mods name a windUp', own.windUp);
+  return { ...mods, windUp };
+}
+
 /** A chance from 0 to 1. */
 function share(obj: Record<string, unknown>, key: string, where: string): number {
   const v = finiteNumber(obj, key, where);
@@ -692,7 +875,8 @@ function oneOf(obj: Record<string, unknown>, key: string, where: string, list: r
 
 /**
  * `delver.troops`: the Prefabs and their Variants. A Variant's Style, Mods and Crowd stats default to its Prefab's, and those to the
- * Battles' generic soldier's (`battle.crowd`, `battle.soldier.mods`) and the default Style (DEFAULT_STYLE).
+ * Battles' generic soldier's (`battle.crowd`, `battle.soldier.mods`) and the default Style (DEFAULT_STYLE). A `windUp` on either (how many
+ * times as long its promoted Fighter's Attack Wind-ups last, on top of its Weapon's Tempo and its Quirks) becomes its `windUp` Mod.
  */
 function parsePrefabs(raw: unknown, battle: Pick<BattleTuning, 'crowd' | 'soldier'>, names: DelverNames, tiers: number): DelverPrefab[] {
   const list = array(raw, 'delver.troops');
@@ -707,25 +891,35 @@ function parsePrefabs(raw: unknown, battle: Pick<BattleTuning, 'crowd' | 'soldie
     if (prefabNames.has(name)) fail(`${where}.name`, 'a name no other Prefab has', name);
     prefabNames.add(name);
     const body = text(p, 'body', where);
-    const weapon = oneOf(p, 'weapon', where, names.weapons, 'one of the Weapons');
+    if (p.unarmed !== undefined && p.unarmed !== true) fail(`${where}.unarmed`, 'true, or absent', p.unarmed);
+    const unarmed = p.unarmed === true;
+    // An unarmed Prefab names no Weapon (or, as parsed data read back, the roster's first).
+    if (unarmed && p.weapon !== undefined && p.weapon !== names.weapons[0]) fail(`${where}.weapon`, 'absent (the Prefab is unarmed)', p.weapon);
+    const weapon = unarmed ? names.weapons[0]! : oneOf(p, 'weapon', where, names.weapons, 'one of the Weapons');
     const minTier = p.minTier === undefined ? 1 : whole(p, 'minTier', where, 1);
     if (minTier > tiers) fail(`${where}.minTier`, `a tier from 1 to ${tiers}`, minTier);
     const maxTier = p.maxTier === undefined ? tiers : whole(p, 'maxTier', where, 1);
     if (maxTier < minTier || maxTier > tiers) fail(`${where}.maxTier`, `a tier from its minTier (${minTier}) to ${tiers}`, maxTier);
+    if (p.theme !== undefined && !(THEMES as readonly unknown[]).includes(p.theme)) fail(`${where}.theme`, `one of ${THEMES.join(', ')}, or absent`, p.theme);
+    const theme = p.theme as ThemeName | undefined;
     const rarity = oneOf(p, 'rarity', where, TROOP_RARITIES, 'a Troop Rarity', 'common') as TroopRarity;
     // A Prefab is its look: two with the same Body and Weapon would be one atlas, so they are one Prefab with more Variants.
-    const look = `${body}\n${weapon}`;
-    if (looks.has(look)) fail(where, `a Body and Weapon no other Prefab has (${body} with ${weapon})`, { body, weapon });
+    const look = `${body}\n${unarmed ? 'no Weapon' : weapon}`;
+    if (looks.has(look)) fail(where, `a Body and Weapon no other Prefab has (${body} with ${unarmed ? 'no Weapon' : weapon})`, { body, weapon });
     looks.add(look);
+    // A Punch has a Wind-up of its own that no Mod stretches (and no Block answers), so an unarmed Prefab names none.
+    if (unarmed && p.windUp !== undefined) fail(`${where}.windUp`, 'absent (the Prefab is unarmed)', p.windUp);
     const base = {
       damage: p.damage === undefined ? battle.crowd.damage : pair(p.damage, `${where}.damage`),
       hitChance: p.hitChance === undefined ? battle.crowd.hitChance : share(p, 'hitChance', where),
       engageReach: p.engageReach === undefined ? battle.crowd.engageReach : positive(p, 'engageReach', where),
-      mods: p.mods === undefined ? battle.soldier.mods : soldierMods(p.mods, `${where}.mods`),
+      mods: withWindUp(p.mods === undefined ? battle.soldier.mods : soldierMods(p.mods, `${where}.mods`), p.windUp === undefined ? undefined : positive(p, 'windUp', where), p, where),
       style: oneOf(p, 'style', where, names.styles, 'one of the AI Styles', DEFAULT_STYLE),
       quirks: p.quirks === undefined ? [] : quirkList(p.quirks, `${where}.quirks`, names.quirks ?? []),
-      throwable: throwableOf(p, where, names.throwables, THROWING_DAGGERS),
+      throwable: throwableOf(p, where, names.throwables, undefined),
+      special: specialName(p, where, names.specials, unarmed),
       size: p.size === undefined ? STANDARD_PAIR : sizeOf(p.size, `${where}.size`),
+      tint: p.tint === undefined ? undefined : colour(p.tint, `${where}.tint`),
     };
     const variantList = array(p.variants, `${where}.variants`);
     if (variantList.length === 0) fail(`${where}.variants`, 'a non-empty array', p.variants);
@@ -743,23 +937,31 @@ function parsePrefabs(raw: unknown, battle: Pick<BattleTuning, 'crowd' | 'soldie
       // Common Prefabs never throw: a Variant of one without NoThrow is refused, so a new one cannot throw by mistake. A Boss Variant is no common Soldier.
       if (rarity === 'common' && !boss && (names.quirks ?? []).includes(NO_THROW) && !quirks.includes(NO_THROW)) fail(`${w}.quirks`, `the ${NO_THROW} Quirk (a common Prefab's Soldiers never throw)`, quirks);
       const throwable = throwableOf(v, w, names.throwables, base.throwable);
+      const special = specialName(v, w, names.specials, unarmed) ?? base.special;
+      if (unarmed && v.windUp !== undefined) fail(`${w}.windUp`, 'absent (the Prefab is unarmed)', v.windUp);
+      const mods = v.mods === undefined ? base.mods : soldierMods(v.mods, `${w}.mods`);
+      // Its own `windUp`, else the one its own Mods name, else its Prefab's: Mods of its own do not drop it.
+      const windUp = v.windUp !== undefined ? positive(v, 'windUp', w) : (mods.windUp ?? base.mods.windUp);
+      const tint = v.tint === undefined ? base.tint : colour(v.tint, `${w}.tint`);
       return {
         name: vname,
         hp: positive(v, 'hp', w),
         difficulty,
         size: v.size === undefined ? base.size : sizeOf(v.size, `${w}.size`),
+        ...(tint === undefined ? {} : { tint }),
         style: oneOf(v, 'style', w, names.styles, 'one of the AI Styles', base.style),
         relics: v.relics === undefined ? [] : relicList(v.relics, `${w}.relics`, names.relics, 0),
         ...(quirks.length > 0 ? { quirks } : {}),
-        ...(throwable === THROWING_DAGGERS ? {} : { throwable }),
-        mods: v.mods === undefined ? base.mods : soldierMods(v.mods, `${w}.mods`),
+        ...(throwable === undefined ? {} : { throwable }),
+        ...(special === undefined ? {} : { special }),
+        mods: withWindUp(mods, windUp, v, w),
         damage: v.damage === undefined ? base.damage : pair(v.damage, `${w}.damage`),
         hitChance: v.hitChance === undefined ? base.hitChance : share(v, 'hitChance', w),
         engageReach: v.engageReach === undefined ? base.engageReach : positive(v, 'engageReach', w),
         ...(boss ? { boss: true as const } : {}),
       };
     });
-    return { name, body, weapon, minTier, maxTier, rarity, variants };
+    return { name, body, weapon, ...(unarmed ? { unarmed: true as const } : {}), minTier, maxTier, ...(theme ? { theme } : {}), rarity, variants };
   });
 }
 
@@ -773,18 +975,33 @@ function sizeOf(raw: unknown, where: string): [number, number] {
 }
 
 /** `obj.throwable`, one of `throwables` (a Throwable's name; absent: any name), or `fallback` when it is left out. */
-function throwableOf(obj: Record<string, unknown>, where: string, throwables: readonly string[] | undefined, fallback: string): string {
-  if (throwables) return oneOf(obj, 'throwable', where, throwables, 'one of the Throwables', fallback);
-  const v = obj.throwable ?? fallback;
+function throwableOf(obj: Record<string, unknown>, where: string, throwables: readonly string[] | undefined, fallback: string | undefined): string | undefined {
+  if (obj.throwable === undefined) return fallback;
+  if (throwables) return oneOf(obj, 'throwable', where, throwables, 'one of the Throwables');
+  const v = obj.throwable;
   if (typeof v !== 'string' || v.length === 0) fail(`${where}.throwable`, "a Throwable's name", v);
   return v;
+}
+
+/** `obj.special`, one of `specials` (a Special's name; absent: any name), or undefined when it is left out. Refused on an `unarmed` Prefab: a Special is its Weapon's. */
+function specialName(obj: Record<string, unknown>, where: string, specials: readonly string[] | undefined, unarmed: boolean): string | undefined {
+  if (obj.special === undefined) return undefined;
+  if (unarmed) fail(`${where}.special`, 'absent (the Prefab is unarmed)', obj.special);
+  return specials ? oneOf(obj, 'special', where, specials, 'one of the Specials') : text(obj, 'special', where);
 }
 
 /** Whether Prefab `p` fills template rows: it has a Variant that is not a Boss's. */
 export const regularPrefab = (p: DelverPrefab): boolean => p.variants.some((v) => !v.boss);
 
-/** Whether Prefab `p` fills template rows on tier `tier`'s Floors: it is a `regularPrefab`, its `minTier` has come and its `maxTier` has not passed. */
-export const fieldedIn = (p: DelverPrefab, tier: number): boolean => regularPrefab(p) && (p.minTier ?? 1) <= tier && tier <= (p.maxTier ?? Infinity);
+/**
+ * Whether Prefab `p` fills template rows on the Floors of tier `tier`, which are of `theme` (`tierTheme`; undefined: of none): it is a
+ * `regularPrefab`, its `minTier` has come, its `maxTier` has not passed, and it belongs to no other theme. Without themes a themed Prefab is like any other.
+ */
+export const fieldedIn = (p: DelverPrefab, tier: number, theme: ThemeName | undefined): boolean =>
+  regularPrefab(p) && (p.minTier ?? 1) <= tier && tier <= (p.maxTier ?? Infinity) && (p.theme === undefined || theme === undefined || p.theme === theme);
+
+/** Prefab `p`'s Troop Rarity (absent: common). */
+export const troopRarity = (p: Pick<DelverPrefab, 'rarity'>): TroopRarity => p.rarity ?? 'common';
 
 /**
  * The Prefabs of `prefabs` (indices into `troops`, a Floor's `floorPrefabs`) that fill a template row of `rarity`: every one when the row names
@@ -869,15 +1086,15 @@ function parseFill(root: Record<string, unknown>, tiers: number, battle: Pick<Ba
     if (typeof h !== 'number' || !Number.isFinite(h) || h <= 0) fail(`delver.tierHp[${i}]`, 'a positive number', h);
     return h;
   });
-  return { postFill, patrolFill, elitePosts, perPlayerSoldiers, easyPerPlayerSoldiers, attackSlots, tierHp };
+  if (root.stairsGuard !== undefined && typeof root.stairsGuard !== 'boolean') fail('delver.stairsGuard', 'true or false', root.stairsGuard);
+  const stairsGuard = root.stairsGuard === true ? { stairsGuard: true } : {};
+  return { postFill, patrolFill, ...stairsGuard, elitePosts, perPlayerSoldiers, easyPerPlayerSoldiers, attackSlots, tierHp };
 }
 
 /** The Troops (Prefabs), how a Floor draws them, and each tier's Warband templates, checked against each other. */
 function parseRoster(root: Record<string, unknown>, tiers: number, battle: Pick<BattleTuning, 'squad' | 'crowd' | 'soldier'>, names: DelverNames) {
   const troops = parsePrefabs(root.troops, battle, names, tiers);
-  // Every tier's template rows need a Prefab to fill them.
-  for (let tier = 1; tier <= tiers; tier++)
-    if (!troops.some((p) => fieldedIn(p, tier))) fail('delver.troops', `at least one Prefab with a Variant that is not a Boss's, a minTier of ${tier} or less and a maxTier of ${tier} or more (for tier ${tier})`, root.troops);
+  if (!troops.some(regularPrefab)) fail('delver.troops', "at least one Prefab with a Variant that is not a Boss's", root.troops);
   const prefabsPerFloor = whole(root, 'prefabsPerFloor', 'delver', 1);
   let rarityMix: Record<TroopRarity, number> | undefined;
   if (root.rarityMix !== undefined) {
@@ -886,12 +1103,6 @@ function parseRoster(root: Record<string, unknown>, tiers: number, battle: Pick<
     rarityMix = Object.fromEntries(TROOP_RARITIES.map((r) => [r, m[r] === undefined ? 0 : whole(m, r, 'delver.rarityMix', 0)])) as Record<TroopRarity, number>;
     const sum = TROOP_RARITIES.reduce((n, r) => n + rarityMix![r], 0);
     if (sum > prefabsPerFloor) fail('delver.rarityMix', `counts summing to at most prefabsPerFloor (${prefabsPerFloor})`, root.rarityMix);
-  }
-  const tintRaw = record(root.skillTints, 'delver.skillTints');
-  const skillTints: Record<string, number> = {};
-  for (const k of Object.keys(tintRaw)) {
-    if (!names.difficulties.includes(k)) fail(`delver.skillTints.${k}`, `absent (the keys are AI difficulties: ${names.difficulties.join(', ')})`, tintRaw[k]);
-    skillTints[k] = colour(tintRaw[k], `delver.skillTints.${k}`);
   }
   const tierList = array(root.warbands, 'delver.warbands');
   if (tierList.length !== tiers) fail('delver.warbands', `${tiers} tiers (one per tier)`, root.warbands);
@@ -903,15 +1114,8 @@ function parseRoster(root: Record<string, unknown>, tiers: number, battle: Pick<
     const elite = tier.elite === undefined ? [] : parsePool(tier.elite, `${where}.elite`, battle, names, { elite: true });
     return { guard, patrol, elite, ...(tier.boss === undefined ? {} : { boss: parseBoss(tier.boss, `${where}.boss`, battle, names, troops) }) };
   });
-  // A row naming a Troop Rarity must be able to meet it: its tier fields at least one Prefab of that rarity (a Floor that draws none falls back, `rarityPrefabs`).
-  warbands.forEach((t, i) => {
-    const rows = [...t.guard, ...t.patrol, ...(t.elite ?? []), ...(t.boss?.guard ?? [])].flatMap((tp) => tp.troops);
-    for (const rarity of new Set(rows.flatMap((r) => (r.rarity ? [r.rarity] : []))))
-      if (!troops.some((p) => fieldedIn(p, i + 1) && (p.rarity ?? 'common') === rarity))
-        fail(`delver.warbands[${i}]`, `rows of rarity ${rarity} only when tier ${i + 1} fields a Prefab of it`, rarity);
-  });
   // Every template row must be fillable on any Floor: each Prefab that fills rows has a non-Boss Variant of every skill a row names.
-  const skills = [...new Set(warbands.flatMap((t) => [...t.guard, ...t.patrol, ...(t.elite ?? []), ...(t.boss?.guard ?? [])].flatMap((tp) => tp.troops.map((r) => r.skill))))];
+  const skills = [...new Set(warbands.flatMap((t) => [...t.guard, ...t.patrol, ...(t.elite ?? []), ...(t.boss?.guard ?? [])].flatMap((tp) => tp.troops.flatMap((r) => (r.skill === undefined ? [] : [r.skill])))))];
   troops.forEach((p, i) => {
     if (!regularPrefab(p)) return;
     for (const skill of skills)
@@ -920,7 +1124,22 @@ function parseRoster(root: Record<string, unknown>, tiers: number, battle: Pick<
   });
   const floorTroops = floorTroopCount({ troops, warbands });
   if (floorTroops > MAX_FLOOR_TROOPS) fail('delver.troops', `at most ${MAX_FLOOR_TROOPS} Floor Troops (every Variant, and each non-Boss Variant again per distinct elite Relic set), got ${floorTroops}`, floorTroops);
-  return { troops, prefabsPerFloor, rarityMix, skillTints, warbands };
+  return { troops, prefabsPerFloor, rarityMix, warbands };
+}
+
+/** Checks that every tier's template rows can be filled on Floors of its theme (`fieldedIn`), once the roster and `delver.floor.themes` are both read. */
+function checkFielded(troops: readonly DelverPrefab[], warbands: DelverTuning['warbands'], themes: readonly ThemeName[] | undefined, tiers: number): void {
+  const fielded = (tier: number) => troops.filter((p) => fieldedIn(p, tier, tierTheme(themes, tier)));
+  // Every tier's template rows need a Prefab to fill them.
+  for (let tier = 1; tier <= tiers; tier++)
+    if (fielded(tier).length === 0)
+      fail('delver.troops', `at least one Prefab with a Variant that is not a Boss's, a minTier of ${tier} or less and a maxTier of ${tier} or more, of the tier's theme or of none (for tier ${tier})`, troops.map((p) => p.name));
+  // A row naming a Troop Rarity must be able to meet it: its tier fields at least one Prefab of that rarity (a Floor that draws none falls back, `rarityPrefabs`).
+  warbands.forEach((t, i) => {
+    const rows = [...t.guard, ...t.patrol, ...(t.elite ?? []), ...(t.boss?.guard ?? [])].flatMap((tp) => tp.troops);
+    for (const rarity of new Set(rows.flatMap((r) => (r.rarity ? [r.rarity] : []))))
+      if (!fielded(i + 1).some((p) => (p.rarity ?? 'common') === rarity)) fail(`delver.warbands[${i}]`, `rows of rarity ${rarity} only when tier ${i + 1} fields a Prefab of it`, rarity);
+  });
 }
 
 /** The lattice of Halls (`delver.floor`): its size, the gaps between cells, the Halls' half sizes and the Passages' widths, which must fit the field. */
@@ -1007,6 +1226,29 @@ function tierPercents(obj: Record<string, unknown>, key: string, where: string):
   });
 }
 
+/** The Hall shapes: the chance and the weights, and (free Brushes, Stages 11a to 11c) the optional per-tier weights of the octagon, the round Hall and the cavern. */
+function parseShapes(sh: Record<string, unknown>, w: string): DelverShapesTuning {
+  const { octagon, round, cavern, ...rest } = record(sh.weights, `${w}.weights`);
+  const perTier = (raw: unknown, key: string): number[] => {
+    const where = `${w}.weights.${key}`;
+    const list = array(raw, where).map((d, i) => {
+      if (typeof d !== 'number' || !Number.isInteger(d) || d < 0) fail(`${where}[${i}]`, 'a whole number, at least 0', d);
+      return d;
+    });
+    if (list.length === 0) fail(where, 'a non-empty array of weights (one per Run tier)', raw);
+    return list;
+  };
+  return {
+    percent: percent(sh, 'percent', w),
+    weights: {
+      ...weights(rest, `${w}.weights`, ['L', 'T', 'cross', 'ring'] as const),
+      ...(octagon === undefined ? {} : { octagon: perTier(octagon, 'octagon') }),
+      ...(round === undefined ? {} : { round: perTier(round, 'round') }),
+      ...(cavern === undefined ? {} : { cavern: perTier(cavern, 'cavern') }),
+    },
+  };
+}
+
 /** A Hall's pillars: the chance and layout weights, and (free Brushes, Stage 6) the per-tier pillar shapes and cover, each optional. */
 function parsePillars(pl: Record<string, unknown>, w: string): DelverPillarsTuning {
   const base = { percent: percent(pl, 'percent', w), weights: weights(pl.weights, `${w}.weights`, ['colonnade', 'grid'] as const) };
@@ -1068,13 +1310,73 @@ function parseSetPieces(f: Record<string, unknown>, w: string, halfSize: readonl
   const sp = record(f.setPieces, `${w}.setPieces`);
   const sw = `${w}.setPieces`;
   const spPercent = tierPercents(sp, 'percent', sw);
-  const setPieces = { percent: spPercent, weights: weights(sp.weights, `${sw}.weights`, ['cross', 'uphill', 'spiral', 'room'] as const) };
+  const rooms = sp.rooms === undefined ? undefined : array(sp.rooms, `${sw}.rooms`).map((n, i) => {
+    if (typeof n !== 'number' || !Number.isInteger(n) || n < 0) fail(`${sw}.rooms[${i}]`, 'a whole number, at least 0', n);
+    return n;
+  });
+  if (rooms?.length === 0) fail(`${sw}.rooms`, 'a non-empty array of counts (one per Run tier)', sp.rooms);
+  const setPieces = { percent: spPercent, ...(rooms ? { rooms } : {}), weights: weights(sp.weights, `${sw}.weights`, ['cross', 'uphill', 'spiral', 'room'] as const) };
   const drawnRooms = parseRooms(f.drawnRooms === undefined ? [] : array(f.drawnRooms, `${w}.drawnRooms`), halfSize, passage);
   if (setPieces.weights.room > 0 && drawnRooms.length === 0) fail(`${sw}.weights.room`, '0 when there is no room file in data/delver/rooms/ (a drawn room needs one to be picked from)', setPieces.weights.room);
+  if (rooms?.some((n) => n > 0) && drawnRooms.length === 0) fail(`${sw}.rooms`, 'all 0 when there is no room file in data/delver/rooms/', sp.rooms);
   // A Spiral's doors stand 0 to 3 levels over its well, an Uphill's high end 1 or 2 over its low end.
   if (spPercent.some((d) => d > 0) && setPieces.weights.spiral > 0 && levelMax < 3) fail(`${sw}.weights.spiral`, '0 when levels.max is under 3 (a Spiral\'s last door stands 3 levels over its well)', setPieces.weights.spiral);
   if (spPercent.some((d) => d > 0) && setPieces.weights.uphill > 0 && levelMax < 1) fail(`${sw}.weights.uphill`, '0 when levels.max is 0 (an Uphill\'s high end stands a level or two over its low end)', setPieces.weights.uphill);
   return { setPieces, drawnRooms };
+}
+
+function parseHeights(h: Record<string, unknown>, w: string): DelverHeightsTuning {
+  return { ceilingPercent: percent(h, 'ceilingPercent', w), changePercent: percent(h, 'changePercent', w), dropPercent: percent(h, 'dropPercent', w), maxDrop: whole(h, 'maxDrop', w, 1) };
+}
+
+function parsePosts(p: Record<string, unknown>, w: string): DelverPostsTuning {
+  const g = record(p.weights, `${w}.weights`);
+  const at = (k: string) => whole(g, k, `${w}.weights`, 0);
+  return { percent: percent(p, 'percent', w), weights: { brink: at('brink'), bank: at('bank'), high: at('high'), hidden: at('hidden') }, ...(p.hold === undefined ? {} : { hold: parseHold(record(p.hold, `${w}.hold`), `${w}.hold`) }) };
+}
+
+function parseHold(h: Record<string, unknown>, w: string): DelverHoldTuning {
+  const at = (k: string) => positive(h, k, w);
+  const hold = { distance: at('distance'), seconds: at('seconds'), leash: at('leash'), leashSeconds: at('leashSeconds'), down: at('down') };
+  if (hold.leash < hold.distance) throw new Error(`${w}.leash must be at least its distance (${hold.distance}), got ${hold.leash}`);
+  return hold;
+}
+
+function parsePairs(p: Record<string, unknown>, w: string): DelverPairsTuning {
+  return { galleryLava: tierPercents(p, 'galleryLava', w), galleryPillars: percent(p, 'galleryPillars', w), daisPillars: percent(p, 'daisPillars', w), lavaPillars: percent(p, 'lavaPillars', w), pitPillars: percent(p, 'pitPillars', w) };
+}
+
+function parseEdges(e: Record<string, unknown>, w: string): DelverEdgesTuning {
+  const dry = whole(e, 'dry', w, 4);
+  if (dry > 6) fail(`${w}.dry`, 'a whole number from 4 to 6', e.dry);
+  const wide = e.wide;
+  if (!Array.isArray(wide) || wide.length === 0 || !wide.every((v, k) => Number.isInteger(v) && v % 2 === 0 && v >= 2 && (k === 0 || v > wide[k - 1])))
+    fail(`${w}.wide`, 'a list of even whole metres, ascending, from 2', wide);
+  const depth = e.lavaDepth;
+  if (typeof depth !== 'number' || !Number.isInteger(depth * 2) || depth < 1.5 || depth > 4) fail(`${w}.lavaDepth`, 'whole half metres from 1.5 to 4', depth);
+  return { dry, wide: wide as number[], lavaDepth: depth as number, deepSplit: tierPercents(e, 'deepSplit', w) };
+}
+
+/** The skeleton (docs/plans/delver-variety.md, part 3): a side room holds a Treasure Hall's pedestals and the judge's margin, and a wide Passage's edges stay on half metres. */
+function parseSkeleton(s: Record<string, unknown>, w: string, halfSize: readonly [number, number], passage: number): DelverSkeletonTuning {
+  const g = record(s.growth, `${w}.growth`);
+  const growth = { warren: whole(g, 'warren', `${w}.growth`, 0), spine: whole(g, 'spine', `${w}.growth`, 0), hub: whole(g, 'hub', `${w}.growth`, 0) };
+  if (growth.warren + growth.spine + growth.hub === 0) fail(`${w}.growth`, 'at least one weight above 0', g);
+  const r = record(s.sideRooms, `${w}.sideRooms`);
+  const half = r.half;
+  if (!Array.isArray(half) || half.length !== 2 || !half.every((v) => Number.isInteger(v)) || half[0] < 5 || half[1] < half[0] || half[1] > halfSize[1])
+    fail(`${w}.sideRooms.half`, `[min, max] whole metres, 5 <= min <= max <= halfSize[1] (${halfSize[1]})`, half);
+  const widths = s.widths;
+  if (!Array.isArray(widths) || widths.length === 0 || !widths.every((v, k) => Number.isInteger(v) && v % 2 === 1 && v > (k === 0 ? passage : widths[k - 1])))
+    fail(`${w}.widths`, `a list of odd whole metres, ascending, each over passage (${passage})`, widths);
+  return {
+    growth,
+    suitePercent: percent(s, 'suitePercent', w),
+    sideRooms: { percent: percent(r, 'percent', `${w}.sideRooms`), half: half as [number, number] },
+    widths: widths as number[],
+    archPercent: percent(s, 'archPercent', w),
+    widePercent: percent(s, 'widePercent', w),
+  };
 }
 
 /** Great halls: larger than any Hall, yet small enough to keep `minPassage` from the cells beyond. */
@@ -1091,7 +1393,42 @@ function parseGreat(f: Record<string, unknown>, w: string, lattice: { readonly h
   // A great hall's long half may move one metre up to dodge an even-metre Wall and must keep `minPassage` from the cells beyond it (plan.ts).
   const greatMax = minGap / 2 + Math.min(Math.floor((minGap - minPassage) / 2), halfSize[1]);
   if (greatHalf[1] + 1 > greatMax) fail(`${gw}.half[1]`, `at most min(gaps) / 2 + min(floor((min(gaps) - minPassage) / 2), halfSize[1]) - 1 (${greatMax - 1}), so a great hall can always take its size and dodge an even-metre Wall`, greatHalf[1]);
-  return { count: greatCount, half: greatHalf };
+  let vast: DelverGreatTuning['vast'];
+  if (gt.vast !== undefined) {
+    const v = record(gt.vast, `${gw}.vast`);
+    const half = range(v, 'half', `${gw}.vast`, 0);
+    if (half[0] <= halfSize[1]) fail(`${gw}.vast.half[0]`, `above halfSize[1] (${halfSize[1]}), so a vast hall is larger than any Hall`, half[0]);
+    if (half[1] + 1 > greatMax) fail(`${gw}.vast.half[1]`, `at most ${greatMax - 1}, as great.half[1]`, half[1]);
+    const posts = v.posts === undefined ? undefined : array(v.posts, `${gw}.vast.posts`).map((n, i) => {
+      if (typeof n !== 'number' || !Number.isInteger(n) || n < 0 || n > 4) fail(`${gw}.vast.posts[${i}]`, 'a whole number, 0 to 4', n);
+      return n as number;
+    });
+    if (posts?.length === 0) fail(`${gw}.vast.posts`, 'one for a tier at least, or left out', posts);
+    vast = { percent: tierPercents(v, 'percent', `${gw}.vast`), half, ...(v.both !== undefined ? { both: tierPercents(v, 'both', `${gw}.vast`) } : {}), ...(posts ? { posts } : {}) };
+  }
+  let features: DelverGreatTuning['features'];
+  if (gt.features !== undefined) {
+    const fw = `${gw}.features`;
+    const v = record(gt.features, fw);
+    const wt = record(v.weights, `${fw}.weights`);
+    const weights = { split: whole(wt, 'split', `${fw}.weights`, 0), pit: whole(wt, 'pit', `${fw}.weights`, 0), gallery: whole(wt, 'gallery', `${fw}.weights`, 0) };
+    if (weights.split + weights.pit + weights.gallery === 0) fail(`${fw}.weights`, 'at least one above 0', wt);
+    features = { percent: percent(v, 'percent', fw), bossPercent: percent(v, 'bossPercent', fw), weights };
+  }
+  return { count: greatCount, half: greatHalf, ...(vast ? { vast } : {}), ...(features ? { features } : {}) };
+}
+
+/** `floor.themes`: one per tier, each a theme a Floor can be built in, and with rooms of its own when the Tuning counts any. */
+function parseThemes(f: Record<string, unknown>, w: string, drawnRooms: readonly DrawnRoom[], rooms: readonly number[] | undefined): { themes?: readonly ThemeName[] } {
+  if (f.themes === undefined) return {};
+  const at = `${w}.themes`;
+  const themes = array(f.themes, at).map((v, i): ThemeName => {
+    if (!(THEMES as readonly unknown[]).includes(v) || !FLOOR_THEMES[v as ThemeName]) fail(`${at}[${i}]`, `one of ${Object.keys(FLOOR_THEMES).join(', ')}`, v);
+    if (rooms?.some((n) => n > 0) && drawnRooms.length > 0 && !drawnRooms.some((r) => r.theme === v)) fail(`${at}[${i}]`, 'a theme with a drawn room of its own', v);
+    return v as ThemeName;
+  });
+  if (themes.length === 0) fail(at, 'a theme at least, or left out', f.themes);
+  return { themes };
 }
 
 /**
@@ -1105,7 +1442,7 @@ export function parseDelver(raw: unknown, fieldSize: number, battle: Pick<Battle
   const { tiers, flowCell } = run;
   const senses = parseSenses(root);
   const fill = parseFill(root, tiers, battle);
-  const { troops, prefabsPerFloor, rarityMix, skillTints, warbands } = parseRoster(root, tiers, battle, names);
+  const { troops, prefabsPerFloor, rarityMix, warbands } = parseRoster(root, tiers, battle, names);
   const f = record(root.floor, 'delver.floor');
   const w = 'delver.floor';
   const lattice = parseLattice(f, w, fieldSize, flowCell);
@@ -1125,11 +1462,18 @@ export function parseDelver(raw: unknown, fieldSize: number, battle: Pick<Battle
   const { setPieces, drawnRooms } = parseSetPieces(f, w, halfSize, passage, levels.max);
   const prisoners = { percent: tierPercents(record(f.prisoners, `${w}.prisoners`), 'percent', `${w}.prisoners`) };
   const turnPercent = percent(f, 'turnPercent', w);
+  const angled = f.angledPercent === undefined ? {} : { angledPercent: tierPercents(f, 'angledPercent', w) };
+  const skeleton = f.skeleton === undefined ? {} : { skeleton: parseSkeleton(record(f.skeleton, `${w}.skeleton`), `${w}.skeleton`, halfSize, passage) };
   const great = parseGreat(f, w, lattice);
+  const heights = f.heights === undefined ? {} : { heights: parseHeights(record(f.heights, `${w}.heights`), `${w}.heights`) };
+  const posts = f.posts === undefined ? {} : { posts: parsePosts(record(f.posts, `${w}.posts`), `${w}.posts`) };
+  const pairs = f.pairs === undefined ? {} : { pairs: parsePairs(record(f.pairs, `${w}.pairs`), `${w}.pairs`) };
+  const edges = f.edges === undefined ? {} : { edges: parseEdges(record(f.edges, `${w}.edges`), `${w}.edges`) };
   const sh = record(f.shapes, `${w}.shapes`);
-  const shapes = { percent: percent(sh, 'percent', `${w}.shapes`), weights: weights(sh.weights, `${w}.shapes.weights`, ['L', 'T', 'cross', 'ring'] as const) };
-  const pl = record(f.pillars, `${w}.pillars`);
-  const pillars = parsePillars(pl, `${w}.pillars`);
+  const shapes = parseShapes(sh, `${w}.shapes`);
+  const pillars = parsePillars(record(f.pillars, `${w}.pillars`), `${w}.pillars`);
+  const themed = parseThemes(f, w, drawnRooms, setPieces.rooms);
+  checkFielded(troops, warbands, themed.themes, tiers);
 
   return {
     ...run,
@@ -1141,9 +1485,9 @@ export function parseDelver(raw: unknown, fieldSize: number, battle: Pick<Battle
     troops,
     prefabsPerFloor,
     ...(rarityMix ? { rarityMix } : {}),
-    skillTints,
     traitor: parseTraitor(root.traitor),
     wander: parseWander(root.wander),
-    floor: { cols, rows, rooms, gaps, halfSize, minPassage, passage, ...route, levels, galleries, features, turnPercent, great, shapes, pillars, lava, setPieces, prisoners, drawnRooms },
+    ...(root.doors === undefined ? {} : { doors: parseDoors(root.doors)! }),
+    floor: { cols, rows, rooms, gaps, halfSize, minPassage, passage, ...route, levels, galleries, features, turnPercent, ...angled, ...skeleton, ...heights, ...pairs, ...edges, ...posts, great, shapes, pillars, lava, setPieces, prisoners, drawnRooms, ...themed },
   };
 }

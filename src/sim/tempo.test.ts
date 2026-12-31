@@ -3,7 +3,7 @@
  * stretched by its own multiplier, the Pose Keys left as authored (ADR 0016).
  */
 import { describe, expect, it } from 'vitest';
-import { loadTuningData, UNIT_TEMPO, withWeapon, type WeaponTempo } from '../tuning';
+import { loadTuningData, UNIT_TEMPO, weaponMotion, withWeapon, type WeaponTempo } from '../tuning';
 import { attackTimings } from './actions';
 import { attack, authoredSeconds, hashValue, motionPose, playedSeconds, runDuel, secondsToTicks, TICK_RATE, type Placement } from './index';
 import { DIRECTIONS } from './intent';
@@ -26,7 +26,7 @@ describe('The unit Tempo', () => {
     // whole number of Ticks over the 21-Tick authored Wind-up, so the held pose and the end of Release fall on a Tick.
     expect(tuning.weapons['Arming Sword']!.tempo).toEqual({ windUp: 19 / 21, release: 1, recovery: 0.9 });
     expect(tuning.weapons.Halberd!.tempo).toEqual({ windUp: 23 / 21, release: 1, recovery: 1.1 });
-    expect(tuning.weapons['Sledge Hammer']!.tempo).toEqual({ windUp: 25 / 21, release: 1, recovery: 1.2 });
+    expect(tuning.weapons['Sledge Hammer']!.tempo).toEqual({ windUp: 23 / 21, release: 1, recovery: 1.2 });
   });
 
   it('leaves every time unchanged, bit for bit', () => {
@@ -40,7 +40,7 @@ describe('The unit Tempo', () => {
   it('gives every Attack the Tick counts of its authored markers', () => {
     for (const weapon of Object.keys(tuning.weapons).filter((w) => hashValue(tuning.weapons[w]!.tempo) === hashValue(UNIT_TEMPO))) {
       for (const d of DIRECTIONS) {
-        const m = tuning.motions[d]!;
+        const m = weaponMotion(tuning, weapon, d)!;
         expect(attackTimings(tuning, weapon, d)).toEqual({
           windUpEnd: secondsToTicks(m.markers.windUpEnd!),
           releaseEnd: secondsToTicks(m.markers.releaseEnd!),

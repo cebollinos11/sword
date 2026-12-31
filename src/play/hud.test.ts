@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { loadTuningData, type TuningData } from '../tuning';
 import { floorOf } from '../sim/delver';
-import { commonItem, createMatch, IDLE_INTENT, MAX_TEAM_SIZE, secondsToTicks, stepMatch, type MatchState } from '../sim';
+import { gradeOneItem, createMatch, IDLE_INTENT, MAX_TEAM_SIZE, secondsToTicks, stepMatch, type MatchState } from '../sim';
 import { beltItems, buildXpLine, canSpendXp, delverScore, floorFade, hpText, hudBarFighters, hudTeam, killDots, poiseBroke, poiseGauge, runResultLine, runTime, stairsHint, statsText, throwableLook, throwablePipClass, xpBalance } from './hud';
-import { flatFloors } from '../sim/delver/flat.testdata';
+import { disarmedLine } from './disarmedLine';
+import { flatFloors, noStairsGuard } from '../sim/delver/flat.testdata';
 
 describe('the Run’s HUD text', () => {
   it('gives the Run time as m:ss', () => {
@@ -14,7 +15,7 @@ describe('the Run’s HUD text', () => {
 });
 
 describe('the fade between a Delver Run’s Floors', () => {
-  const base = flatFloors(loadTuningData());
+  const base = noStairsGuard(flatFloors(loadTuningData()));
   const tuning: TuningData = { ...base, delver: { ...base.delver, tiers: 1, floorsPerTier: 3 } };
   const idle = (m: MatchState) => m.duel.fighters.map(() => IDLE_INTENT);
   const start = () => createMatch(tuning, { format: 'Gauntlet', arena: 'gen:greybox:4242', bestOf: 1, seed: 7, teams: [0, ...Array<number>(MAX_TEAM_SIZE).fill(1)] });
@@ -29,7 +30,8 @@ describe('the fade between a Delver Run’s Floors', () => {
     let m = start();
     expect(floorFade(m, tuning)).toBe(0);
     expect(floorFade(stepMatch(m, idle(m), tuning), tuning)).toBe(0);
-    while (m.delver!.phase === 'Exploring') m = stepMatch(onStairs(m), idle(m), tuning);
+    for (let k = 0; k < secondsToTicks(20) && m.delver!.phase === 'Exploring'; k++) m = stepMatch(onStairs(m), idle(m), tuning);
+    expect(m.delver!.phase).toBe('Descending');
     const fade = secondsToTicks(tuning.dungeon.fadeSeconds);
     expect(floorFade(m, tuning)).toBeCloseTo(1 / fade);
     let last = 0;
@@ -130,7 +132,7 @@ describe('the HUD\'s XP (docs/plans/delver-xp.md, Stage 3)', { timeout: 60_000 }
     const m = at(500, 0, { Strength: 2 });
     expect(xpBalance(m, t, 0)).toBe(240);
     expect(xpBalance(m, t, 1)).toBe(500);
-    // An AI ally has no inventory: no XP of its own.
+    // An AI ally: no XP of its own, though it holds an inventory.
     expect(xpBalance(m, t, 2)).toBeUndefined();
     expect(delverScore(t.delver, 1, 3, xpBalance(m, t, 0))).toMatch(/· 240 XP$/);
   });
@@ -162,7 +164,7 @@ describe('the HUD\'s XP (docs/plans/delver-xp.md, Stage 3)', { timeout: 60_000 }
 });
 
 describe('the Stairs hint', () => {
-  const base = flatFloors(loadTuningData());
+  const base = noStairsGuard(flatFloors(loadTuningData()));
   // No Warbands, no Boss: only the party keeps the Stairs.
   const tuning: TuningData = { ...base, delver: { ...base.delver, tiers: 1, floorsPerTier: 3, postFill: 0, patrolFill: 0 } };
   const m = createMatch(tuning, { format: 'Gauntlet', arena: 'gen:greybox:4242', bestOf: 1, seed: 7, teams: [0, 0, 0, ...Array<number>(MAX_TEAM_SIZE).fill(1)], humans: 1, players: [0] });
@@ -210,7 +212,7 @@ describe('the Throwable pips under the HP bar (docs/plans/throwables.md, Stage 2
     expect(throwablePipClass('fuma')).toBe('hud-dagger fuma');
   });
 
-  it("show a kill dot per kill that gives one back in a Delve: 2 and 6 (none at 1, the Throwing Daggers'); none outside a Delve or for an unknown kind", () => {
+  it("show a kill dot per kill that gives one back in a Delve: 2 and 6 (none at 1, the Throwing Knives'); none outside a Delve or for an unknown kind", () => {
     expect([undefined, 'Throwing Spear', 'Fuma Shuriken'].map((k) => killDots(tuning, k, true))).toEqual([0, 2, 6]);
     expect([undefined, 'Throwing Spear', 'Fuma Shuriken'].map((k) => killDots(tuning, k, false))).toEqual([0, 0, 0]);
     expect(killDots(tuning, 'Boomerang', true)).toBe(0);
@@ -243,7 +245,7 @@ describe('the Poise pips under the HP bar (docs/plans/poise.md)', () => {
 });
 
 describe("a Delver traitor's HP bar (docs/plans/delver.md, Stage 8a)", { timeout: 60_000 }, () => {
-  const base = flatFloors(loadTuningData());
+  const base = noStairsGuard(flatFloors(loadTuningData()));
   const tuning: TuningData = { ...base, delver: { ...base.delver, tiers: 1, floorsPerTier: 2, tierRooms: [7], traitor: { ...base.delver.traitor, respawnSeconds: 1, lockSeconds: 0.5 } } };
   const start = createMatch(tuning, { format: 'Gauntlet', bestOf: 1, seed: 7, arena: 'gen:greybox:4242', teams: [0, 0], humans: 2, players: [0, 1], traitors: [{}] });
 
@@ -273,7 +275,7 @@ describe('the HUD’s belt bar', () => {
   const tuning = loadTuningData();
   const run = (belt: (string | null)[]): MatchState => {
     const m = createMatch(tuning, { format: 'Gauntlet', arena: 'gen:greybox:4242', bestOf: 1, seed: 7, teams: [0, ...Array<number>(MAX_TEAM_SIZE).fill(1)] });
-    const fighters = m.duel.fighters.map((f, i) => (i === 0 ? { ...f, inventory: { ...f.inventory!, belt: belt.map((n) => (n ? commonItem(n) : null)) } } : f));
+    const fighters = m.duel.fighters.map((f, i) => (i === 0 ? { ...f, inventory: { ...f.inventory!, belt: belt.map((n) => (n ? gradeOneItem(n) : null)) } } : f));
     return { ...m, duel: { ...m.duel, fighters } };
   };
 
@@ -286,8 +288,29 @@ describe('the HUD’s belt bar', () => {
     expect(items[0]!.icon).toContain('<svg');
   });
 
+  it('gives the HP left of a part-drunk potion only', () => {
+    const r = run(['Health Potion', 'Health Potion']);
+    const part: MatchState = { ...r, duel: { ...r.duel, fighters: r.duel.fighters.map((f, i) => (i === 0 ? { ...f, inventory: { ...f.inventory!, belt: [{ name: 'Health Potion', grade: 1, hp: 10 }, f.inventory!.belt[1]!] } } : f)) } };
+    expect(beltItems(part, tuning, 0).map((b) => b.hp)).toEqual([10, undefined]);
+  });
+
   it('is empty with nothing on the belt, and for a Fighter with no inventory', () => {
     expect(beltItems(run([]), tuning, 0)).toEqual([]);
     expect(beltItems(run(['Map']), tuning, 1)).toEqual([]);
+  });
+});
+
+describe('the Disarmed line (docs/plans/disarm.md)', () => {
+  const tuning = loadTuningData();
+  const m = createMatch(tuning, { bestOf: 1, seed: 1, arena: 'circle', teams: [0, 1] });
+  const lost = { from: { x: 0, y: 1, z: 0 }, at: { x: 0, y: 0, z: 3 }, tick: 0 };
+  const having = (extra: object): MatchState => ({ ...m, duel: { ...m.duel, fighters: m.duel.fighters.map((f, i) => (i === 0 ? { ...f, ...extra } : f)) } });
+
+  it('tells the local Player alone, while its Weapon is lost and it stands', () => {
+    expect(disarmedLine(m, 0)).toBeNull();
+    expect(disarmedLine(having({ lost }), 0)).toBe('Disarmed! Get your weapon');
+    expect(disarmedLine(having({ lost }), 1)).toBeNull();
+    expect(disarmedLine(having({ lost, hp: 0 }), 0)).toBeNull();
+    expect(disarmedLine({ ...having({ lost }), status: { status: 'Over', winner: 1 } as MatchState['status'] }, 0)).toBeNull();
   });
 });

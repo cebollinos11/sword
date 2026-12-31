@@ -4,11 +4,13 @@
  */
 import { describe, expect, it } from 'vitest';
 import { loadTuningData, weaponByName, withWeapon, type ArenaGeometry, type TuningData, type WallSegment } from '../tuning';
+import { swordWhirls } from './whirlwindWeapons.testdata';
 import { createInitialState, hashState, IDLE_INTENT, step, whirlwindTimings, type BlockEvent, type FighterState, type HitEvent, type Intent, type SimEvent, type SimState } from './index';
 import { hitDamage, resolveContacts, type BladeContact } from './combat';
 import { startBlockImpact } from './actions';
+import { wholeSpecials } from './wholeSpecials.testdata';
 
-const base = loadTuningData();
+const base = swordWhirls(wholeSpecials(loadTuningData()), 'Longsword', 'Sledge Hammer', 'Halberd');
 const t = whirlwindTimings(base);
 const corner = (x: number, z: number) => ({ x, y: 0, z });
 const point3 = (x: number, y: number, z: number) => ({ x, y, z });
@@ -53,7 +55,7 @@ function spin(others: Who[], opts: { tuning?: TuningData; crouch?: boolean; weap
     const theirs = others.map((o) => intent(typeof o.intent === 'function' ? o.intent(at) : (o.intent ?? {})));
     s = step(s, [intent({ direction: 'Right', crouch, ...a }), ...theirs], tuning);
   };
-  for (let i = 0; i < t.armTicks + 1 + (crouch ? 20 : 0); i++) go({ whirlwind: true }, -1);
+  for (let i = 0; i < t.armTicks + 1 + (crouch ? 20 : 0); i++) go({ special: true }, -1);
   go({}, -1);
   expect(s.fighters[0]!.action).toMatchObject({ kind: 'Whirlwind', phase: 'Spin' });
   if (opts.setup) s = opts.setup(s);
@@ -126,7 +128,10 @@ describe('Whirlwind contacts: Hits', () => {
     expect(after.action.kind).toBe('Knockdown');
     // Restarting would set its Knockdown clock back to the start; it only goes on.
     expect(after.motion.name).toBe(before.motion.name);
-    expect(after.motion.tick).toBeGreaterThan(before.motion.tick);
+    // (Or holds, frozen by the Hit-stop of the Wall that has just slammed it: once, whatever the later turns do.)
+    expect(before.motion.tick).toBeGreaterThan(0);
+    expect(after.motion.tick).toBeGreaterThanOrEqual(before.motion.tick);
+    expect(r.events.filter((e) => e.type === 'WallSlam')).toHaveLength(1);
     expect(after.slide).toBeDefined();
     expect(second!.fighters[1]!.hp).toBeLessThan(first!.fighters[1]!.hp);
   });

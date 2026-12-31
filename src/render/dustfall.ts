@@ -151,6 +151,11 @@ export class Dustfall extends THREE.Points<THREE.BufferGeometry, THREE.ShaderMat
    */
   lights: readonly THREE.PointLight[] = [];
 
+  /** Its motes' colour: a theme may have its own (`themeLook.ts`). */
+  tint(colour: number): void {
+    this.material.uniforms.uColor!.value.set(colour);
+  }
+
   constructor(look: DustLook) {
     const [bx, by, bz] = look.box;
     const embers = look.embers * DUST_LIGHTS;

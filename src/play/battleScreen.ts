@@ -1,8 +1,9 @@
 /**
  * Playing a Battle in the game (docs/plans/big-battle.md, Stage 5): what the game loop draws and announces while a Battle
  * from the Skirmish Lobby is on. The loop still owns the clock, the Local Controller and the menus; this owns the Crowd's
- * impostors (`CrowdView`, from an atlas baked when the Battle starts), the Promotion swaps (`BubbleSwap`), the camera, the
- * Battle's HUD and minimap, the banners and the results screen.
+ * impostors (`CrowdView`, from an atlas baked when the Battle starts), the Promotion swaps (`BubbleSwap`), the camera, the choice of
+ * Troop, the banners and the results. The HUD (its armies, minimap and results screen), the camera's own moves and the overlays are those of every Match
+ * (`Hud`, `FollowCamera`, `drawOverlays`).
  *
  * The camera follows the Player's slot: their own Fighter, then each Soldier they take over (it turns to face the way that
  * Soldier faces). While they lie fallen it first orbits where they fell (turned with the mouse), the screen dimmed to grey and
@@ -17,25 +18,24 @@
  */
 import * as THREE from 'three';
 import { battlefieldHeight, battlefieldOf, groundHeight, soldierBody, takeoverTarget, type Heightfield, type MatchState, type SimState, type Vec3 } from '../sim';
-import type { SoundCue } from '../audio';
-import type { Ping } from '../net';
-import { PlayerTags } from './playerTags';
 import type { TuningData } from '../tuning';
-import type { LocalController } from '../controllers';
 import { blobTexture } from '../render/blobShadow';
 import { BubbleSwap } from '../render/bubbleSwap';
 import { CrowdView } from '../render/crowdView';
 import { ObjectiveMarks } from '../render/objectiveMarks';
 import { bakeImpostorAtlases, portraitImage, type ImpostorAtlases } from '../render/impostorAtlas';
 import type { Body } from '../render/bodyModel';
-import type { Renderer } from '../render/renderer';
-import { firstPersonBlocked, type FirstPersonView } from '../render/firstPerson';
-import { cameraForHeight, placeOrbitCamera, placeThirdPersonCamera } from '../render/thirdPersonCamera';
 import { soldierAt } from '../render/impostor';
+import { playerMarkers } from '../render/minimap';
 import { deathTint, flightCamera, flybyCamera, FLIGHT_SECONDS, TakeoverMark } from '../render/takeoverView';
-import { LoadingBar, nextPaint, WARM_UP_DETAIL } from './loadingBar';
+import { type LoadingBar, nextPaint, WARM_UP_DETAIL } from './loadingBar';
 import { battleFocus } from './battleSpectator';
-import { BattleHud, battleResult, battleResultLine, playerRecord, playerStatus, takeoverCountdown, troopCards, troopKey, ARMY_NAMES, type BattleResult } from './battleHud';
+import type { MatchDriver } from './driver';
+import { FollowCamera, type CameraFrame } from './followCamera';
+import { lerpPosition } from './framing';
+import { drawOverlays, type Shell } from './screen';
+import { TroopChoice } from './troopChoice';
+import { battleResult, battleResultLine, battleResultRows, playerRecord, playerStatus, takeoverCountdown, troopCards, troopKey, ARMY_NAMES, type BattleResult } from './battleHud';
 
 /** The spectator camera, once the Player is out: this far back and up from the battle's middle. */
 const SPECTATOR = { orbitDistance: 34, orbitHeight: 22, lookHeight: 0 };
@@ -81,16 +81,18 @@ export class BattleScreen {
   /** The soldiers' baked impostors (GPU textures), freed with the screen. */
   private atlas: ImpostorAtlases | null = null;
   private readonly swap = new BubbleSwap();
-  private readonly hud: BattleHud;
+  /** The Troop choice while the Player lies fallen (`troopCards`), on a layer of the HUD's own look. */
+  private readonly troops = new TroopChoice('Come back as…');
+  private readonly layer = document.createElement('div');
+  /** A picture of a Troop's Soldier for its card (its impostor's), or undefined while there is none yet. */
+  private troopImage: (troop: number) => string | undefined = () => undefined;
   /** The Battlefield's heights: known once the first state is (online, the Match starts when the peers have met). */
   private hf: Heightfield | null = null;
-  private readonly tags: PlayerTags;
   /** The Objectives drawn on the field: made with the Battlefield, once the first state is known. */
   private marks: ObjectiveMarks | null = null;
   private fades = new Float32Array(0);
   private readonly focus = { x: 0, z: 0 };
   private disposed = false;
-  private loading: LoadingBar | null = null;
   /** What has been announced: the Rout, the fall, the takeovers so far, being out, the result. */
   private routSeen = false;
   private fellSeen = false;
@@ -102,6 +104,7 @@ export class BattleScreen {
   private readonly mark = new TakeoverMark();
   /** The camera's flight to a taken-over Soldier: where it set off from and how long it has flown; null when not flying. */
   private flight: { from: THREE.Vector3; fromQuat: THREE.Quaternion; elapsed: number } | null = null;
+  private readonly camera: FollowCamera;
   /** The takeovers the camera has flown to. */
   private flownTo = 0;
   /** The flyby to the Soldier a fallen Player will take over: where the camera set off from; null when not flying by. */
@@ -114,35 +117,32 @@ export class BattleScreen {
   private shown: { duel: SimState; me: number } | null = null;
   private readonly onKey = (e: KeyboardEvent) => {
     if (e.repeat) return;
-    if (e.code === 'KeyN') this.hud.toggleMap();
     const troop = troopKey(e.code, this.tuning.battle.troops.length);
     // A number key while the Player lies fallen and may still choose: the Troop it comes back as.
-    if (troop !== undefined && this.shown && troopCards(this.shown.duel, this.shown.me, this.tuning.battle)) this.local.askTroop(troop);
+    if (troop !== undefined && this.shown && troopCards(this.shown.duel, this.shown.me, this.tuning.battle)) this.shell.local.askTroop(troop);
   };
 
   constructor(
-    container: HTMLElement,
-    private readonly renderer: Renderer,
+    private readonly shell: Shell,
+    /** The Battle's Tuning Data (the Lobby's settings folded in). */
     private readonly tuning: TuningData,
-    private readonly local: LocalController,
+    private readonly driver: MatchDriver,
     /** The Body each Player slot chose, by Fighter slot (`battleBodies`'s `chosen`). */
     private readonly chosen: readonly (string | undefined)[],
     /** Each Player's name by Fighter slot (for the tags). */
     names: readonly (string | undefined)[],
-    /** The loading bar already up while the Battle was built (else one is made here). */
-    existing?: LoadingBar,
-    /** Plays a sound from the view (the takeover's rush of air). */
-    private readonly onCue: (cue: SoundCue) => void = () => {},
-    /** The Player's first-person view, if the game has one (P toggles it). */
-    private readonly firstPerson: FirstPersonView | null = null,
+    /** The loading bar already up while the Battle was built. */
+    private readonly loading: LoadingBar,
   ) {
+    const { renderer, partyTags } = shell;
     renderer.scene.add(this.mark.root);
-    this.hud = new BattleHud(container, tuning.battle);
-    this.hud.onTroop = (troop) => this.local.askTroop(troop);
-    this.tags = new PlayerTags(container, tuning.battle.soldier.colours, names);
+    this.camera = new FollowCamera(shell);
+    this.layer.className = 'hud';
+    this.layer.append(this.troops.root);
+    shell.container.append(this.layer);
+    this.troops.onPick = (troop) => shell.local.askTroop(troop);
+    partyTags.setNames(names);
     addEventListener('keydown', this.onKey);
-    const loading = existing ?? new LoadingBar(container, 'Mustering the armies');
-    this.loading = loading;
     const progress = async (done: number, total: number) => {
       if (this.disposed) return;
       loading.set(total === 0 ? 1 : done / total, done < total ? `Drawing soldier ${done + 1} of ${total}…` : WARM_UP_DETAIL);
@@ -157,7 +157,7 @@ export class BattleScreen {
       this.atlas = atlas;
       // The Troop cards show each Troop's Soldier as its impostor is drawn, in the Player's army's colour.
       const pictures = new Map<string, string>();
-      this.hud.troopImage = (troop) => {
+      this.troopImage = (troop) => {
         const team = this.shown ? (this.shown.duel.fighters[this.shown.me]?.team ?? 0) : 0;
         const key = `${team}|${troop}`;
         let made = pictures.get(key);
@@ -183,7 +183,7 @@ export class BattleScreen {
     // Turned the way its Fighter faces to begin with: a Team 1 Player starts looking along -z.
     if (!this.started) {
       this.started = true;
-      this.local.setYaw(duel.fighters[me]!.facing);
+      this.shell.local.setYaw(duel.fighters[me]!.facing);
     }
     const myTeam = match.config.teams[me] ?? 0;
     const record = playerRecord(duel, me);
@@ -191,22 +191,22 @@ export class BattleScreen {
       this.takenSeen = record.taken;
       this.fellSeen = false;
       const f = duel.fighters[me];
-      if (f) this.local.setYaw(f.facing);
-      this.hud.announce('You fight on as a soldier', 2);
-      this.hud.refill();
+      if (f) this.shell.local.setYaw(f.facing);
+      this.shell.hud.announce('You fight on as a soldier', 2);
+      this.shell.hud.refill();
     }
     const status = playerStatus(duel, me);
     if (status === 'Fallen' && !this.fellSeen) {
       this.fellSeen = true;
-      this.hud.announce('You fell', 1.5);
+      this.shell.hud.announce('You fell', 1.5);
     }
     if (status === 'Out' && !this.outSeen) {
       this.outSeen = true;
-      this.hud.announce('You are out: your army has no soldiers left', 3);
+      this.shell.hud.announce('You are out: your army has no soldiers left', 3);
     }
     if (crowd.rout && !this.routSeen) {
       this.routSeen = true;
-      this.hud.announce(crowd.rout.team === myTeam ? 'Your army breaks and flees!' : `The ${ARMY_NAMES[crowd.rout.team]} army breaks and flees!`, this.tuning.battle.rout.seconds);
+      this.shell.hud.announce(crowd.rout.team === myTeam ? 'Your army breaks and flees!' : `The ${ARMY_NAMES[crowd.rout.team]} army breaks and flees!`, this.tuning.battle.rout.seconds);
     }
     if (!this.result) {
       this.result = battleResult(match, me);
@@ -217,7 +217,7 @@ export class BattleScreen {
 
   /** The results screen, saying what follows; and the line for the Lobby. */
   showResults(r: BattleResult, note: string): string {
-    this.hud.showResults(r, note);
+    this.shell.hud.showResults({ victory: r.victory, rows: battleResultRows(r) }, note);
     return battleResultLine(r);
   }
 
@@ -228,16 +228,17 @@ export class BattleScreen {
   private warmUp(arena: string): void {
     if (this.warming) return;
     this.warming = true;
-    void this.renderer.warmUp(arena).then(() => {
+    void this.shell.renderer.warmUp(arena).then(() => {
       if (this.disposed) return;
-      this.loading?.finish();
+      this.loading.finish();
       this.ready = true;
-      this.hud.announce(`Battle · ${this.tuning.battle.armySize} v ${this.tuning.battle.armySize}`, 2.5);
+      this.shell.hud.announce(`Battle · ${this.tuning.battle.armySize} v ${this.tuning.battle.armySize}`, 2.5);
     });
   }
 
   /** Draw the frame between Ticks `prev` and `curr` (`alpha` of the way), `seconds` of wall time after the last. */
-  draw(prev: MatchState, curr: MatchState, me: number, alpha: number, seconds: number, ping: Ping | null = null): void {
+  draw(prev: MatchState, curr: MatchState, me: number, alpha: number, seconds: number): void {
+    const { renderer, hud, audio, partyTags } = this.shell;
     const duel = curr.duel;
     const crowd = duel.crowd;
     if (!crowd || !this.crowdView || !duel.fighters[me]) return;
@@ -245,7 +246,7 @@ export class BattleScreen {
       const field = battlefieldOf(this.tuning.battle, curr.arena)!;
       this.hf = field.heights;
       this.marks = new ObjectiveMarks(field.objectives, field.heights, this.tuning.battle.soldier.colours);
-      this.renderer.scene.add(this.marks.root);
+      renderer.scene.add(this.marks.root);
     }
     this.marks.update(crowd.objectives);
     if (!this.ready) return this.warmUp(curr.arena);
@@ -258,33 +259,32 @@ export class BattleScreen {
     for (const soldier of taken) this.swap.forget(soldier);
     for (const s of this.swap.update(duel, seconds)) {
       if (taken.has(s.soldier)) continue;
-      this.renderer.impacts.dust({ kind: 'Swap', point: { x: s.at.x, y: battlefieldHeight(hf, s.at.x, s.at.z), z: s.at.z }, strength: 1 });
+      renderer.impacts.dust({ kind: 'Swap', point: { x: s.at.x, y: battlefieldHeight(hf, s.at.x, s.at.z), z: s.at.z }, strength: 1 });
     }
     const bodies = battleBodies(duel, me, this.chosen, this.tuning.battle.soldier.body, (s) => soldierBody(this.tuning.battle, crowd, s));
-    this.renderer.setPlayer(me, bodies.player as Body);
-    this.renderer.setChosenBodies(bodies.others);
+    renderer.setPlayer(me, bodies.player as Body);
+    renderer.setChosenBodies(bodies.others);
     // Every Player's slot, and where a Player's fallen Fighter lies, is drawn whole: only a Promotion's slot fades.
     const whole = new Set([...crowd.players.keys(), ...crowd.players.map((r) => r.corpse)]);
-    this.renderer.setFades((k) => (whole.has(k) ? 1 : this.swap.modelFade(k)));
+    renderer.setFades((k) => (whole.has(k) ? 1 : this.swap.modelFade(k)));
 
-    const camera = this.renderer.camera;
+    const camera = renderer.camera;
+    const frame: CameraFrame = { before, duel, me, alpha, seconds };
     const f = duel.fighters[me]!;
-    const g = before.fighters[me] ?? f;
-    const l = (a: number, b: number) => a + (b - a) * alpha;
-    const at = { x: l(g.position.x, f.position.x), y: l(g.y, f.y), z: l(g.position.z, f.position.z) };
+    const at = lerpPosition(before, duel, me, alpha);
     const status = playerStatus(duel, me);
     this.time += seconds;
     // Fallen: a countdown; once the Soldier the Player will take over is chosen, it is marked where it stands.
     const countdown = takeoverCountdown(duel, me, this.tuning.battle, alpha);
     const flying = countdown?.phase === 'Fly';
     const target = flying ? this.takeoverAt(duel, before, me, alpha, hf) : null;
-    if (countdown) this.hud.announce(flying ? 'Joining a soldier near your spawn…' : `You fell · back in the fight in ${Math.ceil(countdown.seconds)}`, 0.3);
+    if (countdown) hud.announce(flying ? 'Joining a soldier near your spawn…' : `You fell · back in the fight in ${Math.ceil(countdown.seconds)}`, 0.3);
     if (target && countdown) this.mark.show(target, this.tuning.battle.soldier.colours[f.team] ?? 0xffffff, countdown.progress, this.time);
     else this.mark.hide();
     // The flyby sets off from wherever the camera is when the Soldier is chosen.
     if (target && countdown && !this.flyby) {
       this.flyby = { from: camera.position.clone(), fromQuat: camera.quaternion.clone() };
-      this.onCue({ sound: 'Takeover', seconds: (1 - countdown.progress) * (this.tuning.battle.takeover.seconds - this.tuning.battle.takeover.pickSeconds) });
+      audio.playCue({ sound: 'Takeover', seconds: (1 - countdown.progress) * (this.tuning.battle.takeover.seconds - this.tuning.battle.takeover.pickSeconds) });
     }
     if (!flying) this.flyby = null;
     // A new takeover: the camera flies from where it is now to behind the Soldier.
@@ -293,8 +293,11 @@ export class BattleScreen {
       this.flownTo = record.taken;
       this.flight = { from: camera.position.clone(), fromQuat: camera.quaternion.clone(), elapsed: 0 };
     }
+    this.camera.lens(seconds, status === 'Fighting' ? f : undefined, this.tuning);
+    // Fallen, the camera stays with the body until the flyby; out, for `camera.fallSeconds` before it watches from above.
+    const falling = this.camera.fall.update(seconds, curr.status.status === 'Over' ? null : f, camera, status === 'Out' ? this.tuning.camera.fallSeconds : Infinity);
     if (status === 'Fighting') {
-      placeThirdPersonCamera(camera, cameraForHeight(this.tuning.camera, f.size?.height ?? 1), at, this.local.yaw, this.local.pitch, this.renderer.collider);
+      this.camera.behind(frame);
       if (this.flight) {
         const to = camera.position.clone();
         const toQuat = camera.quaternion.clone();
@@ -303,11 +306,12 @@ export class BattleScreen {
       }
     } else if (status === 'Fallen' && target && countdown && this.flyby && curr.status.status !== 'Over') {
       // The flyby: from where the camera was, up over the field, to behind the Soldier's shoulder as the Player will see it.
-      placeThirdPersonCamera(camera, cameraForHeight(this.tuning.camera, f.size?.height ?? 1), target, target.yaw, 0, this.renderer.collider);
+      this.camera.behindAt(f, target, target.yaw, 0);
       const to = camera.position.clone();
       const toQuat = camera.quaternion.clone();
       flybyCamera(this.flyby.from, this.flyby.fromQuat, to, toQuat, new THREE.Vector3(target.x, target.y + FOCUS_HEIGHT, target.z), countdown.progress, camera);
-    } else if (status === 'Fallen' || curr.status.status === 'Over') placeOrbitCamera(camera, this.tuning.camera, at, this.local.yaw, this.renderer.collider);
+    } else if (falling) this.camera.body(frame);
+    else if (status === 'Fallen' || curr.status.status === 'Over') this.camera.orbit(at);
     else {
       // Out: watch the battle from above, the aim easing toward its middle, turned with the mouse.
       const aim = battleFocus(crowd, { x: 0, z: 0 }) ?? this.focus;
@@ -315,31 +319,32 @@ export class BattleScreen {
       this.focus.x += (aim.x - this.focus.x) * k;
       this.focus.z += (aim.z - this.focus.z) * k;
       const y = battlefieldHeight(hf, this.focus.x, this.focus.z);
-      placeOrbitCamera(camera, { ...this.tuning.camera, ...SPECTATOR }, { x: this.focus.x, y, z: this.focus.z }, this.local.yaw, this.renderer.collider);
+      this.camera.orbit({ x: this.focus.x, y, z: this.focus.z }, { ...this.tuning.camera, ...SPECTATOR });
+      this.camera.fall.settle(camera);
     }
-    // First person while the Player fights on its own feet; back out for a takeover's flight, a Whirlwind, a Knockdown, a fall.
-    const fp = this.firstPerson;
-    if (fp) {
-      const own = status === 'Fighting' && !this.flight;
-      fp.update(seconds, !own || firstPersonBlocked(f));
-      fp.apply(camera, own ? this.renderer.headOf(before, duel, me, alpha) : null, at, this.local.yaw, this.local.pitch, f.size?.height ?? 1);
-      this.renderer.setFirstPerson(own && fp.hidesBody ? me : -1);
-    }
+    // First person while the Player fights on its own feet; back out for a takeover's flight.
+    this.camera.finish(frame, status === 'Fighting' && !this.flight);
     if (status !== 'Out') [this.focus.x, this.focus.z] = [f.position.x, f.position.z];
     // Grey while down; clearing as the camera flies to the Soldier.
     if (flying && countdown) this.down = Math.min(this.down, 1 - countdown.progress);
     else if (status === 'Fallen') this.down = Math.min(1, this.down + GREY_RATE * seconds);
     else this.down = Math.max(0, this.down - seconds / FLIGHT_SECONDS);
     const tint = deathTint(this.down);
-    if (tint !== this.tint) this.renderer.canvas.style.filter = this.tint = tint;
+    if (tint !== this.tint) renderer.canvas.style.filter = this.tint = tint;
 
     if (this.fades.length !== crowd.x.length) this.fades = new Float32Array(crowd.x.length);
     const fades = this.swap.impostorFades(crowd, this.fades);
     for (const soldier of taken) fades[soldier] = 0;
     this.crowdView.update(crowd, duel.tick, alpha, hf, camera, fades);
-    this.renderer.render(before, duel, alpha);
-    this.hud.update(curr, me, ping);
-    this.tags.update(duel, before, me, alpha, (p) => this.renderer.toScreen(p));
+    renderer.render(before, duel, alpha);
+    // The Troop cards stay off its body while its fall is shown (the number keys choose all the same).
+    const cards = this.camera.fall.within(this.tuning.camera.fallSeconds) ? null : troopCards(duel, me, this.tuning.battle);
+    this.troops.draw(cards && cards.map((c) => (c.troop < 0 ? c : { ...c, image: this.troopImage(c.troop) })));
+    const project = (p: Vec3) => renderer.toScreen(p);
+    hud.update(curr, { localFighter: me, lineup: this.driver.lineup, ping: this.driver.ping ?? null, tuning: this.tuning, project });
+    partyTags.root.hidden = false;
+    partyTags.update(duel, before, me, alpha, project, playerMarkers(duel, me), (fighter) => this.driver.activityOf?.(fighter) ?? null);
+    drawOverlays(this.shell, curr, me, this.tuning, seconds);
   }
 
   /** Where the feet of the Soldier fallen Player `me` will take over are drawn (`takeoverTarget`), and the way it faces; null if there is none. */
@@ -359,24 +364,26 @@ export class BattleScreen {
     return { x, y: groundHeight(hf, crowd.surface[s]!, x, z), z, yaw: crowd.heading[s]! };
   }
 
-  /** The Battle is over or abandoned: take the impostors and the HUD away, and give the Renderer its defaults back. */
+  /** The Battle is over or abandoned: take the impostors and the Troop cards away, and give the Renderer its defaults back. */
   dispose(): void {
+    const { renderer } = this.shell;
     this.disposed = true;
-    this.renderer.scene.remove(this.mark.root);
+    renderer.scene.remove(this.mark.root);
     this.mark.dispose();
-    this.renderer.canvas.style.filter = '';
-    this.loading?.dispose();
+    renderer.canvas.style.filter = '';
+    renderer.shiftFov(0);
+    this.loading.dispose();
     removeEventListener('keydown', this.onKey);
     if (this.crowdView) {
-      this.renderer.scene.remove(this.crowdView.root);
+      renderer.scene.remove(this.crowdView.root);
       this.crowdView.dispose();
     }
     this.atlas?.dispose();
     this.atlas = null;
     this.marks?.dispose();
-    this.renderer.setFades(null);
-    this.renderer.setChosenBodies([]);
-    this.tags.dispose();
-    this.hud.dispose();
+    renderer.setFades(null);
+    renderer.setChosenBodies([]);
+    this.shell.partyTags.root.hidden = true;
+    this.layer.remove();
   }
 }

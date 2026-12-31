@@ -7,6 +7,7 @@ import {
   formatProblem,
   isBattle,
   join,
+  FORMAT_LABELS,
   lobbyFormats,
   leave,
   lobbyLineup,
@@ -182,7 +183,9 @@ describe('The Arena of each Match', () => {
 
 describe('A Battle in the Lobby', () => {
   it("is offered offline and online, beside the wire's Duels and Gauntlet", () => {
-    expect(lobbyFormats()).toEqual([...MATCH_FORMATS, 'Battle']);
+    expect(lobbyFormats()).toEqual(['Gauntlet', 'Duels', 'Battle']);
+    expect([...lobbyFormats()].sort()).toEqual([...MATCH_FORMATS, 'Battle'].sort());
+    expect(lobbyFormats().map((f) => FORMAT_LABELS[f])).toEqual(['Delver', 'Duels', 'Battle']);
     expect(MATCH_FORMATS).not.toContain('Battle');
   });
 
@@ -232,7 +235,7 @@ describe('A Battle in the Lobby', () => {
 
 describe("Lobby: an AI Seat's Delver Troop (docs/plans/enemy-behaviours.md, Stage 0)", () => {
   const at = { team: 1, index: 0 };
-  const troop = { prefab: 'Uruk', variant: 'Uruk (Beginner)', tier: 1 };
+  const troop = { prefab: 'Ork Smasher', variant: 'Ork Smasher (Skilled)', tier: 1 };
   const seat = { kind: 'AI' as const, difficulty: 'Skilled', weapon: other, style: 'Counter', troop };
 
   it('goes into the Duel Lineup with the Seat (which keeps its own settings for later), and a lobby message carries it', () => {
@@ -241,7 +244,7 @@ describe("Lobby: an AI Seat's Delver Troop (docs/plans/enemy-behaviours.md, Stag
     expect(() => checkLineup(tuning, lobbyLineup(s).lineup, 1)).not.toThrow();
     const m = { type: 'lobby', you: 0, ack: 0, state: s };
     expect(parseLobbyMessage(m)).toEqual(m);
-    for (const bad of [{ prefab: 'Uruk' }, { ...troop, tier: 'two' }, 'Uruk'])
+    for (const bad of [{ prefab: 'Ork Smasher' }, { ...troop, tier: 'two' }, 'Ork Smasher'])
       expect(parseLobbyMessage({ ...m, state: setSeat(s, at, { ...seat, troop: bad as unknown as typeof troop }) }), JSON.stringify(bad)).toBeNull();
   });
 

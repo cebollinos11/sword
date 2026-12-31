@@ -1,0 +1,25 @@
+{
+  "name": "emptyprison",
+  "half": [12, 12],
+  "doorways": {"e": 0, "s": 0, "w": 0},
+  "centre": [0, -7],
+  "boss": true,
+  "weight": 20,
+  "material": "wardseal",
+  "theme": "frostkeep",
+  "brushes": [
+    {"kind":"platform","id":"floor-2-1","rect":{"x0":-6,"z0":8,"x1":-4,"z1":10},"top":2,"material":"wardstone"},
+    {"kind":"platform","id":"floor-2-2","rect":{"x0":-4,"z0":6,"x1":4,"z1":10},"top":2,"material":"wardstone"},
+    {"kind":"platform","id":"floor-2-3","rect":{"x0":4,"z0":8,"x1":6,"z1":10},"top":2,"material":"wardstone"},
+    {"kind":"ramp","id":"stair-1","rect":{"x0":-4,"z0":2,"x1":4,"z1":6},"lo":0,"hi":2,"up":"n","material":"wardstone"},
+    {"kind":"ramp","id":"stair-2","rect":{"x0":6,"z0":8,"x1":10,"z1":10},"lo":0,"hi":2,"up":"w","material":"wardstone"},
+    {"kind":"ramp","id":"stair-3","rect":{"x0":-10,"z0":8,"x1":-6,"z1":10},"lo":0,"hi":2,"up":"e","material":"wardstone"},
+    {"kind":"block","id":"pier-1","rect":{"x0":-6,"z0":10,"x1":6,"z1":12},"top":8},
+    {"kind":"block","id":"pier-2","rect":{"x0":-6,"z0":4,"x1":-4,"z1":8},"top":8},
+    {"kind":"block","id":"pier-3","rect":{"x0":4,"z0":4,"x1":6,"z1":8},"top":8},
+    {"kind":"block","id":"pier-4","rect":{"x0":-10,"z0":4,"x1":-8,"z1":6},"top":8},
+    {"kind":"block","id":"pier-5","rect":{"x0":8,"z0":4,"x1":10,"z1":6},"top":8},
+    {"kind":"block","id":"pier-6","rect":{"x0":-10,"z0":-6,"x1":-8,"z1":-4},"top":8},
+    {"kind":"block","id":"pier-7","rect":{"x0":8,"z0":-6,"x1":10,"z1":-4},"top":8}
+  ]
+}

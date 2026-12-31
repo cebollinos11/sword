@@ -4,6 +4,7 @@
  * another only as a walk or drop Link of the navmesh does, and never jumps:
  *  - **walking**: past its surface's edge, onto the highest ground there no more than `levels.stepUp` above or below its feet;
  *  - **dropping**: else, off an open ledge onto the highest ground there at most `levels.drop` below its feet;
+ *  - on a Delver Floor (`levels.offDeadly`) neither onto deadly ground, however shallow its lava;
  *  - a Wall standing across the step at its height (from `stepUp` over its feet to `height`) stops either, as no Link goes through one.
  * Anything else (higher ground, a drop too deep, no ground at all) stops it. Where levels overlap (a bridge over a tunnel) a Soldier on the
  * tunnel's floor stays on it: higher ground than a step is never walked onto, so it is not "the highest ground at x, z".
@@ -12,13 +13,15 @@
  * Soldiers alike. The Crowd, the Squads' anchors and the destination fields all move by `trace`, so the fields only ever lead a Squad
  * where its Soldiers can walk.
  */
-import { deadly, onSurface, surfaceHeight, surfacesAt } from './ground';
-import type { ArenaGeometry, LevelsTuning } from '../tuning';
+import { floorBetween, deadly, onSurface, surfaceHeight, surfacesAt } from './ground';
+import type { ArenaGeometry, LevelsTuning, WallSegment } from '../tuning';
 
 /** A walk is traced in steps of at most this (m): short enough that no Walk Surface of a Battle map is stepped over. */
 const SUB = 0.25;
 /** Heights this close (m) are equal: a shared edge's two sides, summed in another order. */
 const EPS = 1e-9;
+/** How far (m) back along its line a walk looks for a Wall as it leaves a surface (`trace`): more than a surface's edge tolerance. */
+const BACK = 1e-6;
 
 /** Segments a–b and c–d cross (or touch), seen from above (as the navmesh's walk Links test them). */
 function segmentsCross(ax: number, az: number, bx: number, bz: number, cx: number, cz: number, dx: number, dz: number): boolean {
@@ -81,6 +84,39 @@ export function walled(arena: ArenaGeometry, lv: LevelsTuning, px: number, pz: n
   return false;
 }
 
+/** Whether Wall `w` stands across the straight line from (x, y, z) to (tx, ty, tz), at the line's height where they cross. */
+function stopsRay(w: WallSegment, x: number, y: number, z: number, tx: number, ty: number, tz: number): boolean {
+  // All of the line over its top, or under its foot (a doorway's lintel): the usual case, and cheap.
+  if (w.top <= Math.min(y, ty) || w.bottom >= Math.max(y, ty)) return false;
+  const dx = tx - x;
+  const dz = tz - z;
+  const ex = w.b.x - w.a.x;
+  const ez = w.b.z - w.a.z;
+  const denom = dx * ez - dz * ex;
+  if (Math.abs(denom) < 1e-12) return false;
+  const t = ((w.a.x - x) * ez - (w.a.z - z) * ex) / denom;
+  const u = ((w.a.x - x) * dz - (w.a.z - z) * dx) / denom;
+  if (t < 0 || t > 1 || u < 0 || u > 1) return false;
+  const h = y + (ty - y) * t;
+  return h > w.bottom && h < w.top;
+}
+
+/**
+ * Whether an eye at (x, y, z) sees the point (tx, ty, tz) in `arena`: no Wall, none of `doors` (those standing shut) and no floor (`floorBetween`)
+ * lies across the straight line between them. Heights are the points' own (world), not feet: it passes over a low Wall, under a lintel and
+ * down off a ledge, as far as its slope lets it.
+ */
+export function rayClear(arena: ArenaGeometry, doors: readonly WallSegment[], x: number, y: number, z: number, tx: number, ty: number, tz: number): boolean {
+  for (const w of doors) if (stopsRay(w, x, y, z, tx, ty, tz)) return false;
+  const g = wallGridOf(arena);
+  const c0 = wallCell(g, Math.min(x, tx), g.x0);
+  const c1 = wallCell(g, Math.max(x, tx), g.x0);
+  const r0 = wallCell(g, Math.min(z, tz), g.z0);
+  const r1 = wallCell(g, Math.max(z, tz), g.z0);
+  for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) for (const k of g.cells[r * g.side + c]!) if (stopsRay(arena.walls[k]!, x, y, z, tx, ty, tz)) return false;
+  return !floorBetween(arena, x, y, z, tx, ty, tz);
+}
+
 /**
  * The Walk Surface a Soldier on `from` with its feet at `y` reaches stepping from p, on `from`, to q, off it: walking, the highest at q
  * within `stepUp` of its feet; else, with `drops`, dropping, the highest at q no more than `drop` below. -1 when it cannot (no such ground,
@@ -93,7 +129,7 @@ function stepOff(arena: ArenaGeometry, lv: LevelsTuning, y: number, px: number, 
   let lowY = -Infinity;
   for (const t of surfacesAt(arena, qx, qz)) {
     const h = surfaceHeight(arena, t, qx, qz);
-    if (h > y + lv.stepUp + EPS) continue;
+    if (h > y + lv.stepUp + EPS || (lv.offDeadly && deadly(arena.walk[t]!))) continue;
     if (h >= y - lv.stepUp - EPS) {
       if (h > walkY) [walk, walkY] = [t, h];
     } else if (y - h <= lv.drop + EPS && h > lowY) [low, lowY] = [t, h];
@@ -105,7 +141,8 @@ function stepOff(arena: ArenaGeometry, lv: LevelsTuning, y: number, px: number, 
 /**
  * The Walk Surface a Soldier standing on `s` at (x0, z0) ends on walking straight to (x1, z1), stepping across surfaces as the walk rule
  * says (with `drops`, dropping off open ledges too), or -1 when anything on the way stops it. A walk that ends on its own surface stays on it
- * (a Walk Surface is convex, so the whole line lies on it).
+ * (a Walk Surface is convex, so the whole line lies on it). A step may end on the edge the surface shares with a Wall, a rounding error past
+ * both: the sliver just behind it is tested too, else the walk would slip through the Wall.
  */
 export function trace(arena: ArenaGeometry, lv: LevelsTuning, s: number, x0: number, z0: number, x1: number, z1: number, drops: boolean): number {
   if (onSurface(arena, s, x1, z1)) return s;
@@ -118,6 +155,8 @@ export function trace(arena: ArenaGeometry, lv: LevelsTuning, s: number, x0: num
     const qx = k === n ? x1 : x0 + ((x1 - x0) * k) / n;
     const qz = k === n ? z1 : z0 + ((z1 - z0) * k) / n;
     if (!onSurface(arena, cur, qx, qz)) {
+      const back = BACK / Math.hypot(x1 - x0, z1 - z0);
+      if (k > 1 && walled(arena, lv, px - (x1 - x0) * back, pz - (z1 - z0) * back, px, pz, y)) return -1;
       cur = stepOff(arena, lv, y, px, pz, qx, qz, drops);
       if (cur < 0) return -1;
     }

@@ -18,6 +18,7 @@
  *   no enemy in its circle) that is nearest the Objectives, by value.
  * Pure.
  */
+import { pow } from '../math';
 import type { BattleTuning } from '../tuning';
 import { fieldDistance, type BattleMap } from './destinations';
 import { secondsToTicks } from './constants';
@@ -118,7 +119,7 @@ export function planOrders(crowd: CrowdState, tick: number, battle: BattleTuning
           // A Squad beyond the garrison of an Objective the Team owns with no enemy near is spare there: it earns nothing, not even `stick`.
           const spare = crowd.objectives.owner[k] === team && threat[foe]![k]! === 0 && sent[k]! >= c.garrisonSquads;
           const stays = !spare && old.order[q] !== RESPAWN && old.target[q] === k ? c.stick : 0;
-          const score = (spare ? 0 : value[k]! * c.falloff ** sent[k]!) - c.distance * path - c.danger * outnumbered + stays;
+          const score = (spare ? 0 : value[k]! * pow(c.falloff, sent[k]!)) - c.distance * path - c.danger * outnumbered + stays;
           if (score > bestScore) [bestScore, bestAt, bestK] = [score, f, k];
         }
       });

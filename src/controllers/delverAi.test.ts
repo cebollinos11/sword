@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { loadTuningData, type TuningData } from '../tuning';
-import { IDLE_INTENT, SHEATHED_IDLE_MOTION, type Intent, inDuel, inStairs, secondsToTicks, type FighterState, type MatchState } from '../sim';
+import { holdInventory, startingInventory, IDLE_INTENT, SHEATHED_IDLE_MOTION, type Intent, inDuel, inStairs, secondsToTicks, type FighterState, type MatchState } from '../sim';
 import { floorOf } from '../sim/delver';
 import { BOSS } from '../sim/warband';
 import { createAllyAi, DRAW_DISTANCE, FOLLOW_DISTANCE, SHEATHE_DISTANCE } from './allyAi';
@@ -35,6 +35,21 @@ describe('the AI on a Delver Run Floor', { timeout: 60_000 }, () => {
     for (let t = 0; t < secondsToTicks(10); t++) m = stepMatchWith(m, cs, tuning);
     const [player, ally] = [m.duel.fighters[0]!, m.duel.fighters[1]!];
     expect(dist(ally, player)).toBeLessThanOrEqual(FOLLOW_DISTANCE + 1);
+  });
+
+  it('an AI with no Weapon left (a Player it took over) walks up to an enemy and Punches it', () => {
+    let m = edit(start(), 1, (f) => holdInventory(f, { ...startingInventory(f.weapon), weapons: [] }, tuning));
+    const me = m.duel.fighters[1]!;
+    const foe = 4;
+    m = edit(m, foe, () => ({ ...m.duel.fighters[2]!, team: 1, position: { x: me.position.x, z: me.position.z + 3 } }));
+    m = edit(m, 0, (f) => ({ ...f, position: { x: me.position.x - 3, z: me.position.z } }));
+    const cs = m.duel.fighters.map((_, i): Controller => (i === 1 ? controllers()[1]! : { intent: () => IDLE_INTENT }));
+    let landed = 0;
+    for (let t = 0; t < secondsToTicks(8); t++) {
+      m = stepMatchWith(m, cs, tuning);
+      landed += m.duel.events.filter((e) => e.type === 'PunchLanded' && e.attacker === 1 && e.defender === foe).length;
+    }
+    expect(landed).toBeGreaterThan(3);
   });
 
   it('with no Player standing, the allies walk to the Stairs and the Run takes them', () => {

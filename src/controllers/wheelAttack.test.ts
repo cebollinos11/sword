@@ -59,6 +59,19 @@ describe('Wheel Attack', () => {
     expect(entered(run, 'Left', 'Wind-up')).toEqual([151]);
   });
 
+  it('while Sheathed, two notches throw two quick Punches, one with each fist', () => {
+    const fists: string[] = [];
+    const run = play(260, (local, t) => {
+      if (t === 0) (local.keyDown('ShiftLeft'), local.keyUp('ShiftLeft'));
+      if (t === 100 || t === 125) local.wheel('Overhead');
+    });
+    run.forEach((f, i) => {
+      const was = run[i - 1]?.action;
+      if (f.action.kind === 'Punch' && f.action.phase === 'Release' && !(was?.kind === 'Punch' && was.phase === 'Release')) fists.push(f.action.hand);
+    });
+    expect(fists).toEqual(['right', 'left']);
+  });
+
   it("queued in a swing's Release, it Whiff Chains: it starts the Tick after Release ends", () => {
     const pressAt = 1 + overhead.windUpEnd + 2; // inside the Overhead's Release
     const run = play(200, (local, t) => {

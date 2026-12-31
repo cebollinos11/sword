@@ -18,11 +18,12 @@ We want a rare side room where the party can win a new fighter: a **Prisoner Hal
 - **Off the main path**, as a Treasure Hall is: a side Hall the party chooses to go to.
 
 ## Claude's calls, flagged for the user
+- **The prisoner is always a rare Prefab** its tier fields (2026-12-27, with the roster by rarity): every rare is an Expert.
 - **The prisoner plays its Troop's Expert variant** (its difficulty, Style and Quirks), whatever the tier, since you asked for a skilled AI. Only the variant's HP is replaced by 100. (A Bruiser's Beginner variant is `Dumb`, for one, so the Expert variant also avoids an ally that never defends.)
 - **"100 max HP" is final.** The Troop's own `maxHp` Mod (if it has one) and `delver.tierHp` don't change it, but its other Mods (damage, pace) apply.
 - **The Companion's Pool slot is always kept for it**, even while there is no Companion, as a traitor's slot is (`traitorSlot`). The Bubble then has one Attack Slot fewer for enemies all Run. That's simpler and safer for Rollback than a slot that changes hands; with 16 slots, one fewer for enemies is a small cost.
 - **The cage is geometry that never moves.** The navmesh and the Arena are built once per Floor, so the cage stays a solid Block for the whole Floor. "Opening" it is drawing its door open, with the Companion appearing at a spot just outside the door. Nothing walks into the cage.
-- **A Companion takes no pickups and has no Inventory**, like an AI ally. Its kills earn the party XP, as an AI ally's do (`delver-xp.md`). Its standing counts at the Stairs (the whole living party does), and the Ally AI walks it there.
+- **A Companion takes no pickups**, like an AI ally. (Changed 2026-12-29: it has an Inventory the Players manage, `docs/plans/ally-inventory.md`.) Its kills earn the party XP, as an AI ally's do (`delver-xp.md`). Its standing counts at the Stairs (the whole living party does), and the Ally AI walks it there.
 - **The merged Warband is an elite** (its rank, its drop and its loot weights), since half its Soldiers are. Each Soldier keeps its own Encounter's Relics: the elite half has them, the Guard half has none.
 - **Its post is the Hall's centre**, between the doorway and the cage (changed in Stage 1: the cage stands against a wall, not at the centre), and it is always filled (no `postFill` roll). It does not count toward `elitePosts`.
 

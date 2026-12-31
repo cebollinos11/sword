@@ -1,6 +1,10 @@
 # Throwables: the Throwing Spear and the Fuma Shuriken
 
+> A fourth Throwable, the Grappling Hook, came later: `hook.md`; a fifth, the Fireworks Cannon: `fireworks-cannon.md`; and a sixth, the Explosive Ace: `explosive-ace.md`.
+
 > Status: built (Stages 1 to 6, 2026-12-08); the hands-on playtest and its tuning are left to the user. Scope agreed with the user (2026-12-08), open points settled the same day. Decisions under **Decisions** are the user's answers and are fixed. Items marked _(default)_ are Claude's proposals the user has not ruled on: change them here before Stage 1 if they are wrong. Numbers are starting values for tuning.
+
+> The roster named here (Uruk, Bruiser, Squire, Revenant and others) was replaced on 2026-12-27: docs/plans/delver-troops.md, "The roster by rarity".
 
 ## Context
 
@@ -252,3 +256,13 @@ For the playtest (the user): a Duel with each Throwable against each AI tier, a 
 - **The Fuma spins up in the hand**: through its Wind-up the held Fuma speeds up evenly from still to its flight's spin (4 turns a second) over 0.35 s, and keeps whirling while the Wind-up is held (`fumaWindUpSpin`, src/render/throwableLooks.ts). Render-only.
 - **The Fuma bounces off the environment 3 times**: a new Throwable rule, `bounces` (data/throwables.json, absent = 0; the dagger and the Spear 0, the Fuma 3). A Throwable with a bounce left that meets a Wall or a Walk Surface is mirrored off it at the same speed (off a Wall's level normal, a sloped floor's normal, or straight back from raised ground it runs into sideways) and set 2 cm clear of it; the next one it meets stops it, as before. Each bounce emits `DaggerBounced` (the stuck Throwable's ringing thunk is its sound). It keeps its `struck` list across bounces, so it still cuts each Fighter once per throw, and still never its thrower. `DaggerState.bounced` counts them. The AI's reading of a Fuma's path does not yet foresee a bounce.
 - **Kill refund sized to each kind, in a Delve** (user, 2026-12-09): in a Delve a Throwable comes back every `delveKills` kills (data/dagger.json, data/throwables.json; absent = 1): the Throwing Daggers 2, the Spear 4, the Fuma 6. Duels and Battles keep one back per kill. The kills toward the next one are `FighterState.throwKills` (absent at 0, so every other state hashes as before); `rewardKill` reads it when `step` runs a Delve (`state.delver`). A kill with the count full counts for nothing; a new Floor and a revive start from none (a fresh Fighter); a swap (`carryThrowable`) keeps them, capped one short of the new kind's `delveKills`, so a swap never pays one out. HUD: beside the pips, in a Delve, one small square per kill needed, lit per kill made, shown only while a pip is spent; a pip that comes back pulses once (0.3 s, stepped). Tests: `modsEffects.test.ts`, `throwableDelve.test.ts`, `hud.test.ts`.
+- **Combining adds ammo** (user, 2026-12-31): two Throwables combined make one with the higher of their extra ammo + 1 (`Item.ammo`, absent at 0), on top of its kind's `count`. Its Grade alone gives none, so one found at a high Grade holds the plain count. It is folded into `mods.daggers` while equipped. Combining the equipped one puts the ammo gained in hand at once; swapping it out and back never refills it.
+
+### The Throwing Knives as an Item (user, 2026-12-31)
+
+This replaces the Decision that the daggers are "always there to go back to (they are never an Item, never dropped)".
+
+- **The Throwing Daggers are now the Throwing Knives**, so they are not mistaken for the Dagger Weapon. Code still says `dagger` for their numbers (`data/dagger.json`, `FighterState.daggers`).
+- **The Throwable slot may be empty**: then there is nothing to Throw (E does nothing), the HUD shows no pips and the character sheet no throwing numbers, and a kill gives nothing back (`FighterState.noThrowable`, absent on every Fighter that carries one). The count left waits for the next Throwable equipped, so emptying the slot is never a refill (nor is it a way to gain a combined one's extra ammo).
+- **The Knives are an Item**: equipped at Grade 1 as a Run starts (Players and AI allies) and on every Player in a Duel or a Battle; carried, dropped, handed over and combined like any Throwable; and in the loot pool, picked as often as each other kind (`loot.weights.Throwable` is unchanged, so each kind is a little rarer). A Throwable found while the Knives are equipped goes to the bag.
+- **Troops name them**: a Delver Prefab or Variant without a `throwable` carries none. Those that throw and had no other kind name `"Throwing Knives"` (the Sellsword, Mercenary, Ranger, Palace Dancer, Wizard and Prince); those with NoThrow carry none, so neither does a traitor playing one, nor a freed Companion. A Battle Troop that names none still carries the Knives: its Soldiers never throw, but a Player in one may.

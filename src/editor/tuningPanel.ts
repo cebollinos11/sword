@@ -1,10 +1,12 @@
 /**
  * Tuning panels for the Duel sandbox: Weapons (pick one from the roster; every field,
- * the Off-hand Grip included, and the Attack Directions and Spin-up of a Weapon that has them), Hit Zone
+ * the Off-hand Grip and its Special included, and the Attack Directions and Spin-up of a Weapon that has them), Hit Zone
  * multipliers, AI difficulty (Reaction Time, mistake rate and the rest of each preset's repertoire, and each Style's multipliers and minimums) and the
  * Gait (every `gait` value, bound from GAIT_FIELDS so new fields appear here) and
+ * the Special of each Delver troop's Weapon (saved to data/delver.json) and
  * Block (the facing rule and the Block Impact's give and bounce) and Fall (gravity, the Jump, Landing damage, steps) and Camera (where the
- * third-person and orbit cameras sit; seen in a Player vs AI run, applied without a re-run).
+ * third-person and orbit cameras sit; seen in a Player vs AI run, applied without a re-run) and Body sway (how much a drawn body
+ * leans, breathes and is jolted, bound from SWAY_FIELDS; drawn only, applied without a re-run).
  *
  * Fields edit `EditorSession` drafts; every change is validated with
  * `commitSection` (or `commitWeapon`) and, if valid, made live (`onApplied` re-runs the sandbox).
@@ -12,11 +14,22 @@
  */
 import type { FolderApi, Pane } from 'tweakpane';
 import { DIRECTIONS } from '../sim';
-import { AI_DIFFICULTY_EXTRAS, AI_STYLE_KEYS, GAIT_FIELDS, HIT_ZONES, styleEntry, styleParts, WEAPON_GRIPS, WEAPON_LOOKS, type AiStyleEntry } from '../tuning';
+import { AI_DIFFICULTY_EXTRAS, AI_STYLE_KEYS, GAIT_FIELDS, HIT_ZONES, styleEntry, styleParts, SWAY_FIELDS, weaponSpecialNames, WEAPON_GRIPS, WEAPON_LOOKS, type AiStyleEntry } from '../tuning';
 import { saveJsonFile } from './save';
 import type { EditorSession, RepoFile, TuningSection } from './session';
 
-const TITLES: Record<TuningSection, string> = { hitZones: 'Hit Zones', ai: 'AI difficulty', gait: 'Gait', block: 'Block', fall: 'Fall', camera: 'Camera' };
+const TITLES: Record<TuningSection, string> = { hitZones: 'Hit Zones', ai: 'AI difficulty', gait: 'Gait', block: 'Block', fall: 'Fall', camera: 'Camera', sway: 'Body sway' };
+
+const SWAY_LABELS: Record<keyof typeof SWAY_FIELDS, string> = {
+  strength: 'strength (0 = off)',
+  lean: 'lean (starts, stops)',
+  bank: 'bank (strafes, turns)',
+  trail: 'chest trails turns',
+  breath: 'breath',
+  strain: 'strain (heavy, held)',
+  jolt: 'jolt (hit, Block)',
+  carry: 'hands go along (0..1)',
+};
 
 export function addTuningPanels(pane: Pane, session: EditorSession, onApplied: () => void): void {
   const ui = { status: 'Edit a value: the sandbox re-runs with it. Save writes data/<section>.json.', weapon: session.weaponNames()[0]! };
@@ -85,6 +98,13 @@ export function addTuningPanels(pane: Pane, session: EditorSession, onApplied: (
     on(f.addBinding(w, 'head', { min: 0.01, max: 2.5, step: 0.01, label: 'head (m)' }));
     on(f.addBinding(w, 'shaftDamage', { min: 0, max: 1, step: 0.05, label: 'shaft damage ×' }));
     on(f.addBinding(w, 'cuts', { label: 'cuts (Dismemberment)' }));
+    // Any Special but the bare hands' for any Weapon (docs/plans/specials.md); none leaves the field out of the file.
+    const own = { special: w.special ?? '' };
+    f.addBinding(own, 'special', { label: 'Special (Q)', options: { none: '', ...Object.fromEntries(weaponSpecialNames(session.tuning.specials).map((s) => [s, s])) } }).on('change', () => {
+      if (own.special) w.special = own.special;
+      else delete w.special;
+      applyWeapon();
+    });
     if (w.look === 'flail' || w.chain !== undefined) {
       (w as { chain: number }).chain ??= 0;
       on(f.addBinding(w as { chain: number }, 'chain', { min: 0, max: 1, step: 0.01, label: 'chain (m, flail look)' }));
@@ -125,6 +145,7 @@ export function addTuningPanels(pane: Pane, session: EditorSession, onApplied: (
     on(heavy.addBinding(w.heavyBlow, 'knockdownSlideTicks', { min: 1, max: 60, step: 1, label: 'knockdown ticks' }));
     on(heavy.addBinding(w.heavyBlow, 'blockSlide', { min: 0, max: 2, step: 0.05, label: 'block slide (m)' }));
     on(heavy.addBinding(w.heavyBlow, 'blockSlideTicks', { min: 1, max: 60, step: 1, label: 'block ticks' }));
+    if (w.heavyBlow.legSweep !== undefined) on(heavy.addBinding(w.heavyBlow, 'legSweep', { label: 'side swings on legs only' }));
     const tempo = f.addFolder({ title: 'Tempo (× authored phase length)' });
     on(tempo.addBinding(w.tempo, 'windUp', { min: 0.25, max: 4, step: 0.05, label: 'wind-up ×' }));
     on(tempo.addBinding(w.tempo, 'release', { min: 0.25, max: 4, step: 0.05, label: 'release ×' }));
@@ -132,6 +153,24 @@ export function addTuningPanels(pane: Pane, session: EditorSession, onApplied: (
     f.addButton({ title: 'Save to data/weapons/' }).on('click', () => void save(() => session.weaponFile(ui.weapon)));
   };
   buildWeapon();
+
+  // The Delver's troops: the Special of each one's Weapon (docs/plans/specials.md, "A Weapon's own Special"). A Floor or a Lobby Troop shows it once saved.
+  const troops = root.addFolder({ title: 'Delver troops', expanded: false });
+  const troop = { name: session.troopSpecials()[0]!.name };
+  let troopField: { dispose(): void } | undefined;
+  const saveTroops = () => void save(() => session.delverFile());
+  const buildTroop = () => {
+    troopField?.dispose();
+    const { weapon, special } = session.troopSpecials().find((t) => t.name === troop.name)!;
+    const own = { special: special ?? '' };
+    const names = weaponSpecialNames(session.tuning.specials);
+    troopField = troops
+      .addBinding(own, 'special', { index: 1, label: 'Special (Q)', options: { [`${weapon}'s own`]: '', ...Object.fromEntries(names.map((s) => [s, s])) } })
+      .on('change', () => commit(troop.name, () => session.setTroopSpecial(troop.name, own.special || undefined), false));
+  };
+  troops.addBinding(troop, 'name', { label: 'Troop', options: Object.fromEntries(session.troopSpecials().map((t) => [`${t.name} (${t.weapon})`, t.name])) }).on('change', buildTroop);
+  buildTroop();
+  troops.addButton({ title: 'Save delver.json' }).on('click', saveTroops);
 
   folder('hitZones', (f) => {
     const z = session.draftSection('hitZones');
@@ -144,6 +183,8 @@ export function addTuningPanels(pane: Pane, session: EditorSession, onApplied: (
     const ai = session.draftSection('ai');
     // The share of a full Spin-up from which an AI with `spinRespect` reads a spin (the Flail's) as a Heavy Blow coming.
     if (ai.spinThreat !== undefined) f.addBinding(ai, 'spinThreat', { min: 0, max: 1, step: 0.01, label: 'spin threat (× full)' }).on('change', () => apply('ai'));
+    if (ai.sight !== undefined) f.addBinding(ai, 'sight', { min: 1, max: 180, step: 1, label: 'sight (° each side)' }).on('change', () => apply('ai'));
+    if (ai.focusSight !== undefined) f.addBinding(ai, 'focusSight', { min: 1, max: 180, step: 1, label: 'focus sight (° each side)' }).on('change', () => apply('ai'));
     for (const [name, d] of Object.entries(ai.difficulties)) {
       const g = f.addFolder({ title: name });
       g.addBinding(d, 'reactionTime', { min: 0, max: 1, step: 0.01, label: 'Reaction Time (s)' }).on('change', () => apply('ai'));
@@ -197,6 +238,7 @@ export function addTuningPanels(pane: Pane, session: EditorSession, onApplied: (
     f.addBinding(b, 'impactFrequency', { min: 1, max: 15, step: 0.5, label: 'bounce (Hz)' }).on('change', () => apply('block'));
     f.addBinding(b, 'impactDuration', { min: 0.05, max: 1.5, step: 0.05, label: 'settle (s)' }).on('change', () => apply('block'));
     f.addBinding(b, 'correctionWindow', { min: 0.02, max: 0.5, step: 0.01, label: 'direction correction (s)' }).on('change', () => apply('block'));
+    f.addBinding(b, 'walkCarry', { min: 0, max: 1, step: 0.05, label: 'walk carry (share of Idle)' }).on('change', () => apply('block'));
   });
 
   folder('fall', (f) => {
@@ -208,6 +250,7 @@ export function addTuningPanels(pane: Pane, session: EditorSession, onApplied: (
     on(f.addBinding(fl, 'jumpBoostDelay', { min: 0, max: 0.5, step: 0.01, label: 'held jump boost delay (s)' }));
     on(f.addBinding(fl, 'jumpBoostTime', { min: 0, max: 2, step: 0.01, label: 'held jump boost time (s)' }));
     on(f.addBinding(fl, 'airControl', { min: 0, max: 20, step: 0.5, label: 'air control (m/s²)' }));
+    on(f.addBinding(fl, 'playerAirControl', { min: 0, max: 40, step: 0.5, label: 'player air control (m/s²)' }));
     on(f.addBinding(fl, 'fallDelay', { min: 0, max: 1, step: 0.01, label: 'fall delay (s)' }));
     on(f.addBinding(fl, 'safeHeight', { min: 0, max: 10, step: 0.1, label: 'safe height (m)' }));
     on(f.addBinding(fl, 'damagePerMetre', { min: 0, max: 100, step: 1, label: 'damage per metre' }));
@@ -216,6 +259,8 @@ export function addTuningPanels(pane: Pane, session: EditorSession, onApplied: (
     on(f.addBinding(fl, 'snapDown', { min: 0, max: 1, step: 0.01, label: 'snap down (m)' }));
     on(f.addBinding(fl, 'backflipUpSpeed', { min: 0.5, max: 12, step: 0.1, label: 'backflip up speed (m/s)' }));
     on(f.addBinding(fl, 'backflipBackSpeed', { min: 0, max: 10, step: 0.1, label: 'backflip back speed (m/s)' }));
+    on(f.addBinding(fl, 'cartwheelUpSpeed', { min: 0.5, max: 12, step: 0.1, label: 'cartwheel up speed (m/s)' }));
+    on(f.addBinding(fl, 'cartwheelSideSpeed', { min: 0, max: 10, step: 0.1, label: 'cartwheel side speed (m/s)' }));
   });
 
   // The camera is read live every frame, so an edit needs no re-run (which would restart a live run).
@@ -232,6 +277,7 @@ export function addTuningPanels(pane: Pane, session: EditorSession, onApplied: (
     const orbit = f.addFolder({ title: 'Orbit (after a fall)' });
     on(orbit.addBinding(c, 'orbitDistance', { min: 1, max: 20, step: 0.1, label: 'distance (m)' }));
     on(orbit.addBinding(c, 'orbitHeight', { min: 0.5, max: 15, step: 0.1, label: 'height (m)' }));
+    on(orbit.addBinding(c, 'fallSeconds', { min: 0, max: 8, step: 0.1, label: 'stay with the body (s)' }));
     const shot = f.addFolder({ title: 'Final Blow Shot' });
     on(shot.addBinding(c, 'finalBlowLead', { min: 0, max: 1.5, step: 0.05, label: 'lead (s)' }));
     on(shot.addBinding(c, 'finalBlowTail', { min: 0.05, max: 2, step: 0.05, label: 'tail (s)' }));
@@ -239,6 +285,22 @@ export function addTuningPanels(pane: Pane, session: EditorSession, onApplied: (
     on(shot.addBinding(c, 'finalBlowDistance', { min: 1, max: 10, step: 0.1, label: 'distance (m)' }));
     on(shot.addBinding(c, 'finalBlowHeight', { min: 0, max: 6, step: 0.1, label: 'height (m)' }));
     on(shot.addBinding(c, 'finalBlowSpin', { min: -2, max: 2, step: 0.05, label: 'spin (rad/s)' }));
+    const bind = f.addFolder({ title: 'Bind Shot' });
+    on(bind.addBinding(c, 'bindDistance', { min: 0, max: 8, step: 0.1, label: 'distance (m, 0 = off)' }));
+    on(bind.addBinding(c, 'bindHeight', { min: 0.1, max: 5, step: 0.05, label: 'height (m)' }));
+    on(bind.addBinding(c, 'bindAngle', { min: 0, max: 180, step: 5, label: 'round (°)' }));
+    const fov = f.addFolder({ title: 'FOV Shift' });
+    on(fov.addBinding(c, 'fovAim', { min: 0, max: 25, step: 0.5, label: 'aiming: narrower (°)' }));
+    on(fov.addBinding(c, 'fovBind', { min: 0, max: 25, step: 0.5, label: 'bind: narrower (°)' }));
+    on(fov.addBinding(c, 'fovPower', { min: 0, max: 25, step: 0.5, label: 'power: wider (°)' }));
+  });
+
+  // Drawn only and read live every frame, like the camera.
+  folder('sway', (f) => {
+    const s = session.draftSection('sway');
+    for (const key of Object.keys(SWAY_FIELDS) as (keyof typeof SWAY_FIELDS)[]) {
+      f.addBinding(s, key, { min: 0, max: SWAY_FIELDS[key].max, step: 0.05, label: SWAY_LABELS[key] }).on('change', () => commit(TITLES.sway, () => session.commitSection('sway'), false));
+    }
   });
 
   root.addBinding(ui, 'status', { readonly: true, label: 'status', multiline: true, rows: 2 });

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { commonItem, createMatch } from './sim';
+import { gradeOneItem, createMatch } from './sim';
 import { loadTuningData } from './tuning';
-import { devAutopilot, devDelverFloor, devRoom, devDelverStart, devMode, devRunRelics, devRunXp } from './devMode';
+import { devAutopilot, devDisarmKey, devDelverFloor, devRoom, devDelverStart, devMode, devRunRelics, devRageKey, devRunXp } from './devMode';
 
 describe('devMode: developer options are offered only with ?dev=1', () => {
   it('reads the dev flag from the query string', () => {
@@ -39,8 +39,8 @@ describe('devRunRelics: a Run starts holding chosen Relics only in dev mode', ()
   it('gives each Player the inventory and the matching mods', () => {
     const f = createMatch(tuning, { ...options, ...devDelverStart('?dev=1&delverStart=2', ''), relics: names }).duel.fighters[0]!;
     const { relics: equippedRelics } = tuning.dungeon.inventory;
-    expect(f.inventory!.relics).toEqual(names.slice(0, equippedRelics).map(commonItem));
-    expect(f.inventory!.bag).toEqual(names.slice(equippedRelics).map(commonItem));
+    expect(f.inventory!.relics).toEqual(names.slice(0, equippedRelics).map(gradeOneItem));
+    expect(f.inventory!.bag).toEqual(names.slice(equippedRelics).map(gradeOneItem));
     const plain = createMatch(tuning, options).duel.fighters[0]!;
     expect(f.mods).not.toEqual(plain.mods);
     expect(f.mods).toEqual(createMatch(tuning, { ...options, relics: names.slice(0, equippedRelics) }).duel.fighters[0]!.mods);
@@ -68,6 +68,10 @@ describe('devAutopilot: the Player Seat on the Delver pilot, only in dev mode', 
 describe('devDelverFloor: the Map Editor opens a generated Delver Floor, only in dev mode', () => {
   it('reads the seed and the Floor, in the search or after the route', () => {
     expect(devDelverFloor('?dev=1&delverSeed=7&delverFloor=1', '')).toEqual({ seed: 7, floor: 1 });
+    expect(devDelverFloor('?dev=1&delverSeed=7&delverFloor=1&delverHall=octagon', '')).toEqual({ seed: 7, floor: 1, hall: 'octagon' });
+    expect(devDelverFloor('?dev=1&delverSeed=7&delverFloor=1&delverHall=heptagon', '')).toEqual({ seed: 7, floor: 1 });
+    expect(devDelverFloor('?dev=1&delverSeed=7&delverFloor=1&delverPassage=angled', '')).toEqual({ seed: 7, floor: 1, passage: 'angled' });
+    expect(devDelverFloor('?dev=1&delverSeed=7&delverFloor=1&delverPassage=curved', '')).toEqual({ seed: 7, floor: 1 });
     expect(devDelverFloor('', '#/mapeditor?dev=1&delverSeed=0&delverFloor=3')).toEqual({ seed: 0, floor: 3 });
     expect(devDelverFloor('?delverSeed=4294967295', '#/mapeditor?dev=1&delverFloor=9')).toEqual({ seed: 4294967295, floor: 9 });
   });
@@ -125,5 +129,22 @@ describe('devRunXp: a Run started with XP, at a fire (docs/plans/delver-xp.md, S
     expect(devRunXp('?dev=1&xp=0', '')).toEqual({ xp: 0 });
     expect(devRunXp('?dev=1&xp=-3&atFire=0', '')).toEqual({});
     expect(devRunXp('?xp=500&atFire=1', '')).toEqual({});
+  });
+});
+
+describe('the Rage key (docs/plans/primed-blade.md)', () => {
+  it('is J, in dev mode only', () => {
+    expect(devRageKey('KeyJ', '?dev=1', '')).toBe(true);
+    expect(devRageKey('KeyJ', '', '')).toBe(false);
+    expect(devRageKey('KeyK', '?dev=1', '')).toBe(false);
+  });
+});
+
+describe('the Disarm keys (docs/plans/disarm.md, "Dev")', () => {
+  it('K strikes the own Weapon away and L the nearest enemy’s, in dev mode only', () => {
+    expect(devDisarmKey('KeyK', '?dev=1', '')).toBe('own');
+    expect(devDisarmKey('KeyL', '?dev=1', '')).toBe('enemy');
+    expect(devDisarmKey('ShiftLeft', '?dev=1', '')).toBeNull();
+    expect(devDisarmKey('KeyK', '', '')).toBeNull();
   });
 });

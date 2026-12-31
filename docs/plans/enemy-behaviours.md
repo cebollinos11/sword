@@ -2,6 +2,8 @@
 
 > Status: done (2026-11-26). All seven Stages (0–6) are built; what is left to check by hand is listed under "Not checked by hand, across the Stages", after Stage 6. Scope agreed with the user the same day: five new Styles (Showoff, Chambermaster, Skirmisher, Pack Hunter, Reckless), three Quirks (Dumb, Slow, Hopper; Hopper moved from the Styles on 2026-11-26), and any Delver Troop playable as a Duel opponent in dev mode. Builds on the AI Controller (`src/controllers/ai.ts`, `docs/plans/ai-behaviour.md`), its Styles (`ai.styles`), the Delver Troops (`docs/plans/delver-troops.md`) and the Mods (`src/sim/mods.ts`, `docs/plans/dungeon.md`). Each Stage ends with a `### Result`, as in the other plans.
 
+> The roster named here (Uruk, Bruiser, Squire, Revenant and others) was replaced on 2026-12-27: docs/plans/delver-troops.md, "The roster by rarity".
+
 ## Context
 A Delver enemy is a Prefab (its Body, Weapon, Style and Mods) with one Variant per skill (`data/delver.json`, `delver.troops`). Its Variant sets its HP, its AI difficulty (Beginner, Skilled or Expert) and optionally its Relics or another Style. A Warband names only skills and counts, and each Floor fills them from its own Prefabs.
 
@@ -61,14 +63,14 @@ The enemies don't feel different enough. There are three reasons:
   - **The `body` part** uses absolute values (Mods), not multipliers.
   - **The `body` part** is Mods, folded in with the Fighter's Relics (`foldMods`), so it reaches the Simulation the same way a Relic does.
 
-Size still follows HP and tint still follows skill (`delver.skillTints`).
+Size still follows HP and tint still follows skill (`delver.skillTints`; since 2026-12-30 each Troop has a tint of its own, see `delver-troops.md`).
 
 ## The Styles
 The numbers below are starting values, to be tuned in the Editor's Tuning panel. Settings marked **new** don't exist yet. Each new one defaults to "as today", so the old Styles and difficulties don't change.
 
 | Style | What it does | Settings |
 |---|---|---|
-| **Showoff** | Whirlwinds often, even at a lone enemy, and adds flourishes (Feints). It cares less about safety. | `whirlwindRate` ×3, min 0.03; **new** `whirlwindAlone` min 0.5; `feintRate` ×1.5; `caution` ×0.6 |
+| **Showoff** | Whirlwinds often, even at a lone enemy, and adds flourishes (Feints). It cares less about safety. | `whirlwindRate` ×3, min 0.03; **new** `whirlwindAlone` min 0.5; `feintRate` ×1.5; `caution` ×0.6; added later: `cartwheelRate` ×2, min 0.3, `cartwheelAttackRate` ×6, min 0.5, `specialRate` ×3, min 0.03 (whichever Special it has: docs/plans/specials.md, Stage 5), and `cartwheelSolo` min 1 (it Cartwheels in past its enemy, swinging in the flight, about once a Duel, does not wait for its team's turn to, and goes at a Staggered enemy too) |
 | **Chambermaster** | Waits for your swing and Chambers it. Starts fewer Attacks itself. | `chamberRate` ×3, min 0.06; `aggression` ×0.6; `preempt` ×1.3; `punish` ×1.3 |
 | **Skirmisher** | Keeps out of reach and throws daggers, whether you stand or walk off. It closes in when it runs out of daggers. | `throwRate` ×4, min 0.04; **new** `throwStanding` min 0.6; **new** `kite` min 0.7; `caution` ×1.5; `pressure` ×0.4 |
 | **Pack Hunter** | Joins the enemy its allies already fight, flanks it and takes turns. It rarely fights alone if it can help it. | `teamwork` ×2, min 0.8; **new** `gangUp` min 0.8 |
@@ -253,7 +255,7 @@ Built 2026-11-26, as the Design above, with these additions and differences.
 **Differs from the plan.**
 - **The Variant is named by its own `name`**, not its difficulty (see the Design). The Lobby still shows "Uruk · Beginner".
 - **No Quirks in the Seat's read-only line yet.** They don't exist until Stage 4.
-- **No skill tint.** A Duel Troop wears its Team's colour, not `delver.skillTints`. Settled with the user (2026-11-26): a Duel Troop doesn't need it.
+- **No skill tint.** A Duel Troop wears its Team's colour, not its Delver tint. Settled with the user (2026-11-26): a Duel Troop doesn't need it.
 - **The Seat's difficulty doesn't apply while a Troop is set.** The host's "AI level" row still sets it, but it only counts again once the Troop is cleared. Settled with the user (2026-11-26): it stays so.
 
 **Checked by hand** (`?dev=1`, a Skirmish on the Library):
@@ -611,9 +613,8 @@ Built 2026-11-26.
   |---|---|---|
   | Arming Sword | 19 → 26 | 1.37 |
   | Dagger | 16 → 22 | 1.38 |
-  | Flail, Halberd | 23 → 31 | 1.35 |
+  | Flail, Halberd, Sledge Hammer | 23 → 31 | 1.35 |
   | Longsword, Quarterstaff | 21 → 28 | 1.33 |
-  | Sledge Hammer | 25 → 34 | 1.36 |
 
   The Release and Recovery are the same Ticks on all 27 Attacks. From the end of the Wind-up on, the blade is where the normal one's is that many Ticks later, bit for bit. Against the same target each Hit has the same Blade Speed and damage. A Kick, a Throw and a Block are unchanged state for state.
 - **Walk:** 0.7× per Tick on the ground, forward, sideways and back (to 12 places).
@@ -622,7 +623,7 @@ Built 2026-11-26.
   - With `seenTimings` reading the Weapon's own Wind-up (the AI blind to the Mod), the same Expert makes no Chamber at all.
   - A Slow Expert Chambers a normal attacker on the same Tick as a normal Expert.
 - **A plain Duel AI Seat with Slow** (`lineupMatch` → `createMatch`): `config.fighterMods` is `[null, Slow]`. Its Fighter walks 0.7× and winds a Longsword Overhead up in 28 Ticks, not 21. A Seat with Dumb + Hopper gets no `fighterMods`.
-- **A Duel Troop with Slow:** "Uruk (Beginner)" given Slow in test data has Mods `damage` 0.6, `walkSpeed` 0.7 and `windUp` 1.35. It walks 0.7× and winds up 34 Ticks, not 25. The Uruk without Slow stores just its `damage` 0.6 record.
+- **A Duel Troop with Slow:** "Uruk (Beginner)" given Slow in test data has Mods `damage` 0.6, `walkSpeed` 0.7 and `windUp` 1.35. It walks 0.7× and winds up 34 Ticks, not 25 (31 and 23 since the Sledge Hammer's Wind-up went from 25 Ticks to 23). The Uruk without Slow stores just its `damage` 0.6 record.
 - **Unchanged:** every hash, the AI goldens (Easy, Normal, Hard), the AI memory sweep and the Delver goldens pass unchanged, with no edits to them. A Fighter without the pace Mods plays by the standard Tuning Data object itself (`fighterTuning(tuning, f) === tuning`), and its Sighting has no `windUp`.
 
 **Not checked by hand yet.**

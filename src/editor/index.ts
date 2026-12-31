@@ -51,10 +51,11 @@ const CHANNEL_LABELS: Record<PoseKeyChannel, string> = {
   leftHand: 'left hand',
   torso: 'torso',
   hip: 'hip',
+  hipTurn: 'hip turn (with the shoulders)',
   leftFoot: 'left foot',
   rightFoot: 'right foot',
   kickFoot: 'kick foot (right ankle)',
-  body: 'body (tilt/drop/pivot/roll)',
+  body: 'body (tilt/drop/pivot/roll/side)',
 };
 
 export function startEditor(container: HTMLElement, loaded: TuningData): void {
@@ -476,6 +477,7 @@ function buildChannelFields(f: FolderApi, k: MotionDraft['poseKeys'][number], on
     bind(f.addBinding(k, 'hip', POS));
     if (k.hip.twist !== undefined) bind(f.addBinding(k.hip, 'twist', { label: 'hip twist°', step: 1 }));
   }
+  if (k.hipTurn !== undefined) bind(f.addBinding(k, 'hipTurn', { label: 'hip turn°', step: 1 }));
   if (k.leftFoot) {
     bind(f.addBinding(k.leftFoot, 'x', { label: 'left foot x', step: 0.01 }));
     bind(f.addBinding(k.leftFoot, 'z', { label: 'left foot z', step: 0.01 }));
@@ -484,11 +486,15 @@ function buildChannelFields(f: FolderApi, k: MotionDraft['poseKeys'][number], on
     bind(f.addBinding(k.rightFoot, 'x', { label: 'right foot x', step: 0.01 }));
     bind(f.addBinding(k.rightFoot, 'z', { label: 'right foot z', step: 0.01 }));
   }
-  if (k.kickFoot) bind(f.addBinding(k, 'kickFoot', { label: 'kick foot', ...POS }));
+  if (k.kickFoot) {
+    bind(f.addBinding(k, 'kickFoot', { label: 'kick foot', ...POS }));
+    if (k.kickFoot.flex !== undefined) bind(f.addBinding(k.kickFoot, 'flex', { label: 'kick foot flex°', step: 1 }));
+  }
   if (k.body) {
     bind(f.addBinding(k.body, 'tilt', { label: 'body tilt°', step: 1 }));
     bind(f.addBinding(k.body, 'drop', { label: 'body drop', step: 0.01 }));
     if (k.body.pivot !== undefined) bind(f.addBinding(k.body, 'pivot', { label: 'body pivot', step: 0.01 }));
     if (k.body.roll !== undefined) bind(f.addBinding(k.body, 'roll', { label: 'body roll°', step: 1 }));
+    if (k.body.side !== undefined) bind(f.addBinding(k.body, 'side', { label: 'body side°', step: 1 }));
   }
 }

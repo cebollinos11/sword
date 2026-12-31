@@ -62,7 +62,17 @@
         "croc": { "pack": "plastic", "pitch": 0.78, "volume": 1.25 },
         "asturian": { "pack": "boots" },
         "templar": { "pack": "boots", "armour": true },
-        "tinman": { "pack": "boots", "pitch": 0.95, "volume": 1.1, "armour": true }
+        "tinman": { "pack": "boots", "pitch": 0.95, "volume": 1.1, "armour": true },
+        "bones": { "pack": "parquet", "pitch": 1.2, "volume": 0.85 },
+        "cinder": { "pack": "rubber", "pitch": 0.95 },
+        "jester": { "pack": "linoleum", "pitch": 1.2, "volume": 0.8 },
+        "seer": { "pack": "rubber", "pitch": 1.08, "volume": 0.8 },
+        "pirate": { "pack": "boots", "pitch": 1.08 },
+        "dancer": { "pack": "rubber", "pitch": 1.15, "volume": 0.75 },
+        "guard": { "pack": "rubber", "pitch": 0.82, "volume": 1.2 },
+        "warden": { "pack": "boots", "pitch": 1.02 },
+        "gaoler": { "pack": "boots", "pitch": 0.82, "volume": 1.25, "armour": true },
+        "slickman": { "pack": "tile", "pitch": 0.92, "volume": 0.9 }
       },
       "rate": { "crouch": 0.94, "walk": 1, "run": 1.06 },
       "muffle": { "crouch": 1800, "walk": 0, "run": 0 },
@@ -91,30 +101,43 @@
   "voices": {
     "painGap": 0.7,
     "painMin": 0.1,
+    "pickupEvery": 4,
     "levels": {
       "spotted": 1.2,
       "death": 0.9,
       "pain": 0.8,
-      "cry": 0.9
+      "cry": 0.9,
+      "fuma": 0.9,
+      "pickup": 0.8,
+      "freed": 1
     },
     "packs": {
       "male": {
         "spotted": ["spotted-0", "spotted-1", "spotted-2"],
         "death": ["death-0", "death-1", "death-2", "death-3", "death-4"],
         "pain": [],
-        "cry": ["shout-0", "shout-1", "shout-2", "shout-3", "shout-4", "shout-5"]
+        "cry": ["shout-0", "shout-1", "shout-2", "shout-3", "shout-4", "shout-5"],
+        "fuma": ["voice-male-fuma-0"],
+        "pickup": ["voice-male-pickup-0"],
+        "freed": ["voice-male-freed-0"]
       },
       "female": {
         "spotted": ["voice-female-spotted-0", "voice-female-spotted-1", "voice-female-spotted-2", "voice-female-spotted-3", "voice-female-spotted-4", "voice-female-spotted-5", "voice-female-spotted-6", "voice-female-spotted-7"],
         "death": ["voice-female-death-0", "voice-female-death-1"],
         "pain": ["voice-female-pain-0", "voice-female-pain-1"],
-        "cry": ["voice-female-cry-0"]
+        "cry": ["voice-female-cry-0"],
+        "fuma": ["voice-female-fuma-0"],
+        "pickup": ["voice-female-pickup-0"],
+        "freed": ["voice-female-freed-0"]
       },
       "monster": {
         "spotted": ["voice-monster-spotted-0", "voice-monster-spotted-1", "voice-monster-spotted-2"],
         "death": ["voice-monster-death-0"],
         "pain": ["voice-monster-pain-0", "voice-monster-pain-1", "voice-monster-pain-2", "voice-monster-pain-3"],
-        "cry": ["voice-monster-cry-0", "voice-monster-cry-1"]
+        "cry": ["voice-monster-cry-0", "voice-monster-cry-1"],
+        "fuma": ["voice-monster-fuma-0"],
+        "pickup": ["voice-monster-pickup-0"],
+        "freed": ["voice-monster-freed-0"]
       }
     },
     "bodies": {
@@ -128,7 +151,17 @@
       "croc": { "pack": "monster", "pitch": 0.75 },
       "wraith": { "pack": "monster", "pitch": 1.1 },
       "snowman": { "pack": "monster", "pitch": 0.9 },
-      "hamster": { "pack": "monster", "pitch": 1.4 }
+      "hamster": { "pack": "monster", "pitch": 1.4 },
+      "bones": { "pack": "monster", "pitch": 1.15 },
+      "cinder": { "pack": "monster", "pitch": 0.95 },
+      "jester": { "pack": "monster", "pitch": 1.35 },
+      "seer": { "pack": "female", "pitch": 0.84 },
+      "pirate": { "pack": "female", "pitch": 0.97 },
+      "dancer": { "pack": "female", "pitch": 1.08 },
+      "guard": { "pack": "male", "pitch": 0.84 },
+      "warden": { "pack": "male", "pitch": 0.94 },
+      "gaoler": { "pack": "male", "pitch": 0.76 },
+      "slickman": { "pack": "male", "pitch": 0.92 }
     }
   },
   "music": {

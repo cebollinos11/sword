@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { MatchEvent, SimEvent, SimState } from '../sim';
-import { damageNumbersFor, forgeFloatsFor, xpNumbersFor } from './damageNumbers';
+import { damageNumbersFor, damageText, forgeFloatsFor, xpNumbersFor } from './damageNumbers';
+import { gradeCss } from '../render/gradeColours';
 
 const fighters = [{ position: { x: 1, z: 2 }, y: 0, size: { height: 2 } }, { position: { x: 5, z: 6 }, y: 0, size: { height: 2 } }] as unknown as SimState['fighters'];
 const point = { x: 3, y: 1, z: 4 };
@@ -19,6 +20,15 @@ describe('damageNumbersFor', () => {
     expect(damageNumbersFor(events, fighters, 0)).toEqual([]);
   });
 
+  it('marks a Heavy Blow\'s number with a "!", and only a Heavy Blow\'s', () => {
+    const events = [
+      { type: 'Hit', attacker: 0, defender: 1, damage: 25.6, point, heavy: true },
+      { type: 'Hit', attacker: 1, defender: 0, damage: 7.2, point, heavy: false },
+      { type: 'KickLanded', attacker: 0, defender: 1, damage: 4, point },
+    ] as unknown as SimEvent[];
+    expect(damageNumbersFor(events, fighters, 0).map(damageText)).toEqual(['26!', '7', '4']);
+  });
+
   it('puts a landing over the Fighter', () => {
     const events = [{ type: 'Land', fighter: 1, height: 9, damage: 20 }] as unknown as SimEvent[];
     expect(damageNumbersFor(events, fighters, 0)[0]!.point).toEqual({ x: 5, y: 1.6, z: 6 });
@@ -26,13 +36,15 @@ describe('damageNumbersFor', () => {
 });
 
 describe('forgeFloatsFor', () => {
-  it('floats the new Rarity in its colour over a combine, or "Shattered" when both were lost', () => {
+  it('floats the new Grade in its colour over a combine, or "Shattered" when both were lost', () => {
     const at = { x: 1, y: 0.5, z: 2 };
-    const item = { name: 'Whetstone', rarity: 'Rare' } as const;
-    expect(forgeFloatsFor([{ type: 'ItemCombined', fighter: 0, item, result: { name: 'Whetstone', rarity: 'Legendary' }, at }])).toEqual([
-      { point: { x: 1, y: 2.5, z: 2 }, text: 'Legendary!', className: 'damage-number forge rarity-legendary' },
+    const item = { name: 'Whetstone', grade: 2 } as const;
+    expect(forgeFloatsFor([{ type: 'ItemCombined', fighter: 0, item, result: { name: 'Whetstone', grade: 3 }, at }])).toEqual([
+      { point: { x: 1, y: 2.5, z: 2 }, text: '+3!', className: 'damage-number forge graded', colour: '#ff8a1f' },
     ]);
+    expect(forgeFloatsFor([{ type: 'ItemCombined', fighter: 0, item, result: { name: 'Whetstone', grade: 20 }, at }])[0]).toMatchObject({ text: '+20!', className: 'damage-number forge graded', colour: gradeCss(20) });
     expect(forgeFloatsFor([{ type: 'ItemCombined', fighter: 0, item, result: null, at }])[0]).toMatchObject({ text: 'Shattered', className: 'damage-number forge failed' });
+    expect(forgeFloatsFor([{ type: 'ItemCombined', fighter: 0, item: { name: 'Halberd', grade: 1, enchants: [item] }, result: { name: 'Halberd', grade: 1, enchants: [{ name: 'Whetstone', grade: 3 }] }, enchant: item, socket: 0, at }])[0]).toMatchObject({ text: 'Raised!' });
   });
 });
 

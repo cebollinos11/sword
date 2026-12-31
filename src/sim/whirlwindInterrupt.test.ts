@@ -1,13 +1,14 @@
 /**
- * Interrupting the Whirlwind's spinner (Stage 3): a Thrust, a thrown Throwing Dagger, a Kick's Knockdown and a Kick's Shove each end the Spin
+ * Interrupting the Whirlwind's spinner (Stage 3): a Thrust, a thrown Throwing Knife, a Kick's Knockdown and a Kick's Shove each end the Spin
  * (a Shove on the Wind-up does not), a Trade lands both blows, and a Whirlwind among a 4-a-side Duel hits only enemies, deterministically.
  */
 import { describe, expect, it } from 'vitest';
 import { loadTuningData, type ArenaGeometry, type TuningData } from '../tuning';
+import { swordWhirls } from './whirlwindWeapons.testdata';
 import { resolveContacts, type BladeContact, type KickContact } from './combat';
 import { createInitialState, hashState, IDLE_INTENT, step, teamPlacements, whirlwindTimings, type FighterState, type Intent, type Placement, type SimEvent, type SimState } from './index';
 
-const base = loadTuningData();
+const base = swordWhirls(loadTuningData(), 'Dagger');
 const t = whirlwindTimings(base);
 const corner = (x: number, z: number) => ({ x, y: 0, z });
 const flat: ArenaGeometry = { name: 'pen', walk: [{ id: 'floor', points: [corner(-20, -20), corner(-20, 20), corner(20, 20), corner(20, -20)] }], walls: [], spawns: [] };
@@ -38,7 +39,7 @@ function run(scene: Scene): Frame[] {
     const others = scene.give && at >= 0 ? scene.give(at, s) : scene.teams.map(() => ({}));
     s = step(s, scene.teams.map((_, i) => ({ ...IDLE_INTENT, ...(i === 0 ? { direction: 'Right' as const, crouch: scene.crouch ?? false, ...mine, ...(at >= 0 ? scene.steer : {}) } : others[i]) })), tuning);
   };
-  for (let i = 0; i < t.armTicks + 1; i++) go(-1, { whirlwind: true });
+  for (let i = 0; i < t.armTicks + 1; i++) go(-1, { special: true });
   go(-1, {});
   expect(s.fighters[0]!.action).toMatchObject({ kind: 'Whirlwind', phase: 'Spin' });
   const frames: Frame[] = [];
@@ -64,7 +65,7 @@ const thruster = (k: number): Scene => ({
   teams: [0, 1],
   give: (at) => [{}, { direction: 'Thrust', attack: at >= k && at < k + 12 }],
 });
-/** A thrower (Fighter 1) far down the spinner's path, at Spin Tick `k` throwing a Throwing Dagger at it. */
+/** A thrower (Fighter 1) far down the spinner's path, at Spin Tick `k` throwing a Throwing Knife at it. */
 const thrower = (k: number): Scene => ({
   placements: [SPINNER, in1(0, 6, Math.PI)],
   teams: [0, 1],
@@ -89,7 +90,7 @@ describe('Interrupting the spinner', () => {
     expect(spinner(fs[k]!.state).hp).toBeLessThan(base.fighter.maxHp);
   });
 
-  it('a thrown Throwing Dagger hitting the spinner ends the Whirlwind', () => {
+  it('a thrown Throwing Knife hitting the spinner ends the Whirlwind', () => {
     const fs = run(thrower(4));
     const hit = events(fs).find((e) => e.type === 'DaggerHit');
     expect(hit).toMatchObject({ thrower: 1, defender: 0 });
@@ -142,7 +143,7 @@ describe('Interrupting the spinner', () => {
   it("a Kick's Shove on the Wind-up does not end the hold", () => {
     let s = createInitialState(tuning, 1, [SPINNER, in1(0, 0.95, Math.PI)], [], [0, 1], 'pen');
     const tick = (mine: Partial<Intent>, theirs: Partial<Intent>): void => {
-      s = step(s, [{ ...IDLE_INTENT, direction: 'Right', whirlwind: true, ...mine }, { ...IDLE_INTENT, ...theirs }], tuning);
+      s = step(s, [{ ...IDLE_INTENT, direction: 'Right', special: true, ...mine }, { ...IDLE_INTENT, ...theirs }], tuning);
     };
     tick({}, { kick: true });
     let landed: SimEvent | undefined;
@@ -159,7 +160,7 @@ describe('Interrupting the spinner', () => {
 
   it('a Trade of the spinner\'s blade and a Thrust on one Tick lands both, and the Spin ends', () => {
     const fs = run({
-      placements: [SPINNER, in1(0, 2.0, Math.PI)],
+      placements: [SPINNER, in1(0, 1.94, Math.PI)],
       weapons: ['Dagger', 'Quarterstaff'],
       teams: [0, 1],
       give: (at) => [{}, { direction: 'Thrust', attack: at < 12 }],

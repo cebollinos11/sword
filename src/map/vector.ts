@@ -4,7 +4,7 @@
  * comes here, so it compiles to the same bytes as before.
  *
  *  1. Each raster rectangle becomes a **piece**: a convex polygon at a level, owned by its Brush.
- *  2. The free Brushes in paint order: one at place k at level y cuts radially (`subtractRadial`) every piece at y owned by a Brush before
+ *  2. The free Brushes in paint order (an Enclosure once for its floor and once for its roof: Stage 9): one at place k at level y cuts radially (`subtractRadial`) every piece at y owned by a Brush before
  *     it (a Platform every piece at or under its top, but under a later Hole at its top: Stage 3), then lays its outline (a Hole lays
  *     nothing; a Platform its solid, `platformSolid`), itself cut by every later rect Brush that lays floor or a Hole at y or a Platform over
  *     y, and by every Ramp whose wedge holds y and every Block, whatever their order (the raster's `cutBelow`).
@@ -17,7 +17,7 @@
  *
  * Only `+ − × ÷` and comparisons on doubles, no trig, every tie broken by Brush order then piece order: deterministic on every peer.
  */
-import { ceilingRoom, isFree, isFreeRamp, rampHeight, rampSlices, SIDES, type Brush, type PlatformBrush, type RampBrush, type Rect, type Side } from './source';
+import { ceilingRoom, inRoom, isFree, isFreeRamp, rampHeight, rampSlices, SIDES, type Brush, type PlatformBrush, type RampBrush, type Rect, type Side } from './source';
 import type { WallSegment } from '../tuning';
 import { area2, crosses, hull, inside, intersect, joinAll, split, subtractRadial, width, type Pt } from './pieces';
 import type { CompileWarning } from './compile';
@@ -159,10 +159,8 @@ export function vectorPass(inp: VectorInput, warnings: CompileWarning[]): Vector
   inp.rects.forEach((rs, k) => rs.forEach(({ l, rect }) => pieces.push({ poly: rectPoly(rect), l, owner: k })));
 
   // 2. The free Brushes in paint order.
-  brushes.forEach((b, k) => {
-    if (!isFree(b)) return;
+  const layFree = (b: Extract<Brush, { outline?: unknown }> & { readonly outline: readonly Pt[] }, k: number, y: number) => {
     const platform = b.kind === 'platform';
-    const y = platform ? b.top : b.y;
     const l = levelOf(y);
     const out = b.outline;
     // A pillar (Stage 6: a Platform in an Enclosure to its ceiling) stands as a Block there does: it takes away the floors under its top and
@@ -232,6 +230,11 @@ export function vectorPass(inp: VectorInput, warnings: CompileWarning[]): Vector
       if (r.kind === 'ramp' && !isFreeRamp(r) && y >= r.lo - EPS && y <= r.hi + height + EPS && own.some((p) => intersect(p, rectPoly(r.rect))))
         refuse(`${b.id} lays floor at ${y} in the way of Ramp ${r.id} (${r.lo} to ${r.hi})`, [r.id, b.id]);
     for (const p of own) pieces.push({ poly: p, l, owner: k });
+  };
+  brushes.forEach((b, k) => {
+    if (!isFree(b)) return;
+    // An Enclosure (Stage 9) lays two floors, as it is painted: its own, then its roof, each cutting only what lies at its height.
+    for (const y of b.kind === 'enclosure' ? inp.floorLevels(b) : [b.kind === 'platform' ? b.top : b.y]) layFree(b, k, y);
   });
 
   // 2b. Each free Ramp's wedge, whatever its order (as a rect Ramp's cuts after painting): by the hull of its slices, the floor inside the
@@ -308,15 +311,20 @@ export function vectorPass(inp: VectorInput, warnings: CompileWarning[]): Vector
   const bounds = all.map((p) => boundsOf(p.poly));
 
   // Slivers, and pieces the navmesh can cross into by no edge.
+  const groupOf = (k: number): string | undefined => {
+    const b = brushes[k]!;
+    return b.kind === 'enclosure' ? b.group : undefined;
+  };
   const at = (p: readonly Pt[]) => {
     const [x0, x1, z0, z1] = boundsOf(p);
     return `(${+((x0 + x1) / 2).toFixed(2)}, ${+((z0 + z1) / 2).toFixed(2)})`;
   };
   all.forEach((p, i) => {
     const id = brushes[p.owner]!.id;
-    if (width(p.poly) < SLIVER) warnings.push({ message: `${id} leaves a sliver under ${SLIVER} m across at ${at(p.poly)}: no body walks it (widen it, or move the Brush that cuts it)`, brush: id });
     let shares = 0;
     let longest = 0;
+    // The longest edge it shares with another piece of its room (a group: Stage 11c), whose floor goes on across it.
+    let seam = 0;
     p.poly.forEach((u, e) => {
       const v = p.poly[(e + 1) % p.poly.length]!;
       if (walled(p.l, u, v)) return;
@@ -327,10 +335,12 @@ export function vectorPass(inp: VectorInput, warnings: CompileWarning[]): Vector
           if (len > ON_LINE) {
             shares++;
             longest = Math.max(longest, len);
+            if (q.owner !== p.owner && groupOf(p.owner) !== undefined && groupOf(q.owner) === groupOf(p.owner)) seam = Math.max(seam, len);
           }
         });
       });
     });
+    if (width(p.poly) < SLIVER && seam < LINK_EDGE) warnings.push({ message: `${id} leaves a sliver under ${SLIVER} m across at ${at(p.poly)}: no body walks it (widen it, or move the Brush that cuts it)`, brush: id });
     if (shares > 0 && longest < LINK_EDGE) warnings.push({ message: `${id}'s floor at ${at(p.poly)} meets the floor beside it only across edges under ${LINK_EDGE} m: the AI's navmesh cannot cross them`, brush: id });
   });
 
@@ -434,7 +444,7 @@ function pieceFaces(inp: VectorInput, all: readonly Piece[], floorsAt: (x: numbe
         }
         // An Enclosure's roof is no ledge for a body inside its own rect (`floorFaces`).
         const e = brushes[o - 1]!;
-        const roof = e.kind === 'enclosure' && h > e.y && body.x > e.rect.x0 && body.x < e.rect.x1 && body.z > e.rect.z0 && body.z < e.rect.z1;
+        const roof = e.kind === 'enclosure' && h > e.y && inRoom(brushes, e, body.x, body.z);
         if (h > y && h < top && !roof) [top, owner] = [h, o];
       }
       if (level) continue;
@@ -525,9 +535,9 @@ function freeRampSides(inp: VectorInput, floorsAt: (x: number, z: number, out: [
             let fTop = Infinity;
             let owner = 0;
             for (const [h, o] of seen) {
-              // An Enclosure's roof over the Ramp inside it is no floor beside its slope.
+              // An Enclosure's roof over the Ramp inside it is no floor beside its slope (a step in from its side, which may lie on the room's edge).
               const e = brushes[o - 1]!;
-              if (e.kind === 'enclosure' && h > e.y && mid.x > e.rect.x0 && mid.x < e.rect.x1 && mid.z > e.rect.z0 && mid.z < e.rect.z1) continue;
+              if (e.kind === 'enclosure' && h > e.y && inRoom(brushes, e, mid.x - nx * LOOK, mid.z - nz * LOOK)) continue;
               if (h < low) low = h;
               if (h > slope + stepUp + EPS && h < fTop) [fTop, owner] = [h, o];
             }

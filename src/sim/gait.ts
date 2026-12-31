@@ -52,7 +52,7 @@
  * A run step under way carries on when the body slows to a walk or stops, and lands like any other.
  *
  * A foot the Motion owns is not stepped: the right foot while the Motion sets `kickFoot`, and
- * both feet while the Motion tilts the body (`body.tilt`, lying down). An owned foot stays planted
+ * both feet while the Motion tilts the body (`body.tilt`, lying down, or `body.side`, a Cartwheel). An owned foot stays planted
  * under the Motion's target: taken over away from it (mid-stride), it closes the gap at a step's pace
  * rather than snapping there. Once released it is where it was left, so it glides or steps home from there.
  *
@@ -66,6 +66,7 @@
  * the forward foot (the shoulders turn back half as far); the hands and blade still
  * come from the Motion, so walking never changes a Blade Sweep.
  */
+import { pow } from '../math';
 import { groundBelow } from './ground';
 import { stairHeight, type ArenaGeometry, type TuningData } from '../tuning';
 import { secondsToTicks, TICK_SECONDS } from './constants';
@@ -122,7 +123,7 @@ const stepProgress = (step: NonNullable<FootState['step']>): number => Math.min(
 const arc = (u: number): number => 4 * u * (1 - u);
 
 /** A running step's arc: the same, peaking earlier (a little past a third of the way), as the heel kicks up behind before the knee drives through. */
-const runArc = (u: number): number => arc(u ** 0.7);
+const runArc = (u: number): number => arc(pow(u, 0.7));
 
 /** How high (m) a stepping foot's ankle is lifted at progress u. */
 const stepLift = (step: NonNullable<FootState['step']>, u: number, tuning: TuningData): number => (step.run ? tuning.gait.runStepHeight * runArc(u) : tuning.gait.stepHeight * arc(u));
@@ -160,7 +161,7 @@ export function footHome(tuning: TuningData, weapon: string, motion: MotionPlayb
 /** The feet the Motion owns this Tick, so the Gait leaves them to it: the right one for a Kick, both for a body laid down. */
 export function ownedFeet(tuning: TuningData, weapon: string, motion: MotionPlayback): Record<Foot, boolean> {
   const targets = playbackTargets(tuning, weapon, motion);
-  const lying = (targets.body?.tilt ?? 0) !== 0;
+  const lying = (targets.body?.tilt ?? 0) !== 0 || (targets.body?.side ?? 0) !== 0;
   return { left: lying, right: lying || targets.kickFoot !== undefined };
 }
 

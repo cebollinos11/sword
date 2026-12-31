@@ -5,16 +5,18 @@
  * seen by every Player, which any Player may take (the first to stand on it); the AI allies take none. Everything here is pure; the Run's step lays the results in its pickups.
  */
 import { clamp } from '../math';
-import { carriedRarity, type ArenaGeometry, type LevelsTuning, type TuningData } from '../tuning';
+import { carriedGrade, type ArenaGeometry, type LevelsTuning, type TuningData } from '../tuning';
 import type { CrowdState } from './crowd';
 import { surfaceHeight } from './ground';
-import { LAVA_KEEP, lavaDry, type FloorPlan } from './delver/plan';
+import { LAVA_KEEP, lavaDry, type FloorPlan, type PassagePiece } from './delver/plan';
+import { insetBy, onPiece, pullIn } from './delver/geometry';
 import { floorNear } from './levels';
-import { tierOf } from './delver/troops';
+import { floorTroops, tierOf } from './delver/troops';
 import { presentPlayers } from './party';
 import type { Dropped } from './inventory';
 import type { MatchConfig } from './match';
-import { pickItemAt, type LootSource, type Pickup, type PickupAt } from './pickups';
+import { ownWeaponAt, pickItemAt, type LootSource, type Pickup, type PickupAt, type Wielded } from './pickups';
+import type { Vec2 } from './state';
 import { BOSS, ELITE } from './warband';
 
 /** The most items of one source's set (`lootSlot`'s k is below it). */
@@ -36,7 +38,7 @@ export function lootSlot(source: 0 | 1, index: number, k: number): number {
 
 /**
  * What Warband q drops (for the whole party) when it is wiped: the Relic it carried first (an elite template's first, or the Boss Troop's first, when it has
- * one: its Boss Variant's), then `dungeon.loot.drops` of its rank (`Fight`, `Elite`, `Boss`) picked by `pickItemAt` (each at its rank's Rarity odds), each avoiding the items so far. The carried Relic drops at its tier's Rarity (`carriedRarity`; a Boss's one step higher). `tuning` is the
+ * one: its Boss Variant's), then `dungeon.loot.drops` of its rank (`Fight`, `Elite`, `Boss`) picked by `pickItemAt` (each at its rank's Grade roll), each avoiding the items so far; the first of them may be the Weapon a rare Soldier of it, or its Boss, fought with (`ownWeaponAt`). The carried Relic drops at its tier's Grade (`carriedGrade`; a Boss's one step higher). `tuning` is the
  * Floor's own (`arenaTuning`), so the tier's templates are `tuning.delver.warbands[tierOf - 1]`. Pure.
  */
 export function warbandLoot(tuning: TuningData, crowd: CrowdState, q: number, seed: number, floor: number): Dropped[] {
@@ -45,12 +47,25 @@ export function warbandLoot(tuning: TuningData, crowd: CrowdState, q: number, se
   const tierNo = tierOf(tuning.delver, floor);
   const tier = tuning.delver.warbands[tierNo - 1]!;
   const carried = rank === BOSS ? (tier.boss && tuning.delver.troops[tier.boss.prefab]?.variants[tier.boss.variant]?.relics[0]) : rank === ELITE ? tier.elite?.[warbands.encounter[q]!]?.relics[0] : undefined;
-  const { drops, rarity } = tuning.dungeon.loot;
-  const items: Dropped[] = carried === undefined ? [] : [{ kind: 'relic', item: { name: carried, rarity: carriedRarity(rarity, tierNo, rank === BOSS) } }];
-  const source: LootSource = { tier: tierNo, rank: rank === BOSS ? 'Boss' : rank === ELITE ? 'Elite' : 'Fight' };
+  const { drops, grade } = tuning.dungeon.loot;
+  const items: Dropped[] = carried === undefined ? [] : [{ kind: 'relic', item: { name: carried, grade: carriedGrade(grade, tierNo, rank === BOSS) } }];
+  const source = { tier: tierNo, rank: rank === BOSS ? 'Boss' : rank === ELITE ? 'Elite' : 'Fight' } as const;
   const count = rank === BOSS ? drops.Boss : rank === ELITE ? drops.Elite : drops.Fight;
-  for (let k = 0; k < count; k++) items.push(pickItemAt(tuning, seed, floor, lootSlot(0, q, k), items, source));
+  const wielded = count > 0 ? prizedWeapons(tuning, crowd, q) : [];
+  for (let k = 0; k < count; k++) {
+    const slot = lootSlot(0, q, k);
+    items.push((k === 0 && ownWeaponAt(tuning, seed, floor, slot, wielded, source)) || pickItemAt(tuning, seed, floor, slot, items, source));
+  }
   return items;
+}
+
+/** The Weapons worth dropping of Warband q's Soldiers, fallen or not, in the Crowd's order: its Boss's alone if it has one, else each rare Soldier's (none of an unarmed one's). */
+function prizedWeapons(tuning: TuningData, crowd: CrowdState, q: number): Wielded[] {
+  const { troops } = floorTroops(tuning.delver);
+  const own = crowd.squad.flatMap((s, i) => (s === q ? [troops[crowd.troop[i]!]!] : []));
+  const boss = own.find((t) => t.boss);
+  const prized = boss ? [boss] : own.filter((t) => tuning.delver.troops[t.prefab!]!.rarity === 'rare');
+  return prized.flatMap((t) => (t.unarmed ? [] : [{ weapon: t.weapon, ...(t.special ? { special: t.special } : {}) }]));
 }
 
 /** How far (m) inside a Hall's or Passage's walls a drop lies. */
@@ -75,6 +90,12 @@ const gap2 = (b: Box, x: number, z: number): number => {
   const dz = z - clamp(z, b.z0, b.z1);
   return dx * dx + dz * dz;
 };
+/** The square of the distance (ground) from (x, z) to the segment `a`-`b`. */
+const segmentGap2 = (a: Vec2, b: Vec2, x: number, z: number): number => {
+  const [dx, dz] = [b.x - a.x, b.z - a.z];
+  const t = clamp(((x - a.x) * dx + (z - a.z) * dz) / (dx * dx + dz * dz || 1), 0, 1);
+  return (x - a.x - t * dx) ** 2 + (z - a.z - t * dz) ** 2;
+};
 const holds = (b: Box, x: number, z: number): boolean => x >= b.x0 && x <= b.x1 && z >= b.z0 && z <= b.z1;
 
 /** A leg's length (m): the longer side of its rect. */
@@ -86,18 +107,23 @@ const ROOMY_LEG = 4;
 interface Chosen {
   readonly rect: Box;
   readonly hall: number;
+  /** Free Brushes, Stage 12: an angled piece's floor and centre line, `rect` then only its bounds. */
+  readonly outline?: PassagePiece['outline'];
+  readonly line?: PassagePiece['line'];
 }
 
 /**
  * The Hall rect (one of its `rects`: its floor seen from above, in Hall then rect order) or Passage piece rect (a leg or a corner) a fall point belongs to: the first holding it, then the first Passage's piece, else the nearest (Halls first, then Passages and their pieces in order, the lower index on a tie).
- * A Passage piece that is a corner, or a leg shorter than 4 m, is too small for the spots: the longest leg among its chain neighbours stands in (a corner's two neighbouring legs; a short leg's neighbouring legs, or the legs beyond its neighbouring corners), the earlier piece on a tie.
+ * A Passage piece that is a corner, or a leg shorter than 4 m, is too small for the spots: the longest leg among its chain neighbours stands in (a corner's two neighbouring legs; a short leg's neighbouring legs, or the legs beyond its neighbouring corners), the earlier piece on a tie; in a bent Passage its angled piece does.
  */
 function rectOf(plan: FloorPlan, x: number, z: number): Chosen {
   const entries = [
     ...plan.halls.flatMap((h, i) => h.rects.map((rect) => ({ rect: rect as Box, h: i, p: -1, k: -1 }))),
     ...plan.passages.flatMap((p, n) => p.pieces.map((piece, k) => ({ rect: piece.rect as Box, h: -1, p: n, k }))),
   ];
-  let best = entries.find((e) => holds(e.rect, x, z));
+  const piece = (e: (typeof entries)[number]) => (e.p < 0 ? undefined : plan.passages[e.p]!.pieces[e.k]!);
+  // Free Brushes, Stage 12: an angled piece first: its floor may run through the cut corner of a shaped Hall's rect.
+  let best = entries.find((e) => piece(e)?.outline && onPiece(piece(e)!, x, z)) ?? entries.find((e) => !piece(e)?.outline && holds(e.rect, x, z));
   if (!best) {
     best = entries[0]!;
     for (const e of entries) if (gap2(e.rect, x, z) < gap2(best.rect, x, z)) best = e;
@@ -105,7 +131,12 @@ function rectOf(plan: FloorPlan, x: number, z: number): Chosen {
   if (best.p < 0) return { rect: best.rect, hall: best.h };
   const pieces = plan.passages[best.p]!.pieces;
   const self = pieces[best.k]!;
+  // An angled piece is long enough for the spots: they run along its line.
+  if (self.outline) return { rect: best.rect, hall: -1, outline: self.outline, line: self.line };
   if (pieces.length < 2 || (!self.corner && lengthOf(self.rect) >= ROOMY_LEG)) return { rect: best.rect, hall: -1 };
+  // Free Brushes, Stage 12: a short leg of a bent Passage has its angled piece beside it, and never the far leg beyond (20 m off or more).
+  const bend = pieces[best.k - 1]?.outline ? pieces[best.k - 1]! : pieces[best.k + 1];
+  if (bend?.outline) return { rect: bend.rect, hall: -1, outline: bend.outline, line: bend.line };
   let pick = -1;
   for (const k of [best.k - 1, best.k + 1, best.k - 2, best.k + 2]) {
     const q = pieces[k];
@@ -120,8 +151,8 @@ function rectOf(plan: FloorPlan, x: number, z: number): Chosen {
 /**
  * `count` spots near the fall point (x, z, at height y), where a wiped Warband's items lie. R is the rect of a Hall's `rects` holding the point (so a fall in an L's arm lays its spots in that arm), else the rect of the Passage piece (leg or corner) holding it, else
  * the nearest of them; the spots are inside R shrunk by `DROP_MARGIN`, so none lies in a Wall or the abyss. In a Hall with lava, R is instead the rect of the Hall's floor at least `LAVA_KEEP` from its lava (`lavaDry`) nearest the fall point (the first on a tie), so every spot lies at least `LAVA_KEEP` + `DROP_MARGIN` from the lava, and the floor is looked up at the Hall's own height (the fall's `y` is the lava's when a Fighter fell in). A candidate within `DROP_MARGIN` of a pillar of the Hall R belongs to
- * (nearer than it, or inside it) is skipped, as one too near a taken spot is, and so is one within `LAVA_KEEP` of any lava of the Floor (a Passage's doorway can open beside a lava Hall's lava, as at a Lava Bridge's arm); if no candidate is left, the one spot is the candidate clear of pillars farthest from lava (the fall point clamped into R when there is none), so there is always one. The first is the point clamped in; the others
- * move along R's longer side by 0, +1.2, -1.2, +2.4, -2.4 m and so on (`DROP_GAP`), clamped, skipping a candidate within 1.1 m of one taken, so two never
+ * (nearer than it, or inside it), or of a drawn room's Block, wall or rail, is skipped, as one too near a taken spot is, and so is one within `LAVA_KEEP` of any lava of the Floor (a Passage's doorway can open beside a lava Hall's lava, as at a Lava Bridge's arm); if no candidate is left, the one spot is the candidate clear of them farthest from lava (the fall point clamped into R when there is none), so there is always one. The first is the point clamped in; the others
+ * move along R's longer side (in a free Hall, a candidate beyond its outline is skipped) by 0, +1.2, -1.2, +2.4, -2.4 m and so on (`DROP_GAP`), clamped, skipping a candidate within 1.1 m of one taken, so two never
  * share a spot. After 16 candidates the spots found are reused in turn. Each spot lies on the floor nearest the fall's height `y` (`floorNear` of the Floor's `arena`: neither deadly nor a roof, above or below `y`; so a fall on a Deck lies on the Deck, one beside it on the floor, one on a Ramp on the Ramp), at `y` itself where there is none. Pure.
  */
 export function dropSpots(plan: FloorPlan, arena: ArenaGeometry, _lv: LevelsTuning, x: number, z: number, y: number, count: number): PickupAt[] {
@@ -136,16 +167,21 @@ export function dropSpots(plan: FloorPlan, arena: ArenaGeometry, _lv: LevelsTuni
     for (const e of dry) if (gap2(e, x, z) < gap2(r, x, z)) r = e;
     y = plan.halls[hall]!.y;
   }
-  // A Hall's pillars, and a drawn room's Blocks: no spot within `DROP_MARGIN` of either.
+  // A Hall's pillars, and a drawn room's Blocks, walls and rails (its tables, its balustrades): no spot within `DROP_MARGIN` of any.
   const h = hall >= 0 ? plan.halls[hall]! : undefined;
   const pillars = h ? [...h.pillars, ...(h.feature?.kind === 'room' ? h.feature.brushes.flatMap((b) => (b.kind === 'block' ? [b.rect] : [])) : [])] : [];
+  const lines = h?.feature?.kind === 'room' ? h.feature.brushes.flatMap((b) => (b.kind === 'rail' || b.kind === 'wall' ? [[b.a, ...(b.via ?? []), b.b]] : [])) : [];
   // A rect narrower than twice the margin shrinks to its middle line.
   const span = (lo: number, hi: number): [number, number] => (lo + DROP_MARGIN > hi - DROP_MARGIN ? [(lo + hi) / 2, (lo + hi) / 2] : [lo + DROP_MARGIN, hi - DROP_MARGIN]);
   const [x0, x1] = span(r.x0, r.x1);
   const [z0, z1] = span(r.z0, r.z1);
   const alongX = r.x1 - r.x0 >= r.z1 - r.z0;
-  const bx = clamp(x, x0, x1);
-  const bz = clamp(z, z0, z1);
+  // Free Brushes, Stage 12: in an angled piece the spots run along its centre line, at 45 degrees.
+  const run = chosen.line && { x: Math.sign(chosen.line[1].x - chosen.line[0].x) * Math.SQRT1_2, z: Math.sign(chosen.line[1].z - chosen.line[0].z) * Math.SQRT1_2 };
+  // A free Hall (free Brushes, Stage 11a): its rect's corners lie outside its Walls, so the fall point is moved in off them too, and no spot is taken beyond them.
+  const outline = h?.outline ?? chosen.outline;
+  const base = { x: clamp(x, x0, x1), z: clamp(z, z0, z1) };
+  const { x: bx, z: bz } = outline ? pullIn(outline, base.x, base.z, DROP_MARGIN) : base;
   // Every lava rect of the Floor: a Passage piece (or a lava-free Hall) can meet a lava Hall's lava at its doorway, e.g. a Lava Bridge's arm.
   const lavaRects: Box[] = plan.halls.flatMap((q) => q.lava?.rects ?? []);
   const lavaGap2 = (sx: number, sz: number): number => lavaRects.reduce((g, q) => Math.min(g, gap2(q, sx, sz)), Infinity);
@@ -154,9 +190,11 @@ export function dropSpots(plan: FloorPlan, arena: ArenaGeometry, _lv: LevelsTuni
   const found: PickupAt[] = [];
   for (let j = 0; j < DROP_TRIES && found.length < count; j++) {
     const along = (j % 2 === 1 ? (j + 1) / 2 : -j / 2) * DROP_GAP;
-    const sx = alongX ? clamp(bx + along, x0, x1) : bx;
-    const sz = alongX ? bz : clamp(bz + along, z0, z1);
+    const sx = run ? bx + along * run.x : alongX ? clamp(bx + along, x0, x1) : bx;
+    const sz = run ? bz + along * run.z : alongX ? bz : clamp(bz + along, z0, z1);
+    if (outline && !insetBy(outline, sx, sz, DROP_MARGIN - 1e-3)) continue;
     if (pillars.some((q) => gap2(q, sx, sz) < DROP_MARGIN * DROP_MARGIN)) continue;
+    if (lines.some((q) => q.some((p, i) => i > 0 && segmentGap2(q[i - 1]!, p, sx, sz) < DROP_MARGIN * DROP_MARGIN))) continue;
     const g = lavaGap2(sx, sz);
     if (!driest || g > driest.g) driest = { x: sx, z: sz, g };
     if (g < keep2) continue;
@@ -220,7 +258,7 @@ export const CACHE_INDEX = 256;
  * The pedestals a Floor's Treasure Halls hold from its start: Halls in `plan.markers.pedestals` order (three markers each, the Hall's ordinal t), each
  * `loot.pedestals` items for the whole party, the k-th on the Hall's marker k mod 3 (`lootSlot` 1), shared (`owner` null), in one `group` per Hall: the id
  * of its first pickup. Each is taken on its own: taking one leaves the rest. Then (docs/plans/delver.md, "Dead ends") one item on each cache's marker, in
- * `plan.markers.caches` order (cache c's `lootSlot(1, CACHE_INDEX + c, 0)`, at a plain Warband's Rarity odds), shared, `cache` true. None when no Player is present (all away). Pure.
+ * `plan.markers.caches` order (cache c's `lootSlot(1, CACHE_INDEX + c, 0)`, at a plain Warband's Grade roll), shared, `cache` true. None when no Player is present (all away). Pure.
  */
 export function treasurePickups(tuning: TuningData, config: Pick<MatchConfig, 'teams' | 'humans' | 'players'>, plan: FloorPlan, seed: number, floor: number, away?: readonly number[]): Pickup[] {
   const pickups: Pickup[] = [];

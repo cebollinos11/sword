@@ -1,0 +1,16 @@
+{
+  "name": "snowcourt",
+  "half": [13, 13],
+  "doorways": {"n": 0, "e": 0, "s": 0, "w": 0},
+  "centre": [0, 0],
+  "material": "wardrime",
+  "theme": "frostkeep",
+  "brushes": [
+    {"kind":"platform","id":"floor-2-1","rect":{"x0":-13,"z0":5,"x1":-5,"z1":13},"top":2,"material":"wardstone"},
+    {"kind":"platform","id":"floor-2-2","rect":{"x0":5,"z0":-13,"x1":13,"z1":-7},"top":2,"material":"wardstone"},
+    {"kind":"ramp","id":"stair-1","rect":{"x0":5,"z0":-7,"x1":13,"z1":-3},"lo":0,"hi":2,"up":"s","material":"wardstone"},
+    {"kind":"ramp","id":"stair-2","rect":{"x0":-5,"z0":5,"x1":-1,"z1":9},"lo":0,"hi":2,"up":"w","material":"wardstone"},
+    {"kind":"block","id":"pier-1","rect":{"x0":7,"z0":5,"x1":9,"z1":9},"top":8},
+    {"kind":"rail","id":"low-1","a":{"x":-11,"z":-7},"b":{"x":-7,"z":-7},"y":0,"height":1}
+  ]
+}

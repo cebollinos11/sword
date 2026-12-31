@@ -1,5 +1,5 @@
 /**
- * Generates the Sword and Shield's Motion overrides (data/motions/sword-and-shield/) from the default Motions and the Arming Sword's guard
+ * Generates the Sword and Shield's Motion overrides (data/motions/sword-and-shield/) from the Arming Sword's Motions (its own, or the defaults) and its guard
  * (docs/plans/sword-and-shield.md):
  *
  *   node tools/shield-motions/gen.mjs
@@ -12,29 +12,32 @@
  * sampled every `STEP` seconds into Pose Keys of their own (the other channels and their keys are kept as they are).
  *
  * - Idle: the Arming Sword's Idle, the shield across the chest (`GUARD`), breathing with the pelvis.
- * - Overhead, Left, Right, Thrust: the defaults, the shield kept up in front through the wind-up and drawn aside on the release so the sword
+ * - Overhead, Left, Right, Thrust: the Arming Sword's, the shield kept up in front through the wind-up and drawn aside on the release so the sword
  *   arm cuts past it, not through it (`ATTACK_SHIELD`).
  * - BlockOverhead, BlockLeft, BlockRight, BlockThrust: one pose for all four (a shield Blocks every Direction, so its Block shows none): the
  *   shield raised over the chest and chin, the sword drawn back beside it, upright and clear of the shield's rim (`BLOCK_*`).
- * - Every other Motion played with the shield on the arm (Kick, the Rear Stab, Recoil, the Staggers, Jumps and falls, Knockdowns and rolls, the
+ * - Every other Motion played with the shield on the arm (Kick, Stomp, the Rear Stab, Recoil, the Staggers, Jumps and falls, Knockdowns and rolls, the
  *   Whirlwind): the shield held at the guard in the torso's frame, out further over the knees as the body crouches over (`HELD`), with a
  *   few Motions given keys of their own (`CARRY_SHIELD`). DrawHip and SheatheHip carry it only on the side of their `swap` the shield is
  *   on the arm (it hangs on the back otherwise).
  *
  * The places were found by measuring, Tick by Tick, how far the shield's disc (`shieldFrame`) stays from the blade, the sword arm and the
  * body's Hit Zone capsules: every Motion here keeps it clear of them (src/sim/shieldMotions.test.ts).
- * - Not overridden: Throw (a shield-bearer cannot Throw), the Back-slot Draw and Sheathe (the sword hangs at the hip) and the Sheathed
+ *   The two casts' and the holds' (tools/cast-motions/gen.mjs and tools/hold-motions/gen.mjs write their defaults first) are among them.
+ * - Not overridden: Throw (a shield-bearer cannot Throw), what a Holder does in a Suplex (its shield is on its back, as its hands are bare), the Back-slot Draw and Sheathe (the sword hangs at the hip) and the Sheathed
  *   Motions (the shield is on the back).
  *
  * It overwrites those files: change this script and re-run rather than editing them by hand (or in the Editor).
  */
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const motions = (path) => resolve(ROOT, 'data/motions', path);
 const read = (path) => JSON.parse(readFileSync(motions(path), 'utf8'));
+/** A Motion as the Arming Sword plays it: its own, or the default. */
+const sword = (file) => read(existsSync(motions(`arming-sword/${file}.json`)) ? `arming-sword/${file}.json` : `${file}.json`);
 const OUT = 'sword-and-shield';
 /** Seconds between the generated shield keys: fine enough that the shield never strays from the torso between them. */
 const STEP = 1 / 30;
@@ -50,15 +53,22 @@ const HUNCH = [4, 26];
 /** A shield key that holds the shield as `held` does: at the guard, or out over the knees as far as the body is crouched over. */
 const HELD = 'held';
 /** Where it holds it raised in a Block: higher, out in front and a little to the left, the face covering the chest and the chin. */
-const RAISED = v(0.02, 1.3, 0.36);
+const RAISED = v(0.02, 1.32, 0.36);
 /**
  * The sword hand in a Block: tucked in behind the shield near the centre line, the blade upright behind its right half. Held out to the
  * right instead, the blade is in a Left blow's path before the shield is, and the blow lands on the sword (block.test.ts).
  */
 const BLOCK_SWORD = { position: v(0.1, 1.18, 0.15), rotation: v(-58, -48, 20) };
 
+/** The body in a Block, braced behind the shield, and how far past it all goes as the shield comes up (over the Block's own time) before it settles. */
+const BRACED = { torso: { twist: 0, lean: 2.5 }, hip: v(0, 0.905, -0.025) };
+const OVERSHOT = { sword: { position: v(0.1, 1.185, 0.155), rotation: v(-60, -48, 20) }, shield: v(0.02, 1.335, 0.385), torso: { twist: 0, lean: 4.5 }, hip: v(0, 0.885, -0.04) };
+
 /** The sword hand partway into a Block: drawn straight back from the guard first, so the blade is out of the rising shield's way. */
 const BLOCK_DRAWN = { time: 0.05, position: v(0.2, 1.04, 0.1) };
+
+/** The sword hand through a FanThrow, `[time, place]`: drawn back out of the way before the turning body brings the shield across, and forward again behind it. */
+const FAN_SWORD = [[0.1, v(0.27, 1.05, 0.12)], [0.42, v(0.29, 1.05, 0.08)], [1.217, v(0.29, 1.05, 0.08)]];
 
 /**
  * The shield's keys for each Attack, `[time, place]`, place in the torso's frame (as `GUARD`), eased in and out between keys. Each keeps the
@@ -73,8 +83,9 @@ const ATTACK_SHIELD = {
   Left: [[0, GUARD], [0.055, v(-0.2, 1.1, 0.32)], [0.075, v(-0.36, 0.98, 0.35)], [0.35, v(-0.44, 0.98, 0.37)], [0.4, v(-0.45, 1.01, 0.39)], [0.42, v(-0.47, 1.06, 0.42)], [0.45, v(-0.42, 1.09, 0.44)], [0.467, v(-0.28, 1.24, 0.32)], [0.49, v(-0.17, 1.24, 0.38)], [0.53, v(-0.12, 1.21, 0.37)], [0.6, v(-0.06, 1.2, 0.33)], [0.72, v(-0.05, 1.18, 0.31)], [1.1, GUARD]],
   // Sword drawn back on the right, cut across to the left: the shield leads with the left shoulder, then opens out left and down like a door.
   Right: [[0, GUARD], [0.35, v(-0.06, 1.12, 0.32)], [0.48, v(-0.16, 1.07, 0.3)], [0.5, v(-0.18, 1.08, 0.3)], [0.517, v(-0.32, 0.96, 0.34)], [0.55, v(-0.38, 0.96, 0.31)], [0.65, v(-0.5, 1.0, 0.28)], [0.72, v(-0.56, 1.02, 0.25)], [0.86, v(-0.54, 1.0, 0.26)], [0.92, v(-0.48, 0.98, 0.28)], [0.97, v(-0.38, 0.97, 0.33)], [0.99, v(-0.24, 1.12, 0.28)], [1.1, GUARD]],
-  // Sword cocked back high on the right, driven straight ahead: the shield leads, then steps aside left so the arm drives past its rim.
-  Thrust: [[0, GUARD], [0.35, v(-0.08, 1.15, 0.33)], [0.45, v(-0.23, 1.13, 0.28)], [0.57, v(-0.24, 1.14, 0.28)], [1, GUARD]],
+  // Sword cocked back at the ribs, driven straight ahead: the shield slips left of the blade as it levels, then steps further aside so the
+  // arm drives past its rim.
+  Thrust: [[0, GUARD], [0.063, v(-0.251, 1.15, 0.333)], [0.35, v(-0.154, 1.158, 0.298)], [0.45, v(-0.23, 1.13, 0.28)], [0.57, v(-0.24, 1.14, 0.28)], [1, GUARD]],
 };
 
 /** Motions whose carried shield is bent from the guard: `[time, place]` in the torso's frame. Any other carried Motion holds it as `HELD`. */
@@ -95,16 +106,36 @@ const CARRY_SHIELD = {
   SheatheHip: [[0, HELD], [0.12, v(-0.14, 1.16, 0.34)]],
   // Airborne, the legs gathering up under the body: the shield lifts a little off the knees.
   Fall: [[0, GUARD], [0.3, v(-0.13, 1.14, 0.32)]],
+  // In a Bind it is held out to the left, clear of the sword arm that is dragged round across the chest.
+  BindWrench: [[0, v(-0.2, 1.16, 0.32)], [0.15, v(-0.22, 1.14, 0.32)], [0.3, v(-0.32, 1.17, 0.31)], [0.65, v(-0.32, 1.17, 0.31)]],
+  BindCaught: [[0, v(-0.2, 1.16, 0.32)], [0.15, v(-0.22, 1.14, 0.32)], [0.4, v(-0.32, 1.17, 0.31)], [0.45, v(-0.32, 1.17, 0.31)]],
+  // Slamming the sword into the ground (an Earthshaker): lifted over the opened chest as the sword goes up, then swung out left as it comes down.
+  Earthshaker: [[0, GUARD], [0.42, v(-0.08, 1.16, 0.32)], [0.55, v(-0.1, 1.16, 0.32)], [0.64, v(-0.24, 1.13, 0.3)], [0.7, v(-0.3, 1.16, 0.34)], [0.92, v(-0.3, 1.16, 0.34)], [1.3, GUARD]],
+  // Flinging a Royal Flush from the hand behind the shield: drawn in across the chest, then the whole shield arm swings open to the left, three times.
+  FanThrow: [[0, GUARD], [0.08, v(-0.14, 1.13, 0.28)], [0.34, v(-0.20, 1.11, 0.28)], [0.45, v(-0.31, 1.22, 0.36)], [0.52, v(-0.36, 1.23, 0.3)], [0.723, v(-0.22, 1.13, 0.28)], [0.833, v(-0.31, 1.22, 0.36)], [0.903, v(-0.36, 1.23, 0.3)], [1.107, v(-0.22, 1.13, 0.28)], [1.217, v(-0.31, 1.22, 0.36)], [1.327, v(-0.38, 1.24, 0.26)], [1.717, GUARD]],
+  // Running someone through (a Flèche): the shield leads as the sword is cocked, then steps aside left so the arm drives past its rim, as in a Thrust.
+  Fleche: [[0, GUARD], [0.045, v(-0.157, 1.093, 0.254)], [0.4, v(-0.146, 1.145, 0.326)], [0.55, v(-0.146, 1.145, 0.326)], [0.63, v(-0.24, 1.13, 0.28)], [1.15, v(-0.24, 1.14, 0.28)], [1.55, GUARD]],
+  // Hooking and flinging: out to the left of the sword arm, which works before the chest and then over the head.
+  HookReach: [[0, GUARD], [0.1, v(-0.3, 1.16, 0.32)], [1.1, v(-0.3, 1.16, 0.32)], [1.4, GUARD]],
+  HookLift: [[0, v(-0.3, 1.16, 0.32)]],
+  HookThrow: [[0, v(-0.3, 1.16, 0.32)], [0.6, v(-0.3, 1.16, 0.32)], [0.85, GUARD]],
   // Leaning back on the kick: the shield comes up and out to the left, off the raised thigh.
-  Kick: [[0, GUARD], [0.25, v(-0.18, 1.18, 0.27)], [0.33, v(-0.21, 1.2, 0.27)], [0.55, v(-0.21, 1.21, 0.26)], [0.7, v(-0.18, 1.19, 0.28)], [1, GUARD]],
+  Kick: [[0, GUARD], [0.1, v(-0.2, 1.2, 0.27)], [0.2, v(-0.29, 1.27, 0.27)], [0.33, v(-0.3, 1.28, 0.27)], [0.55, v(-0.28, 1.27, 0.26)], [0.7, v(-0.26, 1.24, 0.28)], [0.82, v(-0.16, 1.15, 0.29)], [1, GUARD]],
+  // The knee comes higher still on a Stomp, and the body hunches over the foot as it comes down.
+  Stomp: [[0, GUARD], [0.1, v(-0.2, 1.2, 0.27)], [0.2, v(-0.29, 1.27, 0.27)], [0.36, v(-0.3, 1.28, 0.27)], [0.46, v(-0.28, 1.24, 0.32)], [0.6, v(-0.28, 1.24, 0.32)], [0.8, v(-0.2, 1.2, 0.29)], [1.05, GUARD]],
 };
 
 const ATTACKS = { Overhead: 'overhead', Left: 'left', Right: 'right', Thrust: 'thrust' };
 const BLOCKS = { BlockOverhead: 'blockoverhead', BlockLeft: 'blockleft', BlockRight: 'blockright', BlockThrust: 'blockthrust' };
 /** Motions carried whole. */
 const CARRIED = {
-  Kick: 'kick', Recoil: 'recoil', Stagger: 'stagger', StaggerLeft: 'staggerleft', StaggerRight: 'staggerright', StaggerOverhead: 'staggeroverhead',
+  BindWrench: 'bindwrench', BindCaught: 'bindcaught',
+  Earthshaker: 'earthshaker', Fleche: 'fleche',
+  HookReach: 'hookreach', HookLift: 'hooklift', HookThrow: 'hookthrow', HookHeldLift: 'hookheldlift', HookHeldThrow: 'hookheldthrow',
+  SuplexHeldLift: 'suplexheldlift', SuplexHeldCarry: 'suplexheldcarry', SuplexHeldThrow: 'suplexheldthrow',
+  Kick: 'kick', Stomp: 'stomp', Recoil: 'recoil', Stagger: 'stagger', StaggerLeft: 'staggerleft', StaggerRight: 'staggerright', StaggerOverhead: 'staggeroverhead',
   StaggerThrust: 'staggerthrust', Fall: 'fall', Land: 'land', LandSoft: 'landsoft', Backflip: 'backflip', BackflipLand: 'backflipland',
+  CartwheelLeft: 'cartwheelleft', CartwheelRight: 'cartwheelright', CartwheelLand: 'cartwheelland',
   Knockdown: 'knockdown', KnockdownWall: 'knockdownwall', GetUp: 'getup', GetUpWall: 'getupwall', RecoveryRollLeft: 'recoveryrollleft',
   RecoveryRollRight: 'recoveryrollright', WhirlwindHoldLeft: 'whirlwindholdleft', WhirlwindHoldRight: 'whirlwindholdright',
   WhirlwindSpinLeft: 'whirlwindspinleft', WhirlwindSpinRight: 'whirlwindspinright', WhirlwindLowLeft: 'whirlwindlowleft', WhirlwindLowRight: 'whirlwindlowright',
@@ -218,10 +249,10 @@ const idleCarried = carry({ ...idle, poseKeys: idle.poseKeys.map(({ leftHand: _,
 idleCarried.poseKeys[0] = { ...idleCarried.poseKeys[0], leftHand: { position: GUARD } };
 write('idle', { ...idleCarried, poseKeys: idleCarried.poseKeys.filter((k, i) => !(i > 0 && k.time === 0)) });
 
-for (const [name, file] of Object.entries(ATTACKS)) write(file, carry(read(`${file}.json`), ATTACK_SHIELD[name]));
+for (const [name, file] of Object.entries(ATTACKS)) write(file, carry(sword(file), ATTACK_SHIELD[name]));
 
 const block = read('blockleft.json');
-const [from, to] = [block.poseKeys[0], block.poseKeys.at(-1)];
+const [from, up, settled] = block.poseKeys;
 for (const [name, file] of Object.entries(BLOCKS)) {
   write(file, {
     ...block,
@@ -229,12 +260,18 @@ for (const [name, file] of Object.entries(BLOCKS)) {
     poseKeys: [
       from,
       { time: BLOCK_DRAWN.time, ease: 'easeOut', rightHand: { position: BLOCK_DRAWN.position, rotation: guard.rightHand.rotation } },
-      { time: to.time, ease: to.ease, rightHand: BLOCK_SWORD, leftHand: { position: RAISED }, torso: 'idle', hip: 'idle', leftFoot: 'idle', rightFoot: 'idle' },
+      { time: up.time, ease: up.ease, rightHand: OVERSHOT.sword, leftHand: { position: OVERSHOT.shield }, torso: OVERSHOT.torso, hip: OVERSHOT.hip },
+      { time: settled.time, ease: settled.ease, rightHand: BLOCK_SWORD, leftHand: { position: RAISED }, torso: BRACED.torso, hip: BRACED.hip, leftFoot: 'idle', rightFoot: 'idle' },
     ],
   });
 }
 
-for (const [name, file] of Object.entries(CARRIED)) write(file, carry(read(`${file}.json`), CARRY_SHIELD[name]));
+const fan = read('fanthrow.json');
+const swordKeys = FAN_SWORD.map(([time, position]) => ({ time, ease: 'easeInOut', rightHand: { position, rotation: guard.rightHand.rotation } }));
+const fanLast = fan.poseKeys.at(-1);
+write('fanthrow', carry({ ...fan, poseKeys: [...fan.poseKeys.slice(0, -1), ...swordKeys, { ...fanLast, rightHand: 'idle' }].sort((a, b) => a.time - b.time) }, CARRY_SHIELD.FanThrow));
+
+for (const [name, file] of Object.entries(CARRIED)) write(file, carry(sword(file), CARRY_SHIELD[name]));
 
 // The Draw puts the shield on the arm at its swap, the Sheathe takes it off at its swap: carried on the arm's side of it.
 const drawHip = read('drawhip.json');

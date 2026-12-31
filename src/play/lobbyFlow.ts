@@ -4,8 +4,8 @@
  * start, or a restart from the in-game menu, is a new Match generation of that Lobby; online it runs over the same Room link, so nobody
  * reconnects. The Match's screens (`DuelScreen`, `BattleMatch`) are made here and handed to the game loop (`FlowHost`).
  */
-import { ARENA_SEED_RANGE, isArenaName } from '../sim';
-import { parseBattleKnobs, storedSize, THROWING_DAGGERS, type BattleKnobs, type Size } from '../tuning';
+import { ARENA_SEED_RANGE, isArenaName, type MatchFormat } from '../sim';
+import { parseBattleKnobs, storedSize, THROWING_KNIVES, type BattleKnobs, type Size } from '../tuning';
 import { devMode } from '../devMode';
 import { DELVER_DIFFICULTIES, GuestLobby, HostLobby, type DelverDifficulty, type Lobby, type LobbyState, type NewLobbyOptions } from '../lobby';
 import { BrokerUrlError, hostRoom, joinRoom, parseBrokerUrl, parseRoomInput, RoomError, roomLink, type BrokerOptions, type HostedRoom } from '../net';
@@ -20,10 +20,9 @@ import type { LobbyView, MatchScreen, Shell } from './screen';
 const LOBBY_PUMP_MS = 100;
 
 export const WEAPON_STORAGE_KEY = 'sword.weapon';
-/** Your Throwable picked last (absent or unknown: the Throwing Daggers). */
+/** Your Throwable picked last (absent or unknown: the Throwing Knives). */
 const THROWABLE_STORAGE_KEY = 'sword.throwable';
 const ARENA_STORAGE_KEY = 'sword.arena';
-const FORMAT_STORAGE_KEY = 'sword.format';
 const BATTLE_KNOBS_STORAGE_KEY = 'sword.battleKnobs';
 const DELVER_DIFFICULTY_STORAGE_KEY = 'sword.delverDifficulty';
 
@@ -103,14 +102,12 @@ export class LobbyFlow implements LobbyView {
   private roomInvite: RoomInvite | null = null;
   private attempt: Attempt | null = null;
 
+  /** The Format the next Lobby opens on: Delver, the main one, on opening the game, then whichever was picked last. */
+  private format: MatchFormat = 'Gauntlet';
+
   private readonly weapons: string[];
   private readonly arenas: string[];
   private readonly difficulties: string[];
-  private readonly savedWeapon = stored(WEAPON_STORAGE_KEY);
-  private readonly savedArena = stored(ARENA_STORAGE_KEY);
-  private readonly savedFormat = stored(FORMAT_STORAGE_KEY);
-  private readonly savedBattleKnobs = storedBattleKnobs();
-  private readonly savedDelverDifficulty = storedDelverDifficulty();
 
   constructor(
     private readonly shell: Shell,
@@ -134,12 +131,25 @@ export class LobbyFlow implements LobbyView {
 
   // --- The menus' choices ---
 
-  skirmishLobby(): void {
+  /** The Skirmish Lobby, where the game opens and every way out of a Match or a Room leads, optionally with a message (a result, say). */
+  home(message?: string): void {
+    this.shell.menu.showLobby(this.skirmishLobby(), null, message);
+  }
+
+  /** The online screen, over the Skirmish Lobby, optionally with why a Room failed or closed. */
+  private showOnline(message?: string): void {
+    this.shell.menu.showOnline(this.skirmishLobby(), message);
+  }
+
+  /** Go into the Skirmish Lobby (a new one, or the last one as it was left), for the menu to show. */
+  private skirmishLobby(): Lobby {
     const { menu, tuning } = this.shell;
     if (this.skirmish) this.skirmish.setMine({ name: menu.name, body: menu.body, size: storedSize(menu.size) });
     else this.skirmish = new HostLobby(tuning, this.lobbyOptions(false));
     this.adopt(this.skirmish);
-    menu.showLobby(this.skirmish);
+    // The caller shows it, or a screen over it: a change made there (your name) must not bring it up.
+    this.lobbyShown = true;
+    return this.skirmish;
   }
 
   setPieceGallery(): void {
@@ -170,8 +180,13 @@ export class LobbyFlow implements LobbyView {
 
   joinRoomText(text: string, broker: string): void {
     const address = parseRoomInput(text);
-    if (!address) return this.shell.menu.showOnline(`"${text.trim()}" is not a Room code or link.`);
+    if (!address) return this.showOnline(`"${text.trim()}" is not a Room code or link.`);
     this.joinByCode(address.code, address.broker ?? broker);
+  }
+
+  /** Opened from a Room link that is none. */
+  badRoomLink(): void {
+    this.showOnline('That Room link is not valid.');
   }
 
   start(): void {
@@ -184,38 +199,49 @@ export class LobbyFlow implements LobbyView {
     if (inGame) this.host.resume();
   }
 
+  /** Out of a Room, to the Skirmish Lobby; still connecting to one, back to the online screen. */
   leaveLobby(): void {
-    const online = this.current?.online ?? this.attempt !== null;
+    const connecting = this.attempt !== null || !this.current?.state;
     this.leave();
-    if (online) this.shell.menu.showOnline();
-    else this.shell.menu.showTitle();
+    if (connecting) this.showOnline();
+    else this.home();
   }
 
   quit(): void {
     this.leave();
-    this.shell.menu.showTitle();
+    this.home();
   }
 
   // --- Lobby and Room ---
 
   private lobbyOptions(online: boolean): NewLobbyOptions {
     const { menu, tuning } = this.shell;
-    const { weapons, arenas, difficulties, savedArena, savedFormat, savedBattleKnobs, savedDelverDifficulty } = this;
-    const weapon = weapons.find((w) => w === this.savedWeapon) ?? weapons[0]!;
+    const { weapons, arenas, difficulties } = this;
+    // Read now, not when the page loaded: a Room takes what was just picked in the Skirmish Lobby.
+    const savedArena = stored(ARENA_STORAGE_KEY);
+    const savedBattleKnobs = storedBattleKnobs();
+    const savedDelverDifficulty = storedDelverDifficulty();
+    const weapon = this.savedWeapon();
     const random = savedArena !== null && savedArena.startsWith('gen:') && isArenaName(tuning, savedArena);
-    // The Format picked last: a Gauntlet on its Random Map, or a fresh one, or a Battle, in a Skirmish and in a Room.
-    const gauntlet = savedFormat === 'Gauntlet' && Object.keys(tuning.kits).length > 0;
-    const battleFormat = savedFormat === 'Battle';
+    // A Delver Run (on the Random Map last played, or a fresh one) until another Format is picked, in a Skirmish and in a Room.
+    const gauntlet = this.format === 'Gauntlet' && Object.keys(tuning.kits).length > 0;
+    const battleFormat = this.format === 'Battle';
     const arena = random || (savedArena !== null && !gauntlet && arenas.includes(savedArena)) ? savedArena! : gauntlet ? randomMap(tuning, Math.floor(Math.random() * ARENA_SEED_RANGE)) : tuning.arena.match;
     const difficulty = difficulties.includes('Skilled') ? 'Skilled' : difficulties[0]!;
     const settings = { arena, bestOf: 3, ...(gauntlet ? { format: 'Gauntlet' as const } : battleFormat ? { format: 'Battle' as const } : {}), ...(savedBattleKnobs ? { battle: savedBattleKnobs } : {}), ...(savedDelverDifficulty ? { delverDifficulty: savedDelverDifficulty } : {}) };
     return { host: { name: menu.name, weapon, body: menu.body, ...sizeOf(menu), ...this.savedThrowable() }, settings, online, ai: { difficulty, weapon: weapons[0]! } };
   }
 
-  /** `{ throwable }` for the Throwable picked last, if Tuning Data still has it and it is not the Throwing Daggers. */
+  /** The Weapon picked last, or the first one. */
+  private savedWeapon(): string {
+    const saved = stored(WEAPON_STORAGE_KEY);
+    return this.weapons.find((w) => w === saved) ?? this.weapons[0]!;
+  }
+
+  /** `{ throwable }` for the Throwable picked last, if Tuning Data still has it and it is not the Throwing Knives. */
   private savedThrowable(): { throwable?: string } {
     const saved = stored(THROWABLE_STORAGE_KEY);
-    return saved !== null && saved !== THROWING_DAGGERS && this.shell.tuning.throwables[saved] ? { throwable: saved } : {};
+    return saved !== null && saved !== THROWING_KNIVES && this.shell.tuning.throwables[saved] ? { throwable: saved } : {};
   }
 
   private adopt(next: Lobby): void {
@@ -258,7 +284,7 @@ export class LobbyFlow implements LobbyView {
     if (l.status === 'Closed') {
       const why = l.failure;
       this.leave();
-      return menu.showOnline(why ?? undefined);
+      return this.showOnline(why ?? undefined);
     }
     const s = l.state;
     if (!s) return;
@@ -281,10 +307,10 @@ export class LobbyFlow implements LobbyView {
     if (l === this.galleryLobby || l === this.featureLobby?.lobby) return;
     const me = s.members.find((m) => m.id === l.me);
     if (me) store(WEAPON_STORAGE_KEY, me.weapon);
-    if (me) store(THROWABLE_STORAGE_KEY, me.throwable ?? THROWING_DAGGERS);
+    if (me) store(THROWABLE_STORAGE_KEY, me.throwable ?? THROWING_KNIVES);
     if (l.isHost) {
       store(ARENA_STORAGE_KEY, s.settings.arena);
-      store(FORMAT_STORAGE_KEY, s.settings.format ?? 'Duels');
+      this.format = s.settings.format ?? 'Duels';
       store(BATTLE_KNOBS_STORAGE_KEY, JSON.stringify(s.settings.battle ?? {}));
       store(DELVER_DIFFICULTY_STORAGE_KEY, s.settings.delverDifficulty ?? 'Normal');
     }
@@ -350,7 +376,7 @@ export class LobbyFlow implements LobbyView {
     this.shell.menu.showLobby(l, this.roomInvite, text);
   }
 
-  /** The Match's result has been up long enough: back to the Lobby (or the title), saying how it went. `battle`: it was a Battle. */
+  /** The Match's result has been up long enough: back to the Lobby, saying how it went. `battle`: it was a Battle. */
   matchOver(text: string, battle: boolean): void {
     const l = this.current;
     // Online the Lobby message first, so a guest follows it rather than finding the host's session closed under it.
@@ -359,7 +385,7 @@ export class LobbyFlow implements LobbyView {
     if (l) {
       l.backToLobby();
       this.shell.menu.showLobby(l, this.roomInvite, text);
-    } else this.shell.menu.showTitle(text);
+    } else this.home(text);
   }
 
   /** The broker options, or undefined (after showing why) if the URL is unusable. */
@@ -368,7 +394,7 @@ export class LobbyFlow implements LobbyView {
       return parseBrokerUrl(text);
     } catch (e) {
       if (!(e instanceof BrokerUrlError)) throw e;
-      this.shell.menu.showOnline(e.message);
+      this.showOnline(e.message);
       return undefined;
     }
   }
@@ -376,7 +402,7 @@ export class LobbyFlow implements LobbyView {
   private failed(a: Attempt, e: unknown): void {
     if (this.attempt !== a) return; // cancelled meanwhile
     this.attempt = null;
-    this.shell.menu.showOnline(e instanceof RoomError ? e.message : `Room error: ${String(e)}`);
+    this.showOnline(e instanceof RoomError ? e.message : `Room error: ${String(e)}`);
   }
 
   async createRoom(brokerText: string): Promise<void> {
@@ -398,7 +424,7 @@ export class LobbyFlow implements LobbyView {
       hosted.onError((e) => {
         if (this.room !== hosted) return;
         this.leave();
-        menu.showOnline(e.message);
+        this.showOnline(e.message);
       });
       this.adopt(host);
       this.onLobbyChange();
@@ -419,8 +445,7 @@ export class LobbyFlow implements LobbyView {
       (transport) => {
         if (this.attempt !== pending) return transport.close();
         this.attempt = null;
-        const weapon = this.weapons.find((w) => w === this.savedWeapon) ?? this.weapons[0]!;
-        this.adopt(new GuestLobby(transport, tuning, { name: menu.name, weapon, body: menu.body, ...sizeOf(menu), ...this.savedThrowable() }));
+        this.adopt(new GuestLobby(transport, tuning, { name: menu.name, weapon: this.savedWeapon(), body: menu.body, ...sizeOf(menu), ...this.savedThrowable() }));
         menu.showConnecting('Joining Room', 'Connected. Waiting for the host’s Lobby…', code);
       },
       (e) => this.failed(pending, e),

@@ -9,11 +9,10 @@
  * Kicks it, moving or not and more behind a raised shield (a Kick always knocks a shield-bearer down), and with `shieldFlank` circles at a full walk and swings
  * at once at a shield seen turned away.
  */
-import { type FighterState, type Intent, secondsToTicks, type Vec2 } from '../../sim';
+import { type FighterState, type Intent, secondsToTicks, type Vec2, weaponless } from '../../sim';
 import { hasShield, type WeaponShield } from '../../tuning';
 import type { Sighting } from './types';
-import { THRUST_REACH } from './constants';
-import { type AiContext, chance, guardOf, swingReach } from './context';
+import { type AiContext, chance, guardOf, swingReach, thrustReach } from './context';
 
 /**
  * It keeps its shield up while its focus stands within the focus's reach (a Thrust's) and this far (m) beyond: as near as a step in and
@@ -27,9 +26,9 @@ export const SHIELD_KICK_RATE = 3;
 /** With `shieldFlank`, the chance per Tick that it swings at once at a shield it sees turned away from it, in its reach. */
 const FLANK_SWING = 0.5;
 
-/** `f`'s Weapon's shield, or undefined for a Weapon without one. */
-export function shieldOf(ctx: AiContext, f: { readonly weapon: string }): WeaponShield | undefined {
-  return hasShield(ctx.tuning, f.weapon);
+/** `f`'s Weapon's shield, or undefined for a Weapon without one, or no Weapon. */
+export function shieldOf(ctx: AiContext, f: Pick<FighterState, 'weapon' | 'inventory' | 'noWeapon' | 'lost'>): WeaponShield | undefined {
+  return weaponless(f) ? undefined : hasShield(ctx.tuning, f.weapon);
 }
 
 /** The Ticks a shield Block must be held before it counts. */
@@ -57,7 +56,7 @@ export function shieldBlock(ctx: AiContext, o: Sighting): boolean {
  */
 export function guardUp(ctx: AiContext, self: FighterState, target: Sighting, dist: number, open: boolean, intent: Intent): Intent | null {
   if (!shieldOf(ctx, self) || self.air || self.sheathed || open || target.airborne) return null;
-  if (dist > swingReach(ctx, target) + THRUST_REACH + GUARD_MARGIN) return null;
+  if (dist > swingReach(ctx, target) + thrustReach(ctx, target) + GUARD_MARGIN) return null;
   const own = self.action;
   return { ...intent, block: true, direction: own.kind === 'Block' ? own.direction : 'Overhead' };
 }

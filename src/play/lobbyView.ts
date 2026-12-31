@@ -1,6 +1,6 @@
 /**
- * The Lobby drawn, kept to what most Matches need: on the left you (your Body, which opens your look and build in place, and your Weapon
- * as a grid of pictures); on the right the Match (the picked map's picture with the Format and Match length, or a
+ * The Lobby drawn, kept to what most Matches need, round your Fighter live and close up in the middle (`PortraitView`): on the left your
+ * Weapon as a grid of pictures; under it all your look and build (the Menu's `lookControls`); the Formats along the top; on the right the Match (the picked map's picture with the Match length, or a
  * Battle's army size, on it, and the map picker behind "Change map"), the two sides (who fights; the host sets how many
  * with − and +), one AI level for every AI, and "More options" folding away the rest: each Seat's own settings (an AI's
  * Style, Weapon and build; a Seat moved to), the Random Map's seed, a Battle's fighting speed and what each Format means.
@@ -8,10 +8,11 @@
  * the Skirmish setup, the online Room Lobby and the in-game Match setup alike; who may change what follows the Lobby
  * (the host edits Seats and settings, everyone their own Weapon and Seat).
  */
-import { ARENA_SEED_RANGE, attackTimings, DIRECTIONS, MATCH_FORMATS, MAX_TEAM_SIZE, OPEN_FIELD, duelRooms, parseGeneratedName, parseRoomArena, roomArenaName, type MatchFormat } from '../sim';
-import { armySizeCap, battleMapPicked, DEFAULT_STYLE, RANDOM_PICK, standardArmySize, startingTickets, storedSize, throwableNames, throwableTuning, THROWING_DAGGERS, type BattleKnobs, type BattleMapLobby, type Size, type TuningData } from '../tuning';
+import { ARENA_SEED_RANGE, MATCH_FORMATS, MAX_TEAM_SIZE, OPEN_FIELD, duelRooms, parseGeneratedName, parseRoomArena, roomArenaName, TICK_RATE } from '../sim';
+import { armySizeCap, battleMapPicked, DEFAULT_STYLE, RANDOM_PICK, standardArmySize, startingTickets, storedSize, throwableNames, throwableTuning, THROWING_KNIVES, type BattleKnobs, type BattleMapLobby, type Size, type TuningData } from '../tuning';
 import { duelTroopTier, resolveTroop, troopLabel, type ResolvedTroop, type TroopRef } from '../sim/delver';
 import { teamColour } from '../render/fighterView';
+import { BODY_LABELS, type BodyModelName } from '../render/bodyModel';
 import { PortraitView } from '../render/portrait';
 import {
   BEST_OF,
@@ -21,6 +22,7 @@ import {
   formatProblem,
   isBattle,
   isGauntlet,
+  FORMAT_LABELS,
   lobbyFormats,
   MAX_PLAYERS,
   member,
@@ -37,8 +39,9 @@ import {
   type Seat,
   type SeatRef,
 } from '../lobby';
-import { throwableIcon, weaponIcon } from './icons';
-import { arenaThumbName, button, h, hex, select, thumb } from './dom';
+import { specialIcon, throwableIcon, weaponIcon } from './icons';
+import { weaponTrait } from './loot';
+import { arenaThumbName, button, h, hex, iconSpan, select, thumb, thumbImage } from './dom';
 
 /** How the menu presents each Arena; one missing here shows its file name on a plain card. `hidden` keeps it off the Map picker (it stays the Editor's). */
 export const ARENA_INFO: Readonly<Record<string, { label: string; blurb: string; art: string; hidden?: boolean }>> = {
@@ -167,24 +170,46 @@ export interface LobbyViewContext {
   readonly inGame: boolean;
   /** The Arena of the Match being played or played last (a Random Map's next Match follows on from it), or null. */
   readonly played?: string | null;
-  /** Your look and build controls (the Character screen's), opened from your portrait; absent, the portrait is only a picture. */
-  readonly look?: () => { readonly grid: HTMLElement; readonly sliders: HTMLElement };
   /** Dev mode (`devMode()`, `?dev=1`): the host may set an AI Seat to a Delver Troop (docs/plans/enemy-behaviours.md, Stage 0). */
   readonly dev?: boolean;
 }
 
-/** The whole Lobby body: you (your look and Weapon) on the left; the Match, the teams and the rest under "More options" on the right. */
-export function lobbyBody(ctx: LobbyViewContext): HTMLElement {
+/** The Lobby's parts, for the Menu to lay out: your Fighter drawn live, your Body's name, your Weapon, and the Match with its teams and the rest under "More options". */
+export function lobbyParts(ctx: LobbyViewContext): { figure: HTMLElement; name: HTMLElement; arms: HTMLElement; match: HTMLElement } {
   const state = ctx.lobby.state!;
-  const load = loadoutBlock(ctx, state);
-  const main = h('div', 'lb-main', null, matchHero(ctx, state), sidesBlock(ctx, state), aiLevelRow(ctx, state), moreBlock(ctx, state));
-  return h('div', load ? 'lb-body' : 'lb-body lb-body-solo', null, load, main);
+  const me = ctx.lobby.me;
+  const mine = me === null ? undefined : member(state, me);
+  const match = h('div', 'lb-main lb-panel menu-scroll', null, matchHero(ctx, state), sidesBlock(ctx, state), aiLevelRow(ctx, state), moreBlock(ctx, state));
+  const label = mine && isBodyModel(mine.body) ? BODY_LABELS[mine.body] : (mine?.name ?? '');
+  return { figure: figureBlock(ctx, state, mine), name: h('div', 'lb-name', label), arms: mine ? armsBlock(ctx, state, mine) : h('div'), match };
+}
+
+const isBodyModel = (b: string): b is BodyModelName => Object.hasOwn(BODY_LABELS, b);
+
+/** The Formats, as tabs along the top: the host picks, everyone else sees which it is. */
+export function formatTabs(ctx: LobbyViewContext): HTMLElement {
+  const state = ctx.lobby.state!;
+  const picked = state.settings.format ?? 'Duels';
+  const tabs = h('div', 'segmented lb-formats');
+  tabs.setAttribute('role', 'radiogroup');
+  tabs.setAttribute('aria-label', 'Format');
+  for (const f of lobbyFormats()) {
+    const b = button('', FORMAT_LABELS[f], () => {
+      if (f !== picked) ctx.lobby.edit((s) => setFormat(s, f, f === 'Gauntlet' ? randomMap(ctx.tuning, pickSeed()) : ctx.tuning.arena.match));
+    });
+    b.setAttribute('role', 'radio');
+    b.setAttribute('aria-checked', String(f === picked));
+    const problem = f === picked ? null : formatProblem(state, f);
+    if (problem) b.title = problem;
+    b.disabled = !ctx.lobby.isHost || problem !== null;
+    tabs.append(b);
+  }
+  return tabs;
 }
 
 /** Whether "More options" and the map picker are open: kept across the redraw every Lobby change brings. */
 let moreOpen = false;
 let mapsOpen = false;
-let lookOpen = false;
 
 /** The one live portrait (see PortraitView), made on first need; null where WebGL is not to be had. */
 let portrait: PortraitView | null | undefined;
@@ -198,6 +223,9 @@ function portraitOf(tuning: TuningData): PortraitView | null {
   }
   return portrait;
 }
+
+/** How the hall behind your live portrait goes along with its walk and its camera (`PortraitView.travel`). */
+export const portraitTravel = (): PortraitView['travel'] => portrait?.travel ?? { right: 0, back: 0, turn: 0, tilt: 0, zoom: 1 };
 
 function section(title: string, ...children: (Node | null | false)[]): HTMLElement {
   return h('section', 'lb-section', null, h('h3', 'lb-heading', title), ...children);
@@ -473,7 +501,7 @@ const troopKey = (ref: Pick<TroopRef, 'prefab' | 'variant'>): string => JSON.str
 
 /**
  * The Troops an AI Seat may fight as, in dev mode (docs/plans/enemy-behaviours.md, Stage 0): "(none)", then every Variant of every Prefab of
- * `delver.troops` in order, Boss Variants too ("Uruk · Beginner", "Uruk · Warden (Boss)"). Each is [select value, label, ref].
+ * `delver.troops` in order, Boss Variants too ("Ork · Skilled", "Warden · Warden (Boss)"). Each is [select value, label, ref].
  */
 export function troopChoices(tuning: TuningData): readonly (readonly [string, string, TroopRef | null])[] {
   const list: [string, string, TroopRef | null][] = [[NO_TROOP, '(none)', null]];
@@ -481,7 +509,7 @@ export function troopChoices(tuning: TuningData): readonly (readonly [string, st
   return list;
 }
 
-/** A Troop's short name ("Uruk · Beginner"), or its ref as given when Tuning Data lacks it. */
+/** A Troop's short name ("Ork · Skilled"), or its ref as given when Tuning Data lacks it. */
 export function troopName(tuning: TuningData, ref: TroopRef): string {
   const p = tuning.delver.troops.find((x) => x.name === ref.prefab);
   const v = p?.variants.find((x) => x.name === ref.variant);
@@ -501,8 +529,8 @@ export function troopLine(tuning: TuningData, ref: TroopRef): string {
   }
   const hp = `${Math.round(t.maxHp)} HP ${t.troop.boss ? '(Boss)' : `(Floor tier ${t.tier})`}`;
   const relics = t.relics.length > 0 ? t.relics.join(', ') : 'no Relics';
-  // Its Throwable when not the Throwing Daggers (docs/plans/throwables.md, Stage 5).
-  return `${t.body} · ${t.weapon}${t.throwable ? ` · ${t.throwable}` : ''} · ${hp} · ${t.difficulty} ${t.style}${quirksTag(t.quirks)} · ${relics}`;
+  // Its Throwable when not the Throwing Knives (docs/plans/throwables.md, Stage 5).
+  return `${t.body} · ${t.unarmed ? 'Unarmed' : t.weapon}${t.special ? ` (${t.special})` : ''}${t.throwable ? ` · ${t.throwable}` : ''} · ${hp} · ${t.difficulty} ${t.style}${quirksTag(t.quirks)} · ${relics}`;
 }
 
 /** Host, dev mode: the Delver Troop an AI Seat fights as, or none (its own settings again). */
@@ -541,16 +569,16 @@ function weaponSelect(ctx: LobbyViewContext, at: SeatRef, seat: Extract<Seat, { 
 /** Whether the Lobby's Format picks each Fighter's Throwable here: Duels only (a Run's are its Inventory's; a Battle's Soldiers never throw). */
 const picksThrowables = (state: LobbyState): boolean => !isGauntlet(state) && !isBattle(state);
 
-/** " · <Throwable>" after a Weapon, for one other than the Throwing Daggers in Duels; nothing otherwise. */
+/** " · <Throwable>" after a Weapon, for one other than the Throwing Knives in Duels; nothing otherwise. */
 const throwableTag = (state: LobbyState, throwable: string | undefined): string => (throwable !== undefined && picksThrowables(state) ? ` · ${throwable}` : '');
 
-/** Host: an AI Seat's Throwable (docs/plans/throwables.md, Stage 3), the Throwing Daggers first. */
+/** Host: an AI Seat's Throwable (docs/plans/throwables.md, Stage 3), the Throwing Knives first. */
 function throwableSelect(ctx: LobbyViewContext, at: SeatRef, seat: Extract<Seat, { kind: 'AI' }>): HTMLSelectElement {
   const kinds = throwableNames(ctx.tuning).map((t) => [t, t] as const);
-  return select('AI Throwable', kinds, seat.throwable ?? THROWING_DAGGERS, (t) =>
+  return select('AI Throwable', kinds, seat.throwable ?? THROWING_KNIVES, (t) =>
     ctx.lobby.edit((s) => {
       const { throwable: _old, ...rest } = seat;
-      return setSeat(s, at, t === THROWING_DAGGERS ? rest : { ...rest, throwable: t });
+      return setSeat(s, at, t === THROWING_KNIVES ? rest : { ...rest, throwable: t });
     }),
   );
 }
@@ -607,11 +635,6 @@ function matchHero(ctx: LobbyViewContext, state: LobbyState): HTMLElement {
   const editable = ctx.lobby.isHost;
   const { label, look, sub } = pickedMap(ctx, state);
   const tokens: HTMLElement[] = [];
-  const formats = lobbyFormats();
-  if (formats.length > 1) {
-    const options = formats.map((f) => [f, f] as const);
-    tokens.push(token(editable, 'Format', options, state.settings.format ?? 'Duels', (f) => ctx.lobby.edit((s) => setFormat(s, f as MatchFormat, randomMap(ctx.tuning, pickSeed()))), (f) => formatProblem(state, f as MatchFormat)));
-  }
   if (showsBestOf(state)) {
     const options = BEST_OF.map((n) => [String(n), `Best of ${n}`] as const);
     tokens.push(token(editable, 'Match length', options, String(state.settings.bestOf), (n) => ctx.lobby.edit((s) => updateSettings(s, { bestOf: Number(n) }))));
@@ -653,7 +676,7 @@ function matchHero(ctx: LobbyViewContext, state: LobbyState): HTMLElement {
       if (!(e.target as Element).closest('select, button')) change.click();
     });
   }
-  // Why a Format cannot be picked, in sight of the Format dropdown (its options' tooltips do not show on touch screens).
+  // Why a Format cannot be picked, in words (the tabs' tooltips do not show on touch screens).
   const refusal = editable ? formatRefusal(state) : null;
   return h('div', 'lb-match', null, hero, refusal ? h('p', 'lb-note', refusal) : null, editable ? picker : null);
 }
@@ -904,6 +927,7 @@ export const BATTLE_MAPS: readonly BattleMapChoice[] = [
   { id: 'ziggurat', label: 'Ziggurat', where: 'on and in an ancient stepped temple above the jungle,', blurb: 'A stepped temple over the jungle', art: 'linear-gradient(180deg, #c9d8a8, #7fa55a 45%, #8a7a58 46%, #2f4a22)' },
   { id: 'city', label: 'City', where: 'over the streets and rooftops of a hill town under its castle,', blurb: 'Streets and rooftops under a castle', art: 'linear-gradient(180deg, #a8bccf, #d8c6a4 45%, #8f6f55 46%, #4a3a30)' },
   { id: 'cavern', label: 'Cavern', where: 'in a cavern of cut basalt, over a river of lava,', blurb: 'Lava river, bridges and platforms', art: 'linear-gradient(180deg, #2a2224, #3b2d2b 45%, #ff6a1a 46%, #6a1d08)' },
+  { id: 'palace', label: 'Palace', where: "through the courts, halls and roof gardens of a Sultan's palace by moonlight,", blurb: 'A moonlit palace of lamp and genie', art: 'linear-gradient(180deg, #141b4d, #3b3f8f 45%, #e0b45a 46%, #1f8f8a)' },
 ];
 
 /** The card of a map with neither a `lobby` of its own nor an entry in BATTLE_MAPS: its name, and a plain gradient. */
@@ -996,93 +1020,48 @@ function battleKnobsBlock(ctx: LobbyViewContext, state: LobbyState): HTMLElement
   return section('Battle options', ...rows, note, reset);
 }
 
-// --- Your Weapon ---
+// --- You: your Fighter and your Weapon ---
 
-/**
- * Each Weapon's Speed bar on its card (0..1, the fastest 1): how fast it swings, the inverse of its mean Wind-up plus
- * Release Ticks (`attackTimings`, so its Motions and Tempo) over the Directions it attacks in. Not `speed`, the reference
- * Blade Speed damage is read against, which says nothing of how soon a swing lands (the Flail's is the roster's highest).
- * A Spin-up held longer is not counted: this is the swing at its quickest.
- */
-export function swingSpeedBars(tuning: TuningData): Readonly<Record<string, number>> {
-  const known = swingBars.get(tuning);
-  if (known) return known;
-  const swing = (name: string): number => {
-    const ticks = (tuning.weapons[name]!.attacks ?? DIRECTIONS).map((d) => attackTimings(tuning, name, d).releaseEnd);
-    return 1 / (ticks.reduce((a, b) => a + b, 0) / ticks.length);
-  };
-  const speeds = Object.keys(tuning.weapons).map((name) => [name, swing(name)] as const);
-  const top = Math.max(...speeds.map(([, v]) => v));
-  const bars = Object.fromEntries(speeds.map(([name, v]) => [name, v / top]));
-  swingBars.set(tuning, bars);
-  return bars;
-}
-/** The bars for each Tuning Data seen: they depend on nothing else, and the Lobby redraws on every pick. */
-const swingBars = new WeakMap<TuningData, Readonly<Record<string, number>>>();
-
-// --- You: your look and your Weapon ---
-
-/** Your Body (click it to change your look and build, right here) and your Weapon as a grid of pictures, its name and grip under it. */
-function loadoutBlock(ctx: LobbyViewContext, state: LobbyState): HTMLElement | null {
-  const me = ctx.lobby.me;
-  const mine = me === null ? undefined : member(state, me);
-  if (!mine) return null;
-  const portrait = h('button', 'lb-portrait', null, h('span', 'lb-portrait-name', mine.name), ctx.look ? h('span', 'lb-portrait-edit', lookOpen ? 'Done' : 'Edit') : null);
-  portrait.style.backgroundImage = `url("${thumb('bodies', mine.body)}")`;
-  // Drawn live over the picture (which shows until then, or for good where there is no WebGL).
-  const at = me === null ? null : seatOf(state, me);
+/** Your Fighter, live over the hall behind the menu; a still picture of your Body where there is no WebGL. */
+function figureBlock(ctx: LobbyViewContext, state: LobbyState, mine: Member | undefined): HTMLElement {
+  const figure = h('div', 'lb-figure');
+  if (!mine) return figure;
+  const at = seatOf(state, mine.id);
   // Your colour as the Match gives it: your Team's, by how many fight before you on it.
   // (as the sides number them: a Battle's AI Seats field nobody, so they are not counted).
   const before = at ? state.teams[at.team]!.slice(0, at.index).filter((s) => shownSeat(state, s).kind === 'Player' || shownSeat(state, s).kind === 'AI').length : 0;
   const live = portraitOf(ctx.tuning);
-  if (live) {
-    live.attach(portrait, { body: mine.body, weapon: mine.weapon, size: mine.size, colour: teamColour(at?.team ?? 0, before) });
-    portrait.classList.add('is-live');
-  }
-  // The look panel, built only once opened (the Lobby redraws on every change, and it holds a picture per Body).
-  const panel = h('div', 'lb-look');
-  panel.hidden = true;
-  const showLook = (look: NonNullable<LobbyViewContext['look']>) => {
-    if (lookOpen && !panel.firstChild) {
-      const { grid, sliders } = look();
-      panel.append(grid, sliders);
-    }
-    panel.hidden = !lookOpen;
-  };
-  if (ctx.look) {
-    const look = ctx.look;
-    showLook(look);
-    portrait.title = 'Change your look, height and weight';
-    portrait.setAttribute('aria-expanded', String(lookOpen));
-    portrait.addEventListener('click', () => {
-      lookOpen = !lookOpen;
-      showLook(look);
-      portrait.setAttribute('aria-expanded', String(lookOpen));
-      portrait.querySelector('.lb-portrait-edit')!.textContent = lookOpen ? 'Done' : 'Edit';
-    });
-  } else portrait.disabled = true;
+  if (live) live.attach(figure, { body: mine.body, weapon: mine.weapon, size: mine.size, colour: teamColour(at?.team ?? 0, before) });
+  else figure.append(thumbImage('', 'bodies', mine.body));
+  return figure;
+}
+
+/** Your Weapon as a grid of pictures, its name, grip and special move under it, and your Throwable. */
+function armsBlock(ctx: LobbyViewContext, state: LobbyState, mine: Member): HTMLElement {
   const grid = h('div', 'lb-weapons');
   grid.setAttribute('aria-label', 'Your Weapon');
   const weapons = Object.values(ctx.tuning.weapons);
   for (const w of weapons) {
     const b = h('button', 'lb-weapon');
     b.innerHTML = weaponIcon(w.name);
-    b.title = w.name;
-    b.setAttribute('aria-label', w.name);
+    const about = [w.name, weaponTrait(w)].filter(Boolean);
+    b.title = about.join('\n');
+    b.setAttribute('aria-label', about.join('. '));
     b.setAttribute('aria-pressed', String(w.name === mine.weapon));
     b.addEventListener('click', () => ctx.lobby.setMine({ weapon: w.name }));
     grid.append(b);
   }
   const picked = ctx.tuning.weapons[mine.weapon];
   const line = h('div', 'lb-weapon-line', null, h('span', 'lb-weapon-name', mine.weapon), picked ? h('span', '', picked.grip === 'twoHanded' ? 'Two-handed' : 'One-handed') : null);
-  const stats = picked ? weaponStats(ctx.tuning, picked) : null;
+  // Its special move (docs/plans/specials.md), in full.
+  const special = picked && weaponTrait(picked) ? h('div', 'lb-special special-line', null, picked.special !== undefined && iconSpan('special-icon', specialIcon(picked.special)), h('span', '', weaponTrait(picked))) : null;
   const note = ctx.inGame ? h('p', 'lb-note', 'Changes apply when the Match restarts.') : null;
-  return h('div', 'lb-load', null, portrait, ctx.look ? panel : null, h('div', '', null, grid, line, stats, picksThrowables(state) ? throwablePicker(ctx, mine) : null), note);
+  return h('div', 'lb-arms lb-panel menu-scroll', null, grid, line, special, picksThrowables(state) ? throwablePicker(ctx, mine) : null, note);
 }
 
 /** Your Throwable (docs/plans/throwables.md, Stage 3): one button per kind, its icon and name, and what it does under them. Duels only. */
 function throwablePicker(ctx: LobbyViewContext, mine: Member): HTMLElement {
-  const picked = mine.throwable ?? THROWING_DAGGERS;
+  const picked = mine.throwable ?? THROWING_KNIVES;
   const row = h('div', 'lb-throwables');
   row.setAttribute('aria-label', 'Your Throwable');
   for (const name of throwableNames(ctx.tuning)) {
@@ -1091,7 +1070,7 @@ function throwablePicker(ctx: LobbyViewContext, mine: Member): HTMLElement {
     b.querySelector('.lb-throwable-icon')!.innerHTML = throwableIcon(t.look);
     b.title = `${name}: ${t.count} a Duel`;
     b.setAttribute('aria-pressed', String(name === picked));
-    b.addEventListener('click', () => ctx.lobby.setMine({ throwable: name === THROWING_DAGGERS ? undefined : name }));
+    b.addEventListener('click', () => ctx.lobby.setMine({ throwable: name === THROWING_KNIVES ? undefined : name }));
     row.append(b);
   }
   return h('div', 'lb-throwable-pick', null, row, h('p', 'lb-throwable-line', throwableLine(ctx.tuning, picked)));
@@ -1103,17 +1082,7 @@ export function throwableLine(tuning: TuningData, name: string): string {
   const blocked = t.shieldOnly ? 'only a shield Blocks it' : 'any Block stops it';
   const hit = t.onHit === 'knockdown' ? 'knocks down' : t.onHit === 'slow' ? 'wounds and slows' : 'staggers';
   const through = t.pierces ? ', cuts through everyone in its path' : '';
+  if (t.blast?.fuse) return `${t.count} a Duel · homes in, sticks and explodes ${t.blast.fuse / TICK_RATE} s later, knocking down everyone near it, you too · any Block turns it aside, but it sticks to a shield`;
+  if (t.blast) return `${t.count} a Duel · explodes, knocking down everyone near it, you too · a shield stops only the direct hit`;
   return `${t.count} a Duel · ${hit}${through} · ${blocked}`;
-}
-
-/** The picked Weapon's Reach, Damage and Speed bars, each against the roster's best. */
-function weaponStats(tuning: TuningData, w: TuningData['weapons'][string]): HTMLElement {
-  const roster = Object.values(tuning.weapons);
-  const top = (k: 'length' | 'damage') => Math.max(...roster.map((x) => x[k]));
-  const stat = (label: string, value: number, max: number) => {
-    const bar = h('span', 'stat-fill');
-    bar.style.width = `${Math.round((100 * value) / max)}%`;
-    return h('span', 'stat', null, h('span', 'stat-label', label), h('span', 'stat-bar', null, bar));
-  };
-  return h('div', 'lb-weapon-stats', null, stat('Reach', w.length, top('length')), stat('Damage', w.damage, top('damage')), stat('Speed', swingSpeedBars(tuning)[w.name]!, 1));
 }

@@ -4,6 +4,7 @@
  * A place is revealed by entering it (a living present Player's Fighter stands inside one of its rects: a Hall's `rects`, its floor seen from above, never its solids); nothing in the Simulation reads the Reveal.
  */
 import type { Rect } from '../../map/source';
+import { inPolygon } from './geometry';
 import type { FloorPlan } from './plan';
 
 /** The bits of a Floor's Reveal: its Halls, then its Passages. */
@@ -25,9 +26,12 @@ const inRect = (r: Rect, x: number, z: number): boolean => x >= r.x0 && x < r.x1
 
 /** The bit of the Hall one of whose `rects` holds (x, z) (a point in a solid, a notch or a ring's core, is in no Hall), else of the Passage one of whose pieces holds it (never its bounding rect: a turning Passage's corner of that is no place), else -1. Halls first, ties by the lower index. */
 export function revealPlace(plan: Pick<FloorPlan, 'halls' | 'passages'>, x: number, z: number): number {
+  // Free Brushes, Stage 12: an angled piece first: its floor may run through the cut corner of a shaped Hall's rect.
+  const angled = plan.passages.findIndex((pass) => pass.pieces.some((piece) => piece.outline !== undefined && inPolygon(piece.outline, x, z)));
+  if (angled >= 0) return plan.halls.length + angled;
   const h = plan.halls.findIndex((hall) => hall.rects.some((r) => inRect(r, x, z)));
   if (h >= 0) return h;
-  const p = plan.passages.findIndex((pass) => pass.pieces.some((piece) => inRect(piece.rect, x, z)));
+  const p = plan.passages.findIndex((pass) => pass.pieces.some((piece) => !piece.outline && inRect(piece.rect, x, z)));
   return p >= 0 ? plan.halls.length + p : -1;
 }
 

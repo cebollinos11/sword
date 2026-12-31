@@ -4,13 +4,14 @@
  * the steps before it left and adds its own; `planFloor` runs them in order. A builder lives for one call: nothing in it is kept.
  */
 import type { DelverFloorTuning } from '../../../tuning/delver';
-import type { Rect, Side } from '../../../map/source';
+import type { GroundPoint, Rect, Side } from '../../../map/source';
 import { runPick } from '../../runPick';
 import type { DrawnRoom } from '../../../tuning/delverRooms';
-import { CENTRE_CLEAR, DECK_MIN, GALLERY_APPROACH, GALLERY_DEPTH, GALLERY_RAMP, LEVEL_RISE, MIN_LEG, PASSAGE_CLEAR } from '../dims';
+import { CENTRE_CLEAR, DECK_MIN, GALLERY_APPROACH, GALLERY_DEPTH, GALLERY_RAMP, LEVEL_RISE, MAX_SLOPE, MIN_LEG, PASSAGE_CLEAR } from '../dims';
 import { apartBy, boundsOf, passagePieces, shapeOf, type Edge, type PassageRoute, type Pt } from '../geometry';
 import { latticeOf, lineOfCell, limX, limZ, offDots, opposite, SIDES, spiralWall, stepCell, type Lattice } from '../lattice';
 import type { DelverCover, DelverFeature, DelverGallery, DelverHallKind, DelverLava, DelverPassage, HallShape, PassagePiece, PillarLayout, PillarShape, SetPieceDrops } from '../plan';
+import { tierTheme, type ThemeName } from '../theme';
 import { attemptSeed, SALT } from './salt';
 
 /** Where a Passage may leave a Hall: a side, the lattice cell it is on, and the centre line it runs on (an x for n or s, a z for e or w). */
@@ -70,14 +71,17 @@ export interface Turn {
 
 /**
  * A feature as picked: a split's axis, whether it has three tiers, the end of its one outer tier (0 low, 1 high) and the side wall its first step stands
- * against (0 low, 1 high); a pit's; an Uphill's axis, high end (a side index) and rise; a Spiral's base wall (a side index) and turn.
+ * against (0 low, 1 high), and whether its outer tiers lie two levels down (`edges.deepSplit`); a pit's; an Uphill's axis, high end (a side index) and rise; a Spiral's base wall (a side index) and turn.
  */
 export type Feat =
-  | { kind: 'split'; axis: 'x' | 'z'; three: boolean; side: 0 | 1; s: 0 | 1 }
+  | { kind: 'split'; axis: 'x' | 'z'; three: boolean; side: 0 | 1; s: 0 | 1; deep?: true }
   | { kind: 'pit'; depth: 2 | 4; turn: 0 | 1; v: 'x' | 'z' }
   | { kind: 'uphill'; axis: 'x' | 'z'; up: number; rise: 1 | 2 }
   | { kind: 'spiral'; base: number; turn: 0 | 1 }
   | { kind: 'room'; room: DrawnRoom; frame: number; lifts: Partial<Record<Side, number>>; high: number; shift: [number, number] };
+
+/** What a great hall may be rolled for (`great.features`). */
+export type GreatFeature = 'split' | 'pit' | 'gallery';
 
 /** A gallery as picked: its first wall's side index, its Deck's end, and the side indices of the walls it wraps onto (none, or an L's, or a U's two). */
 export type Gal = { d: number; end: 0 | 1; wraps: number[] };
@@ -101,6 +105,8 @@ export class FloorBuilder {
   readonly cells: number;
   /** The Set Piece Gallery's path and pieces (dev only, `galleryFloorTuning`); absent on every Run's Floor. */
   readonly gallery: DelverFloorTuning['gallery'];
+  /** Its tier's theme (docs/plans/castle-dungeon.md); undefined with no `themes`. */
+  readonly theme: ThemeName | undefined;
   /** A Boss Floor that wants no great halls, where the Stairs Hall may be grown: the clearance checks test against grown reach rects. */
   readonly grows: boolean;
 
@@ -115,12 +121,16 @@ export class FloorBuilder {
   startGreat = false;
   /** 2026-12-07: a Boss Floor with great halls wanted starts with an ordinary Hall 0 (still the Boss Hall) that tries a Boss-preferred room; every great hall goes elsewhere. */
   bossRoom = false;
+  /** docs/plans/delver-variety.md: the side rooms (`drawTogether`): dead ends off their lattice points, which take no set piece and no loop. */
+  side: boolean[] = [];
   private readonly rectCache: (Rect | undefined)[];
 
   // placeSetPieces, pickGalleries, pickFeatures, setLevels: what each Hall holds, one entry per Hall.
   feat: (Feat | null)[] = [];
   crossRes: boolean[] = [];
   gal: (Gal | null)[] = [];
+  /** docs/plans/delver-big-rooms.md: what height feature each great hall is rolled for (`greatFeature`), the kinds after it tried in turn when it does not fit; null: none. */
+  greatWants: (readonly GreatFeature[] | null)[] = [];
   level: number[] = [];
 
   // cutPassages: the doors and the planned Passages.
@@ -137,6 +147,8 @@ export class FloorBuilder {
   mainPath: number[] = [];
   onMain: boolean[] = [];
   kind: (DelverHallKind | null)[] = [];
+  /** docs/plans/delver-big-rooms.md: the vast halls rolled for a gallery and a pit at once (`rollGreat`). */
+  vastBoth: boolean[] = [];
   /** docs/plans/prisoner.md: the Halls kept plain for the Prisoner Hall (`reservePrisoner`): no set piece, gallery, split or pit. */
   prisonerRes: boolean[] = [];
   /** docs/plans/prisoner.md: the Prisoner Hall's cage (`choosePrisoner`), undefined for every other Hall. */
@@ -155,6 +167,8 @@ export class FloorBuilder {
   lavaOf: (DelverLava | undefined)[] = [];
   hallShape: HallShape[] = [];
   hallSolids: Rect[][] = [];
+  /** Free Brushes, Stage 11a: each free Hall's outline (undefined: its rect less its solids). */
+  hallOutline: (GroundPoint[] | undefined)[] = [];
   hallPillars: Rect[][] = [];
   hallLayout: (PillarLayout | undefined)[] = [];
   /** Free Brushes, Stage 6: each Hall's pillars' free shape (undefined: square) and its cover pieces (undefined: none). */
@@ -192,6 +206,7 @@ export class FloorBuilder {
     this.reserved = new Array<boolean>(this.cells).fill(false);
     this.rectCache = new Array<Rect | undefined>(this.cells).fill(undefined);
     this.gallery = t.gallery;
+    this.theme = tierTheme(t.themes, tier);
     this.grows = boss && t.great.count[1] === 0;
   }
 
@@ -240,7 +255,7 @@ export class FloorBuilder {
   // The reach rect of a cell: its `cellRect`, but on a Boss Floor that wants no great halls (where Stage 4 may grow the Stairs Hall) the grown rect.
   // The clearance checks test against reach rects, so no later Hall can land on a Passage.
   readonly reachCell = (c: number): Rect => (this.grows ? this.grownRect(c) : this.cellRect(c));
-  readonly reachHall = (h: number): Rect => (this.halls[h]!.great || this.roomAt[h] ? this.halls[h]!.rect : this.reachCell(this.halls[h]!.cells[0]!));
+  readonly reachHall = (h: number): Rect => (this.halls[h]!.great || this.roomAt[h] || !this.grows ? this.halls[h]!.rect : this.reachCell(this.halls[h]!.cells[0]!));
   readonly reachOf = (c: number): Rect => (this.occupied[c]! >= 0 ? this.reachHall(this.occupied[c]!) : this.reachCell(c));
 
   readonly slotAt = (h: number, d: number, cell: number): number => this.halls[h]!.slots.findIndex((sl) => sl.d === d && sl.cell === cell);
@@ -355,7 +370,10 @@ export class FloorBuilder {
   readonly roomFor = (h: number, d: number, stairwell: boolean): boolean => {
     const { across, par } = this.spanOf(h, d);
     if (across < GALLERY_DEPTH + CENTRE_CLEAR || par < (GALLERY_RAMP + GALLERY_APPROACH + DECK_MIN) / 2) return false;
-    return !stairwell || par - GALLERY_RAMP - GALLERY_APPROACH >= this.w / 2 + 1;
+    // Every slot on the side, as a loop may still take one: at the side's centre, or (a great hall's long side) off it.
+    const { halls } = this;
+    const mid = d % 2 === 0 ? halls[h]!.cx : halls[h]!.cz;
+    return !stairwell || halls[h]!.slots.every((sl) => sl.d !== d || par - GALLERY_RAMP - GALLERY_APPROACH >= Math.abs(sl.line - mid) + this.w / 2 + 1);
   };
   /** Whether Hall `h` has a Passage leaving by its side `d`. */
   readonly hasOn = (h: number, d: number): boolean => this.halls[h]!.slots.some((sl) => sl.d === d && sl.p !== -1);
@@ -378,18 +396,18 @@ export class FloorBuilder {
     return f?.kind === 'split' && this.outerEnds(f).includes(d);
   };
 
-  /** How many levels a door of Hall `h` on side `d` stands over the Hall's level: a gallery wall +1, an outer tier's end wall -1, a pit's every wall half its depth. */
+  /** How many levels a door of Hall `h` on side `d` stands over the Hall's level: a gallery wall +1 (over a pit's rim, in a vast hall that has both), an outer tier's end wall -1 (a deep one's -2), a pit's every wall half its depth. */
   readonly lift = (h: number, d: number): number => {
     const { isGalWall, feat, isOuterEnd } = this;
-    if (isGalWall(h, d)) return 1;
     const f = feat[h];
+    if (isGalWall(h, d)) return 1 + (f?.kind === 'pit' ? f.depth / 2 : 0);
     if (f?.kind === 'pit') return f.depth / 2;
     // An Uphill's high end is the Hall's level and its low end `rise` under it; a Spiral's walls climb a level each from its base.
     if (f?.kind === 'uphill') return d === opposite(f.up) ? -f.rise : 0;
     if (f?.kind === 'spiral') return spiralWall(f.base, f.turn, d);
     // A drawn room's doorway stands at its level (Stage 7g).
     if (f?.kind === 'room') return f.lifts[SIDES[d]!] ?? 0;
-    return isOuterEnd(h, d) ? -1 : 0;
+    return isOuterEnd(h, d) ? (f?.kind === 'split' && f.deep ? -2 : -1) : 0;
   };
   /** Whether a door of Hall `h` on side `d` opens above the Hall's Enclosure floor (a gallery wall, a split's wall but an outer tier's end, every wall of a pit): its Passage is flat and cuts the door itself. */
   readonly raised = (h: number, d: number): boolean => {
@@ -427,6 +445,22 @@ export class FloorBuilder {
       id: `pass${n}`, a: p.a, b: p.b, axis: pieces[0]!.axis, rect: boundsOf(pieces), length: Math.abs(ha.cx - hb.cx) + Math.abs(ha.cz - hb.cz), loop: p.loop, ya, yb,
       shape: shapeOf(pieces), sideA: p.route.sideA, sideB: p.route.sideB, pieces,
     };
+  };
+
+  /**
+   * docs/plans/delver-heights.md: whether a Passage from Hall `h`'s slot `hs` to Hall `o`'s slot `os` can climb from door level `lh` to `lo`: at most `heights.maxDrop` levels, and its
+   * one sloped leg (`passagePieces`) long enough to stay within `MAX_SLOPE`. Without `heights`, one level, which `minPassage` always leaves room for.
+   */
+  readonly riseFits = (h: number, hs: number, o: number, os: number, corners: readonly Pt[], lh: number, lo: number): boolean => {
+    const rise = Math.abs(lh - lo);
+    if (rise <= 1) return true;
+    const { t, halls, w, grows } = this;
+    if (!t.heights || grows || rise > t.heights.maxDrop) return false;
+    const [from, to] = [halls[h]!, halls[o]!];
+    const [sh, so] = [from.slots[hs]!, to.slots[os]!];
+    const pieces = passagePieces(from.rect, to.rect, { sideA: SIDES[sh.d]!, lineA: sh.line, sideB: SIDES[so.d]!, lineB: so.line, corners }, w, lh * LEVEL_RISE, lo * LEVEL_RISE);
+    const leg = pieces.find((q) => q.y0 !== q.y1);
+    return leg !== undefined && (leg.axis === 'x' ? leg.rect.x1 - leg.rect.x0 : leg.rect.z1 - leg.rect.z0) * MAX_SLOPE >= rise * LEVEL_RISE;
   };
 
   /** Hall `h`'s floor height (m). */

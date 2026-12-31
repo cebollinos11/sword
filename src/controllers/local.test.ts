@@ -17,6 +17,24 @@ describe('Local Controller', () => {
     expect(local.sample().troop).toBe(-1);
   });
 
+  it.each([
+    [['KeyA'], true, false],
+    [['KeyD'], true, false],
+    [['KeyW', 'KeyA'], false, false],
+    [['KeyS', 'KeyA'], false, true],
+    [['KeyS'], false, true],
+    [['KeyA', 'KeyD'], false, false],
+    [[], false, false],
+  ] as const)('Space with %j held asks for a Cartwheel: %s, a Backflip: %s', (keys, cartwheel, backflip) => {
+    const local = new LocalController();
+    for (const k of keys) local.keyDown(k);
+    expect(local.sample()).not.toHaveProperty('cartwheel');
+    local.keyDown('Space');
+    const intent = local.sample();
+    expect([intent.jump, intent.cartwheel ?? false, intent.backflip ?? false]).toEqual([true, cartwheel, backflip]);
+    expect(local.sample()).not.toHaveProperty('cartwheel');
+  });
+
   it('defaults to an Overhead Attack when the mouse has never moved', () => {
     const local = new LocalController();
     local.buttonDown('attack');
@@ -204,30 +222,30 @@ describe('Local Controller', () => {
       expect(face).toBeLessThanOrEqual(Math.PI);
     });
 
-    it('the Q key Feints a held Attack into the most recent mouse gesture', () => {
+    it('the X key Feints a held Attack into the most recent mouse gesture', () => {
       const local = new LocalController();
       local.mouseMove(-40, 0);
       local.buttonDown('attack');
       expect(next(local).direction).toBe('Left');
       local.mouseMove(0, 40);
-      local.keyDown('KeyQ');
+      local.keyDown('KeyX');
       expect(next(local)).toMatchObject({ attack: true, direction: 'Thrust' });
     });
 
-    it('Q with a gesture the same as the swing Feints into the opposite Direction, and pressed again back into the gesture', () => {
+    it('X with a gesture the same as the swing Feints into the opposite Direction, and pressed again back into the gesture', () => {
       for (const [from, to] of [['Left', 'Right'], ['Right', 'Left'], ['Overhead', 'Thrust'], ['Thrust', 'Overhead']] as const) {
         const local = new LocalController();
         local.aim(from);
         local.buttonDown('attack');
         next(local);
-        local.keyDown('KeyQ');
+        local.keyDown('KeyX');
         expect(next(local).direction).toBe(to);
-        local.keyDown('KeyQ');
+        local.keyDown('KeyX');
         expect(next(local).direction).toBe(from);
       }
     });
 
-    it('Q on a Flail (no Thrust) with no new gesture Feints its Overhead into a Left', () => {
+    it('X on a Flail (no Thrust) with no new gesture Feints its Overhead into a Left', () => {
       const flail = { action: { kind: 'Idle' }, weapon: 'Flail' } as const;
       // An Overhead, a Thrust asked for (swung as an Overhead), and an Overhead with Thrust gestured since: each the same swing.
       for (const [from, gesture] of [['Overhead', 'Overhead'], ['Thrust', 'Thrust'], ['Overhead', 'Thrust']] as const) {
@@ -237,12 +255,12 @@ describe('Local Controller', () => {
         local.buttonDown('attack');
         local.sample(flail);
         local.aim(gesture);
-        local.keyDown('KeyQ');
+        local.keyDown('KeyX');
         expect(local.sample(flail).direction).toBe('Left');
       }
     });
 
-    it('Q on a Flail still Feints into a gestured side', () => {
+    it('X on a Flail still Feints into a gestured side', () => {
       const local = new LocalController();
       local.watchWeapons((weapon) => (weapon === 'Flail' ? ['Overhead', 'Left', 'Right'] : undefined));
       const flail = { action: { kind: 'Idle' }, weapon: 'Flail' } as const;
@@ -250,7 +268,7 @@ describe('Local Controller', () => {
       local.buttonDown('attack');
       local.sample(flail);
       local.aim('Right');
-      local.keyDown('KeyQ');
+      local.keyDown('KeyX');
       expect(local.sample(flail).direction).toBe('Right');
     });
 
@@ -261,14 +279,14 @@ describe('Local Controller', () => {
       local.aim('Overhead');
       local.buttonDown('attack');
       local.sample(sword);
-      local.keyDown('KeyQ');
+      local.keyDown('KeyX');
       expect(local.sample(sword).direction).toBe('Thrust');
     });
 
     it('Q does nothing without a held Attack, and leaves the gesture aim alone', () => {
       const local = new LocalController();
       local.mouseMove(40, 0);
-      local.keyDown('KeyQ');
+      local.keyDown('KeyX');
       local.buttonDown('attack');
       expect(next(local).direction).toBe('Right');
     });
@@ -395,44 +413,44 @@ describe('Local Controller: Kick', () => {
 });
 
 describe('Local Controller: Whirlwind', () => {
-  it('G sends whirlwind on every Tick it is held, and nothing once let go', () => {
+  it('Q sends special on every Tick it is held, and nothing once let go', () => {
     const c = new LocalController();
-    expect(c.sample().whirlwind).toBeUndefined();
-    c.keyDown('KeyG');
-    expect(c.sample().whirlwind).toBe(true);
-    expect(c.sample().whirlwind).toBe(true);
-    c.keyUp('KeyG');
+    expect(c.sample().special).toBeUndefined();
+    c.keyDown('KeyQ');
+    expect(c.sample().special).toBe(true);
+    expect(c.sample().special).toBe(true);
+    c.keyUp('KeyQ');
     const idle = c.sample();
-    expect(idle.whirlwind).toBeUndefined();
-    expect('whirlwind' in idle).toBe(false);
+    expect(idle.special).toBeUndefined();
+    expect('special' in idle).toBe(false);
   });
 
   it('a tap shorter than a Tick still reaches one sample', () => {
     const c = new LocalController();
-    c.keyDown('KeyG');
-    c.keyUp('KeyG');
-    expect(c.sample().whirlwind).toBe(true);
-    expect(c.sample().whirlwind).toBeUndefined();
+    c.keyDown('KeyQ');
+    c.keyUp('KeyQ');
+    expect(c.sample().special).toBe(true);
+    expect(c.sample().special).toBeUndefined();
   });
 
   it('coils to the side of the latest horizontal gesture, ignoring a later vertical one', () => {
     const c = new LocalController();
     c.mouseMove(-200, 0);
     c.mouseMove(0, -200);
-    c.keyDown('KeyG');
+    c.keyDown('KeyQ');
     expect(c.sample().direction).toBe('Left');
   });
 
   it('coils to the Right when the mouse never made a horizontal gesture', () => {
     const c = new LocalController();
-    c.keyDown('KeyG');
+    c.keyDown('KeyQ');
     expect(c.sample().direction).toBe('Right');
   });
 
   it('a swipe aimed Left or Right sets the side too', () => {
     const c = new LocalController();
     c.aim('Left');
-    c.keyDown('KeyG');
+    c.keyDown('KeyQ');
     expect(c.sample().direction).toBe('Left');
   });
 
@@ -441,21 +459,21 @@ describe('Local Controller: Whirlwind', () => {
     c.mouseMove(0, -200);
     c.buttonDown('attack');
     c.mouseMove(-200, 0);
-    c.keyDown('KeyG');
+    c.keyDown('KeyQ');
     expect(c.sample().direction).toBe('Overhead');
     c.buttonUp('attack');
-    c.keyUp('KeyG');
+    c.keyUp('KeyQ');
     c.sample();
     c.buttonDown('attack');
     expect(c.sample().direction).toBe('Left');
   });
 
-  it('releaseAll lets G go', () => {
+  it('releaseAll lets Q go', () => {
     const c = new LocalController();
-    c.keyDown('KeyG');
+    c.keyDown('KeyQ');
     c.sample();
     c.releaseAll();
-    expect(c.sample().whirlwind).toBeUndefined();
+    expect(c.sample().special).toBeUndefined();
   });
 });
 

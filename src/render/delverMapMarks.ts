@@ -4,7 +4,8 @@
  */
 import { isRevealed } from '../sim/delver/reveal';
 import type { FloorPlan } from '../sim/delver/plan';
-import type { Rect, Side } from '../map/source';
+import type { GroundPoint, Rect, Side } from '../map/source';
+import { ANGLED_HALF } from '../sim/delver/dims';
 import { pickupVisibleTo, type Pickup, type RestUse } from '../sim';
 
 /** The Boss mark is drawn this far (m, towards +z) from the Boss Hall's centre, so it does not cover the Stairs mark there (the Stairs stand at the Boss Hall's centre). */
@@ -60,6 +61,22 @@ export const DOOR_STUB_LENGTH = 3;
 export interface DelverDoorStub {
   readonly rect: Rect;
   readonly toward: Side;
+  /**
+   * Free Brushes, Stage 12: a diagonal Passage's stub runs at 45 degrees: from the middle of its end on the Hall (`from`) to `to`, `half` m each way of that line (`rect`
+   * then only its bounds, and `toward` says nothing).
+   */
+  readonly slant?: { readonly from: GroundPoint; readonly to: GroundPoint; readonly half: number };
+}
+
+/** A diagonal Passage's stub at the end of its line at `at`, running toward `on`. */
+function slantStub(at: GroundPoint, on: GroundPoint): DelverDoorStub {
+  const step = DOOR_STUB_LENGTH * Math.SQRT1_2;
+  const to = { x: at.x + Math.sign(on.x - at.x) * step, z: at.z + Math.sign(on.z - at.z) * step };
+  // Its walls are `ANGLED_HALF` either side of its line in x +- z: that over root 2 in metres.
+  const half = ANGLED_HALF * Math.SQRT1_2;
+  const reach = half * Math.SQRT1_2;
+  const rect = { x0: Math.min(at.x, to.x) - reach, z0: Math.min(at.z, to.z) - reach, x1: Math.max(at.x, to.x) + reach, z1: Math.max(at.z, to.z) + reach };
+  return { rect, toward: 'n', slant: { from: at, to, half } };
 }
 
 /** The part of `r` within `length` of its side `side` ('n' is +z, 'e' is +x). */
@@ -80,6 +97,12 @@ export function delverDoorStubs(plan: FloorPlan, revealed: readonly number[]): D
     if (isRevealed(revealed, plan.halls.length + i)) return;
     const first = p.pieces[0];
     const last = p.pieces[p.pieces.length - 1];
+    if (p.shape === 'diagonal') {
+      const [from, to] = first!.line!;
+      if (isRevealed(revealed, p.a)) stubs.push(slantStub(from, to));
+      if (isRevealed(revealed, p.b)) stubs.push(slantStub(to, from));
+      return;
+    }
     if (first && isRevealed(revealed, p.a)) stubs.push({ rect: edgeStrip(first.rect, first.from, DOOR_STUB_LENGTH), toward: first.from });
     if (last && isRevealed(revealed, p.b)) stubs.push({ rect: edgeStrip(last.rect, last.to, DOOR_STUB_LENGTH), toward: last.to });
   });

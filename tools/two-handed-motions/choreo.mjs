@@ -278,9 +278,14 @@ const reactions = (fwd = 0, up = 0) => [
   { name: 'StaggerThrust', hands: { 0.12: { c: [0.06, 0.95 + up, 0.26 + fwd], d: [0.1, -0.05, 1] } } },
   { name: 'Recoil', hands: { 0.07: { c: [0.16, 1.26 + up, 0.18 + fwd], d: [0.25, 0.85, 0.35], e: [0, 0, 1] } } },
   { name: 'Kick', hands: {
-    0.3: { c: [0.06, 1.12 + up, 0.24 + fwd], d: [-0.05, 0.75, 0.65] },
-    0.4: { c: [0.07, 1.14 + up, 0.2 + fwd], d: [-0.05, 0.85, 0.5] },
-    0.7: { c: [0.06, 1.1 + up, 0.26 + fwd], d: [-0.05, 0.72, 0.68] },
+    0.24: { c: [0.06, 1.16 + up, 0.26 + fwd], d: [-0.05, 0.75, 0.65] },
+    0.36: { c: [0.09, 1.16 + up, 0.2 + fwd], d: [-0.05, 0.85, 0.5] },
+    0.64: { c: [0.06, 1.12 + up, 0.26 + fwd], d: [-0.05, 0.72, 0.68] },
+  } },
+  { name: 'Stomp', hands: {
+    0.27: { c: [0.07, 1.28 + up, 0.24 + fwd], d: [0.1, 0.85, 0.5] },
+    0.44: { c: [0.06, 1.12 + up, 0.42 + fwd], d: [-0.05, 0.8, 0.6] },
+    0.55: { c: [0.06, 1.1 + up, 0.42 + fwd], d: [-0.05, 0.78, 0.62] },
   } },
 ];
 /**
@@ -296,9 +301,14 @@ const towardGuard = (patches, k) => {
 const longReactions = () => {
   const patches = towardGuard(reactions(0.08), 0.5);
   Object.assign(patches.find((p) => p.name === 'Kick').hands, {
-    0.3: { c: [0.06, 1.15, 0.38], d: [0.5, 0.6, 0.62] },
-    0.4: { c: [0.06, 1.18, 0.36], d: [0.5, 0.65, 0.57] },
-    0.7: { c: [0.06, 1.13, 0.38], d: [0.5, 0.58, 0.64] },
+    0.24: { c: [0.06, 1.22, 0.36], d: [0.5, 0.6, 0.62] },
+    0.36: { c: [0.06, 1.2, 0.32], d: [0.5, 0.65, 0.57] },
+    0.64: { c: [0.06, 1.15, 0.38], d: [0.5, 0.58, 0.64] },
+  });
+  Object.assign(patches.find((p) => p.name === 'Stomp').hands, {
+    0.27: { c: [0.06, 1.28, 0.34], d: [0.5, 0.7, 0.55] },
+    0.44: { c: [0.06, 1.14, 0.5], d: [0.5, 0.6, 0.62] },
+    0.55: { c: [0.06, 1.12, 0.5], d: [0.5, 0.58, 0.64] },
   });
   return patches;
 };
@@ -320,6 +330,15 @@ const jumps = (fwd = 0, up = 0) => [
     0.45: { c: [0.07, 0.8 + up, 0.44 + fwd], d: [0.5, 0.68, 0.52], e: 'guard' },
   } },
 ];
+
+/**
+ * The Cartwheel: the body turns sideways in the plane it faces across, so a Weapon held upright would sweep through the ground. Both hands
+ * level it ahead instead, out of that plane, for the middle of the turn. `fwd` pushes the grip forward for a longer Weapon.
+ */
+const cartwheels = (fwd = 0) => {
+  const level = { c: [0.06, 1.12, 0.42 + fwd], d: [0.35, 0.3, 0.9], e: 'guard' };
+  return ['CartwheelLeft', 'CartwheelRight'].map((name) => ({ name, hands: { 0.12: level, 0.38: level } }));
+};
 
 /**
  * A Knockdown and the Get-up from it: both hands keep the Weapon across the front of the body, pointing up and to the right
@@ -356,8 +375,8 @@ const whirlwind = (lift = false) => [
   } },
 ];
 
-longsword.patches.push(...jumps(), ...downs(), ...whirlwind());
-hammer.patches.push(...jumps(0.02, 0.04), ...downs(0.02), ...whirlwind());
-halberd.patches.push(...jumps(0.06), ...downs(0.06), ...whirlwind());
-flail.patches = [...longReactions(), ...jumps(0.06), ...downs(0.06), ...whirlwind(true)];
-quarterstaff.patches = [...longReactions(), ...jumps(0.06), ...downs(0.06), ...whirlwind()];
+longsword.patches.push(...jumps(), ...cartwheels(), ...downs(), ...whirlwind());
+hammer.patches.push(...jumps(0.02, 0.04), ...cartwheels(0.02), ...downs(0.02), ...whirlwind());
+halberd.patches.push(...jumps(0.06), ...cartwheels(0.06), ...downs(0.06), ...whirlwind());
+flail.patches = [...longReactions(), ...jumps(0.06), ...cartwheels(0.06), ...downs(0.06), ...whirlwind(true)];
+quarterstaff.patches = [...longReactions(), ...jumps(0.06), ...cartwheels(0.06), ...downs(0.06), ...whirlwind()];

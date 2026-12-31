@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import aiJson from '../../data/ai.json';
 import blockJson from '../../data/block.json';
 import cameraJson from '../../data/camera.json';
+import swayJson from '../../data/sway.json';
 import fallJson from '../../data/fall.json';
 import gaitJson from '../../data/gait.json';
 import hitZonesJson from '../../data/hitZones.json';
@@ -12,6 +13,7 @@ import halberdJson from '../../data/weapons/halberd.json';
 import sledgeHammerJson from '../../data/weapons/sledge-hammer.json';
 import swordAndShieldJson from '../../data/weapons/sword-and-shield.json';
 import twinSwordsJson from '../../data/weapons/twin-swords.json';
+import rapierJson from '../../data/weapons/rapier.json';
 import quarterstaffJson from '../../data/weapons/quarterstaff.json';
 import longswordJson from '../../data/weapons/longsword.json';
 import { GAIT_FIELDS, loadTuningData, parseTuningData, parseWeapon, styleEntry, TuningDataError } from '../tuning';
@@ -47,8 +49,8 @@ describe('EditorSession Weapons', () => {
 
   it('saves every Weapon unchanged when nothing was edited', () => {
     const session = new EditorSession(tuning);
-    const repo: Record<string, unknown> = { 'Arming Sword': armingSwordJson, Dagger: daggerJson, Flail: flailJson, Longsword: longswordJson, Halberd: halberdJson, Quarterstaff: quarterstaffJson, 'Sledge Hammer': sledgeHammerJson, 'Sword and Shield': swordAndShieldJson, 'Twin Swords': twinSwordsJson };
-    expect(session.weaponNames()).toEqual(['Arming Sword', 'Dagger', 'Flail', 'Halberd', 'Longsword', 'Quarterstaff', 'Sledge Hammer', 'Sword and Shield', 'Twin Swords']);
+    const repo: Record<string, unknown> = { 'Arming Sword': armingSwordJson, Dagger: daggerJson, Flail: flailJson, Longsword: longswordJson, Halberd: halberdJson, Quarterstaff: quarterstaffJson, Rapier: rapierJson, 'Sledge Hammer': sledgeHammerJson, 'Sword and Shield': swordAndShieldJson, 'Twin Swords': twinSwordsJson };
+    expect(session.weaponNames()).toEqual(['Arming Sword', 'Dagger', 'Flail', 'Halberd', 'Longsword', 'Quarterstaff', 'Rapier', 'Sledge Hammer', 'Sword and Shield', 'Twin Swords']);
     for (const name of session.weaponNames()) expect(JSON.parse(session.weaponFile(name).text)).toEqual(repo[name]);
   });
 
@@ -75,10 +77,10 @@ describe('EditorSession Weapons', () => {
   it('a Weapon draft is independent of the loaded Tuning Data until committed', () => {
     const session = new EditorSession(tuning);
     session.draftWeapon('Arming Sword').damage = 99;
-    expect(session.tuning.weapons['Arming Sword']!.damage).toBe(30);
+    expect(session.tuning.weapons['Arming Sword']!.damage).toBe(22);
     session.commitWeapon('Arming Sword');
     expect(session.tuning.weapons['Arming Sword']!.damage).toBe(99);
-    expect(tuning.weapons['Arming Sword']!.damage).toBe(30);
+    expect(tuning.weapons['Arming Sword']!.damage).toBe(22);
   });
 });
 
@@ -102,7 +104,7 @@ describe('EditorSession: the Flail’s Spin-up and Attack Directions', () => {
 describe('EditorSession Tuning Data sections (Hit Zones, AI, Gait, Block)', () => {
   it('saves every section unchanged when nothing was edited', () => {
     const session = new EditorSession(tuning);
-    const repo = { hitZones: hitZonesJson, ai: aiJson, gait: gaitJson, block: blockJson, fall: fallJson, camera: cameraJson };
+    const repo = { hitZones: hitZonesJson, ai: aiJson, gait: gaitJson, block: blockJson, fall: fallJson, camera: cameraJson, sway: swayJson };
     expect(TUNING_SECTIONS).toContain('gait');
     for (const section of TUNING_SECTIONS) {
       const file = session.sectionFile(section);

@@ -167,8 +167,8 @@ describe('the Twin Swords', () => {
         most = Math.max(most, Math.hypot(a.x, a.y, a.z));
         expect(Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z)).toBeLessThan(0.025);
       }
-      // ...and by the end of the blend it adds nothing.
-      expect(Math.hypot(added(first + 12).x, added(first + 12).y, added(first + 12).z)).toBeLessThan(1e-9);
+      // ...and by the end of the blend it is down to a Block's own share.
+      expect(carryShare(fighter(run, first + 12).motion, tuning)).toBe(tuning.block.walkCarry);
       if (start === 34) expect(most).toBeGreaterThan(0.02);
     }
   });
@@ -192,7 +192,7 @@ describe('the Twin Swords', () => {
   it('spins a Whirlwind to the Left with the off sword', () => {
     const dual = true;
     expect(whirlwindHoldMotion('Left', dual)).toBe('WhirlwindHoldRight' + MIRROR_SUFFIX);
-    const run = solo(hold(20, { whirlwind: true, direction: 'Left' }));
+    const run = runDuel(withWeapon(tuning, { special: 'Whirlwind' }, TWIN), { placements: [{ position: { x: 0, z: 0 }, facing: 0 }], weapons: [TWIN], a: hold(20, { special: true, direction: 'Left' }) });
     const f = fighter(run, 19);
     expect(f.action.kind).toBe('Whirlwind');
     expect(f.motion.name).toBe('WhirlwindHoldRight' + MIRROR_SUFFIX);

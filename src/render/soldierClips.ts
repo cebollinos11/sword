@@ -5,14 +5,14 @@
  * until Idle again; and the fall of being struck down, its Death Ragdoll (as `drawnPose` draws it). Each frame's pose is
  * moved to the Fighter's own frame: standing at the origin on the ground, facing +z. No WebGL: pure functions of Tuning Data.
  */
-import { createInitialState, CENTRE_PLACEMENT, duelPlacements, IDLE_INTENT, step, TICK_SECONDS, type FighterState, type Intent, type SimState, type SkeletonPose, type Vec3 } from '../sim';
+import { createInitialState, CENTRE_PLACEMENT, disarmed, duelPlacements, IDLE_INTENT, idleMotionFor, step, TICK_SECONDS, type FighterState, type Intent, type SimState, type SkeletonPose, type Vec3 } from '../sim';
 import type { TuningData } from '../tuning';
-import { drawnPose } from './fighterView';
+import { drawnPose, type DrawnPose } from './fighterView';
 import { CLIP_FRAMES, IMPOSTOR_CLIPS, type ClipSeconds, type ImpostorClip } from './impostor';
 
 export interface SoldierClips {
   /** Each clip's poses, `CLIP_FRAMES` of them, in the Fighter's own frame. */
-  readonly poses: Readonly<Record<ImpostorClip, readonly SkeletonPose[]>>;
+  readonly poses: Readonly<Record<ImpostorClip, readonly DrawnPose[]>>;
   /** Each clip's length (s); the walk's is one loop at `walkSpeed`. */
   readonly seconds: ClipSeconds;
   /** How far (m) one loop of the walk carries the Fighter. */
@@ -29,7 +29,7 @@ const DEATH_SECONDS = 1.4;
 const STRIKE_DISTANCE = 1.3;
 
 /** A pose moved into Fighter `f`'s own frame: its feet's ground point at the origin, facing +z. */
-export function localPose(pose: SkeletonPose, f: Pick<FighterState, 'position' | 'y' | 'facing'>): SkeletonPose {
+export function localPose(pose: DrawnPose, f: Pick<FighterState, 'position' | 'y' | 'facing'>): DrawnPose {
   const c = Math.cos(f.facing);
   const s = Math.sin(f.facing);
   const local = (v: Vec3): Vec3 => {
@@ -46,6 +46,7 @@ export function localPose(pose: SkeletonPose, f: Pick<FighterState, 'position' |
       tip: local(pose.blade.tip),
       edge: rotate(pose.blade.edge, c, s),
     },
+    ...(pose.weaponless ? { weaponless: true as const } : {}),
   };
 }
 
@@ -78,10 +79,13 @@ function sample(states: readonly SimState[], from: number, to: number, count: nu
 
 const idleFor = (n: number): Intent[] => Array.from({ length: n }, () => IDLE_INTENT);
 
-/** The soldier's clips, wielding `weapon`, recorded from the Simulation (the Crowd walks at `tuning.battle.crowd.walkSpeed`). */
-export function soldierClips(tuning: TuningData, weapon: string): SoldierClips {
-  const idleMotion = tuning.motions.Idle!;
-  const alone = createInitialState(tuning, 1, [CENTRE_PLACEMENT], [weapon]);
+/**
+ * The soldier's clips, wielding `weapon`, or `unarmed` (its fists: the Sheathed Idle, a walk with empty hands, a Punch for its swing), recorded from the Simulation (the Crowd walks at `tuning.battle.crowd.walkSpeed`).
+ */
+export function soldierClips(tuning: TuningData, weapon: string, unarmed = false): SoldierClips {
+  const idleMotion = tuning.motions[idleMotionFor({ sheathed: unarmed })]!;
+  const bare = (s: SimState): SimState => (unarmed ? { ...s, fighters: s.fighters.map((f, i) => (i === 0 ? disarmed(f, tuning) : f)) } : s);
+  const alone = bare(createInitialState(tuning, 1, [CENTRE_PLACEMENT], [weapon]));
 
   // Idle: one loop of its Motion.
   const idleTicks = Math.max(1, Math.round(idleMotion.duration / TICK_SECONDS));
@@ -93,7 +97,8 @@ export function soldierClips(tuning: TuningData, weapon: string): SoldierClips {
   );
 
   // Walking forward: from a left foot's Step, after the warm-up, to the next but one.
-  const forward: Intent = { ...IDLE_INTENT, move: { x: 0, z: 1 }, face: 0 };
+  // (Empty-handed it would run: held to the drawn walk, as the Crowd walks.)
+  const forward: Intent = { ...IDLE_INTENT, move: { x: 0, z: unarmed ? 1 / tuning.fighter.sheathedWalkFactor : 1 }, face: 0 };
   let lefts: number[] = [];
   const walk = record(
     tuning,
@@ -111,7 +116,7 @@ export function soldierClips(tuning: TuningData, weapon: string): SoldierClips {
   const walkTo = lefts[2]!;
   const walkLoop = walk[walkTo]!.fighters[0]!.position.z - walk[walkFrom]!.fighters[0]!.position.z;
 
-  // One Overhead swing, from the press until it is Idle again.
+  // One Overhead swing (or a Punch), from the press until it is Idle again.
   const swing = record(
     tuning,
     alone,
@@ -121,7 +126,7 @@ export function soldierClips(tuning: TuningData, weapon: string): SoldierClips {
 
   // Struck by an Overhead it does not Block: its Stagger until it is Idle again. The striker wields the generic soldier's Weapon whatever
   // this soldier's, so the blow is an ordinary one at the reach it is placed for (a Heavy Blow would knock it down, not Stagger it).
-  const pair = createInitialState(tuning, 1, duelPlacements(STRIKE_DISTANCE), [weapon, tuning.battle.soldier.weapon]);
+  const pair = bare(createInitialState(tuning, 1, duelPlacements(STRIKE_DISTANCE), [weapon, tuning.battle.soldier.weapon]));
   const strike = (t: number): Intent[] => [IDLE_INTENT, t === 0 ? { ...IDLE_INTENT, attack: true, direction: 'Overhead' } : IDLE_INTENT];
   let staggered = false;
   const struck = record(tuning, pair, strike, (s) => {

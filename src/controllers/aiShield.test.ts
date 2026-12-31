@@ -104,10 +104,10 @@ describe('the AI with a shield', () => {
     expect(countered).toBeGreaterThanOrEqual(4);
   });
 
-  it('answers a Kick by lowering its shield and backing out of the Kick reach', () => {
+  it('answers a Kick by lowering its shield and backing away from the kicker', () => {
     // Kicked as its shield has been up a while, from just inside the Kick's reach.
     const kick: Track = [...wait(22), ...hold(1, { kick: true }), ...wait(100)];
-    let escaped = 0;
+    // It does not get clear: since the Kick's step forward grew (`kick.lungeDistance`), its reach outruns a retreat begun a Reaction Time late.
     for (const seed of SEEDS) {
       const { run, intents } = vsAi(COUNTER, [SWORD, SHIELD], kick, 160, { seed, distance: 0.9 });
       expect(run.states[22]!.fighters[1]!.action.kind, `seed ${seed}`).toBe('Block');
@@ -118,15 +118,13 @@ describe('the AI with a shield', () => {
       const answer = intents.slice(23, 60).find((i) => !i.block);
       expect(answer, `seed ${seed}`).toBeDefined();
       expect(answer!.move.x * away.x + answer!.move.z * away.z, `seed ${seed}`).toBeGreaterThan(0);
-      if (!run.events.some((e) => e.type === 'KickLanded')) escaped++;
     }
-    expect(escaped).toBeGreaterThan(0);
   });
 });
 
 describe('the AI against a shield', () => {
   /** A Fighter standing still with its Block held (`weapon`'s), and the AI's events against it. */
-  const turtle = (difficulty: string, weapon: string, aiWeapon: string, seed: number, distance = 1.3) =>
+  const turtle = (difficulty: string | AiDifficulty, weapon: string, aiWeapon: string, seed: number, distance = 1.3) =>
     vsAi(difficulty, [weapon, aiWeapon], hold(900, { block: true, direction: 'Overhead' }), 900, { seed, distance });
 
   it('never Feints at a shield in a Block (Expert does at a sword Block)', () => {
@@ -141,7 +139,8 @@ describe('the AI against a shield', () => {
   });
 
   it('Kicks a raised shield standing still (a Knockdown), and never a sword Block standing still', () => {
-    const kicked = (weapon: string) => SEEDS.flatMap((seed) => turtle('Expert', weapon, SWORD, seed, 0.9).run.events.filter((e) => e.type === 'KickLanded' && e.attacker === 1));
+    // (Its Stomps on the one it knocked down left out.)
+    const kicked = (weapon: string) => SEEDS.flatMap((seed) => turtle('Expert', weapon, SWORD, seed, 0.9).run.events.filter((e) => e.type === 'KickLanded' && e.attacker === 1 && e.outcome !== 'Stomp'));
     const atShield = kicked(SHIELD);
     expect(atShield.length).toBeGreaterThan(0);
     expect(atShield.every((e) => e.type === 'KickLanded' && e.outcome === 'Knockdown')).toBe(true);
@@ -151,7 +150,8 @@ describe('the AI against a shield', () => {
   it('spins a Flail all the way up at a shield, and only to its spinHold at a sword', () => {
     const full = spinUpChargeTicks(weaponByName(repo, 'Flail'));
     const most = (weapon: string) =>
-      Math.max(...SEEDS.flatMap((seed) => turtle('Skilled', weapon, 'Flail', seed, 2).run.states.map((s) => (s.fighters[1]!.action.kind === 'Attack' && s.fighters[1]!.action.phase === 'Release' ? (s.fighters[1]!.action.charge ?? 0) : 0))));
+      // (Its Hellfire, which spins it up at once, left out.)
+      Math.max(...SEEDS.flatMap((seed) => turtle({ ...aiDifficulty(repo, 'Skilled'), specialRate: 0 }, weapon, 'Flail', seed, 2).run.states.map((s) => (s.fighters[1]!.action.kind === 'Attack' && s.fighters[1]!.action.phase === 'Release' ? (s.fighters[1]!.action.charge ?? 0) : 0))));
     expect(most(SHIELD)).toBeGreaterThanOrEqual(full);
     expect(most(SWORD)).toBeLessThan(full);
   });

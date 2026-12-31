@@ -1,4 +1,4 @@
-import { createMatch, hashValue, soldierBody, TICK_SECONDS, type MatchState, type SimState } from './sim';
+import { companionSlot, createMatch, hashValue, soldierBody, TICK_SECONDS, type MatchState, type SimState } from './sim';
 import type { TuningData } from './tuning';
 import { Vector3, type Camera } from 'three';
 import { Renderer } from './render/renderer';
@@ -12,14 +12,14 @@ import { createArenaWorlds } from './play/arenaWorlds';
 import { PlayerTags } from './play/playerTags';
 import { DamageNumbers } from './play/damageNumbers';
 import { SpottedMarks } from './play/spottedMarks';
-import { devMode, devPrisoner, devSpeed } from './devMode';
+import { devDisarmKey, devMode, devPrisoner, devRageKey, devSpeed } from './devMode';
 import { onlyPrisoner } from './sim/delver';
 import { bindLocalInput } from './play/input';
 import { bindGamepadInput } from './play/gamepad';
 import { InventoryScreen } from './play/inventoryScreen';
 import { bindTouchInput, isTouchDevice } from './play/touch';
 import { mapKeyAction } from './play/floorMap';
-import { floorBodyOf } from './play/floorBodies';
+import { companionBody, floorBodyOf } from './play/floorBodies';
 import { Hud } from './play/hud';
 import { Menu } from './play/menu';
 import { FinalBlowShot } from './play/finalBlow';
@@ -54,16 +54,19 @@ export function startGame(container: HTMLElement, given: TuningData): void {
   const { audio, music } = createBrowserSound(tuning.audio, tuning);
   /** The interface's sounds (docs/plans/ui-sounds.md): the menus' and the inventory's. */
   const ui = new UiSounds((cue) => audio.playCue(cue));
-  renderer.onDaggerClatter = (point, arena) => audio.playCue({ sound: 'Clatter', point, surface: arenaSurface(arena), at: point });
+  renderer.onDaggerClatter = (point, look, arena) => {
+    const surface = arenaSurface(arena);
+    audio.playCue(look === 'card' ? { sound: 'Thunk', point, surface, look, at: point } : { sound: 'Clatter', point, surface, at: point });
+  };
   renderer.onThrowableLodge = (point, look, arena) => {
     const surface = arenaSurface(arena);
-    audio.playCue(look === 'fuma' ? { sound: 'FumaStrike', point, surface, lodge: true, at: point } : { sound: 'Thunk', point, surface, ...(look === 'spear' && { look }), at: point });
+    audio.playCue(look === 'fuma' ? { sound: 'FumaStrike', point, surface, lodge: true, at: point } : { sound: 'Thunk', point, surface, ...((look === 'spear' || look === 'card') && { look }), at: point });
   };
   renderer.onSplatter = (point, strength) => audio.playCue({ sound: 'Splatter', point, strength, at: point });
   const local = new LocalController();
   local.watchSight(cameraSight(renderer.camera));
   local.watchWeapons((weapon) => tuning.weapons[weapon]?.attacks);
-  const mouseInput = bindLocalInput(local, renderer.canvas);
+  const mouseInput = bindLocalInput(local, renderer.canvas, { mouseLook: () => !inventoryScreen.open && !hud.map.open });
   const touchInput = isTouchDevice() ? bindTouchInput(local, container) : null;
   /** Gamepad (Standard mapping: DualShock / Xbox): polled each frame into the same Local Controller. */
   const gamepadInput = bindGamepadInput(local, {
@@ -81,14 +84,14 @@ export function startGame(container: HTMLElement, given: TuningData): void {
   };
   const hud = new Hud(container, tuning, () => openPause(), () => toggleMap());
   /** The inventory screen (`I`, or its touch button): render only, its clicks become the Local Controller's `equip` and `drop`. */
-  const inventoryScreen = new InventoryScreen((place) => local.inventoryPlace(place), () => toggleInventory(), (upgrade) => local.buyClick(upgrade), (ref) => local.inventoryUse(ref), (combine) => local.inventoryCombine(combine), {
+  const inventoryScreen = new InventoryScreen((place) => local.inventoryPlace(place), () => toggleInventory(), (upgrade, ally) => local.buyClick(upgrade, ally), (ref) => local.inventoryUse(ref), (combine) => local.inventoryCombine(combine), {
     cue: (cue) => audio.playCue(cue),
     // The local Player's own combine, held back until the forge showed it: its sound and float now.
     forged: (e) => {
       audio.playCue({ sound: 'Forge', failed: e.result === null, at: e.at });
       damageNumbers.forge(e);
     },
-  }, (sound, item) => ui.play(sound, item));
+  }, (sound, item) => ui.play(sound, item), (slot, ally) => local.allyWield(slot, ally));
   hud.root.append(inventoryScreen.root);
   /** An online Delver Run's name tags over the party's other Players (docs/plans/delver.md, Stage 8), in Team 0's army colour; hidden in any other Match. */
   const partyTags = new PlayerTags(container, tuning.battle.soldier.colours, []);
@@ -96,6 +99,8 @@ export function startGame(container: HTMLElement, given: TuningData): void {
   /** Floating damage over a hurt Fighter (the Damage Numbers setting). */
   const damageNumbers = new DamageNumbers(container);
   const spottedMarks = new SpottedMarks(container);
+  // What floats over the world goes under the HUD, and so under its inventory screen and Floor map.
+  hud.root.before(partyTags.root, damageNumbers.root, spottedMarks.root);
 
   /** The screen being shown: the menus, a Match being built, or a Match. */
   let screen: Screen = MENU;
@@ -118,7 +123,13 @@ export function startGame(container: HTMLElement, given: TuningData): void {
 
   // Each Fighter speaks in the Voice of the Body it is drawn as, and each Crowd Soldier in its Troop's (docs/plans/voices.md).
   audio.setBodies({
-    fighter: (i) => renderer.bodyOf(i),
+    fighter: (i) => {
+      // The Companion speaks on the Tick it is freed, before it is first drawn: its Body is its Troop's.
+      const on = match();
+      const m = on?.driver.state;
+      if (on && m?.delver?.companion && i === companionSlot(m.config)) return companionBody(on.tuning, m.duel);
+      return renderer.bodyOf(i);
+    },
     soldier: (i) => {
       const on = match();
       const m = on?.driver.state;
@@ -129,7 +140,6 @@ export function startGame(container: HTMLElement, given: TuningData): void {
   });
 
   const menu = new Menu(container, tuning, {
-    onSkirmish: () => flow.skirmishLobby(),
     onSetPieceGallery: () => flow.setPieceGallery(),
     onFeatureRun: (run) => flow.featureRun(run),
     onCreateRoom: (broker) => void flow.createRoom(broker),
@@ -153,7 +163,7 @@ export function startGame(container: HTMLElement, given: TuningData): void {
     stop: stopMatch,
     resume,
   });
-  const menuScene = new MenuScene(shell, flow, curr);
+  const menuScene = new MenuScene(shell);
 
   // --- Matches ---
 
@@ -163,9 +173,10 @@ export function startGame(container: HTMLElement, given: TuningData): void {
     const d = next.driver;
     // Fresh random Bodies for the AIs.
     renderer.recast();
+    // (Closed first: a forge cut short gives the Controller its combine, which this Match must not see.)
+    inventoryScreen.open = false;
     local.releaseAll();
     finalBlow.stop();
-    inventoryScreen.open = false;
     hud.show();
     const start = d.state;
     // An online Match has no state until the peers connect; its first state then sounds.
@@ -203,14 +214,14 @@ export function startGame(container: HTMLElement, given: TuningData): void {
     partyTags.root.hidden = true;
   }
 
-  /** The Floor map (`M`, or its touch button) over a live Run, which keeps simulating; the mouse is freed while it is open and taken again on close, as the menu does. */
+  /** The big map (`M`, or its touch button) over a live Run (its Floor) or Battle (its field), which keeps simulating; the mouse is freed while it is open and taken again on close, as the menu does. */
   function toggleMap(): void {
     if (!match() || menu.visible) return;
     if (hud.map.open) {
       hud.setMapOpen(false);
       if (!touchInput) resume();
-    } else if (curr.delver) {
-      // (A Run's map shows only what the party has revealed.)
+    } else if (curr.delver || curr.config.format === 'Battle') {
+      // (A Run's map shows only what the party has revealed; a Match of Duels has none.)
       if (inventoryScreen.open) toggleInventory();
       hud.setMapOpen(true);
       if (document.pointerLockElement) document.exitPointerLock();
@@ -219,10 +230,11 @@ export function startGame(container: HTMLElement, given: TuningData): void {
 
   function openPause(): void {
     if (!match() || menu.paused) return;
+    local.releaseAll();
+    // (After the keys: a forge cut short gives the Controller its missed combine, which must still be sent.)
     inventoryScreen.open = false;
     hud.setMapOpen(false);
     input.enabled = false;
-    local.releaseAll();
     if (document.pointerLockElement) document.exitPointerLock();
     menu.showPause(flow.lobby, flow.invite);
   }
@@ -246,8 +258,8 @@ export function startGame(container: HTMLElement, given: TuningData): void {
   }
 
   /**
-   * Open or close the inventory screen. Open, it frees the mouse but never takes the Controller's input: the Fighter keeps its keys (a
-   * Warband may be near), the number keys among them. The Simulation runs on; closed, the pointer lock comes back.
+   * Open or close the inventory screen. Open, it frees the mouse, whose movement no longer turns the Fighter (`mouseLook`), but never takes the
+   * keys: the Fighter keeps them (a Warband may be near), the number keys among them. The Simulation runs on; closed, the pointer lock comes back.
    */
   function toggleInventory(): void {
     if (!match() || menu.visible) return;
@@ -264,6 +276,11 @@ export function startGame(container: HTMLElement, given: TuningData): void {
     if (e.code === INVENTORY_LIST_KEY && !e.repeat) toggleInventory();
     // Only in play, so typing a P into the menu (a name, a Room code) does not flip it.
     if (e.code === FIRST_PERSON_KEY && !e.repeat && match() && !menu.visible) firstPerson.toggle();
+    // Dev mode only (docs/plans/disarm.md): strike a Weapon away, in a Match stepped here (an online driver has no `strikeWeapon`).
+    const disarm = e.repeat || menu.visible || flow.lobby?.online ? null : devDisarmKey(e.code);
+    if (disarm) match()?.driver.strikeWeapon?.(disarm);
+    // And fill the Player's Rage, to try a Special (docs/plans/primed-blade.md).
+    if (!e.repeat && !menu.visible && !flow.lobby?.online && devRageKey(e.code)) match()?.driver.fillRage?.();
     const mapAction = mapKeyAction(e.code, hud.map.open);
     if (mapAction && !e.repeat) {
       if (mapAction === 'toggle') toggleMap();
@@ -360,11 +377,13 @@ export function startGame(container: HTMLElement, given: TuningData): void {
     const frozen = menu.paused && !lobby?.online;
     const on = match();
     // A Match's first state (Tick 0, with its first DuelStart) is never stepped into: hear it once it exists.
-    if (on?.driver.state && !on.inShot) audio.onMatchTick(on.driver.state, on.tuning);
+    if (on?.driver.state && !on.inShot) audio.onMatchTick(on.driver.state, on.tuning, on.driver.localFighter);
     // A Delver Run's music (docs/plans/music.md): silent outside one.
     music(on?.driver.state ?? null, on?.tuning ?? tuning);
     // Whether the Match waits behind its loading bar before its next Tick (online the Match is already ticking on every peer, so it runs on).
     if (on?.held(lobby?.online ?? false, curr)) accumulator = 0;
+    // What the player does on the inventory screen, for the other players' name tags.
+    on?.driver.setActivity?.(inventoryScreen.activity);
     for (let m = match(); m && !frozen && accumulator >= TICK_SECONDS; m = match()) {
       accumulator -= TICK_SECONDS;
       const d = m.driver;
@@ -395,12 +414,12 @@ export function startGame(container: HTMLElement, given: TuningData): void {
     const shown = match();
     audio.setEars(shown ? earsOf(curr.duel, shown.driver.localFighter, renderer.camera) : null);
     if (shown) shown.draw({ now, prev, curr, accumulator, elapsed, frozen });
-    else menuScene.draw(now);
+    else menuScene.draw();
   }
 
   addEventListener('pagehide', () => flow.leave());
 
-  menu.showTitle();
+  flow.home();
   // Your own Body at once: the menu shows it. The rest once the menu's Arena is in (its first frame puts it on the Stage), so they
   // don't hold up the first thing seen; any model a Fighter is drawn in before then is fetched as it is first drawn.
   void preloadBody(menu.body).catch(() => {});
@@ -410,7 +429,7 @@ export function startGame(container: HTMLElement, given: TuningData): void {
     const linked = parseRoomInput(location.hash);
     history.replaceState(null, '', location.pathname + location.search);
     if (linked) flow.joinByCode(linked.code, linked.broker ?? menu.broker);
-    else menu.showOnline('That Room link is not valid.');
+    else flow.badRoomLink();
   }
   requestAnimationFrame(frame);
 }

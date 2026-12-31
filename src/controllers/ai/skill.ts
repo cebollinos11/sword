@@ -26,14 +26,15 @@ export function aiQuirk(tuning: TuningData, name: string): AiQuirk {
 }
 
 /**
- * `skill` with Quirks' `ai` parts applied, in order, after its Style (so a Quirk always wins): a number sets the setting; `{ mul?, min }`
+ * `skill` with Quirks' `ai` parts (and `sight`: the last one naming it) applied, in order, after its Style (so a Quirk always wins): a number sets the setting; `{ mul?, min }`
  * adjusts a chance as a Style entry does (`clamp(max(min, v × mul), 0, 1)`); on `jumpNav`, `{ min }` gives `max(min, jumpNav)`. With no
  * Quirk (or none with an `ai` part) it is `skill` itself.
  */
 export function quirkSkill(skill: Skill, quirks: readonly AiQuirk[]): Skill {
-  if (!quirks.some((q) => q.ai)) return skill;
+  if (!quirks.some((q) => q.ai || q.sight !== undefined)) return skill;
   const out: { -readonly [K in keyof Skill]: Skill[K] } = { ...skill };
   for (const q of quirks) {
+    if (q.sight !== undefined) out.sight = q.sight;
     if (!q.ai) continue;
     for (const k of AI_QUIRK_KEYS) {
       const entry = q.ai[k];
@@ -78,6 +79,7 @@ export function skillOf(tuning: TuningData, d: AiDifficulty, style: AiStyle = {}
     jumpAttackRate: 0,
     duckRate: 0,
     chamberRate: 0,
+    disarmRate: 0,
     landingPunish: 0,
     jumpEscapeRate: 0,
     jumpNav: -1,
@@ -95,7 +97,10 @@ export function skillOf(tuning: TuningData, d: AiDifficulty, style: AiStyle = {}
     spinHold: 0,
     spinRespect: 0,
     whirlwindRate: 0,
+    primeRate: 0,
     whirlwindRead: 0,
+    specialRate: 0,
+    specialRead: 0,
     leapSides: 0,
     whirlwindAlone: 0,
     throwStanding: 0,
@@ -104,7 +109,16 @@ export function skillOf(tuning: TuningData, d: AiDifficulty, style: AiStyle = {}
     closeFootwork: 0,
     rollRate: 0,
     shieldFlank: 0,
+    cartwheelRate: 0,
+    cartwheelAttackRate: 0,
+    cartwheelSolo: 0,
+    keepInView: 0,
+    kickBrace: 0,
+    legSweepRate: 0,
+    headKeep: 0,
+    stompRate: 0,
     defendRate: 1,
+    startRest: 0.5,
     ...d,
   };
   for (const k of AI_STYLE_KEYS) {

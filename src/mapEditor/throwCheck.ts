@@ -1,6 +1,6 @@
 /**
- * The AI check's throw check (docs/plans/throwables.md, Stage 5): whether the Troops a Floor fields that carry a Throwing Spear or a Fuma
- * Shuriken (the Cutthroat's Fuma, the Spears of the Uruk, the Warden and the Halberdier) throw it there. For each such Prefab the Floor fields
+ * The AI check's throw check (docs/plans/throwables.md, Stage 5): whether the Troops a Floor fields that carry a Throwable other than the
+ * Throwing Knives (the Cutthroat's and the Hamster's Fuma, the Spears of the Halberdier and the Warden, the hooks of the Pirate Queen and the Wraith Lord, the Jester's cannon, the aces of the Fortune Teller and the Duelists) throw it there. For each such Prefab the Floor fields
  * (its hardest plain Variant, and the tier's Boss on a Boss Floor), one Fighter of the Troop, played by its own AI (difficulty, Style and
  * Quirks), stands at one of the AI's points (the start, a Hall centre, a marker) against a target standing still at another, the pair on one
  * level and nearest `THROW_RANGE` apart, on the Floor's own draft (its Walls and levels). It is stepped until it throws, or for `THROW_SECONDS`; the target is healed each Tick, so
@@ -36,7 +36,7 @@ export interface ThrowCheck {
 }
 
 /**
- * The Troops of Floor `floor` of `seed` that carry a Throwable other than the Throwing Daggers, to check: the hardest plain Variant (its last)
+ * The Troops of Floor `floor` of `seed` that carry a Throwable other than the Throwing Knives, to check: the hardest plain Variant (its last)
  * of each Prefab the Floor fields, then, on a Boss Floor, the tier's Boss. Indices into `floorTroops(delver).troops`, each once.
  */
 export function floorThrowers(tuning: Pick<TuningData, 'delver'>, seed: number, floor: number): number[] {

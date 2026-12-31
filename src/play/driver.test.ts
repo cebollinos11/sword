@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { createMatch, IDLE_INTENT, MAX_TEAM_SIZE, type Intent } from '../sim';
 import { loadTuningData } from '../tuning';
 import type { Lineup } from '../controllers';
-import { playerVsAi, withImmortalParty, withRunStart } from './driver';
+import { playerVsAi, withDisarm, withImmortalParty, withRunStart } from './driver';
 import { floorOf } from '../sim/delver';
 
 const tuning = loadTuningData();
@@ -115,5 +115,36 @@ describe('the Run start harness (dev `xp` and `atFire`)', () => {
     expect(r.duel.fighters[0]!.position).toEqual({ x: fire.x + 1.5, z: fire.z });
     expect(r.duel.fighters[1]).toBe(m.duel.fighters[1]);
     expect(withRunStart(tuning, m, 0, undefined, false)).toBe(m);
+  });
+});
+
+describe('the dev Disarm (docs/plans/disarm.md, "Dev")', () => {
+  const m = createMatch(tuning, { bestOf: 1, seed: 7, arena: 'circle', teams: [0, 0, 1, 1] });
+  const lostBy = (x: typeof m) => x.duel.fighters.flatMap((f, i) => (f.lost ? [i] : []));
+
+  it('strikes the own Weapon, or the nearest armed enemy’s, and only once', () => {
+    const own = withDisarm(tuning, m, 0, 'own');
+    expect(lostBy(own)).toEqual([0]);
+    expect(own.duel.events.at(-1)).toMatchObject({ type: 'Disarmed', fighter: 0 });
+    expect(withDisarm(tuning, own, 0, 'own')).toBe(own);
+    const first = withDisarm(tuning, m, 0, 'enemy');
+    const both = withDisarm(tuning, first, 0, 'enemy');
+    expect(lostBy(first)).toHaveLength(1);
+    expect(lostBy(both)).toEqual([2, 3]);
+    expect(withDisarm(tuning, both, 0, 'enemy')).toBe(both);
+  });
+
+  it('a key press takes effect with the next Tick, among its events', () => {
+    const driver = playerVsAi(tuning, { arena: 'circle', lineup: versus('Normal'), weapon, bestOf: 1, seed: 7 });
+    driver.tick(IDLE_INTENT);
+    driver.fillRage!();
+    driver.strikeWeapon!('own');
+    expect(driver.state!.duel.fighters[0]!.lost).toBeUndefined();
+    driver.tick(IDLE_INTENT);
+    expect(driver.state!.duel.fighters[0]!.lost).toBeDefined();
+    expect(driver.state!.duel.events.filter((e) => e.type === 'Disarmed')).toHaveLength(1);
+    expect(driver.state!.duel.fighters[0]!.rage!.points).toBe(tuning.rage.max);
+    driver.tick(IDLE_INTENT);
+    expect(driver.state!.duel.events.filter((e) => e.type === 'Disarmed')).toHaveLength(0);
   });
 });

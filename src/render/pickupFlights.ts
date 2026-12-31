@@ -1,9 +1,9 @@
 import * as THREE from 'three';
 import type { TuningData } from '../tuning';
-import type { Rarity } from '../tuning';
+import type { Grade } from '../tuning';
 import type { Vec3 } from '../sim';
 import { iconTexture, itemIcon } from '../play/icons';
-import { RARITY_COLOUR } from './rarityColours';
+import { gradeColour } from './gradeColours';
 
 /** A flight's timeline (s): the icon pops up and swells over POP, then swoops into its taker, arriving at FLY. The burst there lasts BURST. */
 export const POP = 0.18;
@@ -24,8 +24,8 @@ const TRAIL_STEP = 0.035;
 /** The arrival burst: the glow's size (m) at its widest, and the icon's flash growing to this share of its size. */
 const BURST_SIZE = 1.6;
 const FLASH_SCALE = 2.4;
-/** The colour of a Common item's trail and glow (a Rarity's otherwise): warm gold. */
-const COMMON_GLOW = 0xffe08a;
+/** The colour of a Grade 1 item's trail and glow (its Grade's otherwise): warm gold. */
+const PLAIN_GLOW = 0xffe08a;
 const ICON_PX = 128;
 
 /** One item flying from where it lay into the Fighter that took it (render only). */
@@ -87,7 +87,7 @@ function glowTexture(): THREE.DataTexture {
 
 /**
  * The juice of a pickup being taken (docs/plans/delver.md, Stage 4): the item's icon leaps off the spot it lay on, swells and flashes, then swoops
- * along an arc into the chest of the Fighter that took it, spinning and shrinking, with a trail of ghosts in its Rarity's colour, and bursts in a
+ * along an arc into the chest of the Fighter that took it, spinning and shrinking, with a trail of ghosts in its Grade's colour, and bursts in a
  * glow there. Every Player sees every take, so the party sees who took what. Render only: the game loop launches one per `ItemTaken` event, and
  * the flights follow the frames drawn. A take launched twice (a Rollback that predicted it again) flies once.
  */
@@ -101,12 +101,12 @@ export class PickupFlights {
   constructor(private readonly tuning: TuningData) {}
 
   /** Item `name` (its icon), taken from pickup `id` lying with its icon at `from` by Fighter `fighter` (its chest at `to`, as last drawn). */
-  launch(id: number, name: string, rarity: Rarity, from: Vec3, fighter: number, to: Vec3): void {
+  launch(id: number, name: string, grade: Grade, from: Vec3, fighter: number, to: Vec3): void {
     const key = `${id}|${name}|${from.x.toFixed(2)}|${from.z.toFixed(2)}`;
     if (this.flown.has(key)) return;
     this.flown.add(key);
     const map = iconTexture(itemIcon(this.tuning, name), ICON_PX);
-    const colour = RARITY_COLOUR[rarity] ?? COMMON_GLOW;
+    const colour = gradeColour(grade) ?? PLAIN_GLOW;
     const sprite = (material: THREE.SpriteMaterial, order: number): THREE.Sprite => {
       const s = new THREE.Sprite(material);
       s.renderOrder = order;

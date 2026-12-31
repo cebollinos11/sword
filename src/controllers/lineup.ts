@@ -8,7 +8,7 @@
  */
 import { checkRunTeams, checkTeams, companionSlot, isNoMods, MAX_TEAM_SIZE, runPick, type MatchFormat, type MatchOptions } from '../sim';
 import { quirkMods, resolveTroop, type ResolvedTroop, type TroopRef } from '../sim/delver';
-import { clampSize, DEFAULT_STYLE, defaultWeaponName, quirkByName, quirkName, RANDOM_PICK, throwableTuning, THROWING_DAGGERS, type Size, type TuningData } from '../tuning';
+import { clampSize, DEFAULT_STYLE, defaultWeaponName, quirkByName, quirkName, RANDOM_PICK, throwableTuning, THROWING_KNIVES, type Size, type TuningData } from '../tuning';
 import { createAiController } from './ai';
 import { createAllyAi, createCompanionAi } from './allyAi';
 import type { Controller } from './controller';
@@ -42,7 +42,7 @@ export interface LineupSlot {
   /** Its Fighter's Size (default: the standard body). A Player's is the one they picked; an AI's is set in its slot. */
   readonly size?: Size;
   /**
-   * Its Fighter's Throwable in Duels (a Tuning Data Throwable name; absent: the Throwing Daggers, docs/plans/throwables.md, Stage 3). A Player's
+   * Its Fighter's Throwable in Duels (a Tuning Data Throwable name; absent: the Throwing Knives, docs/plans/throwables.md, Stage 3). A Player's
    * is the one they picked; an AI's is set in its slot. A Gauntlet, a Battle and a Troop's slot ignore it.
    */
   readonly throwable?: string;
@@ -140,7 +140,7 @@ function checkBattleTeams(lineup: Lineup): void {
  * (`players`, whose standing counts at the Stairs), and its traitors, so every peer building the Match from the same Lineup gets the same.
  * Duels never read them, and keep the defaults. A slot with a Troop fields the Troop's Weapon and Size, and its Body, HP and Mods
  * (`troops`, absent when no slot has one, so a Lineup without Troops gives the options it always did). In Duels each slot's Throwable
- * (`throwables`, absent when every slot carries the Throwing Daggers).
+ * (`throwables`, absent when every slot carries the Throwing Knives).
  */
 export function lineupMatch(tuning: TuningData, lineup: Lineup, playerWeapons: readonly string[], options: MatchOptions): MatchOptions {
   const troops = lineup.map((s) => slotTroop(tuning, s));
@@ -157,6 +157,8 @@ export function lineupMatch(tuning: TuningData, lineup: Lineup, playerWeapons: r
   const players = lineup.flatMap((s, i) => (s.pilot.kind === 'Player' && (!gauntlet || s.team === 0) ? [i] : []));
   // A Run's Team 1 Players are its traitors (docs/plans/delver.md, Stage 8a): each with its own Size, in Lineup order.
   const traitors = gauntlet ? lineup.filter((s) => s.team === 1 && s.pilot.kind === 'Player').map((s) => (s.size ? { size: s.size } : {})) : [];
+  // Every Player's Special costs Rage, a traitor's too (its Lineup index is its slot).
+  const metered = lineup.flatMap((s, i) => (s.pilot.kind === 'Player' ? [i] : []));
   // The Lineup alone says who carries what: any `throwables` in the options given is dropped.
   const { throwables: _given, ...rest } = options;
   return {
@@ -166,9 +168,10 @@ export function lineupMatch(tuning: TuningData, lineup: Lineup, playerWeapons: r
     sizes: lineup.map((s, i) => troops[i]?.size ?? s.size),
     ...(gauntlet ? { humans: players.length, players } : {}),
     ...(traitors.length > 0 ? { traitors } : {}),
-    ...(troops.some((t) => t) ? { troops: troops.map((t) => t && { body: t.body, maxHp: t.maxHp, mods: t.mods }) } : {}),
+    ...(metered.length > 0 ? { metered } : {}),
+    ...(troops.some((t) => t) ? { troops: troops.map((t) => t && { body: t.body, maxHp: t.maxHp, mods: t.mods, ...(t.unarmed ? { unarmed: true as const } : {}), ...(t.throwable === null ? { noThrowable: true as const } : {}), ...(t.special ? { special: t.special } : {}) }) } : {}),
     ...(fighterMods.some((m) => m) ? { fighterMods } : {}),
-    ...(throwables.some((t) => t !== null && t !== THROWING_DAGGERS) ? { throwables } : {}),
+    ...(throwables.some((t) => t !== null && t !== THROWING_KNIVES) ? { throwables } : {}),
   };
 }
 

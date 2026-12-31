@@ -8,6 +8,8 @@
   "aggression": 0.02,
   "duckMaxPitch": -1,
   "spinThreat": 0.6,
+  "sight": 100,
+  "focusSight": 60,
   "difficulties": {
     "Easy": {
       "reactionTime": 0.4,
@@ -25,6 +27,7 @@
       "jumpAttackRate": 0.0008,
       "duckRate": 0.05,
       "chamberRate": 0,
+      "disarmRate": 0,
       "landingPunish": 0,
       "jumpEscapeRate": 0,
       "jumpNav": 0
@@ -45,6 +48,7 @@
       "jumpAttackRate": 0.002,
       "duckRate": 0.2,
       "chamberRate": 0.08,
+      "disarmRate": 0.1,
       "landingPunish": 0.3,
       "jumpEscapeRate": 0.1,
       "jumpNav": 20
@@ -65,6 +69,7 @@
       "jumpAttackRate": 0.004,
       "duckRate": 0.35,
       "chamberRate": 0.25,
+      "disarmRate": 0.25,
       "landingPunish": 0.85,
       "jumpEscapeRate": 0.25,
       "jumpNav": 30
@@ -86,6 +91,7 @@
       "leapSides": 1,
       "duckRate": 0.05,
       "chamberRate": 0,
+      "disarmRate": 0,
       "landingPunish": 0,
       "jumpEscapeRate": 0,
       "jumpNav": 0,
@@ -103,11 +109,17 @@
       "spinHold": 0.4,
       "spinRespect": 0.4,
       "closeFootwork": 0.4,
+      "kickBrace": 0.4,
+      "legSweepRate": 0.5,
+      "headKeep": 0.3,
+      "whirlwindRead": 0.25,
+      "specialRead": 0.25,
+      "stompRate": 0,
       "rollRate": 0.05
     },
     "Skilled": {
       "reactionTime": 0.26,
-      "mistakeRate": 0.18,
+      "mistakeRate": 0.35,
       "feintRate": 0.15,
       "aggression": 0.025,
       "kickRate": 0.1,
@@ -122,6 +134,7 @@
       "leapSides": 1,
       "duckRate": 0.2,
       "chamberRate": 0.08,
+      "disarmRate": 0.1,
       "landingPunish": 0.3,
       "jumpEscapeRate": 0.1,
       "jumpNav": 20,
@@ -139,14 +152,24 @@
       "spinHold": 0.7,
       "spinRespect": 0.7,
       "whirlwindRate": 0.03,
+      "primeRate": 0.008,
       "whirlwindRead": 0.7,
+      "specialRate": 0.03,
+      "specialRead": 0.55,
       "closeFootwork": 0.7,
+      "kickBrace": 0.6,
+      "legSweepRate": 0.65,
+      "headKeep": 0.75,
+      "stompRate": 0.05,
       "rollRate": 0.5,
-      "shieldFlank": 0.7
+      "shieldFlank": 0.7,
+      "cartwheelRate": 0.15,
+      "cartwheelAttackRate": 0.02,
+      "keepInView": 0.6
     },
     "Expert": {
       "reactionTime": 0.16,
-      "mistakeRate": 0.04,
+      "mistakeRate": 0.12,
       "feintRate": 0.3,
       "aggression": 0.035,
       "kickRate": 0.15,
@@ -161,6 +184,7 @@
       "leapSides": 1,
       "duckRate": 0.35,
       "chamberRate": 0.25,
+      "disarmRate": 0.25,
       "landingPunish": 0.85,
       "jumpEscapeRate": 0.25,
       "jumpNav": 30,
@@ -178,21 +202,31 @@
       "spinHold": 0.9,
       "spinRespect": 0.9,
       "whirlwindRate": 0.05,
+      "primeRate": 0.02,
       "whirlwindRead": 0.9,
+      "specialRate": 0.08,
+      "specialRead": 0.85,
       "closeFootwork": 0.9,
+      "kickBrace": 0.8,
+      "legSweepRate": 0.8,
+      "headKeep": 0.9,
+      "stompRate": 0.25,
       "rollRate": 0.9,
-      "shieldFlank": 0.9
+      "shieldFlank": 0.9,
+      "cartwheelRate": 0.3,
+      "cartwheelAttackRate": 0.04,
+      "keepInView": 0.9
     }
   },
   "styles": {
     "Balanced": {},
-    "Aggressive": { "aggression": 1.6, "pressure": 1.8, "chainRate": 1.6, "preempt": 1.3, "feintRate": 0.5, "caution": 0.5, "footwork": 0.8, "whirlwindRate": 1.6 },
+    "Aggressive": { "aggression": 1.6, "pressure": 1.8, "chainRate": 1.6, "preempt": 1.3, "feintRate": 0.5, "caution": 0.5, "footwork": 0.8, "whirlwindRate": 1.6, "specialRate": 1.6, "stompRate": 2 },
     "Counter": { "aggression": 0.6, "pressure": 0.5, "footwork": 1.3, "punish": 1.3, "chamberRate": 2, "preempt": 1.3, "whiffCheck": 1.4, "punishFits": 1.4 },
-    "Tricky": { "feintRate": 2, "kickRate": 2, "jumpAttackRate": 2.5, "throwRate": 2.5, "chainRate": 1.2, "jumpStep": 2 },
-    "Defensive": { "caution": 1.7, "duckRate": 1.6, "chamberRate": 1.6, "holdBreak": 1.4, "pressure": 0.4, "aggression": 0.8, "jumpStep": 0.5, "whirlwindRate": 0.4 },
+    "Tricky": { "feintRate": 2, "kickRate": 2, "jumpAttackRate": 2.5, "throwRate": 2.5, "chainRate": 1.2, "jumpStep": 2, "cartwheelRate": 2, "cartwheelAttackRate": 2.5, "stompRate": 2 },
+    "Defensive": { "caution": 1.7, "duckRate": 1.6, "chamberRate": 1.6, "holdBreak": 1.4, "pressure": 0.4, "aggression": 0.8, "jumpStep": 0.5, "whirlwindRate": 0.4, "specialRate": 0.6 },
     "Chambermaster": { "chamberRate": { "mul": 3, "min": 0.06 }, "aggression": 0.6, "preempt": 1.3, "punish": 1.3 },
-    "Reckless": { "aggression": 1.6, "pressure": 2, "chainRate": 1.8, "caution": 0, "whiffCheck": 0.2, "holdBreak": 0.5 },
-    "Showoff": { "whirlwindRate": { "mul": 3, "min": 0.03 }, "whirlwindAlone": { "min": 0.5 }, "feintRate": 1.5, "caution": 0.6 },
+    "Reckless": { "aggression": 1.6, "pressure": 2, "chainRate": 1.8, "caution": 0, "whiffCheck": 0.2, "holdBreak": 0.5, "stompRate": 3 },
+    "Showoff": { "whirlwindRate": { "mul": 3, "min": 0.03 }, "whirlwindAlone": { "min": 0.5 }, "specialRate": { "mul": 3, "min": 0.03 }, "feintRate": 1.5, "caution": 0.6, "cartwheelRate": { "mul": 2, "min": 0.3 }, "cartwheelAttackRate": { "mul": 6, "min": 0.5 }, "cartwheelSolo": { "min": 1 }, "stompRate": 3 },
     "Skirmisher": { "throwRate": { "mul": 4, "min": 0.04 }, "throwStanding": { "min": 0.6 }, "kite": { "min": 0.7 }, "caution": 1.5, "pressure": 0.4 },
     "Pack Hunter": { "teamwork": { "mul": 2, "min": 0.8 }, "gangUp": { "min": 0.8 } }
   },
@@ -202,6 +236,11 @@
     "Slow": { "body": { "walkSpeed": 0.7, "windUp": 1.35 } },
     "NoThrow": { "ai": { "throwRate": 0, "kite": 0 } },
     "Armored": { "body": { "poise": 3 } },
-    "Juggernaut": { "body": { "poise": 5 } }
+    "Juggernaut": { "body": { "poise": 5 } },
+    "Watchful": { "sight": 160 },
+    "Quick": { "body": { "walkSpeed": 1.25, "windUp": 0.85 } },
+    "Thrower": { "ai": { "throwRate": { "min": 0.07 }, "throwStanding": { "min": 0.6 } } },
+    "Eager": { "ai": { "startRest": 0 } },
+    "Dabbler": { "ai": { "specialRate": { "min": 0.004 } } }
   }
 }

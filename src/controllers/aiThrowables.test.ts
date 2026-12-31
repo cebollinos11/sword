@@ -1,14 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { loadTuningData, type AiDifficulty } from '../tuning';
+import { loadTuningData, parseArena, type AiDifficulty } from '../tuning';
+import { swordWhirls } from '../sim/whirlwindWeapons.testdata';
 import { createInitialState, hold, wait, withThrowable, type Intent, type SimEvent, type SimState } from '../sim';
 import { aiDifficulty, createAiController, runControllers, scriptedController, type Controller } from './index';
 
 /** The AI with a Throwing Spear and a Fuma Shuriken (docs/plans/throwables.md, Stage 4): throwing each by its rules, and dodging each. */
 
-const repo = loadTuningData();
+const repo = swordWhirls(loadTuningData());
 const SPEAR = 'Throwing Spear';
 const FUMA = 'Fuma Shuriken';
 const SHIELD = 'Sword and Shield';
+const CANNON = 'Fireworks Cannon';
 
 /** `tier` with everything that could distract it from throwing or dodging off. */
 const calm = (tier: string, extra: Partial<AiDifficulty> = {}): AiDifficulty => ({
@@ -132,6 +134,115 @@ describe('AI: dodging a Throwable only a shield Blocks', () => {
   });
 });
 
+describe('AI: the Grappling Hook', () => {
+  const HOOK = 'Grappling Hook';
+  it('throws it at a standing target and drags it in, but not from past its rope, nor with another enemy close by', () => {
+    const still = () => scriptedController(wait(1));
+    const at = (spots: { x: number; z: number }[], teams: number[], ticks = 160) => {
+      const out = { thrown: 0, hooked: 0 };
+      for (let seed = 1; seed <= 6; seed++) {
+        const run = duel(seed, spots, teams, spots.map(() => 'Arming Sword'), [HOOK, ...spots.slice(1).map(() => null)], [createAiController(repo, thrower()), ...spots.slice(1).map(still)], ticks);
+        out.thrown += ofType(run, 'DaggerThrown').length;
+        out.hooked += ofType(run, 'Hooked').length;
+      }
+      return out;
+    };
+    const near = at([{ x: 0, z: 0 }, { x: 0, z: 7 }], [0, 1]);
+    expect(near.thrown).toBeGreaterThanOrEqual(5);
+    expect(near.hooked).toBeGreaterThanOrEqual(near.thrown - 1);
+    // (Only for its first moments: it may walk off from the near one after that.)
+    expect(at([{ x: 0, z: 0 }, { x: 0, z: 7 }, { x: 2.5, z: 0 }], [0, 1, 1], 30).thrown).toBe(0);
+  });
+
+  it('strikes the victim lying at its feet', () => {
+    let hooked = 0;
+    let struck = 0;
+    for (let seed = 1; seed <= 8; seed++) {
+      const own = createAiController(repo, { ...aiDifficulty(repo, 'Expert'), throwRate: 1, throwStanding: 1 });
+      const run = duel(seed, [{ x: 0, z: 0 }, { x: 0, z: 7 }], [0, 1], ['Arming Sword', 'Arming Sword'], [HOOK, null], [own, scriptedController(wait(1))], 260);
+      const end = ofType(run, 'HookEnd')[0];
+      if (!end) continue;
+      hooked++;
+      if (ofType(run, 'Hit').some((e) => e.defender === 1 && e.tick > end.tick && e.tick < end.tick + repo.kick.knockdownTicks + 40)) struck++;
+    }
+    expect(hooked).toBeGreaterThanOrEqual(5);
+    expect(struck / hooked).toBeGreaterThan(0.6);
+  });
+
+  it('an Expert is hooked less often than one that never defends', () => {
+    const expert = dodging(HOOK, calm('Expert'), 7, 10);
+    const dumb = dodging(HOOK, calm('Expert', { defendRate: 0 }), 7, 10);
+    expect(dumb.hit / dumb.thrown).toBeGreaterThan(0.7);
+    expect(expert.hit / expert.thrown).toBeLessThan(0.4);
+  });
+
+  it('from close it, or a dagger, beats the Block of one that sees it out only Reaction Time later; from further off it is Blocked', () => {
+    // Thrown by a script from `dist`, at an AI that always defends and keeps its place.
+    const thrown = (tier: string, kind: string | null, dist: number, humanMistakes = 1) => {
+      const guard = createAiController(repo, calm(tier, { humanMistakes, mistakeRate: 0, cartwheelRate: 0, footwork: 0 }));
+      const planted: Controller = { ...guard, intent: (s, i) => ({ ...guard.intent(s, i), move: { x: 0, z: 0 } }) };
+      const run = duel(1, [{ x: 0, z: 0 }, { x: -0.2, z: dist }], [0, 1], [], [null, kind], [planted, scriptedController([...wait(30), ...hold(1, { throw: true }), ...wait(200)])], 160);
+      return ofType(run, 'DaggerHit').length > 0 ? 'hit' : ofType(run, 'DaggerBlocked').length > 0 ? 'blocked' : 'missed';
+    };
+    for (const [tier, near, far] of [['Skilled', 4, 9], ['Expert', 2.5, 7]] as const) {
+      for (const kind of [HOOK, null]) expect([thrown(tier, kind, near), thrown(tier, kind, far)], `${tier} ${kind}`).toEqual(['hit', 'blocked']);
+    }
+    // Without the human feel (Easy, Normal and Hard) it raises a fresh Block at once.
+    for (const kind of [HOOK, null]) expect(thrown('Hard', kind, 4, 0), `Hard ${kind}`).toBe('blocked');
+  });
+});
+
+describe('AI: Cartwheeling off the path of a throw', () => {
+  /** `dodger` (Fighter 0) against an AI throwing `kind` from 7 m: throws, hits, and Cartwheels started. */
+  const wheeling = (kind: string | null, dodger: AiDifficulty, seeds = 10, others: readonly { x: number; z: number }[] = []) => {
+    const out = { thrown: 0, hit: 0, wheels: 0 };
+    for (let seed = 1; seed <= seeds; seed++) {
+      const d = recorded(createAiController(repo, dodger));
+      const at = [{ x: 0, z: 0 }, { x: 0, z: 7 }, ...others];
+      const run = duel(seed, at, [0, 1, ...others.map(() => 0)], [], [null, kind, ...others.map(() => null)], [d.c, createAiController(repo, thrower()), ...others.map(() => scriptedController(wait(1)))], 160);
+      out.thrown += ofType(run, 'DaggerThrown').length;
+      out.hit += ofType(run, 'DaggerHit').filter((e) => e.defender === 0).length;
+      out.wheels += d.intents.filter((i) => i.cartwheel).length;
+    }
+    return out;
+  };
+
+  it('set to, it Cartwheels once per throw and most miss it, whatever is thrown', () => {
+    for (const kind of [null, SPEAR, FUMA]) {
+      const r = wheeling(kind, calm('Expert', { cartwheelRate: 1, mistakeRate: 0 }));
+      expect(r.thrown, String(kind)).toBeGreaterThanOrEqual(10);
+      expect(r.wheels, String(kind)).toBeGreaterThanOrEqual(r.thrown * 0.8);
+      expect(r.wheels, String(kind)).toBeLessThanOrEqual(r.thrown);
+      expect(r.hit / r.thrown, String(kind)).toBeLessThan(0.25);
+    }
+  });
+
+  it('not from too near the thrower: it Blocks a dagger from there', () => {
+    let hit = 0;
+    for (let seed = 1; seed <= 5; seed++) {
+      const d = recorded(createAiController(repo, calm('Expert', { cartwheelRate: 1, mistakeRate: 0, footwork: 0 })));
+      const run = duel(seed, [{ x: 0, z: 0 }, { x: 0, z: 2.5 }], [0, 1], [], [], [d.c, createAiController(repo, thrower())], 110);
+      expect(ofType(run, 'DaggerThrown')).toHaveLength(1);
+      expect(d.intents.some((i) => i.cartwheel)).toBe(false);
+      hit += ofType(run, 'DaggerHit').length;
+    }
+    expect(hit).toBe(0);
+  });
+
+  it('sparingly: an Expert at some throws, a Beginner at none', () => {
+    const expert = wheeling(null, calm('Expert'), 30);
+    expect(expert.wheels).toBeGreaterThan(0);
+    expect(expert.wheels / expert.thrown).toBeLessThan(0.5);
+    expect(wheeling(null, calm('Beginner'), 30).wheels).toBe(0);
+  });
+
+  it('never into somebody standing to either side of it: it Blocks instead', () => {
+    const r = wheeling(null, calm('Expert', { cartwheelRate: 1, mistakeRate: 0, footwork: 0 }), 5, [{ x: 1.5, z: 0 }, { x: -1.5, z: 0 }]);
+    expect(r.wheels).toBe(0);
+    expect(r.hit).toBe(0);
+  });
+});
+
 describe('AI: throwing a Spear and a Fuma', () => {
   const still = () => scriptedController(wait(1));
 
@@ -197,5 +308,130 @@ describe('AI: throwing a Spear and a Fuma', () => {
         expect(ofType(run, 'DaggerThrown'), `${quirk} ${kind}`).toHaveLength(0);
       }
     }
+  });
+});
+
+describe('AI: the Fireworks Cannon', () => {
+  const still = () => scriptedController(wait(1));
+  /** What an eager thrower with a cannon at the origin does in `ticks` with `others` standing about. */
+  const shots = (at: { x: number; z: number }[], teams: number[], weapons: string[] = []) => {
+    let thrown = 0;
+    let struck = 0;
+    const caught = new Set<number>();
+    for (let seed = 1; seed <= 5; seed++) {
+      const run = duel(seed, [{ x: 0, z: 0 }, ...at], [0, ...teams], ['Arming Sword', ...at.map((_, i) => weapons[i] ?? 'Arming Sword')], [CANNON, ...at.map(() => null)], [createAiController(repo, thrower({ defendRate: 0 })), ...at.map(still)], 150);
+      thrown += ofType(run, 'DaggerThrown').length;
+      struck += ofType(run, 'DaggerHit').filter((e) => e.defender === 1).length;
+      for (const e of ofType(run, 'DaggerHit')) caught.add(e.defender);
+    }
+    return { thrown, struck, caught: [...caught].sort() };
+  };
+
+  it('fires at a target far enough off, a shield facing it too, and hits it', () => {
+    const { thrown, struck } = shots([{ x: 0, z: 9 }], [1]);
+    expect(thrown).toBe(5);
+    expect(struck).toBeGreaterThanOrEqual(4);
+    expect(shots([{ x: 0, z: 9 }], [1], [SHIELD]).thrown).toBe(5);
+  });
+
+  it('never from so near that it might catch itself', () => {
+    expect(shots([{ x: 0, z: 5 }], [1]).thrown).toBe(0);
+  });
+
+  it('never with a drop behind it that the kickback would throw it off', () => {
+    /** How many of 3 it fires at a target 9 m off, standing `room` m from the edge behind it. */
+    const fired = (room: number) => {
+      const floor = parseArena({ name: 'edge', spawns: [], walls: [], walk: [{ id: 'WALK_floor', points: [[-20, 0, -room], [20, 0, -room], [20, 0, 20], [-20, 0, 20]] }] }, 'edge');
+      const t = { ...repo, arenas: { ...repo.arenas, edge: floor } };
+      let n = 0;
+      for (let seed = 1; seed <= 3; seed++) {
+        const s = createInitialState(t, seed, [{ position: { x: 0, z: 0 }, facing: 0 }, { position: { x: 0, z: 9 }, facing: Math.PI }], ['Arming Sword', 'Arming Sword'], [0, 1], 'edge');
+        const armed = { ...s, fighters: s.fighters.map((f, i) => (i === 0 ? withThrowable(f, CANNON, t) : f)) };
+        // (Its first Ticks only: it walks on, away from the edge.)
+        n += runControllers(t, armed, [createAiController(t, thrower({ defendRate: 0 })), still()], 25).states.some((x) => x.fighters[0]!.action.kind === 'Throw') ? 1 : 0;
+      }
+      return n;
+    };
+    expect(fired(1.2)).toBe(0);
+    expect(fired(6)).toBe(3);
+  });
+
+  it('never with an ally by its target or in the way; with the ally well aside, yes', () => {
+    expect(shots([{ x: 0, z: 9 }, { x: 2.5, z: 9 }], [1, 0]).thrown).toBe(0);
+    expect(shots([{ x: 0, z: 9 }, { x: 0.3, z: 4 }], [1, 0]).thrown).toBe(0);
+    const aside = shots([{ x: 0, z: 9 }, { x: 6, z: 4 }], [1, 0]);
+    expect(aside.thrown).toBe(5);
+    expect(aside.caught).toEqual([1]);
+  });
+});
+
+describe('AI: a Throw it cannot see', () => {
+  /** An Expert with the human feel on (`humanMistakes`) but never erring, so what it sees is all that decides. */
+  const expert = () => calm('Expert', { humanMistakes: 1, mistakeRate: 0 });
+  /** An Expert (Fighter 0) facing a scripted foe 1.5 m ahead, a scripted thrower of the foe's team at `at` throwing a dagger at once. */
+  const third = (at: { x: number; z: number }) => {
+    const d = recorded(createAiController(repo, expert()));
+    const still = scriptedController(wait(1));
+    const throws = scriptedController([...hold(1, { throw: true }), ...wait(200)]);
+    const run = duel(1, [{ x: 0, z: 0 }, { x: 0, z: 1.5 }, at], [0, 1, 1], ['Arming Sword', 'Arming Sword', 'Arming Sword'], [null, null, null], [d.c, still, throws], 160);
+    return { run, blocks: d.throwing.filter((i) => i.block).length };
+  };
+
+  it('a dagger thrown from behind it, as it faces its foe, it neither turns to nor Blocks: it is hit', () => {
+    const { run, blocks } = third({ x: 0.3, z: -6 });
+    expect(ofType(run, 'DaggerThrown')).toHaveLength(1);
+    expect(blocks).toBe(0);
+    expect(ofType(run, 'DaggerBlocked')).toHaveLength(0);
+    expect(ofType(run, 'DaggerHit').filter((e) => e.defender === 0)).toHaveLength(1);
+  });
+
+  it('one thrown from its side, within `ai.sight`, it Blocks', () => {
+    const { run, blocks } = third({ x: 6, z: 1 });
+    expect(blocks).toBeGreaterThan(0);
+    expect(ofType(run, 'DaggerBlocked').filter((e) => e.defender === 0)).toHaveLength(1);
+  });
+
+  it('without `ai.sight` (it sees all round) it Blocks one from behind too', () => {
+    const { sight: _, ...ai } = repo.ai;
+    const d = recorded(createAiController({ ...repo, ai }, expert()));
+    const s = createInitialState(repo, 1, [{ position: { x: 0, z: 0 }, facing: 0 }, { position: { x: 0, z: 1.5 }, facing: Math.PI }, { position: { x: 0.3, z: -6 }, facing: 0 }], ['Arming Sword', 'Arming Sword', 'Arming Sword'], [0, 1, 1]);
+    const run = runControllers(repo, s, [d.c, scriptedController(wait(1)), scriptedController([...hold(1, { throw: true }), ...wait(200)])], 160);
+    expect(ofType(run, 'DaggerBlocked').filter((e) => e.defender === 0)).toHaveLength(1);
+  });
+
+  it('Easy, Normal and Hard (no `humanMistakes`) still see all round, as they did', () => {
+    const d = recorded(createAiController(repo, calm('Hard', { mistakeRate: 0 })));
+    const run = duel(1, [{ x: 0, z: 0 }, { x: 0, z: 1.5 }, { x: 0.3, z: -6 }], [0, 1, 1], ['Arming Sword', 'Arming Sword', 'Arming Sword'], [null, null, null], [d.c, scriptedController(wait(1)), scriptedController([...hold(1, { throw: true }), ...wait(200)])], 160);
+    expect(ofType(run, 'DaggerBlocked').filter((e) => e.defender === 0)).toHaveLength(1);
+  });
+});
+
+describe('the AI and the Explosive Ace', () => {
+  const ACE = 'Explosive Ace';
+  const still = () => scriptedController(wait(1));
+
+  it('throws one, but not with an ally beside the target', () => {
+    const cards = (ally: { x: number; z: number }) =>
+      [1, 2, 3].reduce((n, seed) => n + ofType(duel(seed, [{ x: 0, z: 0 }, { x: 0, z: 6 }, ally], [1, 0, 0], ['Arming Sword', 'Arming Sword', 'Arming Sword'], [null, ACE, null], [still(), createAiController(repo, thrower()), still()], 200), 'DaggerThrown').length, 0);
+    expect(cards({ x: 9, z: 6 })).toBeGreaterThan(0);
+    expect(cards({ x: 1, z: 0 })).toBe(0);
+  });
+
+  it('Blocks one coming, slow as it is, as it would a dagger', () => {
+    const { thrown, hit } = dodging(ACE, calm('Expert', { defendRate: 1, mistakeRate: 0 }), 7, 8);
+    expect(thrown).toBeGreaterThan(6);
+    expect(hit).toBeLessThan(thrown / 3);
+  });
+
+  it('walks away from its ally with one in it, and its ally from it, before it goes off', () => {
+    const at = [{ x: 0, z: 0 }, { x: 0, z: 9 }, { x: 1, z: 0 }];
+    const s = createInitialState(repo, 1, at.map((position, i) => ({ position, facing: i === 1 ? Math.PI : 0 })), ['Arming Sword', 'Arming Sword', 'Arming Sword'], [0, 1, 0]);
+    const armed: SimState = { ...s, fighters: s.fighters.map((f, i) => (i === 1 ? withThrowable(f, ACE, repo) : f)) };
+    const gap = (ai: boolean) => {
+      const run = runControllers(repo, armed, [ai ? createAiController(repo, calm('Expert', { defendRate: 0 })) : still(), scriptedController([...wait(5), ...hold(1, { throw: true }), ...wait(400)]), ai ? createAiController(repo, calm('Expert', { defendRate: 0 })) : still()], 320);
+      return ofType(run, 'DaggerHit').filter((e) => e.splash).length;
+    };
+    expect(gap(false)).toBe(2);
+    expect(gap(true)).toBe(1);
   });
 });

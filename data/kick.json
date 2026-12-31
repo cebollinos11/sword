@@ -6,12 +6,21 @@
   "knockdownSlideTicks": 24,
   "shoveSlideTicks": 6,
   "knockdownTicks": 60,
+  "wallSlamDamage": 10,
+  "wallSlamSpeed": 3,
   "whiffRecovery": 24,
   "legRadius": 0.08,
   "rollDistance": 1.6,
   "rollRiseFrom": 0.3,
   "carryFactor": 1,
   "carrySlideTicks": 30,
-  "lungeDistance": 0.5,
-  "lungeTicks": 30
+  "lungeDistance": 0.8,
+  "lungeTicks": 15,
+  "assistAngle": 45,
+  "assistRange": 2.5,
+  "stompDamage": 10,
+  "stompRange": 2.2,
+  "stompStep": 1.45,
+  "stompReach": 0.78,
+  "stompRest": 0.34
 }

@@ -4,22 +4,22 @@
  * after it falls, its kills' XP, and the Run's determinism with it. On flat Floors with every Floor that may hold a Prisoner Hall holding one.
  */
 import { describe, expect, it } from 'vitest';
-import { fieldedIn, loadTuningData, storedSize, type TuningData } from '../tuning';
+import { loadTuningData, storedSize, type TuningData } from '../tuning';
 import { flatFloors } from './delver/flat.testdata';
 import { onlyPrisoner } from './delver/plan';
-import { arenaTuning, floorOf, floorTroops, prisonerWarband, tierOf, troopMods, troopSize } from './delver';
+import { arenaTuning, fieldedPrefabs, floorOf, floorTroops, prisonerWarband, troopMods, troopSize } from './delver';
 import { killXp } from './delverRun';
 import { cageFacing, companionFighter, companionSlot, COMPANION_HP, prisonerTroop, PRISONER_DIFFICULTY } from './delverPrisoner';
 import { runSeed } from './dungeon';
 import { hashValue } from './hash';
 import { IDLE_INTENT } from './intent';
 import { createMatch, stepMatch, takeOverFighter, type MatchState } from './match';
-import { storedMods } from './mods';
+import { NO_MODS, storedMods } from './mods';
 import { stairsCounters } from './party';
 import { restore, snapshot } from './snapshot';
 import type { CrowdState } from './crowd';
 import type { FighterState } from './state';
-import { CELL_KEY } from './inventory';
+import { CELL_KEY, inventoryMods } from './inventory';
 import { holdsKey } from './delverKeys';
 
 const tuning: TuningData = onlyPrisoner(flatFloors(loadTuningData()));
@@ -74,7 +74,7 @@ function freeCage(m: MatchState, i = 0): MatchState {
 const descend = (m: MatchState): MatchState => step({ ...m, nextDuelTick: m.tick + 1 });
 
 describe('the Prisoner (prisonerTroop)', () => {
-  it("picks a Prefab its tier fields, as its Expert Variant, the same for the same Run and Floor, and differs over Runs", () => {
+  it("picks a rare Prefab its tier fields, as its Expert Variant, the same for the same Run and Floor, and differs over Runs", () => {
     const { delver } = tuning;
     const troops = floorTroops(delver);
     const seen = new Set<number>();
@@ -84,9 +84,10 @@ describe('the Prisoner (prisonerTroop)', () => {
         expect(prisonerTroop(tuning, seed, floor)).toBe(k);
         const prefab = troops.plain.findIndex((row) => row.includes(k));
         const variant = troops.plain[prefab]!.indexOf(k);
-        expect(fieldedIn(delver.troops[prefab]!, tierOf(delver, floor)), `seed ${seed}, Floor ${floor}`).toBe(true);
+        expect(fieldedPrefabs(delver, floor), `seed ${seed}, Floor ${floor}`).toContain(prefab);
         expect(delver.troops[prefab]!.variants[variant]!.difficulty).toBe(PRISONER_DIFFICULTY);
         expect(troops.troops[k]!.boss).toBeUndefined();
+        expect(delver.troops[prefab]!.rarity).toBe('rare');
         seen.add(prefab);
       }
     expect(seen.size).toBeGreaterThan(4);
@@ -100,9 +101,17 @@ describe('the Prisoner (prisonerTroop)', () => {
       const f = companionFighter(t, start().arena, k, { position: { x: 0, z: 0 }, y: 0, facing: 1 });
       expect([f.team, f.weapon, f.hp, f.maxHp, f.facing]).toEqual([0, troop.weapon, COMPANION_HP, COMPANION_HP, 1]);
       expect(f.size).toEqual(storedSize(troopSize(troop)));
-      expect(f.mods ?? {}).toEqual(f.mods === undefined ? {} : storedMods({ ...troopMods(t, troop), maxHp: 0 }));
+      // Its Troop's Mods by birth, then what its Weapon gives, as anyone's (docs/plans/ally-inventory.md).
+      expect(f.inventory!.born).toEqual({ maxHp: COMPANION_HP, mods: storedMods({ ...troopMods(t, troop), maxHp: 0 }) });
+      expect(f.mods ?? NO_MODS).toEqual(storedMods(inventoryMods(t, f.inventory!)));
       expect(companionFighter(t, start().arena, k, { position: { x: 0, z: 0 }, y: 0, facing: 1 }, 40).hp).toBe(40);
     }
+  });
+
+  it('makes the Companion of an unarmed Troop one with no Weapon', () => {
+    const t = arenaTuning(tuning, start().arena);
+    const k = floorTroops(t.delver).troops.findIndex((x) => x.unarmed);
+    expect(companionFighter(t, start().arena, k, { position: { x: 0, z: 0 }, y: 0, facing: 1 })).toMatchObject({ sheathed: true, inventory: { weapons: [] } });
   });
 
   it('faces out of its cage, away from the wall it stands against', () => {
@@ -141,7 +150,7 @@ describe('the Companion in a Run (docs/plans/prisoner.md, Stage 3)', { timeout: 
     expect(wiped.events.some((e) => e.type === 'PrisonerFreed' || e.type === 'PrisonerKept')).toBe(false);
     expect(wiped.delver!.cage).toBeUndefined();
     const key = wiped.delver!.pickups.find((p) => p.kind === 'key');
-    expect(key).toMatchObject({ owner: null, item: { name: CELL_KEY, rarity: 'Common' }, taken: false, warband: prisonerWarband(plan, wiped.duel.crowd!) });
+    expect(key).toMatchObject({ owner: null, item: { name: CELL_KEY, grade: 1 }, taken: false, warband: prisonerWarband(plan, wiped.duel.crowd!) });
     expect(Math.hypot(key!.at.x - out.x, key!.at.z - out.z)).toBeLessThan(4);
     // A few steps with nobody on it: still shut.
     let shut = wiped;

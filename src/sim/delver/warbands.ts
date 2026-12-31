@@ -3,21 +3,23 @@
  * (a Squad of Team 1 Soldiers from a tier's template) deployed on each filled one. Pure, from (Run seed, Floor, party size): every peer deals
  * the same Crowd with nothing sent. The homes the brain walks back to are derived from the plan and cached, never stored in the Simulation.
  */
-import { MAX_SQUAD_PLACES, rarityPrefabs, type DelverTuning, type TuningData, type WarbandRow } from '../../tuning';
+import { MAX_SQUAD_PLACES, rarityPrefabs, TROOP_RARITIES, troopRarity, type DelverTuning, type BattleTuning, type TuningData, type WarbandRow } from '../../tuning';
 import type { WarbandTemplate } from '../../tuning/delver';
 import { groundOf, type Battlefield } from '../battlefield';
 import type { CrowdState } from '../crowd';
+import { inSight } from '../destinations';
+import { trace } from '../levels';
 import { runPick } from '../runPick';
 import { createObjectives } from '../objectives';
 import { createRng } from '../rng';
-import { COLUMN, DEFEND, placeOffset } from '../squad';
+import { COLUMN, DEFEND, placeOffset, SPOKE_POINTS } from '../squad';
 import { BOSS, ELITE, GUARD, PATROL, PLAIN, RETURN, WANDER_SPOTS } from '../warband';
 import type { Rect } from '../../map/source';
-import { LAVA_KEEP, lavaDry, type FloorPlan } from './plan';
-import { floorPrefabs, floorTroops, soldierHp, tierOf, troopSize } from './troops';
+import { LAVA_KEEP, lavaDry, type FloorPlan, type MarkerPoint, type PostGround } from './plan';
+import { floorPrefabs, floorTroops, soldierHp, themedPrefabs, tierOf, troopSize } from './troops';
 
 /** `runPick` salts for the Warbands' picks, apart from the Floor generator's (`SALT`). */
-export const WARBAND_SALT = { postOrder: 20, patrolOrder: 21, guardPick: 22, patrolPick: 23, extra: 24, prefab: 25, variant: 26, elitePick: 28, bossGuard: 29, prisonerElite: 30, prisonerGuard: 31 } as const;
+export const WARBAND_SALT = { postOrder: 20, patrolOrder: 21, guardPick: 22, patrolPick: 23, extra: 24, prefab: 25, variant: 26, elitePick: 28, bossGuard: 29, prisonerElite: 30, prisonerGuard: 31, themed: 32, stairsGuard: 33 } as const;
 
 /**
  * The places a Warband's picks are keyed over: place p of Warband q picks as slot `q * PICK_PLACES + p`. It must be at least a Squad's
@@ -33,7 +35,7 @@ export interface WarbandHomes {
    * `LAVA_KEEP` round its lava; the brain keeps its spots off Walls, pillars and other levels by the fields; a Prisoner Hall's cage is its one solid).
    * [] for the Boss post: the Boss holds it.
    */
-  readonly posts: readonly { readonly x: number; readonly y: number; readonly z: number; readonly facing: number; readonly dry: readonly Rect[] }[];
+  readonly posts: readonly { readonly x: number; readonly y: number; readonly z: number; readonly facing: number; readonly dry: readonly Rect[]; readonly ground?: PostGround }[];
   readonly patrols: readonly (readonly { readonly x: number; readonly y: number; readonly z: number }[])[];
   /** The Entrance spawns: no guard wanders into sight of one. */
   readonly spawns: readonly { readonly x: number; readonly y: number; readonly z: number }[];
@@ -72,11 +74,17 @@ function guardFacing(plan: FloorPlan, hall: number): number {
 
 /**
  * A Deck post's facing: along its gallery's Deck toward its Ramp (the Ramp lies at the Deck's end, so the way is constant: no trig), so the
- * guard's column lies on the Deck. Undefined when the post is not on its Hall's Deck (its `y` is not the gallery's).
+ * guard's column lies on the Deck. On a wrap's Deck, along it toward the first one's side. Undefined when the post is not on its Hall's Deck (its `y` is not the gallery's).
  */
-function deckFacing(plan: FloorPlan, hall: number, y: number): number | undefined {
+function deckFacing(plan: FloorPlan, { hall, x, y, z }: MarkerPoint): number | undefined {
   const g = plan.halls[hall]!.gallery;
   if (!g || g.y !== y) return undefined;
+  const on = (r: Rect) => x >= r.x0 && x <= r.x1 && z >= r.z0 && z <= r.z1;
+  const wrap = on(g.deck) ? undefined : g.wrap?.decks.find(on);
+  if (wrap) {
+    if (wrap.x1 - wrap.x0 > wrap.z1 - wrap.z0) return g.deck.x0 + g.deck.x1 > wrap.x0 + wrap.x1 ? EAST : WEST;
+    return g.deck.z0 + g.deck.z1 > wrap.z0 + wrap.z1 ? NORTH : SOUTH;
+  }
   // The Ramp's high end is `up`: the Deck lies on that side of the Ramp, so the Ramp is the other way along the wall.
   return g.up === 'w' ? EAST : g.up === 's' ? NORTH : g.up === 'e' ? WEST : SOUTH;
 }
@@ -93,19 +101,30 @@ function bossFacing(plan: FloorPlan, hall: number, y: number): number {
 
 const homes = new WeakMap<FloorPlan, WarbandHomes>();
 
+/** How far (m) from its post, on x and on z, a guard that takes ground (`MarkerPoint.ground`) strolls: it keeps to that ground. */
+const GROUND_STROLL = 4;
+/** The parts of the rects `dry` the guard of post `p` strolls over: all of them, or those by the ground it takes. */
+const held = (dry: readonly Rect[], p: MarkerPoint): readonly Rect[] =>
+  !p.ground ? dry : dry
+    .map((r) => ({ x0: Math.max(r.x0, p.x - GROUND_STROLL), z0: Math.max(r.z0, p.z - GROUND_STROLL), x1: Math.min(r.x1, p.x + GROUND_STROLL), z1: Math.min(r.z1, p.z + GROUND_STROLL) }))
+    .filter((r) => r.x1 > r.x0 && r.z1 > r.z0);
+
 /**
  * The plan's homes (each post with its guard facing, each loop's points), derived once per plan and kept. Never state. Past the Fight Halls' posts,
  * at index `plan.markers.posts.length` (`extraPost`), a Floor may have one more post, last: a Boss Floor's Boss post, the Boss Hall's centre (its
  * throne's post on a dais), facing as a guard of that Hall does, or away from the throne's wall; or a Prisoner Hall's cage post (docs/plans/prisoner.md),
- * its centre, facing as a guard of that Hall does. A Floor never has both (no Prisoner Hall on a Boss Floor).
+ * its centre, facing as a guard of that Hall does. A Floor never has both (no Prisoner Hall on a Boss Floor). A Floor that is no Boss Floor has the
+ * Stairs post after those, last (`stairsPost`): the Stairs Hall's centre, facing as a guard of that Hall does.
  */
 export function warbandHomes(plan: FloorPlan): WarbandHomes {
   let kept = homes.get(plan);
   if (!kept) {
-    const posts = plan.markers.posts.map((p) => ({ x: p.x, y: p.y, z: p.z, facing: deckFacing(plan, p.hall, p.y) ?? guardFacing(plan, p.hall), dry: lavaDry(plan.halls[p.hall]!, LAVA_KEEP) }));
+    const posts = plan.markers.posts.map((p) => ({ x: p.x, y: p.y, z: p.z, facing: deckFacing(plan, p) ?? guardFacing(plan, p.hall), dry: held(lavaDry(plan.halls[p.hall]!, LAVA_KEEP), p), ...(p.ground ? { ground: p.ground } : {}) }));
     for (const pr of plan.markers.prisoners ?? []) {
       posts.push({ x: pr.post.x, y: pr.post.y, z: pr.post.z, facing: guardFacing(plan, pr.hall), dry: lavaDry(plan.halls[pr.hall]!, LAVA_KEEP) });
     }
+    const st = plan.halls[plan.stairs];
+    if (st?.kind === 'Stairs') posts.push({ x: st.cx, y: plan.markers.stairs.y, z: st.cz, facing: guardFacing(plan, plan.stairs), dry: lavaDry(st, LAVA_KEEP) });
     const boss = plan.markers.boss;
     if (boss) posts.push({ x: boss.x, y: boss.y, z: boss.z, facing: bossFacing(plan, plan.stairs, boss.y), dry: [] });
     kept = {
@@ -123,6 +142,11 @@ export function prisonerPost(plan: FloorPlan): number {
   return plan.markers.prisoners?.length ? plan.markers.posts.length : -1;
 }
 
+/** The index in `warbandHomes(plan).posts` of the Stairs post, the last one; -1 on a Boss Floor, whose Stairs the Boss Warband holds. */
+export function stairsPost(plan: FloorPlan): number {
+  return plan.halls[plan.stairs]?.kind === 'Stairs' ? warbandHomes(plan).posts.length - 1 : -1;
+}
+
 /**
  * The Warband that guards the Prisoner Hall's cage (docs/plans/prisoner.md): the Squad of the Floor's Crowd at the cage post (`prisonerPost`), or -1
  * on a Floor with none. The cage opens once it is in `RunState.wiped`, wherever its last Soldier fell. Pure.
@@ -138,7 +162,7 @@ export function prisonerWarband(plan: FloorPlan, crowd: CrowdState): number {
  * `troops` how many Troops the Floor has. `pools` says how many templates each rank draws its `encounter` from: the tier's guard and patrol pools
  * (rank PLAIN, by guard or patrol), its elite pool (ELITE) and its Boss's guard pool (BOSS). Exactly one Warband is the Boss's (rank BOSS) on a Boss Floor, a guard
  * at the Boss post (the last); on any other Floor none is. Exactly one guards a Prisoner Hall's cage post (`prisonerPost`), an elite (a plain guard on
- * a tier with no elite pool); on a Floor with none, none does. Pure; a state that fails is refused, since the brain would read past its homes.
+ * a tier with no elite pool); on a Floor with none, none does. At most one, a plain guard, holds the Stairs post (`stairsPost`). Pure; a state that fails is refused, since the brain would read past its homes.
  */
 export function warbandsFit(crowd: CrowdState, plan: FloorPlan, party: number, troops: number, pools: WarbandPools, companion = -1): boolean {
   const w = crowd.warbands;
@@ -150,6 +174,8 @@ export function warbandsFit(crowd: CrowdState, plan: FloorPlan, party: number, t
   let bosses = 0;
   const cage = prisonerPost(plan);
   let cageGuards = 0;
+  const exit = stairsPost(plan);
+  let exitGuards = 0;
   for (let q = 0; q < squads; q++) {
     const guard = w.post[q]! >= 0;
     const rank = w.rank[q]!;
@@ -158,6 +184,7 @@ export function warbandsFit(crowd: CrowdState, plan: FloorPlan, party: number, t
     const pool = rank === BOSS ? pools.boss : rank === ELITE ? pools.elite : guard ? pools.guard : pools.patrol;
     if (!index(w.encounter[q], pool, 0) || (rank !== PLAIN && !guard)) return false;
     if (cage >= 0 && w.post[q] === cage && (++cageGuards > 1 || rank !== (pools.elite > 0 ? ELITE : PLAIN))) return false;
+    if (exit >= 0 && w.post[q] === exit && (++exitGuards > 1 || rank !== PLAIN)) return false;
     if (guard) {
       if (!index(w.post[q], home.posts.length, 0) || w.patrol[q] !== -1 || !index(w.leg[q], WANDER_SPOTS + 1, 0) || w.mode[q] === PATROL) return false;
     } else if (w.post[q] !== -1 || !index(w.patrol[q], home.patrols.length, 0) || !index(w.leg[q], home.patrols[w.patrol[q]!]!.length, 0)) return false;
@@ -218,13 +245,55 @@ interface Planned {
 }
 
 /**
- * A Soldier's row as planned: the template's row (its skill, an AI difficulty, and its Troop Rarity, if any), the template's `hpScale`, and its Relic set
+ * A Soldier's row as planned: the template's row (its skill, an AI difficulty, and its Troop Rarity, each if any), the template's `hpScale`, and its Relic set
  * (an elite's, an index into `floorTroops`' `elite`, or -1). Per row, since the Prisoner Hall's guard (docs/plans/prisoner.md) merges two templates.
  */
 interface PlannedRow {
   readonly row: WarbandRow;
   readonly hpScale: number;
   readonly eliteSet: number;
+}
+
+/** How much of the way (in `SPOKE_POINTS` steps) from an anchor at (x, z) on Walk Surface `on` out to its offset (ox, oz) a Soldier walks clear of every block and with no drop. */
+function shareHeld(field: Battlefield, battle: BattleTuning, on: number, x: number, z: number, ox: number, oz: number): number {
+  for (let t = SPOKE_POINTS; t > 0; t--) {
+    const [tx, tz] = [x + (ox * t) / SPOKE_POINTS, z + (oz * t) / SPOKE_POINTS];
+    if (inSight({ blocks: field.blocks, levels: null }, x, z, tx, tz, battle.crowd.separation / 2) && trace(field.arena, battle.levels, on, x, z, tx, tz, false) >= 0) return t / SPOKE_POINTS;
+  }
+  return 0;
+}
+
+/**
+ * The places (`q * PICK_PLACES + p`) whose Soldier is of another Prefab than its draw (`drawn`), so that at least one Soldier of each of the
+ * Floor's `themed` Prefabs stands on it (docs/plans/delver-troops.md, "Themed Troops"). A Prefab the draws gave no place takes one, picked by the
+ * seed among those whose row's Troop Rarity is nearest its own (the commoner first, so a rare leader goes last), never the only Soldier of another
+ * themed Prefab. Only the templates' own Soldiers count and are swapped, not a bigger party's extras (nor a Boss), so the party's size moves no swap.
+ * A Floor with too few Soldiers for them all goes without.
+ */
+function themedSwaps(delver: DelverTuning, themed: readonly number[], planned: readonly Planned[], drawn: (row: WarbandRow, slot: number) => number, seed: number, floor: number): Map<number, number> {
+  const swaps = new Map<number, number>();
+  if (themed.length === 0) return swaps;
+  const soldiers = planned.flatMap((w, q) =>
+    w.skills.map(({ row }, k) => {
+      const slot = q * PICK_PLACES + k + (w.rank === BOSS ? 1 : 0);
+      const prefab = drawn(row, slot);
+      return { slot, prefab, rarity: TROOP_RARITIES.indexOf(row.rarity ?? troopRarity(delver.troops[prefab]!)) };
+    }),
+  );
+  const count = (prefab: number): number => soldiers.filter((s) => s.prefab === prefab).length;
+  for (const prefab of themed) {
+    if (count(prefab) > 0) continue;
+    const want = TROOP_RARITIES.indexOf(troopRarity(delver.troops[prefab]!));
+    const cost = (rarity: number): number => 2 * Math.abs(rarity - want) + (rarity > want ? 1 : 0);
+    const free = soldiers.filter((s) => !themed.includes(s.prefab) || count(s.prefab) > 1);
+    if (free.length === 0) continue;
+    const least = Math.min(...free.map((s) => cost(s.rarity)));
+    const nearest = free.filter((s) => cost(s.rarity) === least);
+    const taken = nearest[runPick(seed, floor, prefab, WARBAND_SALT.themed, nearest.length)]!;
+    taken.prefab = prefab;
+    swaps.set(taken.slot, prefab);
+  }
+  return swaps;
 }
 
 /**
@@ -247,13 +316,16 @@ export function deployWarbands(tuning: TuningData, plan: FloorPlan, field: Battl
   const first = (template: WarbandTemplate, eliteSet = -1): PlannedRow => rowOf(template, template.troops[0]!, eliteSet);
 
   // The deepest filled posts (their Hall's `depth`, the lower post on a tie) hold the elites, when the tier has any.
-  const guards = filled(seed, floor, posts.length, delver.postFill, WARBAND_SALT.postOrder);
+  // A vast hall's extra posts (docs/plans/delver-big-rooms.md, last in the list) are always filled, with plain guards, on a Floor that has guards.
+  const own = posts.filter((p) => !p.extra).length;
+  const guards = filled(seed, floor, own, delver.postFill, WARBAND_SALT.postOrder);
   const elitePool = pools.elite ?? [];
   const elites = new Set<number>();
   if (elitePool.length > 0) {
     const deepest = guards.slice().sort((a, b) => plan.halls[posts[b]!.hall]!.depth - plan.halls[posts[a]!.hall]!.depth || a - b);
     for (const k of deepest.slice(0, delver.elitePosts)) elites.add(k);
   }
+  if (delver.postFill > 0) posts.forEach((p, k) => void (p.extra && guards.push(k)));
 
   const planned: Planned[] = [];
   for (const k of guards) {
@@ -301,6 +373,15 @@ export function deployWarbands(tuning: TuningData, plan: FloorPlan, field: Battl
       planned.push({ x: at.x, y: at.y, z: at.z, facing: at.facing, template: g, encounter: ge, post: cagePost, patrol: -1, leg: 0, rank: PLAIN, skills: rows(g), extra: first(g) });
     }
   }
+  // The Stairs' guard, after those, so no other Warband's picks move (but its Soldiers count for `themedSwaps`): on every Floor but a Boss Floor one plain guard Warband at the Stairs post, always
+  // filled, whatever `postFill` is above 0 (a Floor with no guards at all has none here either). `delver.stairsGuard` turns it on.
+  const exitPost = delver.stairsGuard && delver.postFill > 0 ? stairsPost(plan) : -1;
+  if (exitPost >= 0) {
+    const at = home.posts[exitPost]!;
+    const encounter = runPick(seed, floor, 0, WARBAND_SALT.stairsGuard, pools.guard.length);
+    const template = pools.guard[encounter]!;
+    planned.push({ x: at.x, y: at.y, z: at.z, facing: at.facing, template, encounter, post: exitPost, patrol: -1, leg: 0, rank: PLAIN, skills: rows(template), extra: first(template) });
+  }
   // The Boss Warband, last: the Boss Soldier first, then its guard's rows; the extras are of the guard's first row's skill, never another Boss.
   const boss = pools.boss;
   if (plan.markers.boss && boss) {
@@ -342,12 +423,16 @@ export function deployWarbands(tuning: TuningData, plan: FloorPlan, field: Battl
   };
   // A Soldier's Troop: a Variant of its row's skill of one of the Floor's Prefabs of its row's rarity (an elite's wearing its set's Relics), each
   // picked from the seed by its Warband and place, so one Warband's size never moves another's picks.
+  const drawn = (row: WarbandRow, slot: number): number => {
+    const from = prefabsFor(row);
+    return from[runPick(seed, floor, slot, WARBAND_SALT.prefab, from.length)]!;
+  };
+  const swaps = themedSwaps(delver, themedPrefabs(delver, seed, floor), planned, drawn, seed, floor);
   const troopFor = ({ row, eliteSet }: PlannedRow, q: number, p: number): number => {
     const { skill } = row;
     const slot = q * PICK_PLACES + p;
-    const from = prefabsFor(row);
-    const prefab = from[runPick(seed, floor, slot, WARBAND_SALT.prefab, from.length)]!;
-    const variants = delver.troops[prefab]!.variants.flatMap((v, k) => (!v.boss && v.difficulty === skill ? [k] : []));
+    const prefab = swaps.get(slot) ?? drawn(row, slot);
+    const variants = delver.troops[prefab]!.variants.flatMap((v, k) => (!v.boss && (skill === undefined || v.difficulty === skill) ? [k] : []));
     const k = variants[runPick(seed, floor, slot, WARBAND_SALT.variant, variants.length)]!;
     return eliteSet >= 0 ? indices.elite[eliteSet]![prefab]![k]! : indices.plain[prefab]![k]!;
   };
@@ -366,8 +451,10 @@ export function deployWarbands(tuning: TuningData, plan: FloorPlan, field: Battl
       const t = row ? troopFor(row, q, p) : indices.boss[tier - 1]!;
       const troop = battle.troops[t]!;
       placeOffset(battle, COLUMN, p, w.facing, out);
-      const px = w.x + out[0];
-      const pz = w.z + out[1];
+      // The guard of a post that takes ground, or of the Stairs, stands on it: a place past its edge, over lava or behind a wall moves in toward the post (as `formationSpot`).
+      const share = posts[w.post]?.ground || (exitPost >= 0 && w.post === exitPost) ? shareHeld(field, battle, anchorSurface, w.x, w.z, out[0], out[1]) : 1;
+      const px = w.x + out[0] * share;
+      const pz = w.z + out[1] * share;
       x.push(px);
       z.push(pz);
       surface.push(groundOf(battle, field, px, pz, w.y));

@@ -2,15 +2,15 @@
  * Routes and Jumps: following the navmesh and its jump Links (`routeTo`, `approach`, `takeJump`, `flying`), escaping
  * by one (`escapeLink`), meeting a Landing (`meetLanding`), jumping Attacks (`leapAttack`) and hops (`hopStep`).
  */
-import { battlefieldOf, type Direction, type FighterState, findPath, inDuel, type Intent, JITTER_POS, JUMP_HOLDS, jumpArc, jumpArcFrom, jumpIsSafe, type JumpLink, JUMP_RUNUP, levelJump, mirrorDirection, navMesh, navPolygon, type PathOptions, type SimState, steer, TICK_SECONDS, type Vec2 } from '../../sim';
+import { battlefieldOf, type Direction, type FighterState, findPath, inDuel, type Intent, JITTER_POS, JUMP_HOLDS, jumpArc, jumpArcFrom, jumpIsSafe, type JumpLink, JUMP_RUNUP, levelJump, mirrorDirection, navMesh, navPolygon, type PathOptions, roundWalls, seesBody, type SightBody, type SimState, steer, TICK_SECONDS, type Vec2 } from '../../sim';
 import { arenaTuning } from '../../sim/delver';
 import { atan2Angle } from '../../math';
 import type { TuningData } from '../../tuning';
 import type { Enemy, JumpRun, Sighting, TeamView, Waypoint } from './types';
-import { DEFEND_LEVEL, DEG, LEVEL, SWING_IN_HOLD, THRUST_REACH, ZERO } from './constants';
-import { type AiContext, attacksOf, chance, guardOf, isKickThreat, isThreat, pick, swingReach, unit, world } from './context';
+import { DEFEND_LEVEL, DEG, LEVEL, SWING_IN_HOLD, ZERO } from './constants';
+import { type AiContext, attacksOf, chance, guardOf, isKickThreat, isThreat, pick, swingReach, unit, world, thrustReach } from './context';
 import { ownTimings } from './sight';
-import { safe, safeMove } from './safety';
+import { bodyTurnsToLava, safe, safeMove } from './safety';
 import { narrowLine } from './team';
 import { aim } from './footwork';
 import { startAttack } from './attack';
@@ -130,11 +130,22 @@ export function jumpFirst(ctx: AiContext, state: SimState, self: FighterState, t
 }
 
 /**
+ * Whether a Wall stands between it and `target` and its route leads round: they fight on the two sides of a thin Wall (a Hall's inner ring), where
+ * no blade reaches. A low Wall it sees over does not count, nor one with no way round. Without its route's Links there is none to look for.
+ */
+export function walledOff(ctx: AiContext, state: SimState, self: FighterState, target: Sighting): boolean {
+  if (!routeTo(ctx, state, self, target)?.length) return false;
+  const body = (f: Pick<Sighting, 'position' | 'y' | 'size' | 'crouch'>): SightBody => ({ x: f.position.x, y: f.y, z: f.position.z, tall: f.size?.height ?? 1, low: f.crouch * ctx.tuning.fighter.crouchDepth });
+  return !seesBody(world(ctx, state).arena, [], body(self), body(target));
+}
+
+/**
  * Which way to walk to `target` (and when to Jump): straight at it on the same Walk Surface (or off the navmesh),
  * else towards the next corner of its route there, or through the jump Link its route takes next (`takeJump`); with
- * no way there, as near as it safely can.
+ * no way there, as near as it safely can. With `round` (walking to a spot, `walkTo`) it goes round a Wall standing on a Walk Surface in its way
+ * (`roundWalls`); a fight has its own answer to one between it and its enemy (`walledOff`).
  */
-export function approach(ctx: AiContext, state: SimState, self: FighterState, target: Waypoint): Pick<Intent, 'move' | 'jump' | 'jumpHeld'> {
+export function approach(ctx: AiContext, state: SimState, self: FighterState, target: Waypoint, round = false): Pick<Intent, 'move' | 'jump' | 'jumpHeld'> {
   const { tuning: tn, arena } = world(ctx, state);
   const run = ctx.memory.jumpRun;
   if (run?.escape && run.stage !== 'Fly') return takeJump(ctx, state, self, run.link, navMesh(arena, tn).links[run.link] as JumpLink);
@@ -149,8 +160,11 @@ export function approach(ctx: AiContext, state: SimState, self: FighterState, ta
     }
     return takeJump(ctx, state, self, links![0]!, first);
   }
+  // Lining up it may step back onto the Walk Surface before its takeoff's: it carries on, or the two would swap for good.
+  if (run && run.stage !== 'Fly' && first && links![1] === run.link && !target.airborne) return takeJump(ctx, state, self, run.link, navMesh(arena, tn).links[run.link] as JumpLink);
   if (ctx.memory.jumpRun?.stage !== 'Fly') ctx.memory.jumpRun = null;
-  const goal = links ? steer(arena, tn, links, self.position, target.position) : target.position;
+  const next = links ? steer(arena, tn, links, self.position, target.position) : target.position;
+  const goal = round && !self.air ? roundWalls(arena, tn, self.position, self.y, next) : next;
   const move = unit({ x: goal.x - self.position.x, z: goal.z - self.position.z });
   // No way there it can take: go as near as it safely can, never off a ledge or into Lava or Water.
   return { move: ctx.memory.route && !ctx.memory.route.links ? safeMove(ctx, state, self, move) : move };
@@ -286,8 +300,8 @@ export function flying(ctx: AiContext, state: SimState, self: FighterState, inte
   return { ...intent, move: link.heading, jump: false, jumpHeld: state.tick - run.flew < link.holdTicks, attack: false, kick: false, throw: false };
 }
 
-/** The holds (Ticks) a jumping Attack may use, shortest first: up to its `jumpNav`, or a tap without one. */
-function leapHolds(ctx: AiContext): readonly number[] {
+/** The holds (Ticks) a jumping Attack (or a slam begun in a Jump, `special.ts`) may use, shortest first: up to its `jumpNav`, or a tap without one. */
+export function leapHolds(ctx: AiContext): readonly number[] {
   return (ctx.holds ??= JUMP_HOLDS.filter((h) => h <= Math.max(0, ctx.skill.jumpNav)));
 }
 
@@ -301,7 +315,7 @@ export function leapRange(ctx: AiContext): number {
  * A jumping Attack at `target`: an Overhead with a Jump along `toward`, held for the shortest of its holds whose arc
  * (`jumpArc`) brings it within its reach (in 3D) of where the target will be (as seen, carried on at the walk it was seen at)
  * as its blade comes down (the second half of its Release, which starts once it is in
- * reach or can hold its Wind-up no longer), and that lands safely (`jumpIsSafe`). It never Feints it: the
+ * reach or can hold its Wind-up no longer), and that lands safely (`jumpIsSafe`, `bodyTurnsToLava`). It never Feints it: the
  * arc was picked for this Release. Null when none does. It covers leaping down onto lower ground too.
  */
 export function leapAttack(ctx: AiContext, state: SimState, self: FighterState, target: Sighting, dist: number, toward: Vec2, base: Intent): Intent | null {
@@ -332,7 +346,7 @@ export function leapAttack(ctx: AiContext, state: SimState, self: FighterState, 
     // Coming down too soon (a quick Wind-up, still high above the target): it holds the Wind-up on, as long as it could anyway, to time the fall.
     let released = natural;
     while (!meets(released) && released < SWING_IN_HOLD) released++;
-    if (!meets(released) || !jumpIsSafe(arena, tn, plan)) continue;
+    if (!meets(released) || !jumpIsSafe(arena, tn, plan) || bodyTurnsToLava(ctx, state, self, arc.path)) continue;
     const releaseAt = released > natural ? state.tick + released : undefined;
     return startAttack(ctx, state.tick, self, target, dist, { ...base, move: toward, jump: true, jumpHeld: hold > 0 }, { direction, swingIn: true, holdJump: hold, timed: true, releaseAt });
   }
@@ -366,12 +380,12 @@ function leapDirection(ctx: AiContext, self: FighterState, target: Sighting): Di
  * landing as far from the target as it stands (or straight along its way round). Never with an enemy Attack or Kick
  * seen coming within its reach and HOP_THREAT of where it takes off, and only a hop `jumpIsSafe` lands safely, whose arc
  * (a pincer's last quarter) stays HOP_CLEAR beyond every enemy's reach and ALLY_CLEAR from every ally (each where it
- * will be, carrying on as seen). Null when it does not hop.
+ * will be, carrying on as seen), and that no body in its way can turn into Lava (`bodyTurnsToLava`). Null when it does not hop.
  */
 export function hopStep(ctx: AiContext, state: SimState, self: FighterState, enemies: readonly Enemy[], focused: Enemy, team: TeamView | null, base: Intent): Intent | null {
   if (!ctx.memory.strafe.hop || self.air || self.slow || ctx.memory.jumpRun || self.action.kind !== 'Idle') return null;
   // The longest it could reach: Thrusting, if its Weapon has a Thrust.
-  const reachOf = (o: Sighting) => swingReach(ctx, o) + (attacksOf(ctx, o).includes('Thrust') ? THRUST_REACH : 0);
+  const reachOf = (o: Sighting) => swingReach(ctx, o) + (attacksOf(ctx, o).includes('Thrust') ? thrustReach(ctx, o) : 0);
   // As seen Reaction Time ago, even an Attack it has yet to notice (`reactionJitter`): in the air it could not Block it.
   const fresh = ctx.memory.seen.find((o) => o.tick === state.tick - ctx.reactionTicks)!;
   const coming = enemies.some(({ i }) => {
@@ -418,7 +432,7 @@ export function hopStep(ctx: AiContext, state: SimState, self: FighterState, ene
       const off = (o: Sighting) => Math.hypot(o.position.x + o.velocity.x * (lead + k) - p.x, o.position.z + o.velocity.z * (lead + k) - p.z);
       clear = enemies.every(({ o }) => off(o) > reachOf(o) + HOP_CLEAR) && (team?.allies ?? []).every(({ o }) => off(o) > ALLY_CLEAR);
     }
-    if (!clear || !jumpIsSafe(arena, tn, plan)) continue;
+    if (!clear || !jumpIsSafe(arena, tn, plan) || bodyTurnsToLava(ctx, state, self, arc.path)) continue;
     ctx.memory.strafe = { ...ctx.memory.strafe, hop: false };
     return { ...base, move: heading, jump: true };
   }

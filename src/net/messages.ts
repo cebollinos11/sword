@@ -1,12 +1,17 @@
-import { ATTACK_PHASES, companionSlot, KEY_NAMES, WHIRLWIND_PHASES, DIRECTIONS, isBattleName, MATCH_FORMATS, MAX_TEAM_SIZE, MODS_KEYS, parseGeneratedName, runPlayers, type Intent, type MatchConfig, type MatchFormat, type MatchOptions, type KnockdownPhase, type MatchState, type SoldierRole, type StaggerCause, type Vec3 } from '../sim';
+import { ATTACK_PHASES, companionSlot, HOLD_PHASES, JOINT_NAMES, KEY_NAMES, WHIRLWIND_PHASES, DIRECTIONS, isBattleName, MATCH_FORMATS, MAX_TEAM_SIZE, MODS_KEYS, parseGeneratedName, runPlayers, type Intent, type MatchConfig, type MatchFormat, type MatchOptions, type KnockdownPhase, type MatchState, type SoldierRole, type StaggerCause, type Vec3 } from '../sim';
 import { AI_MODES, DEFENCE_KINDS, JUMP_STAGES, MAX_PLAYERS, type Lineup } from '../controllers';
 import { runFloorArena } from '../sim/delver/world';
-import { isSize, MAX_FLOOR_TROOPS, MAX_OBJECTIVES, MAX_SQUAD_PLACES, MAX_TROOPS, enchantCap, RARITIES, RELIC_CHANCES, SPARSE_MODS } from '../tuning';
+import { isSize, MAX_FLOOR_TROOPS, MAX_OBJECTIVES, MAX_SQUAD_PLACES, MAX_TROOPS, enchantCap, MAX_WIRE_GRADE, RELIC_CHANCES, SPARSE_MODS } from '../tuning';
 import * as v from '../validate';
 import { isFiniteNumber, isInt, isObject, type Obj } from '../validate';
 
-/** Bumped whenever the wire format changes; peers with different protocols refuse each other. 54: the Intent's `combine` (two identical items made one a Rarity higher). 56: the Keys (docs/plans/keys.md: Key pickups, a Fighter's `keyBag`, the Run's `unlocked`). */
-export const PROTOCOL_VERSION = 56;
+/** A part-drunk Consumable's HP left on the wire: a sanity cap (a Grade's HP is Tuning Data's, and Grades have no upper bound). */
+const MAX_WIRE_HP = 1_000_000;
+/** A combined Throwable's extra ammo on the wire: a sanity cap (each combine adds one, with no upper bound, as Grades). */
+const MAX_WIRE_AMMO = 999;
+
+/** Bumped whenever the wire format changes; peers with different protocols refuse each other. 54: the Intent's `combine` (two identical items made one a Rarity higher). 56: the Keys (docs/plans/keys.md: Key pickups, a Fighter's `keyBag`, the Run's `unlocked`). 57: an Item's `grade` (a whole number) in place of its `rarity` (docs/plans/item-grades.md). 58: Grades without a cap (1 to 999 on the wire), a combine of any two Grades of one name at the higher + 1, and the fail curves (docs/plans/item-grades.md, Stage 2). 59: a Relic raised in its Weapon socket, and a two-Weapon combine's Relics overflowing to the bag and floor in place of its refusal (the `ItemCombined` event's `socket`, `bagged` and `dropped`; docs/plans/item-grades.md, Stage 3). 60: drops roll a base Grade by tier plus a bonus, past Grade 3 (docs/plans/item-grades.md, Stage 4), so peers on older builds would roll different drops. 61: `kickPush` grows logarithmically past 3 times in place of stopping at 4 (Grades 4 and up of Steel Boots push differently; docs/plans/item-grades.md, Tuning results). 62: a push stops at the first Wall on its way (ADR 0035), so a move that went through a Wall plays differently. 63: a combine is won or lost by the Player's hammer strikes (the Intent's `combine.missed`), no longer rolled (docs/plans/item-grades.md, "Hammer strikes"). 64: the Grades branch joined with main's own 57 to 59: the Cartwheel (the Intent's `cartwheel`, the Action, the AI's `throwPlan.wheel`), the AI's Cartwheel Attack (`wheelPlan`) and `activities` in the Intents message. 66: a Player in a Run may have no Weapon, and combine any it has equipped, so an inventory's `weapons` may be empty. 67: an unarmed Troop (a Fighter's `noWeapon`, a Duel Troop's `unarmed`). 68: a Floor's Doors (docs/plans/doors.md: the Run's `doors`), and a Floor's fields no longer lead through a slanted Wall (`trace`). 69: Rage (docs/plans/rage.md: a Fighter's `rage`, the config's `metered`). 70: Disarming (a Fighter's `lost`, an Attack's `chamberedEarly`; docs/plans/disarm.md) and the Primed Blade (`primed`, `specialHeld`). 71: the Bind (the Action, the Stagger cause `Disarmed`; docs/plans/disarm.md). 72: an early Chamber Disarms by a Bind too (the Action's `chamber` and `torn`). 73: Specials by name (docs/plans/specials.md): the Intent's `special` in place of `whirlwind`, a Fighter's `special` in place of `primed`. 74: timed effects (docs/plans/specials.md, Stage 2): the last Tick and the Weapon of a Fighter's `special`, an Attack's `pace` and that of the Stagger it causes. 75: casts (docs/plans/specials.md, Stage 3): the Cast Action, a Slow's own `factor`, which `shot` of a cast one in flight is. 76: holds (docs/plans/specials.md, Stage 4): the Hold Action of both sides, a Fighter's `thrown`. 77: a thrown body's `bowled`, and the AI's Specials (docs/plans/specials.md, Stage 5): the `special` it sees on a Fighter, its `special` and `specialReads`. 78: a wave in flight (docs/plans/specials.md, Stage 6: a thrown thing's `wave`, an AI's Attack plan's), and a Special of that kind switched on. 79: Mods have `rageGain` (the Wreath of Wrath) in place of `healOnClear`. 80: an AI's Attack plan that is a leg `sweep`. 81: a Crescent Wave's charge and sight, and an AI's plan to leap. 82: a Warband sees by a line from eyes to shoulders, heights, Sizes and crouching counted (`sim/sight.ts`). 83: the `hipTurn` of a pose a Motion blends from. 84: a Weapon's own Special (an Item's `special`, a Fighter's `weaponSpecial`, a Duel Troop's `special`) and the one a combine keeps (the Intent's `combine.special`). 85: a cast's shots in rounds (the `castAt` of one in flight). 87: no new bytes, but a rare enemy may drop its own Weapon and an AI's first Special waits by its `startRest`, so an old peer would play another Match (docs/plans/delver-troops.md). 88: no new bytes, but an unaware Warband walks on with all its Soldiers promoted, so an old peer would play another Match. 89: no new bytes, but every hold catches one in the air or knocked down and misses one crouched, and the Hook and Fling winds up longer, so an old peer would play another Match. 90: a Knockdown driven into a Wall hurts, once (a Wall Slam: its Action's `slammed`). 91: a Kick's `stomp`, and its `whiff` and playhead no longer whole Ticks. 92: an AI Stomps (its memory's `stomp`). 93: the `plain` inventory a Player holds in Duels and in a Battle (ADR 0042). 94: no new bytes, but a Beginner, Skilled or Expert AI raises its Block against a Throwing Knife or a Grappling Hook only its Reaction Time after it left the hand, so an old peer would play another Match. 95: a charged Grappling Hook in flight (`unblockable`). 96: no new bytes, but an AI walks round a Wall between it and its enemy, so an old peer would play another Match. 97: Consumables have Grades (a Health Potion holds 100 HP a Grade) and an Item may carry the `hp` a part-drunk one has left (docs/plans/potion-tiers.md). 98: no new bytes, but a Throwable may explode (the Fireworks Cannon), so an old peer would play another Match. 99: the Rapier (docs/plans/rapier.md: a Fighter's and an Attack's `riposte`) and a cast's dash (whom it has `struck`). 100: no new bytes, but a Recovery Roll that would kill its Fighter never starts, so an old peer would play another Match. 101: no new bytes, but a Fireworks Cannon throws its shooter back (`kickback`), so an old peer would play another Match. 102: no new bytes, but an AI walking to a spot goes round a Wall in its way, and a Warband's drops keep clear of a drawn room's rails and walls, so an old peer would play another Match. 103: a Run's AI allies and Companion hold inventories the Players manage (docs/plans/ally-inventory.md: a slot's `of`, `wieldFor`, `buyFor`, an inventory's `gifted` and `born`). 104: no new bytes, but a themed Floor always fields its theme's own Troops (docs/plans/delver-troops.md, "Themed Troops"), so an old peer would deal other Warbands. 105: the `specialPower` Mod (the Special Power Upgrade, docs/plans/delver-xp.md) and the Fury Upgrade. 106: no new bytes, but a dash and a hold can begin in a Jump, so an old peer would play another Match. 107: no new bytes, but an AI answers Specials otherwise (docs/plans/specials.md, "The AI, a second pass"), so an old peer would play another Match. 108: a new Body and rare Troop, the Slickman (docs/plans/delver-troops.md), so an old peer would deal other Floors and not know the Body. 109: an Item's `ammo` (a combined Throwable's extra ammo). 110: what is stuck and counting down (docs/plans/explosive-ace.md: the state's `lodged`). 111: a Fighter's Throwable slot may be empty (its and a Duel Troop's `noThrowable`), and the Throwing Knives are an Item like any other, which loot can be. 112: no new bytes, but a Player's Primed Blade parries by itself and catches a guard (docs/plans/primed-blade.md), so an old peer would play another Match. 113: the Rear Stab (the Intent's `back`, an Attack's `rear`). */
+export const PROTOCOL_VERSION = 113;
 
 /** The most Fighters a Duel or a Run fields: two full teams. */
 const MAX_FIGHTERS = 2 * MAX_TEAM_SIZE;
@@ -53,11 +58,22 @@ export interface DroppedPlayer {
   readonly tick: number;
 }
 
+/** What a Player may be doing on its inventory screen: looking at its items, dragging one, combining two, or on the Upgrades tab. */
+export const ACTIVITIES = ['Items', 'Moving', 'Combining', 'Upgrades'] as const;
+export type Activity = (typeof ACTIVITIES)[number];
+
+/** Player `player` has its inventory screen open and is doing `activity` there. Cosmetic: for the name tags, never the Simulation. */
+export interface PlayerActivity {
+  readonly player: number;
+  readonly activity: Activity;
+}
+
 /**
  * Intents, in streams: a guest sends its own; the host sends its own and relays every other
  * guest's (each stream from where the peer's ack leaves off, so a lost packet is covered by the
  * next one). `tick` is the sender's current Tick; `acks[p]` the last Tick up to which the sender
  * holds all of Player p's Intents. The host also lists the Players who left (`dropped`).
+ * `activities` says who is on their inventory screen now (a guest: itself; the host: itself and the other guests); a Player not listed is not.
  */
 export interface IntentsMessage {
   readonly type: 'intents';
@@ -65,6 +81,7 @@ export interface IntentsMessage {
   readonly streams: readonly IntentStream[];
   readonly acks: readonly number[];
   readonly dropped?: readonly DroppedPlayer[];
+  readonly activities?: readonly PlayerActivity[];
 }
 
 /** Host → guest: the state hash of a confirmed Tick. */
@@ -145,6 +162,7 @@ function netMessage(m: unknown): NetMessage {
       streams(o.streams, 'intents.streams');
       v.length(v.arrayOf(o.acks, 'intents.acks', tick), 'intents.acks', 0, MAX_PLAYERS);
       v.optional(o.dropped, 'intents.dropped', (d, p) => v.length(v.arrayOf(d, p, dropped), p, 0, MAX_PLAYERS));
+      v.optional(o.activities, 'intents.activities', (a, p) => v.distinct(v.arrayOf(a, p, activity), p, (x) => x.player));
       break;
     case 'checksum':
       tick(o.tick, 'checksum.tick');
@@ -174,7 +192,7 @@ function netMessage(m: unknown): NetMessage {
 
 const REFUSE_REASONS: readonly RefuseReason[] = ['TuningDataMismatch', 'ProtocolMismatch'];
 const KNOCKDOWN_PHASES: readonly KnockdownPhase[] = ['Falling', 'Down', 'Roll', 'Rising'];
-const STAGGER_CAUSES: readonly StaggerCause[] = ['Hit', 'Blocked', 'Chambered', 'Landed'];
+const STAGGER_CAUSES: readonly StaggerCause[] = ['Hit', 'Blocked', 'Chambered', 'Landed', 'Disarmed'];
 
 const isNum = isFiniteNumber;
 const isTick = (x: unknown): x is number => isInt(x) && x >= 0;
@@ -330,9 +348,10 @@ const lineup = (x: unknown, path: string) => perFighter(x, path, lineupSlot);
 /** The most slots an inventory has on the wire (`dungeon.inventory` allows 99 of each kind); whether a slot holds an item is for the Simulation to say. */
 const MAX_INVENTORY_SLOTS = 99;
 const slot = (x: unknown, path: string) => v.index(x, path, MAX_INVENTORY_SLOTS);
-/** An inventory slot named by area and index (Intent `place` and `use`). */
+/** An inventory slot named by area and index, and whose it is when an AI ally's (`of`: Intent `place` and `use` only; whether it is one is for the Simulation to say). */
 function inventoryRef(x: unknown, path: string): void {
   const o = v.object(x, path);
+  v.optional(o.of, v.at(path, 'of'), tick);
   v.oneOf(['weapon', 'relic', 'throwable', 'belt', 'bag'], o.kind, v.at(path, 'kind'));
   slot(o.slot, v.at(path, 'slot'));
 }
@@ -343,15 +362,18 @@ function inventoryPlace(x: unknown, path: string): void {
   if (o.to !== 'drop' && o.to !== 'destroy') inventoryRef(o.to, v.at(path, 'to'));
 }
 
-/** An inventory combine (Intent `combine`): two slots. */
+/** An inventory combine (Intent `combine`): two slots, whether a hammer strike was missed, and the slot whose Special is kept. */
 function inventoryCombine(x: unknown, path: string): void {
   const o = v.object(x, path);
   inventoryRef(o.a, v.at(path, 'a'));
   inventoryRef(o.b, v.at(path, 'b'));
+  for (const k of ['a', 'b'] as const) v.absent((o[k] as Obj).of, v.at(v.at(path, k), 'of'));
+  v.optional(o.missed, v.at(path, 'missed'), v.bool);
+  v.optional(o.special, v.at(path, 'special'), (s, p) => v.oneOf(['a', 'b'] as const, s, p));
 }
 
 /** An Intent's optional flags. */
-const INTENT_FLAGS = ['jump', 'jumpHeld', 'backflip', 'back', 'crouch', 'kick', 'whirlwind', 'throw', 'throwHeld', 'sheathe', 'roll'] as const;
+const INTENT_FLAGS = ['jump', 'jumpHeld', 'backflip', 'back', 'cartwheel', 'crouch', 'kick', 'special', 'throw', 'throwHeld', 'sheathe', 'roll'] as const;
 
 /** A Player's line of sight (Intent `sight`, a Throw's `sight`): an eye and a direction. */
 function sight(x: unknown, path: string): void {
@@ -371,10 +393,12 @@ function intent(x: unknown, path: string): Intent {
   v.optional(o.sight, v.at(path, 'sight'), sight);
   for (const key of INTENT_FLAGS) v.optional(o[key], v.at(path, key), v.bool);
   v.optional(o.wield, v.at(path, 'wield'), slot);
+  v.optional(o.wieldFor, v.at(path, 'wieldFor'), tick);
   v.optional(o.place, v.at(path, 'place'), inventoryPlace);
   v.optional(o.combine, v.at(path, 'combine'), inventoryCombine);
   v.optional(o.use, v.at(path, 'use'), inventoryRef);
   v.optional(o.buy, v.at(path, 'buy'), slot);
+  v.optional(o.buyFor, v.at(path, 'buyFor'), tick);
   v.optional(o.troop, v.at(path, 'troop'), (t, p) => v.int(t, p));
   v.optional(o.soldier, v.at(path, 'soldier'), (t, p) => v.int(t, p, -1));
   return o as unknown as Intent;
@@ -389,6 +413,12 @@ function stream(x: unknown, path: string): { player: number } {
 /** At most one stream per Player. */
 function streams(x: unknown, path: string): void {
   v.distinct(v.arrayOf(x, path, stream), path, (s) => s.player);
+}
+function activity(x: unknown, path: string): { player: number } {
+  const o = v.object(x, path);
+  player(o.player, v.at(path, 'player'));
+  v.oneOf(ACTIVITIES, o.activity, v.at(path, 'activity'));
+  return o as { player: number };
 }
 function dropped(x: unknown, path: string): void {
   const o = v.object(x, path);
@@ -411,6 +441,8 @@ function matchOptions(x: unknown, path: string): void {
   v.optional(o.arena, v.at(path, 'arena'), filled);
   sessionFormatOnMap(o.format, o.arena, v.at(path, 'format'));
   v.optional(o.humans, v.at(path, 'humans'), (h, p) => partyHumans(h, p, o.format === 'Gauntlet'));
+  // Who is metered comes from the Lineup too.
+  v.absent(o.metered, v.at(path, 'metered'));
   // A Run never starts on a dev start Floor online (`delverStart`: solo, dev mode only).
   v.absent(o.delverStart, v.at(path, 'delverStart'));
   v.absent(o.delverGallery, v.at(path, 'delverGallery'));
@@ -434,8 +466,22 @@ function action(x: unknown, path: string): void {
       });
       v.optional(o.whiffChain, at('whiffChain'), direction);
       v.optional(o.chamberedBy, at('chamberedBy'), (c, p) => v.arrayOf(c, p, fighterIndex));
+      v.optional(o.chamberedEarly, at('chamberedEarly'), (c, p) => {
+        const by = v.arrayOf(o.chamberedBy ?? [], at('chamberedBy'), fighterIndex);
+        const early = v.arrayOf(c, p, (i, q) => v.check(by.includes(i as number), q, 'one of chamberedBy', i));
+        v.length(early, p, 1, by.length);
+      });
       v.optional(o.charge, at('charge'), tick);
+      v.optional(o.pace, at('pace'), v.positive);
+      v.optional(o.riposte, at('riposte'), v.positive);
       trueIfThere(o.offHand, at('offHand'));
+      trueIfThere(o.rear, at('rear'));
+      v.optional(o.wave, at('wave'), (c, p) => {
+        const charge = v.object(c, p);
+        v.string(charge.name, v.at(p, 'name'));
+        tick(charge.ticks, v.at(p, 'ticks'));
+        v.optional(charge.sight, v.at(p, 'sight'), sight);
+      });
       return;
     case 'Block':
       direction(o.direction, at('direction'));
@@ -443,7 +489,13 @@ function action(x: unknown, path: string): void {
     case 'Kick':
       v.oneOf(ATTACK_PHASES, o.phase, at('phase'));
       v.bool(o.landed, at('landed'));
-      v.optional(o.whiff, at('whiff'), tick);
+      v.optional(o.whiff, at('whiff'), v.nonNegative);
+      trueIfThere(o.stomp, at('stomp'));
+      return;
+    case 'Punch':
+      v.oneOf(['left', 'right'] as const, o.hand, at('hand'));
+      v.oneOf(ATTACK_PHASES, o.phase, at('phase'));
+      v.bool(o.landed, at('landed'));
       return;
     case 'Whirlwind': {
       v.oneOf(WHIRLWIND_PHASES, o.phase, at('phase'));
@@ -459,11 +511,41 @@ function action(x: unknown, path: string): void {
       }
       return;
     }
+    case 'Cast':
+      v.onlyKeys(o, path, ['kind', 'phase', 'name', 'sight', 'struck']);
+      v.oneOf(ATTACK_PHASES, o.phase, at('phase'));
+      v.nonEmptyString(o.name, at('name'));
+      v.optional(o.sight, at('sight'), sight);
+      v.optional(o.struck, at('struck'), (c, p) => v.arrayOf(c, p, fighterIndex));
+      return;
+    case 'Hold': {
+      v.oneOf(['Holder', 'Held'], o.role, at('role'));
+      v.nonEmptyString(o.name, at('name'));
+      if (o.role === 'Held') {
+        v.onlyKeys(o, path, ['kind', 'role', 'name', 'with']);
+        fighterIndex(o.with, at('with'));
+        return;
+      }
+      v.onlyKeys(o, path, ['kind', 'role', 'name', 'phase', 'with', 'carried']);
+      v.oneOf(HOLD_PHASES, o.phase, at('phase'));
+      // It has someone from the Lift until the throw lets go (`holds` checks who).
+      if (o.phase === 'Lift' || o.phase === 'Carry' || o.phase === 'Throw') fighterIndex(o.with, at('with'));
+      else v.absent(o.with, at('with'));
+      if (o.phase === 'Carry') tick(o.carried, at('carried'));
+      else v.absent(o.carried, at('carried'));
+      return;
+    }
     case 'Throw':
       v.oneOf(ATTACK_PHASES, o.phase, at('phase'));
       tick(o.startTick, at('startTick'));
       v.optional(o.held, at('held'), tick);
       v.optional(o.sight, at('sight'), sight);
+      v.optional(o.rope, at('rope'), (r, p) => {
+        const rope = v.object(r, p);
+        v.onlyKeys(rope, p, ['with']);
+        v.check(o.phase === 'Release', p, 'absent outside the Release', r);
+        v.optional(rope.with, v.at(p, 'with'), fighterIndex);
+      });
       return;
     case 'Knockdown':
       v.oneOf(KNOCKDOWN_PHASES, o.phase, at('phase'));
@@ -471,6 +553,7 @@ function action(x: unknown, path: string): void {
       v.nullable(o.guard, at('guard'), direction);
       if (o.phase === 'Roll') v.oneOf(['Left', 'Right'], o.side, at('side'));
       else v.check(o.side === undefined, at('side'), 'absent unless the phase is Roll', o.side);
+      trueIfThere(o.slammed, at('slammed'));
       return;
     case 'Stagger':
       v.oneOf(STAGGER_CAUSES, o.cause, at('cause'));
@@ -478,9 +561,27 @@ function action(x: unknown, path: string): void {
         v.check(o.cause === 'Hit', at('from'), 'absent unless the cause is a Hit', o.from);
         direction(o.from, at('from'));
       }
+      if (o.pace !== undefined) {
+        v.check(o.cause === 'Hit', at('pace'), 'absent unless the cause is a Hit', o.pace);
+        v.positive(o.pace, at('pace'));
+      }
       return;
     case 'Backflip':
       v.oneOf(['Flip', 'Recovery'], o.phase, at('phase'));
+      return;
+    case 'Cartwheel':
+      v.oneOf(['Wheel', 'Recovery'], o.phase, at('phase'));
+      v.oneOf(['Left', 'Right'], o.side, at('side'));
+      return;
+    case 'Bind':
+      v.oneOf(['Wrench', 'Caught'], o.role, at('role'));
+      fighterIndex(o.with, at('with'));
+      direction(o.direction, at('direction'));
+      trueIfThere(o.offHand, at('offHand'));
+      for (const key of ['chamber', 'torn']) {
+        trueIfThere(o[key], at(key));
+        v.check(o[key] === undefined || o.role === 'Wrench', at(key), 'absent unless the role is Wrench', o[key]);
+      }
       return;
     case 'Fall':
     case 'Sheathe':
@@ -524,6 +625,7 @@ function motionBlend(x: unknown, path: string): void {
   v.number(torso.twist, v.at(v.at(p, 'torso'), 'twist'));
   v.number(torso.lean, v.at(v.at(p, 'torso'), 'lean'));
   vec3(f.hip, v.at(p, 'hip'));
+  v.optional(f.hipTurn, v.at(p, 'hipTurn'), v.number);
   vec2(f.leftFoot, v.at(p, 'leftFoot'));
   vec2(f.rightFoot, v.at(p, 'rightFoot'));
 }
@@ -538,6 +640,7 @@ function airborne(x: unknown, path: string): void {
   v.bool(o.jumped, v.at(path, 'jumped'));
   v.optional(o.boost, v.at(path, 'boost'), tick);
   v.optional(o.launchY, v.at(path, 'launchY'), v.number);
+  v.optional(o.wheel, v.at(path, 'wheel'), (side, p) => v.oneOf(['Left', 'Right'] as const, side, p));
 }
 
 /** A Slide: its velocity and the Ticks it has left. */
@@ -555,9 +658,77 @@ function poiseSpent(x: unknown, path: string): void {
   tick(o.tick, v.at(path, 'tick'));
 }
 
-/** A Slow: the Ticks it has left. */
+/** A Player's Rage: its points, and whether its Player holds the Special button. */
+function rage(x: unknown, path: string): void {
+  const o = v.object(x, path);
+  v.onlyKeys(o, path, ['points', 'held']);
+  v.check(isFiniteNumber(o.points) && o.points >= 0, v.at(path, 'points'), 'a number, at least 0', o.points);
+  v.optional(o.held, v.at(path, 'held'), (h, p) => v.literal(true, h, p));
+}
+
+/** A Special switched on: its name, and for an effect the last Tick it runs and the Weapon it came from (none for the bare hands'). */
+function specialState(x: unknown, path: string): void {
+  const o = v.object(x, path);
+  v.onlyKeys(o, path, ['name', 'until', 'weapon']);
+  v.nonEmptyString(o.name, v.at(path, 'name'));
+  v.optional(o.until, v.at(path, 'until'), tick);
+  v.optional(o.weapon, v.at(path, 'weapon'), (w, p) => {
+    v.nonEmptyString(w, p);
+    v.check(o.until !== undefined, p, 'absent without an end Tick', w);
+  });
+}
+
+/** A Slow: the Ticks it has left, and the share of its speed it leaves when that is not the Throwing Knives'. */
 function slow(x: unknown, path: string): void {
-  tick(v.object(x, path).ticks, v.at(path, 'ticks'));
+  const o = v.object(x, path);
+  v.onlyKeys(o, path, ['ticks', 'factor']);
+  tick(o.ticks, v.at(path, 'ticks'));
+  v.optional(o.factor, v.at(path, 'factor'), (f, p) => v.check(isFiniteNumber(f) && f > 0 && f <= 1, p, 'above 0 and at most 1', f));
+}
+
+function punchSlow(x: unknown, path: string): void {
+  const o = v.object(x, path);
+  tick(o.slowed, v.at(path, 'slowed'));
+  tick(o.rest, v.at(path, 'rest'));
+}
+
+/** A Lost Weapon: where it left the hand, where it lies, and the Tick it was struck away. */
+function lostWeapon(x: unknown, path: string): void {
+  const o = v.object(x, path);
+  v.onlyKeys(o, path, ['from', 'at', 'tick', 'wrenched']);
+  vec3(o.from, v.at(path, 'from'));
+  vec3(o.at, v.at(path, 'at'));
+  tick(o.tick, v.at(path, 'tick'));
+  trueIfThere(o.wrenched, v.at(path, 'wrenched'));
+}
+
+/** What a thrown Fighter's Landing owes: who threw it, for how much, and from what height. */
+function thrown(x: unknown, path: string): void {
+  const o = v.object(x, path);
+  v.onlyKeys(o, path, ['by', 'damage', 'from']);
+  fighterIndex(o.by, v.at(path, 'by'));
+  v.check(isFiniteNumber(o.damage) && o.damage >= 0, v.at(path, 'damage'), 'a number, 0 or more', o.damage);
+  v.number(o.from, v.at(path, 'from'));
+}
+
+/** Both ends of every hold agree: whoever holds is named by the one it holds, in the same Special, and the other way round. A half of one has nobody to move or let go of the other. */
+function holds(fighters: readonly Obj[], path: string): void {
+  fighters.forEach((f, i) => {
+    const a = f.action as Obj;
+    if (a.kind !== 'Hold' || a.with === undefined) return;
+    const other = fighters[a.with as number]?.action as Obj | undefined;
+    const fits = other?.kind === 'Hold' && other.with === i && other.name === a.name && other.role === (a.role === 'Held' ? 'Holder' : 'Held');
+    v.check(fits, v.at(v.at(v.at(path, i), 'action'), 'with'), `the other side of this hold (Fighter ${i}'s)`, a.with);
+  });
+  fighters.forEach((f, i) => {
+    const t = f.thrown as Obj | undefined;
+    // Likewise both ends of a hook's rope.
+    const on = ((f.action as Obj).rope as Obj | undefined)?.with as number | undefined;
+    if (on !== undefined) v.check(on !== i && fighters[on]?.hookedBy === i, v.at(v.at(v.at(path, i), 'action'), 'rope'), `the other end of this rope (Fighter ${i}'s)`, on);
+    const by = f.hookedBy as number | undefined;
+    if (by !== undefined) v.check((((fighters[by]?.action as Obj | undefined)?.rope as Obj | undefined)?.with as number | undefined) === i, v.at(v.at(path, i), 'hookedBy'), 'a Fighter whose rope names this one', by);
+    if (t) v.check(t.by !== i && fighters[t.by as number] !== undefined, v.at(v.at(v.at(path, i), 'thrown'), 'by'), 'another Fighter', t.by);
+  });
 }
 
 function fighter(x: unknown, path: string): void {
@@ -568,9 +739,18 @@ function fighter(x: unknown, path: string): void {
   v.optional(o.air, at('air'), airborne);
   v.optional(o.slide, at('slide'), slide);
   v.optional(o.slow, at('slow'), slow);
+  v.optional(o.punchSlow, at('punchSlow'), punchSlow);
   v.optional(o.shieldLoweredAt, at('shieldLoweredAt'), tick);
   v.optional(o.knockedBy, at('knockedBy'), tick);
+  trueIfThere(o.bowled, at('bowled'));
+  if (o.bowled) v.check(o.knockedBy !== undefined, at('bowled'), 'only beside knockedBy', o.bowled);
+  v.optional(o.hookedBy, at('hookedBy'), (b, p) => {
+    fighterIndex(b, p);
+    v.check((o.action as Obj | undefined)?.kind === 'Knockdown', p, 'absent unless in a Knockdown', b);
+  });
+  v.optional(o.thrown, at('thrown'), thrown);
   v.optional(o.poise, at('poise'), poiseSpent);
+  v.optional(o.rage, at('rage'), rage);
   v.number(o.facing, at('facing'));
   v.number(o.pitch, at('pitch'));
   v.number(o.crouch, at('crouch'));
@@ -579,15 +759,24 @@ function fighter(x: unknown, path: string): void {
   v.count(o.daggers, at('daggers'));
   v.optional(o.throwKills, at('throwKills'), v.count);
   v.optional(o.throwable, at('throwable'), v.string);
+  trueIfThere(o.noThrowable, at('noThrowable'));
+  v.check(o.noThrowable === undefined || o.throwable === undefined, at('noThrowable'), 'absent with a throwable', o.noThrowable);
+  v.optional(o.weaponSpecial, at('weaponSpecial'), filled);
   v.bool(o.sheathed, at('sheathed'));
   v.string(o.weapon, at('weapon'));
   v.optional(o.size, at('size'), size);
   action(o.action, at('action'));
   const motion = v.object(o.motion, at('motion'));
   v.string(motion.name, at('motion.name'));
-  tick(motion.tick, at('motion.tick'));
+  // Not always whole: a Kick that missed plays its Recovery slower.
+  v.nonNegative(motion.tick, at('motion.tick'));
   v.optional(motion.blend, at('motion.blend'), motionBlend);
   v.optional(motion.wall, at('motion.wall'), (w, p) => v.check(isNum(w) && w > 0 && w <= 1, p, 'a number above 0, at most 1', w));
+  v.optional(motion.wheel, at('motion.wheel'), (w, p) => {
+    const wheel = v.object(w, p);
+    v.oneOf(['CartwheelLeft', 'CartwheelRight'] as const, wheel.name, v.at(p, 'name'));
+    v.number(wheel.tick, v.at(p, 'tick'));
+  });
   const blade = v.object(o.blade, at('blade'));
   vec3(blade.hilt, at('blade.hilt'));
   vec3(blade.tip, at('blade.tip'));
@@ -598,6 +787,7 @@ function fighter(x: unknown, path: string): void {
     vec3(off.tip, v.at(p, 'tip'));
     vec3(off.edge, v.at(p, 'edge'));
   });
+  v.optional(o.riposte, at('riposte'), tick);
   v.optional(o.lastHand, at('lastHand'), (h, p) => v.oneOf(['left', 'right'] as const, h, p));
   const kickLeg = v.object(o.kickLeg, at('kickLeg'));
   vec3(kickLeg.knee, at('kickLeg.knee'));
@@ -609,16 +799,24 @@ function fighter(x: unknown, path: string): void {
   v.optional(o.maxHp, at('maxHp'), v.positive);
   v.optional(o.mods, at('mods'), mods);
   v.optional(o.inventory, at('inventory'), inventory);
-  // An AI Fighter's key bag (docs/plans/keys.md): Common Keys, at least one while present.
+  // An AI Fighter's key bag (docs/plans/keys.md): Grade 1 Keys, at least one while present.
   v.optional(o.keyBag, at('keyBag'), (b, p) => {
     const keys = v.arrayOf(b, p, item);
     v.length(keys, p, 1, KEY_NAMES.length * 2);
     keys.forEach((k, n) => {
       v.oneOf(KEY_NAMES, k.name, v.at(v.at(p, n), 'name'));
-      v.literal('Common', k.rarity, v.at(v.at(p, n), 'rarity'));
+      v.literal(1, k.grade, v.at(v.at(p, n), 'grade'));
     });
   });
   trueIfThere(o.benched, at('benched'));
+  trueIfThere(o.noWeapon, at('noWeapon'));
+  v.optional(o.special, at('special'), specialState);
+  trueIfThere(o.specialHeld, at('specialHeld'));
+  if (o.lost !== undefined) {
+    // A Disarmed Fighter has a Weapon to lose, and is Sheathed until it has it back.
+    v.check(o.sheathed === true && o.noWeapon === undefined, at('lost'), 'absent unless Sheathed, and with noWeapon', o.lost);
+    lostWeapon(o.lost, at('lost'));
+  }
   v.optional(o.soldier, at('soldier'), soldierBinding);
 }
 
@@ -639,8 +837,8 @@ const sparseChance = (n: unknown, path: string) => v.check(isNum(n) && n >= 0 &&
 
 /**
  * A Fighter's Mods, as stored (`StoredMods`): every key of the Relic vocabulary, a finite number (a factor or a count above zero where it
- * must be, so max HP and damage stay real numbers), except that a sparse Mod is there only when it changes something: `walkSpeed`, `windUp`
- * and `kickPush` only when not 1, and above 0; `knockdownTaken` (a chance) only when not 1, from 0 to below 1; `poise` only when not 0, a whole number.
+ * must be, so max HP and damage stay real numbers), except that a sparse Mod is there only when it changes something: `walkSpeed`, `windUp`,
+ * `kickPush`, `rageGain` and `specialPower` only when not 1, and above 0; `knockdownTaken` (a chance) only when not 1, from 0 to below 1; `poise` only when not 0, a whole number.
  */
 function mods(x: unknown, path: string): void {
   const o = v.object(x, path);
@@ -656,27 +854,33 @@ function mods(x: unknown, path: string): void {
   }
 }
 
-/** A Weapon's enchantment: a Relic's name and one of the Rarities, never enchanted itself. */
+/** An Item's Grade (docs/plans/item-grades.md): a whole number from 1, at most `MAX_WIRE_GRADE` (a sanity cap: Grades have no upper bound). */
+const grade = (x: unknown, path: string): number => v.int(x, path, 1, MAX_WIRE_GRADE);
+
+/** A Weapon's enchantment: a Relic's name and its Grade, never enchanted itself. */
 function enchant(x: unknown, path: string): Obj {
   const o = v.object(x, path);
-  v.onlyKeys(o, path, ['name', 'rarity']);
+  v.onlyKeys(o, path, ['name', 'grade']);
   v.string(o.name, v.at(path, 'name'));
-  v.oneOf(RARITIES, o.rarity, v.at(path, 'rarity'));
+  grade(o.grade, v.at(path, 'grade'));
   return o;
 }
 
 /**
- * An Item: a name, one of the Rarities, and (a Weapon's only) its enchantments, absent when none, at most `enchantCap` of its Rarity
- * (docs/plans/delver.md, "Enchanting Weapons"). Whether the names exist and name a Weapon and Relics is for Tuning Data to say.
+ * An Item: a name, its Grade, and (a Weapon's only) its enchantments, absent when none, at most `enchantCap` of its Grade
+ * (docs/plans/delver.md, "Enchanting Weapons"), and its own Special, absent when its kind's. Whether the names exist and name a Weapon, Relics and a Special is for Tuning Data to say.
  */
 function item(x: unknown, path: string): Obj {
   const o = v.object(x, path);
   v.string(o.name, v.at(path, 'name'));
-  const rarity = v.oneOf(RARITIES, o.rarity, v.at(path, 'rarity'));
+  const g = grade(o.grade, v.at(path, 'grade'));
   v.optional(o.enchants, v.at(path, 'enchants'), (e, p) => {
     const list = v.arrayOf(e, p, enchant);
-    v.length(list, p, 1, enchantCap(rarity));
+    v.length(list, p, 1, enchantCap(g));
   });
+  v.optional(o.special, v.at(path, 'special'), filled);
+  v.optional(o.hp, v.at(path, 'hp'), (h, p) => v.int(h, p, 1, MAX_WIRE_HP));
+  v.optional(o.ammo, v.at(path, 'ammo'), (n, p) => v.int(n, p, 1, MAX_WIRE_AMMO));
   return o;
 }
 
@@ -688,7 +892,7 @@ function slots(x: unknown, path: string): readonly unknown[] {
   return list;
 }
 
-/** An inventory: its Weapon slots and the one wielded (which holds a Weapon), its Relic, belt and bag slots. Whether the names exist is for Tuning Data to say. */
+/** An inventory: its Weapon slots and the one wielded (which holds a Weapon; 0 when no slot does), its Relic, belt and bag slots. Whether the names exist is for Tuning Data to say. */
 function inventory(x: unknown, path: string): void {
   const o = v.object(x, path);
   const weapons = slots(o.weapons, v.at(path, 'weapons'));
@@ -696,14 +900,23 @@ function inventory(x: unknown, path: string): void {
   slots(o.belt, v.at(path, 'belt'));
   slots(o.bag, v.at(path, 'bag'));
   const wielded = v.int(o.weapon, v.at(path, 'weapon'));
-  v.index(wielded, v.at(path, 'weapon'), weapons.length);
+  if (weapons.length === 0) v.literal(0, wielded, v.at(path, 'weapon'));
+  else v.index(wielded, v.at(path, 'weapon'), weapons.length);
   if (weapons[wielded] === null) v.fail(v.at(path, 'weapon'), 'a Weapon slot holding a Weapon', wielded);
   // Each Upgrade's rank (docs/plans/delver-xp.md): absent while nothing is bought. Whether a rank is past its max is for Tuning Data to say.
   v.optional(o.upgrades, v.at(path, 'upgrades'), (u, p) => v.length(v.arrayOf(u, p, tick), p, 0, MAX_INVENTORY_SLOTS));
   // XP got back by destroying items.
   v.optional(o.salvage, v.at(path, 'salvage'), tick);
-  // The equipped Throwable (docs/plans/throwables.md, Stage 5): absent for the Throwing Daggers. Whether it names one is for Tuning Data to say.
+  // XP spent on its AI allies' Upgrades, and what a Companion is by birth (docs/plans/ally-inventory.md).
+  v.optional(o.gifted, v.at(path, 'gifted'), tick);
+  v.optional(o.born, v.at(path, 'born'), (b, p) => {
+    const born = v.object(b, p);
+    v.check(isNum(born.maxHp) && born.maxHp > 0, v.at(p, 'maxHp'), 'a number above 0', born.maxHp);
+    mods(born.mods, v.at(p, 'mods'));
+  });
+  // The equipped Throwable (docs/plans/throwables.md, Stage 5): absent when the slot is empty. Whether it names one is for Tuning Data to say.
   v.optional(o.throwable, v.at(path, 'throwable'), item);
+  trueIfThere(o.plain, v.at(path, 'plain'));
 }
 
 function event(x: unknown, path: string): void {
@@ -730,9 +943,40 @@ function dagger(x: unknown, path: string): void {
   vec3(o.velocity, v.at(path, 'velocity'));
   tick(o.ticks, v.at(path, 'ticks'));
   v.optional(o.kind, v.at(path, 'kind'), v.string);
+  trueIfThere(o.unblockable, v.at(path, 'unblockable'));
+  v.optional(o.shot, v.at(path, 'shot'), v.count);
+  v.optional(o.castAt, v.at(path, 'castAt'), tick);
   v.optional(o.struck, v.at(path, 'struck'), (s, p) => v.arrayOf(s, p, (j, q) => v.count(j, q)));
   v.optional(o.cut, v.at(path, 'cut'), (s, p) => v.arrayOf(s, p, (j, q) => v.count(j, q)));
   v.optional(o.bounced, v.at(path, 'bounced'), v.count);
+  v.optional(o.wave, v.at(path, 'wave'), wave);
+}
+
+/** What is stuck and counting down: what was thrown, since when, and in whom. */
+function lodged(x: unknown, path: string): void {
+  const o = v.object(x, path);
+  dagger(o.dagger, v.at(path, 'dagger'));
+  tick(o.since, v.at(path, 'since'));
+  v.optional(o.on, v.at(path, 'on'), (y, p) => {
+    const on = v.object(y, p);
+    v.optional(on.fighter, v.at(p, 'fighter'), v.count);
+    v.optional(on.soldier, v.at(p, 'soldier'), v.count);
+    v.check(on.fighter !== undefined || on.soldier !== undefined, p, 'in a Fighter or a Soldier', y);
+    v.optional(on.shield, v.at(p, 'shield'), v.string);
+    v.optional(on.joint, v.at(p, 'joint'), (j, q) => v.oneOf(JOINT_NAMES, j, q));
+    vec3(on.offset, v.at(p, 'offset'));
+  });
+}
+
+/** What a wave in flight is besides: of which swing, and which of its lines still fly once a side is gone. */
+function wave(x: unknown, path: string): void {
+  const o = v.object(x, path);
+  v.oneOf(['Left', 'Right'], o.swing, v.at(path, 'swing'));
+  v.optional(o.span, v.at(path, 'span'), (s, p) => {
+    const [first, last] = v.arrayOf(s, p, (j, q) => v.count(j, q)) as number[];
+    v.length(s as unknown[], p, 2, 2);
+    v.check(first! <= last!, p, 'its first line no later than its last', s);
+  });
 }
 
 function simState(x: unknown, path: string): Obj & { fighters: Obj[] } {
@@ -741,7 +985,9 @@ function simState(x: unknown, path: string): Obj & { fighters: Obj[] } {
   v.string(o.arena, v.at(path, 'arena'));
   v.int(v.object(o.rng, v.at(path, 'rng')).seed, v.at(v.at(path, 'rng'), 'seed'));
   perSlot(o.fighters, v.at(path, 'fighters'), fighter);
+  holds(o.fighters as Obj[], v.at(path, 'fighters'));
   v.arrayOf(o.daggers, v.at(path, 'daggers'), dagger);
+  v.optional(o.lodged, v.at(path, 'lodged'), (l, p) => v.arrayOf(l, p, lodged));
   duelState(o.duel, v.at(path, 'duel'));
   v.arrayOf(o.events, v.at(path, 'events'), event);
   // No Hall (the Hall graph is retired): a stray key would be hashed, and this peer never agree with the others again.
@@ -904,14 +1150,14 @@ function warbands(x: unknown, path: string, squadsOf: { team: unknown[] }): void
 /** The most pickups a Floor's list may hold (taken ones stay in it): a resync from a peer asking for more is refused. */
 const MAX_PICKUPS = 256;
 
-/** An item lying on a Floor: its place in the list (checked by the Run), a Weapon, Relic, Consumable, Throwable or Key Item (a Consumable or Key is Common, a Key one of `KEY_NAMES`), an owner Fighter or none (shared), where, and whether taken. */
+/** An item lying on a Floor: its place in the list (checked by the Run), a Weapon, Relic, Consumable, Throwable or Key Item (a Key is Grade 1 and one of `KEY_NAMES`), an owner Fighter or none (shared), where, and whether taken. */
 function pickup(x: unknown, path: string): Obj {
   const o = v.object(x, path);
   v.count(o.id, v.at(path, 'id'));
   v.nullable(o.owner, v.at(path, 'owner'), (w, p) => v.index(w, p, MAX_TEAM_SIZE));
   v.oneOf(['weapon', 'relic', 'consumable', 'throwable', 'key'], o.kind, v.at(path, 'kind'));
   const it = item(o.item, v.at(path, 'item'));
-  if (o.kind === 'consumable' || o.kind === 'key') v.literal('Common', it.rarity, v.at(v.at(path, 'item'), 'rarity'));
+  if (o.kind === 'key') v.literal(1, it.grade, v.at(v.at(path, 'item'), 'grade'));
   if (o.kind === 'key') v.oneOf(KEY_NAMES, it.name, v.at(v.at(path, 'item'), 'name'));
   vec3(o.at, v.at(path, 'at'));
   v.bool(o.taken, v.at(path, 'taken'));
@@ -955,6 +1201,25 @@ function simDelver(x: unknown, path: string, players: readonly number[] = ANY_FI
   v.optional(o.away, v.at(path, 'away'), away);
   pickups(o.pickups, v.at(path, 'pickups'), players);
   v.optional(o.unlocked, v.at(path, 'unlocked'), (u, p) => v.literal(true, u, p));
+  v.optional(o.doors, v.at(path, 'doors'), floorDoorStates);
+}
+
+/** The most Doors a Floor may have (one a Passage at most), and the most Ticks one counts, opening or open: sane bounds. */
+const MAX_DOORS = 128;
+const MAX_DOOR_TICKS = 36_000;
+
+/** A Floor's Doors (docs/plans/doors.md), at least one. */
+function floorDoorStates(x: unknown, path: string): void {
+  v.length(v.arrayOf(x, path, floorDoorState), path, 1, MAX_DOORS);
+}
+
+/** One Door: its Ticks, the way it swings, and `party` only on one not shut. */
+function floorDoorState(x: unknown, path: string): void {
+  const o = v.object(x, path);
+  if (!intIn(-MAX_DOOR_TICKS, MAX_DOOR_TICKS)(o.ticks)) v.fail(v.at(path, 'ticks'), "a Door's Ticks", o.ticks);
+  v.oneOf([1, -1] as const, o.way, v.at(path, 'way'));
+  v.optional(o.party, v.at(path, 'party'), (p, at) => v.literal(true, p, at));
+  if (o.party !== undefined && o.ticks === 0) v.absent(o.party, v.at(path, 'party'));
 }
 
 /** Every Fighter a Player may be (a Duel does not know the Run's `players`): `isDelverFloor` then holds the mirror to the Run's own, which is checked against them. */
@@ -1016,6 +1281,7 @@ function delverRun(x: unknown, path: string, players: readonly number[], compani
   v.optional(o.cage, at('cage'), (c, p) => v.oneOf(['Opened', 'Kept'] as const, c, p));
   // Whether a Boss Floor's Stairs were unlocked with the Exit Key (docs/plans/keys.md).
   v.optional(o.unlocked, at('unlocked'), (u, p) => v.literal(true, u, p));
+  v.optional(o.doors, at('doors'), floorDoorStates);
   return o;
 }
 
@@ -1033,7 +1299,7 @@ function delverFloor(duel: Obj, run: Obj, path: string): void {
   const d = v.object(duel.delver, v.at(path, 'delver'));
   v.literal(run.floor, d.floor, v.at(v.at(path, 'delver'), 'floor'));
   v.literal(run.phase, d.phase, v.at(v.at(path, 'delver'), 'phase'));
-  for (const key of ['away', 'pickups', 'traitors', 'companion', 'unlocked']) if (JSON.stringify(d[key]) !== JSON.stringify(run[key])) v.fail(v.at(v.at(path, 'delver'), key), `the Run's own (${v.show(run[key])})`, d[key]);
+  for (const key of ['away', 'pickups', 'traitors', 'companion', 'unlocked', 'doors']) if (JSON.stringify(d[key]) !== JSON.stringify(run[key])) v.fail(v.at(v.at(path, 'delver'), key), `the Run's own (${v.show(run[key])})`, d[key]);
   wipedInCrowd(duel, run, path);
 }
 
@@ -1058,14 +1324,17 @@ function playerList(x: unknown, path: string): number[] {
   return list;
 }
 
-/** One Fighter's entry of a Duel's `config.troops`: null, or a Body, a positive max HP and optional Mods (as a Fighter's). */
+/** One Fighter's entry of a Duel's `config.troops`: null, or a Body, a positive max HP, optional Mods (as a Fighter's) and whether it is unarmed. */
 function duelTroop(x: unknown, path: string): void {
   if (x === null) return;
   const o = v.object(x, path);
-  v.onlyKeys(o, path, ['body', 'maxHp', 'mods']);
+  v.onlyKeys(o, path, ['body', 'maxHp', 'mods', 'unarmed', 'noThrowable', 'special']);
   v.text(o.body, v.at(path, 'body'), 1, MAX_TROOP_NAME);
   v.positive(o.maxHp, v.at(path, 'maxHp'));
   v.optional(o.mods, v.at(path, 'mods'), mods);
+  trueIfThere(o.unarmed, v.at(path, 'unarmed'));
+  trueIfThere(o.noThrowable, v.at(path, 'noThrowable'));
+  v.optional(o.special, v.at(path, 'special'), filled);
 }
 
 /** A Duel's `config.fighterMods`: one entry per Fighter, each null or Mods (as a Fighter's), some not null, and null for every Fighter with a Troop. */
@@ -1101,7 +1370,7 @@ function matchState(x: unknown, path: string): MatchState {
   });
   // A Duel's own Mods for a Fighter without a Troop (Stage 5: a plain AI Seat's Quirks): one entry per Fighter, absent when none has any.
   v.optional(config.fighterMods, c('fighterMods'), (m, p) => fighterMods(m, p, config));
-  // A Duel's Throwables (docs/plans/throwables.md, Stage 3): one entry per Fighter, null for the Throwing Daggers, absent when every one is.
+  // A Duel's Throwables (docs/plans/throwables.md, Stage 3): one entry per Fighter, null for the Throwing Knives, absent when every one is.
   v.optional(config.throwables, c('throwables'), (t, p) => {
     v.literal('Duels', config.format, `${p}, against the config's format`);
     const list = v.arrayOf(t, p, (k, q) => v.nullable(k, q, filled));
@@ -1128,8 +1397,18 @@ function matchState(x: unknown, path: string): MatchState {
   if (config.format !== 'Gauntlet') sessionFormatOnMap(config.format, o.arena, c('format'));
   v.optional(config.humans, c('humans'), (h, p) => partyHumans(h, p, config.traitors !== undefined));
   v.optional(config.players, c('players'), (ps, p) => playerList(ps, p).forEach((i, k) => v.check((config.teams as number[])[i] === 0, v.at(p, k), 'a Fighter of Team 0', i)));
-  // Only a Run's Players hold an Inventory.
-  duel.fighters.forEach((f, i) => f.inventory === undefined || (config.format === 'Gauntlet' && runPlayers(config as unknown as MatchConfig).includes(i)) || v.fail(v.at(v.at(at('duel.fighters'), i), 'inventory'), "absent but for a Run's Players", f.inventory));
+  // The Fighters whose Specials cost Rage, and no other carries any.
+  v.optional(config.metered, c('metered'), (ms, p) => v.check(playerList(ms, p).length > 0, p, 'absent when empty', ms));
+  duel.fighters.forEach((f, i) => f.rage === undefined || (config.metered as number[] | undefined)?.includes(i) || v.fail(v.at(v.at(at('duel.fighters'), i), 'rage'), "absent but for a metered Fighter's", f.rage));
+  // Who holds an Inventory: in a Run its whole party, the Companion too (docs/plans/ally-inventory.md), and in any other Match its Players, a `plain` one (ADR 0042).
+  const run = config.format === 'Gauntlet';
+  const holders = run ? [...(config.teams as number[]).keys(), companionSlot(config as unknown as MatchConfig)] : ((config.metered as number[] | undefined) ?? []);
+  duel.fighters.forEach((f, i) => {
+    if (f.inventory === undefined) return;
+    const p = v.at(v.at(at('duel.fighters'), i), 'inventory');
+    v.check(holders.includes(i), p, run ? 'absent but for the party' : 'absent but for a Player', f.inventory);
+    v.check(((f.inventory as Obj).plain === true) === !run, v.at(p, 'plain'), run ? 'absent in a Run' : 'true outside a Run', (f.inventory as Obj).plain);
+  });
   // A Run, and only a Run, carries its progress (`delver`), and its Duel names its Floor.
   v.absent(config.delverStart, c('delverStart'));
   v.absent(config.delverGallery, c('delverGallery'));
@@ -1308,9 +1587,15 @@ function sighting(x: unknown, path: string): void {
   v.number(o.facing, at('facing'));
   v.nullable(o.airStart, at('airStart'), tick);
   v.bool(o.sheathed, at('sheathed'));
+  trueIfThere(o.noWeapon, at('noWeapon'));
   v.optional(o.size, at('size'), size);
   v.optional(o.windUp, at('windUp'), paceFactor);
   v.optional(o.throwable, at('throwable'), v.string);
+  v.optional(o.special, at('special'), (s, p) => {
+    const special = v.object(s, p);
+    filled(special.name, v.at(p, 'name'));
+    trueIfThere(special.fading, v.at(p, 'fading'));
+  });
 }
 
 /** An AI Controller's memory (its `save()`): what it saw of every Fighter on its last Ticks, and its plans. */
@@ -1353,10 +1638,50 @@ export function aiMemory(x: unknown, path: string): void {
     });
     v.distinct(reads, p, (e) => e.fighter);
   });
+  v.optional(o.specialReads, at('specialReads'), (r, p) => {
+    const reads = v.arrayOf(r, p, (e, q) => {
+      const read = v.object(e, q);
+      tick(read.fighter, v.at(q, 'fighter'));
+      filled(read.name, v.at(q, 'name'));
+      v.bool(read.read, v.at(q, 'read'));
+      return read;
+    });
+    v.distinct(reads, p, (e) => e.fighter);
+  });
+  v.optional(o.special, at('special'), (s, p) => {
+    const plan = v.object(s, p);
+    v.int(plan.rest, v.at(p, 'rest'));
+    v.optional(plan.press, v.at(p, 'press'), (t, q) => v.int(t, q));
+    v.optional(plan.leap, v.at(p, 'leap'), (l, q) => {
+      const leap = v.object(l, q);
+      vec2(leap.heading, v.at(q, 'heading'));
+      v.int(leap.holdUntil, v.at(q, 'holdUntil'));
+    });
+  });
   v.optional(o.kickRead, at('kickRead'), (k, p) => {
     const read = v.object(k, p);
     tick(read.kicker, v.at(p, 'kicker'));
     v.bool(read.defend, v.at(p, 'defend'));
+  });
+  v.optional(o.kickBrace, at('kickBrace'), (k, p) => {
+    const roll = v.object(k, p);
+    tick(roll.kicker, v.at(p, 'kicker'));
+    v.bool(roll.brace, v.at(p, 'brace'));
+  });
+  v.optional(o.stomp, at('stomp'), (s, p) => {
+    const roll = v.object(s, p);
+    tick(roll.fighter, v.at(p, 'fighter'));
+    tick(roll.until, v.at(p, 'until'));
+    v.bool(roll.go, v.at(p, 'go'));
+  });
+  v.optional(o.wheelPlan, at('wheelPlan'), (w, p) => {
+    const wheel = v.object(w, p);
+    v.check(wheel.side === 1 || wheel.side === -1, v.at(p, 'side'), 'a side, 1 or -1', wheel.side);
+    v.number(wheel.face, v.at(p, 'face'));
+    direction(wheel.direction, v.at(p, 'direction'));
+    tick(wheel.until, v.at(p, 'until'));
+    v.optional(wheel.releaseAt, v.at(p, 'releaseAt'), tick);
+    v.optional(wheel.solo, v.at(p, 'solo'), v.bool);
   });
   plan('feintPlan', (f, at) => {
     direction(f.from, at('from'));
@@ -1366,6 +1691,7 @@ export function aiMemory(x: unknown, path: string): void {
   plan('attackPlan', (a, at) => {
     direction(a.direction, at('direction'));
     v.int(a.holdUntil, at('holdUntil'));
+    v.optional(a.releaseAt, at('releaseAt'), tick);
     v.bool(a.reFeintRolled, at('reFeintRolled'));
     v.bool(a.chainRolled, at('chainRolled'));
     v.nullable(a.chain, at('chain'), direction);
@@ -1375,6 +1701,8 @@ export function aiMemory(x: unknown, path: string): void {
     v.bool(a.team, at('team'));
     v.optional(a.double, at('double'), v.bool);
     v.optional(a.lowering, at('lowering'), v.bool);
+    v.optional(a.wave, at('wave'), (x, p) => v.oneOf(['high', 'low'], x, p));
+    v.optional(a.sweep, at('sweep'), v.bool);
     if (a.spin === undefined) v.absent(a.spinUntil, at('spinUntil'));
     else {
       v.int(a.spin, at('spin'), 1);
@@ -1386,6 +1714,7 @@ export function aiMemory(x: unknown, path: string): void {
     tick(t.startTick, at('startTick'));
     v.bool(t.react, at('react'));
     v.optional(t.side, at('side'), (x, p) => v.check(x === 1 || x === -1, p, 'a side, 1 or -1', x));
+    v.optional(t.wheel, at('wheel'), (x, p) => v.check(x === 1 || x === -1, p, 'a side, 1 or -1', x));
   });
   v.number(o.aimError, at('aimError'));
   plan('jumpRun', (r, at) => {
@@ -1423,6 +1752,7 @@ export function aiMemory(x: unknown, path: string): void {
   v.bool(st.still, at('strafe.still'));
   v.int(st.pause, at('strafe.pause'));
   v.bool(st.hop, at('strafe.hop'));
+  v.nullable(st.view, at('strafe.view'), v.bool);
   plan('opening', (op, at) => {
     tick(op.fighter, at('fighter'));
     v.int(op.seen, at('seen'));

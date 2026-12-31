@@ -8,9 +8,10 @@
  *  - Chamber: a double clash and a blade sliding along a blade;
  *  - Feint, Kick, Jump: a flick, a snap and a push of air;
  *  - Knockdown, BodyFall, Land: bodies and feet on the Arena's floor (wood, stone, metal, snow);
- *  - Death: a deep, final boom and a body falling; a hiss in Lava; a splash in Water;
+ *  - Death: a deep, final boom and a body falling; a hiss in Lava, or a pit's spikes; a splash in Water;
  *  - Throw, Clink, Ricochet, Clatter, Thunk: a spinning dagger, a dagger turned aside and whirring away, landing on the floor, a dagger stuck;
  *  - Whirr, FumaStrike: a Fuma's spin in flight and spinning up in the hand; its clang and sparks off a Wall or the floor, heavier where it lodges;
+ *  - Disarm: a Weapon struck from the hand, a long bright clang and steel whirring off; its landing is a Clatter, fuller than a dagger's;
  *  - Sheathe, Draw: steel sliding into its slot and seating, and sliding out brighter with a ring;
  *  - WallStrike: a blade knocking on a Wall and ringing;
  *  - DuelStart, DuelEnd, MatchEnd: blades drawn and war drums, a gong, a fanfare;
@@ -26,10 +27,12 @@
  */
 import type { Direction } from '../sim';
 import type {
+  EffectSound,
   BlockCue,
   BodyFallCue,
   FootstepCue,
   ClatterCue,
+  BindCue, DisarmCue,
   DeathCue,
   DrawCue,
   DuelStartCue,
@@ -43,7 +46,9 @@ import type {
   FumaStrikeCue,
   WallStrikeCue,
   WhirlCue,
+  WaveCue,
   WhirlwindTurnCue,
+  FlungLook,
 } from './cues';
 import type { AudioTuning } from '../tuning';
 import type { Vec3 } from '../sim';
@@ -53,7 +58,7 @@ import { TokenBucket } from './stepGate';
 import { INAUDIBLE, placement, UNPLACED, type Ears, type Placement } from './spatial';
 import { effectsVolume } from './volume';
 import { STOCK_CLIPS, stockFile, stockFor, type StockClip, type StockPlay } from './stock';
-import { allVoiceClips, speechFor } from './voices';
+import { silencedBy, allVoiceClips, speechFor } from './voices';
 import { DUCKS_STEPS, footstepHearing, stepSound } from './footsteps';
 import { allFootingClips } from '../tuning';
 import { allUiFiles, UI_CLIPS, uiClips, uiFile, type UiClip, type UiCue } from './ui';
@@ -150,6 +155,9 @@ interface RingSpec {
   readonly attack?: number;
 }
 
+/** Seconds a Whirlwind's charge takes to fade when it is cut off. */
+const CHARGE_FADE = 0.08;
+
 export class WebAudioPlayer implements SoundPlayer {
   private ctx: AudioContext | null = null;
   private dry: GainNode | null = null;
@@ -182,6 +190,8 @@ export class WebAudioPlayer implements SoundPlayer {
   /** What each speaker is saying (its level, to fade it out, and when it ends), and when each last cried out in pain. */
   private readonly speaking = new Map<string, { level: GainNode; src: AudioBufferSourceNode; until: number }>();
   private readonly lastPain = new Map<string, number>();
+  /** Each Fighter's Whirlwind charge still sounding, to cut it off (`stopCharge`). */
+  private readonly charges = new Map<number, { level: GainNode; src: AudioBufferSourceNode }>();
   /** The clip each voice line's clip list played last (so it is not played twice running), by the list. */
   private readonly lastLine = new Map<readonly string[], string>();
 
@@ -209,6 +219,16 @@ export class WebAudioPlayer implements SoundPlayer {
     this.roomBoost = 1 + (slow - 1) * 0.6;
   }
 
+  stopCharge(fighter: number): void {
+    const charge = this.charges.get(fighter);
+    if (!charge || !this.ctx) return;
+    this.charges.delete(fighter);
+    // A quick fade, not a click.
+    const now = this.ctx.currentTime;
+    charge.level.gain.setTargetAtTime(0, now, CHARGE_FADE / 3);
+    charge.src.stop(now + CHARGE_FADE * 2);
+  }
+
   setEars(ears: Ears | null): void {
     this.ears = ears;
   }
@@ -230,6 +250,9 @@ export class WebAudioPlayer implements SoundPlayer {
   play(cue: SoundCue): void {
     const ctx = this.context();
     if (!ctx || ctx.state !== 'running') return;
+    // The dead fall silent, even when their death cry is not played (too far off, or one of too many in the Crowd).
+    const dead = silencedBy(cue);
+    if (dead !== null) this.hush(dead);
     let place = UNPLACED;
     if (this.hearing && cue.sound === 'Footstep') {
       // Its budget (the Crowd's footfalls a second) was spent in front of this player, by the `StepGate`.
@@ -275,8 +298,31 @@ export class WebAudioPlayer implements SoundPlayer {
         return this.block(cue);
       case 'Whirl':
         return this.whirl(cue);
+      case 'WhirlwindCharge':
+        // Recorded only: silent until its clip has loaded.
+        return;
       case 'WhirlwindArmed':
         return this.armed();
+      case 'RageReady':
+        return this.rageReady(cue.charges);
+      case 'Effect':
+        return cue.on ? this.effectStart(cue.of) : this.effectEnd();
+      case 'Cast':
+        return cue.of === 'shock' ? this.groan() : cue.of === 'hook' ? this.hookTell() : cue.of === 'dash' ? this.dashTell() : cue.of === 'dashed' ? this.dashOff() : this.fanOut();
+      case 'Quake':
+        return cue.small ? this.slam() : this.quake();
+      case 'Grab':
+        return this.grab(cue.by);
+      case 'Heave':
+        return this.heave();
+      case 'Wave':
+        return this.wave(cue.of, cue.small);
+      case 'Absorb':
+        return this.absorb();
+      case 'Drain':
+        return this.drain();
+      case 'RageDenied':
+        return this.denied();
       case 'WhirlwindTurn':
         return this.whirlwindTurn(cue);
       case 'Hit':
@@ -306,19 +352,29 @@ export class WebAudioPlayer implements SoundPlayer {
         if (spoke && (cue.cause === 'Hit' || cue.cause === 'Fall')) return;
         return this.death(cue);
       case 'Throw':
-        return this.throwDagger(cue.look);
+        return cue.shots ? this.throwFan(cue.shots) : this.throwDagger(cue.look);
+      case 'Firework':
+        return cue.of === 'burst' ? this.shellBurst() : this.fizz(cue.of === 'fly');
+      case 'Countdown':
+        return this.countdown(cue.gone);
       case 'Whirr':
         return this.whirr(cue.spinUp);
       case 'Sheathe':
         return this.sheathe(cue);
       case 'Draw':
         return this.draw(cue);
+      case 'Drag':
+        return this.drag();
       case 'Clink':
         return this.clink(cue.look);
       case 'Ricochet':
         return this.ricochet();
       case 'Clatter':
-        return this.clatter(cue);
+        return cue.weight === undefined ? this.clatter(cue) : this.weaponClatter(cue, cue.weight);
+      case 'Disarm':
+        return this.disarm(cue);
+      case 'Bind':
+        return this.bind(cue);
       case 'Thunk':
         return this.thunk(cue);
       case 'FumaStrike':
@@ -333,10 +389,14 @@ export class WebAudioPlayer implements SoundPlayer {
         return this.fanfare(ENDING_DELAY);
       case 'Takeover':
         return this.takeover(cue.seconds);
+      case 'Door':
+        return this.door(cue.opens);
       case 'Forge':
         return this.forge(cue.failed);
       case 'ForgeStrike':
         return this.forgeStrike(cue.power);
+      case 'ForgeRestart':
+        return this.forgeRestart(cue.lost);
       case 'Heal':
         return this.heal();
       case 'Revive':
@@ -346,6 +406,9 @@ export class WebAudioPlayer implements SoundPlayer {
       case 'CrowdFall':
       case 'WhirlwindCry':
       case 'Spotted':
+      case 'FumaCry':
+      case 'PickUp':
+      case 'PrisonerFreed':
       case 'Splatter':
         // A cry, or blood landing, is a recording or nothing: a synthesised one would not pass.
         return;
@@ -373,10 +436,7 @@ export class WebAudioPlayer implements SoundPlayer {
     const buffer = this.clips.get(voiceFile(name));
     if (!buffer) return false;
     this.lastLine.set(speech.clips, name);
-    if (busy) {
-      saying.level.gain.setTargetAtTime(0, now, VOICE_CUT / 3);
-      saying.src.stop(now + VOICE_CUT);
-    }
+    this.hush(speech.speaker);
     const rate = speech.rate * vary(speech.jitter) * this.deepen;
     const seconds = buffer.duration / rate;
     const out = this.bus(speech.wet, speech.level, 0, seconds);
@@ -391,6 +451,17 @@ export class WebAudioPlayer implements SoundPlayer {
     if (this.speaking.size > 256) for (const [who, s] of this.speaking) if (s.until <= now) this.speaking.delete(who);
     if (this.lastPain.size > 256) for (const [who, t] of this.lastPain) if (now - t >= voices.painGap) this.lastPain.delete(who);
     return true;
+  }
+
+  /** Cuts off what `speaker` is saying, if anything, with a short fade. */
+  private hush(speaker: string): void {
+    const saying = this.speaking.get(speaker);
+    if (!saying) return;
+    this.speaking.delete(speaker);
+    const now = this.ctx!.currentTime;
+    if (saying.until <= now) return;
+    saying.level.gain.setTargetAtTime(0, now, VOICE_CUT / 3);
+    saying.src.stop(now + VOICE_CUT);
   }
 
   // --- The Crowd -------------------------------------------------------------------------------
@@ -509,6 +580,14 @@ export class WebAudioPlayer implements SoundPlayer {
     src.playbackRate.value = rate;
     src.connect(out);
     src.start(ctx.currentTime + s.at * this.stretch);
+    if (cue.sound === 'WhirlwindCharge') {
+      this.stopCharge(cue.fighter);
+      const charge = { level: out, src };
+      this.charges.set(cue.fighter, charge);
+      src.onended = () => {
+        if (this.charges.get(cue.fighter) === charge) this.charges.delete(cue.fighter);
+      };
+    }
     return true;
   }
 
@@ -692,11 +771,13 @@ export class WebAudioPlayer implements SoundPlayer {
         break;
       }
       case 'Ball':
-        // A flail's spiked ball: a deep, heavy thud through the body (the spikes' crunch is layered on by `spikes`).
+      case 'Hammer':
+        // A hammer's head, or a flail's spiked ball: a deep, heavy thud through the body (the spikes' crunch is layered on by `spikes`).
         this.hiss(out, { filter: 'lowpass', freq: 700 * p, to: 220, q: 1, dur: 0.12, peak: 0.9, attack: 0.002 });
         this.tone(out, { type: 'triangle', freq: 150 * p, to: 60, dur: 0.16, peak: 0.7 * s });
         this.tone(out, { freq: 78 * p, to: 30, dur: 0.38, peak: 1, attack: 0.003 });
         break;
+      case 'Wood':
       case 'Shaft':
         // A blunt, wooden whack.
         this.hiss(out, { filter: 'bandpass', freq: 900 * p, q: 3, dur: 0.06, peak: 0.8, attack: 0.001 });
@@ -734,6 +815,208 @@ export class WebAudioPlayer implements SoundPlayer {
   }
 
   /** A Whirlwind's hold armed: a blade drawn back and a bright steel shimmer rising about a fifth. */
+  /** Rage for a Special: a flame catching (a rising roar) under a two-note ring, a fourth higher for each charge past the first. */
+  private rageReady(charges: number): void {
+    const out = this.bus(0.25, 0.7);
+    const p = (4 / 3) ** (charges - 1);
+    this.hiss(out, { filter: 'bandpass', freq: 260, to: 1500, q: 1.2, dur: 0.4, peak: 0.45, attack: 0.18, flutter: 28 });
+    this.tone(out, { type: 'triangle', freq: 330 * p, dur: 0.18, peak: 0.22, attack: 0.005 });
+    this.tone(out, { type: 'triangle', freq: 495 * p, at: 0.1, dur: 0.4, peak: 0.26, attack: 0.005 });
+    this.ring(out, { base: 990 * p, partials: STEEL.slice(0, 2), at: 0.1, peak: 0.05, decay: 0.5 });
+  }
+
+  /** An effect begins, each in a voice of its own: a shell of gold ringing shut, a Weapon catching fire, a heart taking hold, a rising gust. */
+  private effectStart(of: EffectSound): void {
+    const out = this.bus(0.4, 1);
+    if (of === 'ward') {
+      this.tone(out, { type: 'sine', freq: 196, dur: 0.9, peak: 0.45, attack: 0.02 });
+      for (const [k, freq] of [523, 784, 1046].entries()) this.tone(out, { type: 'triangle', freq, at: 0.05 * k, dur: 0.9, peak: 0.16, attack: 0.01 });
+      this.ring(out, { base: 1046, partials: STEEL.slice(0, 4), at: 0.1, peak: 0.12, decay: 1.4 });
+    } else if (of === 'fire') {
+      this.hiss(out, { filter: 'lowpass', freq: 220, to: 1600, q: 0.8, dur: 0.5, peak: 1, attack: 0.09 });
+      this.hiss(out, { filter: 'bandpass', freq: 700, to: 2600, q: 1.2, dur: 0.9, peak: 0.4, attack: 0.15, flutter: 24 });
+      this.tone(out, { type: 'sine', freq: 90, to: 45, dur: 0.5, peak: 0.7, attack: 0.03 });
+    } else if (of === 'drain') {
+      for (const at of [0, 0.17]) this.tone(out, { type: 'sine', freq: 78, to: 42, at, dur: 0.2, peak: at ? 0.65 : 0.9, attack: 0.006 });
+      this.tone(out, { type: 'sawtooth', freq: 110, to: 147, glide: 0.5, at: 0.1, dur: 0.7, peak: 0.08, attack: 0.2 });
+      this.hiss(out, { filter: 'bandpass', freq: 1400, to: 320, q: 3, dur: 0.55, peak: 0.3, attack: 0.3 });
+    } else {
+      this.hiss(out, { filter: 'bandpass', freq: 500, to: 3800, q: 2, dur: 0.5, peak: 0.6, attack: 0.3 });
+      for (const [k, freq] of [880, 1175, 1568].entries()) this.tone(out, { type: 'triangle', freq, at: 0.08 * k, dur: 0.16, peak: 0.14, attack: 0.004 });
+    }
+  }
+
+  /** An effect is over: a falling sigh and two notes down. */
+  private effectEnd(): void {
+    const out = this.bus(0.25, 0.7);
+    this.hiss(out, { filter: 'bandpass', freq: 1800, to: 260, q: 1.5, dur: 0.5, peak: 0.35, attack: 0.03 });
+    this.tone(out, { type: 'triangle', freq: 587, to: 494, dur: 0.18, peak: 0.16, attack: 0.005 });
+    this.tone(out, { type: 'triangle', freq: 392, to: 294, at: 0.13, dur: 0.36, peak: 0.16, attack: 0.005 });
+  }
+
+  /** A wave: lit, humming, let go, singing past, cutting, breaking (`WaveCue`). A glassy fifth runs through all of them. */
+  private wave(of: WaveCue['of'], small = false): void {
+    if (of === 'hum') {
+      // Overlapping the next, with a slow beat between two near notes.
+      const out = this.bus(0.15, 0.32);
+      for (const [freq, peak] of [[185, 0.4], [187.5, 0.4], [277, 0.16], [555, 0.05]] as const) this.tone(out, { type: 'sine', freq, dur: 0.62, peak, attack: 0.24 });
+      return;
+    }
+    if (of === 'fly') {
+      const out = this.bus(0.2, 0.5);
+      this.hiss(out, { filter: 'bandpass', freq: 1500 * vary(0.05), to: 1100, q: 3, dur: 0.24, peak: 0.5, attack: 0.08 });
+      this.tone(out, { type: 'triangle', freq: 740 * vary(0.02), to: 690, dur: 0.24, peak: 0.12, attack: 0.08 });
+      return;
+    }
+    if (of === 'lit') {
+      const out = this.bus(0.4, 1);
+      this.hiss(out, { filter: 'bandpass', freq: 700, to: 5200, q: 3, dur: 0.45, peak: 0.5, attack: 0.32 });
+      for (const [k, freq] of [370, 555, 740, 1110].entries()) this.tone(out, { type: 'triangle', freq, at: 0.07 * k, dur: 0.75 - 0.1 * k, peak: 0.2, attack: 0.012 });
+      this.ring(out, { base: 1480, partials: STEEL.slice(0, 3), at: 0.3, peak: 0.1, decay: 0.9 });
+      return;
+    }
+    if (of === 'sent') {
+      // A deep push, then a whoosh that opens and falls away with it, over a chord thrown forward.
+      const out = this.bus(0.45, 1.6);
+      const p = vary(0.03);
+      this.tone(out, { type: 'sine', freq: 170 * p, to: 42, dur: 0.42, peak: 0.95, attack: 0.004 });
+      this.hiss(out, { filter: 'bandpass', freq: 420, to: 3600, q: 0.9, dur: 0.2, peak: 1, attack: 0.1 });
+      this.hiss(out, { filter: 'bandpass', freq: 3400, to: 380, q: 1.1, at: 0.14, dur: 0.75, peak: 0.75, attack: 0.04 });
+      for (const [freq, to] of [[555, 370], [832, 555], [1110, 740]] as const) this.tone(out, { type: 'sawtooth', freq: freq * p, to: to * p, dur: 0.7, peak: 0.07, attack: 0.015 });
+      this.ring(out, { base: 1110 * p, partials: STEEL.slice(0, 4), at: 0.03, peak: 0.13, decay: 0.9 });
+      return;
+    }
+    if (of === 'cut') {
+      const out = this.bus(0.3, 1);
+      const p = vary(0.05);
+      this.hiss(out, { filter: 'highpass', freq: 3800, to: 1500, q: 0.8, dur: 0.12, peak: 0.7, attack: 0.001 });
+      this.ring(out, { base: 1480 * p, partials: STEEL.slice(0, 3), peak: 0.16, decay: 0.5 });
+      return;
+    }
+    // Broken: glass and light bursting.
+    const out = this.bus(0.4, small ? 0.6 : 1.1);
+    this.tone(out, { type: 'sine', freq: 240, to: 60, dur: 0.22, peak: 0.6, attack: 0.002 });
+    this.hiss(out, { filter: 'highpass', freq: 2200, to: 5000, q: 0.7, dur: 0.3, peak: 0.6, attack: 0.001, flutter: 34 });
+    for (let k = 0; k < (small ? 3 : 7); k++) this.ring(out, { base: (1400 + 2600 * Math.random()) * vary(0.05), partials: STEEL.slice(0, 2), at: 0.035 * k * (0.6 + 0.8 * Math.random()), peak: 0.09, decay: 0.3 });
+  }
+
+  /** A blow on an invulnerable Fighter: a big golden bell, with the thud of what struck it far below. */
+  private absorb(): void {
+    const out = this.bus(0.4, 1);
+    const p = vary(0.05);
+    this.tone(out, { type: 'sine', freq: 130 * p, to: 80, dur: 0.14, peak: 0.6, attack: 0.002 });
+    this.ring(out, { base: 740 * p, partials: STEEL, peak: 0.2, decay: 1.1 });
+    this.tone(out, { type: 'triangle', freq: 1480 * p, dur: 0.6, peak: 0.12, attack: 0.002 });
+  }
+
+  /** The ground groaning as a shock is wound up: a rumble that rises, with grit rattling over it. */
+  private groan(): void {
+    const out = this.bus(0.3, 0.9);
+    this.tone(out, { type: 'sine', freq: 34, to: 62, glide: 0.6, dur: 0.66, peak: 0.7, attack: 0.4 });
+    this.hiss(out, { filter: 'lowpass', freq: 120, to: 420, q: 1.2, dur: 0.66, peak: 0.6, attack: 0.45, flutter: 17 });
+    this.hiss(out, { filter: 'bandpass', freq: 2600, to: 4200, q: 1.5, at: 0.15, dur: 0.5, peak: 0.1, attack: 0.3, flutter: 31 });
+  }
+
+  /** The ground shaken: a boom far below everything else, the crack of the blow, and stone breaking and rolling away. */
+  private quake(): void {
+    const out = this.bus(0.6, 1.9);
+    const p = vary(0.05);
+    this.tone(out, { type: 'sine', freq: 92 * p, to: 24, dur: 1.3, peak: 1, attack: 0.003 });
+    this.tone(out, { type: 'triangle', freq: 150 * p, to: 38, dur: 0.35, peak: 0.7, attack: 0.002 });
+    this.hiss(out, { filter: 'lowpass', freq: 2400, to: 180, q: 0.8, dur: 0.28, peak: 0.95, attack: 0.001 });
+    this.hiss(out, { filter: 'lowpass', freq: 520, to: 90, q: 1, at: 0.05, dur: 1.4, peak: 0.6, attack: 0.05, flutter: 13 });
+    for (let k = 0; k < 7; k++) this.hiss(out, { filter: 'bandpass', freq: 500 + 1300 * Math.random(), q: 3, at: 0.16 + 0.11 * k + 0.06 * Math.random(), dur: 0.05, peak: 0.34 * (1 - k / 9), attack: 0.002 });
+  }
+
+  /** A thrown body coming down on its back: a deep thud, the breath knocked out of it, and a few stones. */
+  private slam(): void {
+    const out = this.bus(0.35, 1.5);
+    const p = vary(0.06);
+    this.tone(out, { type: 'sine', freq: 105 * p, to: 30, dur: 0.6, peak: 1, attack: 0.003 });
+    this.hiss(out, { filter: 'lowpass', freq: 1500, to: 160, q: 0.8, dur: 0.22, peak: 0.9, attack: 0.001 });
+    this.hiss(out, { filter: 'lowpass', freq: 420, to: 110, q: 1, at: 0.04, dur: 0.6, peak: 0.4, attack: 0.04, flutter: 15 });
+    for (let k = 0; k < 3; k++) this.hiss(out, { filter: 'bandpass', freq: 700 + 1200 * Math.random(), q: 3, at: 0.14 + 0.1 * k + 0.05 * Math.random(), dur: 0.05, peak: 0.24 * (1 - k / 5), attack: 0.002 });
+  }
+
+  /** A body caught: cloth and leather clapped together and dragged tight; with a Weapon, over the steel of its hook biting in. */
+  private grab(by: 'hands' | 'weapon'): void {
+    const out = this.bus(0.12, 1.3);
+    const p = vary(0.06);
+    this.tone(out, { freq: 170 * p, to: 70, dur: 0.16, peak: 0.8, attack: 0.002 });
+    this.hiss(out, { filter: 'bandpass', freq: 900 * p, to: 500, q: 0.9, dur: 0.09, peak: 0.9, attack: 0.001 });
+    this.hiss(out, { filter: 'bandpass', freq: 1500 * p, to: 700, q: 1.6, at: 0.07, dur: 0.24, peak: 0.35, attack: 0.05, flutter: 27 });
+    if (by === 'weapon') this.ring(out, { base: 1150 * p, partials: STEEL.slice(0, 3), peak: 0.2, decay: 0.35 });
+  }
+
+  /** A body heaved away: a long strain of cloth and air, rising to the moment it goes. */
+  private heave(): void {
+    const out = this.bus(0.12, 1.2);
+    this.hiss(out, { filter: 'bandpass', freq: 190 * vary(0.06), to: 900, q: 1.1, dur: 0.42, peak: 0.85, attack: 0.28 });
+    this.tone(out, { freq: 62, to: 110, glide: 0.3, dur: 0.38, peak: 0.45, attack: 0.2 });
+  }
+
+  /** A hook about to reach: a scrape of steel drawn back, rising for the 0.2 s of its tell to two hard, high notes a fourth apart, like no swing's sound. */
+  private hookTell(): void {
+    const out = this.bus(0.25, 1.3);
+    this.hiss(out, { filter: 'bandpass', freq: 900, to: 4800, q: 4, dur: 0.24, peak: 0.6, attack: 0.16, flutter: 38 });
+    this.tone(out, { type: 'sawtooth', freq: 220, to: 660, glide: 0.2, dur: 0.24, peak: 0.16, attack: 0.1 });
+    for (const [at, base] of [[0.17, 1320], [0.24, 1760]] as const) {
+      this.tone(out, { type: 'triangle', freq: base, at, dur: 0.3, peak: 0.35, attack: 0.003 });
+      this.ring(out, { base, partials: STEEL.slice(0, 3), at, peak: 0.2, decay: 0.45 });
+    }
+  }
+
+  /** Cards fanned out in the hand: a riffle of stiff paper, quick and rising. */
+  private fanOut(): void {
+    const out = this.bus(0.12, 1);
+    for (let k = 0; k < 9; k++) {
+      this.hiss(out, { filter: 'bandpass', freq: (1900 + 230 * k) * vary(0.06), q: 1.6, at: 0.022 * k, dur: 0.018, peak: 0.55, attack: 0.001 });
+      this.tone(out, { type: 'triangle', freq: 420 + 45 * k, to: 260, at: 0.022 * k, dur: 0.02, peak: 0.12, attack: 0.001 });
+    }
+  }
+
+  /** A blade drawn back for a dash: thin steel singing up to a held note, over a breath drawn in. */
+  private dashTell(): void {
+    const out = this.bus(0.25, 0.9);
+    this.hiss(out, { filter: 'bandpass', freq: 500, to: 2600, q: 2.5, dur: 0.52, peak: 0.4, attack: 0.44 });
+    this.tone(out, { type: 'triangle', freq: 660, to: 1980, glide: 0.5, dur: 0.55, peak: 0.16, attack: 0.36 });
+    this.ring(out, { base: 1980, partials: STEEL.slice(0, 2), at: 0.4, peak: 0.12, decay: 0.3 });
+  }
+
+  /** ...and let go: a long tear of air, falling away as its wielder passes. */
+  private dashOff(): void {
+    const out = this.bus(0.25, 1.4);
+    const p = vary(0.05);
+    this.hiss(out, { filter: 'bandpass', freq: 5200 * p, to: 900 * p, q: 1.4, dur: 0.42, peak: 0.95, attack: 0.02 });
+    this.tone(out, { type: 'sine', freq: 190 * p, to: 58, dur: 0.3, peak: 0.6, attack: 0.004 });
+    this.ring(out, { base: 2300 * p, partials: STEEL.slice(0, 2), peak: 0.1, decay: 0.4 });
+  }
+
+  /** `n` cards leaving the hand at once: one hard slash of air, each card snapped off a hair after the last and fluttering away. */
+  private throwFan(n: number): void {
+    const out = this.bus(0.15, 1.5);
+    const p = vary(0.05);
+    this.hiss(out, { filter: 'bandpass', freq: 1400 * p, to: 6200 * p, q: 1.6, dur: 0.2, peak: 0.95, attack: 0.02 });
+    for (let k = 0; k < n; k++) {
+      this.hiss(out, { filter: 'bandpass', freq: (3200 + 700 * k) * p, to: 7400, q: 5, at: 0.02 + 0.018 * k, dur: 0.3, peak: 0.45, attack: 0.02, flutter: 26 + 3 * k });
+      this.hiss(out, { filter: 'bandpass', freq: (1800 + 250 * k) * p, q: 1.4, at: 0.018 * k, dur: 0.02, peak: 0.6, attack: 0.001 });
+    }
+  }
+
+  /** HP drawn from a victim: a wet pull inwards, and one heartbeat as it arrives. */
+  private drain(): void {
+    const out = this.bus(0.2, 0.9);
+    this.hiss(out, { filter: 'bandpass', freq: 300, to: 1300 * vary(0.08), q: 4, dur: 0.42, peak: 0.5, attack: 0.34 });
+    this.tone(out, { type: 'sine', freq: 82, to: 44, at: 0.42, dur: 0.18, peak: 0.6, attack: 0.005 });
+  }
+
+  /** Too little Rage: two dull, damped knocks, the second lower. */
+  private denied(): void {
+    const out = this.bus(0.05, 0.6);
+    this.tone(out, { type: 'triangle', freq: 170, to: 120, dur: 0.08, peak: 0.4, attack: 0.002 });
+    this.tone(out, { type: 'triangle', freq: 125, to: 85, at: 0.09, dur: 0.1, peak: 0.4, attack: 0.002 });
+  }
+
   private armed(): void {
     const out = this.bus(0.3, 0.85);
     const p = vary(0.04);
@@ -1045,6 +1328,18 @@ export class WebAudioPlayer implements SoundPlayer {
       }
       case 'Lava': {
         const out = this.bus(0.3, 1);
+        if (cue.pit === 'spikes') {
+          // The spikes: a wet, heavy thud, steel grating along steel, and a ring dying in the pit.
+          this.hiss(out, { filter: 'lowpass', freq: 1400, to: 180, q: 1, dur: 0.22, peak: 1, attack: 0.002 });
+          this.tone(out, { freq: 84, to: 34, dur: 0.5, peak: 0.9, attack: 0.004 });
+          this.hiss(out, { filter: 'bandpass', freq: 2400, to: 900, q: 3, at: 0.05, dur: 0.4, peak: 0.45, attack: 0.01, flutter: 31 });
+          this.tone(out, { freq: 610, to: 590, at: 0.02, dur: 0.9, peak: 0.12, attack: 0.002 });
+          break;
+        }
+        if (cue.pit === 'water') {
+          this.icySplash(out);
+          break;
+        }
         // A whoomp of flame and a long, crackling hiss.
         this.hiss(out, { filter: 'lowpass', freq: 200, to: 1800, q: 1, dur: 0.6, peak: 0.9, attack: 0.05 });
         this.hiss(out, { filter: 'highpass', freq: 3000, to: 5500, q: 0.7, at: 0.05, dur: 1.6, peak: 0.55, attack: 0.04, flutter: 23 });
@@ -1068,15 +1363,39 @@ export class WebAudioPlayer implements SoundPlayer {
     }
   }
 
+  /** Black water closing over a Fighter: the ice on it cracks, a deep splash with little spray, and a few slow bubbles under it. */
+  private icySplash(out: AudioNode): void {
+    for (const [at, freq] of [[0, 4200], [0.03, 3100], [0.11, 5200], [0.19, 2700]] as const) {
+      this.hiss(out, { filter: 'bandpass', freq: freq * vary(0.08), q: 4, at, dur: 0.05, peak: 0.7, attack: 0.001 });
+      this.tone(out, { freq: freq / 2, to: freq / 2.3, at, dur: 0.16, peak: 0.07, attack: 0.001 });
+    }
+    this.hiss(out, { filter: 'lowpass', freq: 1500, to: 220, q: 0.9, at: 0.02, dur: 0.9, peak: 1, attack: 0.008 });
+    this.tone(out, { freq: 78, to: 30, dur: 0.7, peak: 0.9, attack: 0.005 });
+    for (let i = 0; i < 6; i++) {
+      const f = 150 + Math.random() * 260;
+      this.tone(out, { freq: f, to: f * 1.9, at: 0.5 + Math.random() * 1.2, dur: 0.09, peak: 0.2, attack: 0.006 });
+    }
+  }
+
   // --- Daggers ------------------------------------------------------------------------------
 
   /** A Throwable leaves the hand: a dagger's whoosh fluttering with its spin; a Spear's lower, longer and heavier, with no spin; a Fuma's a broad whirl. */
-  private throwDagger(look?: 'spear' | 'fuma'): void {
-    if (look === 'spear') {
+  private throwDagger(look?: FlungLook): void {
+    if (look === 'spear' || look === 'hook') {
       const out = this.bus(0.1, 1.5);
       const p = vary(0.06);
       this.hiss(out, { filter: 'bandpass', freq: 500 * p, to: 1900 * p, q: 2.2, dur: 0.3, peak: 0.7, attack: 0.08 });
       this.hiss(out, { filter: 'lowpass', freq: 260, to: 520, q: 0.8, dur: 0.32, peak: 0.45, attack: 0.08 });
+      return;
+    }
+    if (look === 'rocket') {
+      // The cannon's thump, a rush of fire out of it, and the rocket's whistle climbing away.
+      const out = this.bus(0.3, 1.5);
+      const p = vary(0.05);
+      this.tone(out, { freq: 170 * p, to: 42, dur: 0.3, peak: 1, attack: 0.002 });
+      this.hiss(out, { filter: 'lowpass', freq: 1800, to: 260, q: 0.8, dur: 0.35, peak: 0.9, attack: 0.002 });
+      this.hiss(out, { filter: 'bandpass', freq: 1600 * p, to: 4200, q: 1.6, at: 0.03, dur: 0.6, peak: 0.45, attack: 0.05, flutter: 34 });
+      this.tone(out, { freq: 1300 * p, to: 3100 * p, at: 0.05, dur: 0.7, peak: 0.12, attack: 0.08 });
       return;
     }
     if (look === 'fuma') {
@@ -1104,6 +1423,43 @@ export class WebAudioPlayer implements SoundPlayer {
     this.hiss(out, { filter: 'lowpass', freq: 420 * pitch, q: 0.8, dur: 0.13, peak: 0.3, attack: 0.03, flutter });
   }
 
+  /** A short stretch of a fuse spitting sparks in the hand, or of a rocket's louder fizz as it flies (`flying`). */
+  private fizz(flying: boolean): void {
+    const out = this.bus(0.08, flying ? 0.7 : 0.4);
+    this.hiss(out, { filter: 'highpass', freq: (flying ? 2600 : 4200) * vary(0.1), q: 0.8, dur: 0.14, peak: 0.45, attack: 0.02, flutter: 45 * vary(0.3) });
+    if (flying) this.tone(out, { freq: 2700 * vary(0.04), to: 2500, dur: 0.13, peak: 0.08, attack: 0.03 });
+    else for (let i = 0; i < 2; i++) this.hiss(out, { filter: 'bandpass', freq: 5200 * vary(0.3), q: 3, at: Math.random() * 0.1, dur: 0.012, peak: 0.6, attack: 0.001 });
+  }
+
+  /** A beat of a stuck card's countdown, `gone` (0..1) of the way through: a hard little beep over a tick, higher and louder as it runs out. */
+  private countdown(gone: number): void {
+    const out = this.bus(0.12, 0.7 + 0.6 * gone);
+    const f = 980 * (1 + 0.6 * gone);
+    this.tone(out, { type: 'square', freq: f, dur: 0.07, peak: 0.28, attack: 0.002 });
+    this.tone(out, { freq: f * 2, dur: 0.09, peak: 0.35, attack: 0.002 });
+    this.hiss(out, { filter: 'bandpass', freq: 5200, q: 2, dur: 0.012, peak: 0.5, attack: 0.001 });
+  }
+
+  /** A firework shell goes off: a sharp crack over a deep boom that rolls away, then its small shells popping and a long shower of crackles dying out. */
+  private shellBurst(): void {
+    const out = this.bus(0.55, 1.7);
+    this.hiss(out, { filter: 'highpass', freq: 1800, q: 0.7, dur: 0.06, peak: 1, attack: 0.001 });
+    this.tone(out, { freq: 130 * vary(0.06), to: 28, dur: 0.75, peak: 1, attack: 0.002 });
+    this.hiss(out, { filter: 'lowpass', freq: 1500, to: 120, q: 0.7, dur: 0.95, peak: 1, attack: 0.002 });
+    // The small shells (`render/fireworks.ts` lights them as they are heard).
+    for (let i = 0; i < 9; i++) {
+      const at = 0.24 + 0.085 * i + Math.random() * 0.05;
+      this.hiss(out, { filter: 'bandpass', freq: 1500 * vary(0.4), q: 0.9, at, dur: 0.07, peak: 0.55, attack: 0.001 });
+      this.tone(out, { freq: 260 * vary(0.3), to: 80, at, dur: 0.08, peak: 0.3, attack: 0.001 });
+    }
+    // Crackles, thinning out.
+    for (let i = 0; i < 34; i++) {
+      const u = Math.random();
+      const at = 0.35 + 1.9 * u * Math.sqrt(u);
+      this.hiss(out, { filter: 'bandpass', freq: 5200 * vary(0.45), q: 2, at, dur: 0.014, peak: 0.5 * (1 - 0.6 * u), attack: 0.001 });
+    }
+  }
+
   /** A Fuma strikes a Wall or the floor (synthesised until the clang has loaded, and always in snow): a crack of steel and its ring; in snow a soft thump. */
   private fumaStrike(cue: FumaStrikeCue): void {
     const lodge = !!cue.lodge;
@@ -1127,9 +1483,23 @@ export class WebAudioPlayer implements SoundPlayer {
     this.hiss(out, { filter: 'bandpass', freq: 900, q: 4, at: 0.02, dur: 0.45, peak: 0.12, attack: 0.01, flutter: 22 });
   }
 
-  private clink(look?: 'spear' | 'fuma'): void {
+  /** A body scraping along the floor: a low, rough hiss. */
+  private drag(): void {
+    const out = this.bus(0.12, 0.6);
+    this.hiss(out, { filter: 'bandpass', freq: 420 * vary(0.15), q: 1.1, dur: 0.24, peak: 0.55, attack: 0.05, flutter: 30 * vary(0.2) });
+  }
+
+  private clink(look?: FlungLook): void {
+    if (look === 'card') {
+      // Stiff paper slapped aside, fluttering off.
+      const out = this.bus(0.2, 0.9);
+      this.hiss(out, { filter: 'bandpass', freq: 2100 * vary(0.08), q: 1.1, dur: 0.035, peak: 0.9, attack: 0.001 });
+      this.tone(out, { type: 'triangle', freq: 340 * vary(0.06), to: 160, dur: 0.05, peak: 0.35, attack: 0.001 });
+      this.hiss(out, { filter: 'bandpass', freq: 2600 * vary(0.08), to: 1500, q: 2.5, at: 0.04, dur: 0.35, peak: 0.3, attack: 0.02, flutter: 24 * vary(0.2) });
+      return;
+    }
     if (look) {
-      // A Spear or a Fuma on a shield: a heavy clank and the shield's boom.
+      // A Spear or a Fuma on a shield, or an iron hook: a heavy clank and the shield's boom.
       const out = this.bus(0.3, 0.9);
       this.hiss(out, { filter: 'highpass', freq: 3000, q: 0.7, dur: 0.04, peak: 0.8, attack: 0.001 });
       this.ring(out, { base: (look === 'spear' ? 900 : 1500) * vary(0.06), partials: STEEL.slice(0, 3), peak: 0.18, decay: 0.5 });
@@ -1166,7 +1536,52 @@ export class WebAudioPlayer implements SoundPlayer {
     }
   }
 
+  /** A Weapon coming down: a heavy first knock on the floor, its steel jangling, then a few quicker bounces and a rattle as it settles. */
+  private weaponClatter(cue: ClatterCue, weight: number): void {
+    const out = this.bus(0.3, 0.9);
+    if (cue.surface === 'snow') {
+      this.hiss(out, { filter: 'lowpass', freq: 800, q: 0.7, dur: 0.14, peak: 0.6, attack: 0.004 });
+      this.ring(out, { base: 1100 * vary(0.06), partials: STEEL.slice(0, 2), peak: 0.03, decay: 0.2 });
+      return;
+    }
+    this.knock(out, cue.surface, 0.45 + 0.35 * weight);
+    const base = 1250 * (1 - 0.35 * weight) * vary(0.05);
+    let at = 0;
+    for (const [k, level] of [1, 0.65, 0.42, 0.26, 0.15].entries()) {
+      this.hiss(out, { filter: 'bandpass', freq: 3400 * vary(0.15), q: 1.5, at, dur: 0.03, peak: 0.6 * level, attack: 0.001 });
+      this.ring(out, { base: base * (1 + 0.13 * k) * vary(0.05), partials: STEEL, at, peak: 0.13 * level, decay: k === 0 ? 0.7 : 0.35 });
+      at += [0.13, 0.09, 0.06, 0.045, 0][k]! * vary(0.15);
+    }
+  }
+
+  /** A Weapon struck from the hand: a hard crack, a long bright clang that rings on, and the steel whirring away as it turns. */
+  private disarm(cue: DisarmCue): void {
+    const out = this.bus(0.45, 1.05);
+    const base = 1180 * (1 - 0.3 * cue.weight) * vary(0.04);
+    this.hiss(out, { filter: 'highpass', freq: 3800, q: 0.7, dur: 0.04, peak: 0.9, attack: 0.001 });
+    this.tone(out, { freq: 210, to: 90, dur: 0.1, peak: 0.45, attack: 0.001 });
+    this.ring(out, { base, partials: STEEL, peak: 0.24, decay: 1.9 });
+    this.ring(out, { base: base * 1.5, partials: STEEL.slice(0, 3), at: 0.03, peak: 0.1, decay: 1.5 });
+    this.hiss(out, { filter: 'bandpass', freq: 2400 * vary(0.08), to: 1100, q: 5, at: 0.06, dur: 0.5, peak: 0.35, attack: 0.04, flutter: 9 });
+  }
+
+  /** Blades grinding in a Bind: a clash, then a rasp of steel climbing in pitch until the Weapon is torn away. */
+  private bind(cue: BindCue): void {
+    const out = this.bus(0.3, 0.9);
+    const base = 760 * (1 - 0.25 * cue.weight) * vary(0.04);
+    this.ring(out, { base, partials: STEEL.slice(0, 3), peak: 0.16, decay: 0.5 });
+    this.hiss(out, { filter: 'bandpass', freq: 1500 * vary(0.06), to: 4200, q: 6, dur: cue.seconds + 0.12, peak: 0.7, attack: 0.05, flutter: 34 });
+    this.hiss(out, { filter: 'bandpass', freq: 620, to: 1500, q: 4, dur: cue.seconds + 0.12, peak: 0.4, attack: 0.08, flutter: 21 });
+  }
+
   private thunk(cue: ThunkCue): void {
+    if (cue.look === 'card') {
+      // A card's edge in wood or stone, or its flat on the floor: a tick of stiff paper.
+      const out = this.bus(0.12, 0.6);
+      this.hiss(out, { filter: 'bandpass', freq: (cue.surface === 'snow' ? 900 : 2300) * vary(0.1), q: 1.3, dur: 0.03, peak: 0.6, attack: 0.001 });
+      this.tone(out, { type: 'triangle', freq: 380 * vary(0.08), to: 180, dur: 0.035, peak: 0.25, attack: 0.001 });
+      return;
+    }
     const heavy = cue.look === 'spear';
     const out = this.bus(0.15, heavy ? 0.85 : 0.6);
     // A Spear's head driven in: a deeper knock under the dagger's.
@@ -1179,6 +1594,18 @@ export class WebAudioPlayer implements SoundPlayer {
     this.hiss(out, { filter: 'bandpass', freq: 750, q: 3, dur: 0.06, peak: 0.6, attack: 0.001 });
     // The dagger quivering where it stuck.
     this.ring(out, { base: cue.surface === 'metal' ? 1400 : 520, partials: STEEL.slice(0, 2), peak: 0.06, decay: 0.3 });
+  }
+
+  /** A Door: the latch and a dry creak of its hinges as it opens, or a heavy wooden thud as it falls shut. */
+  private door(opens: boolean): void {
+    const out = this.bus(0.35, 0.8);
+    if (opens) {
+      this.hiss(out, { filter: 'bandpass', freq: 1900 * vary(0.1), q: 4, dur: 0.03, peak: 0.4, attack: 0.001 });
+      this.hiss(out, { filter: 'bandpass', freq: 520 * vary(0.12), to: 880, q: 9, at: 0.04, dur: 0.4, peak: 0.7, attack: 0.06, flutter: 38 });
+      return;
+    }
+    this.tone(out, { freq: 120 * vary(0.06), to: 48, dur: 0.22, peak: 0.7, attack: 0.002 });
+    this.hiss(out, { filter: 'bandpass', freq: 620, q: 1.5, dur: 0.09, peak: 0.6, attack: 0.001 });
   }
 
   /** Two items combined: a hammer on an anvil, then a shimmer rising (made) or a crack and a falling thud (both lost). */
@@ -1224,6 +1651,17 @@ export class WebAudioPlayer implements SoundPlayer {
     }
     // A shimmer of light rising over the whole thing.
     this.hiss(out, { filter: 'bandpass', freq: 3000, to: 9000, q: 5, at: 0.3, dur: 1, peak: 0.16, attack: 0.5 });
+  }
+
+  /** The forge's round starting over: with strikes `lost`, the metal quenched (steam, and a note sinking); then two light taps on the anvil, rising. */
+  private forgeRestart(lost: boolean): void {
+    const out = this.bus(0.3, 0.7);
+    if (lost) {
+      this.hiss(out, { filter: 'bandpass', freq: 5200, to: 1100, q: 0.9, dur: 0.5, peak: 0.45, attack: 0.02, flutter: 25 });
+      this.tone(out, { freq: 330, to: 130, dur: 0.38, peak: 0.35, attack: 0.01 });
+    }
+    // Over before the first ring appears, so the taps set no beat to strike to.
+    for (const [i, base] of [1175, 1568].entries()) this.ring(out, { base, partials: STEEL.slice(0, 2), at: 0.5 + i * 0.17, peak: 0.09, decay: 0.3 });
   }
 
   /** A strike of the forge's build-up: the hammer's knock and the anvil ringing, louder, higher and longer with `power` (0 to 1). */

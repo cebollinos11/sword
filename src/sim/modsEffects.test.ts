@@ -132,7 +132,7 @@ describe('a blade Hit', () => {
   });
 
   it('a Rare Longsword\'s inventory Mods make its Hit 1.3225 times the unmodded Hit', () => {
-    const inventory = { ...startingInventory('Longsword'), weapons: [{ name: 'Longsword', rarity: 'Rare' as const }] };
+    const inventory = { ...startingInventory('Longsword'), weapons: [{ name: 'Longsword', grade: 2 }] };
     const m = inventoryMods(tuning, inventory);
     const plain = run({}, {}, 'Longsword', 'Overhead', 1.2);
     const rare = run(m, {}, 'Longsword', 'Overhead', 1.2);
@@ -196,7 +196,7 @@ describe('a blade Hit', () => {
     expect(wound.final.fighters[0]!.hp).toBe(50);
   });
 
-  it('a kill gives the killer one Throwing Dagger back, never above its full count', () => {
+  it('a kill gives the killer one Throwing Knife back, never above its full count', () => {
     const felled = (a: Partial<Record<RelicEffect, number>>, held: number, hp1: number): ScriptRun => {
       const s = armed(createInitialState(tuning, 1, duelPlacements(1.2), ['Arming Sword', 'Arming Sword']), 0, a);
       return runScript(tuning, { ...s, fighters: s.fighters.map((f, i) => (i === 0 ? { ...f, daggers: held } : { ...f, hp: hp1 })) }, [attack('Overhead'), []]);
@@ -226,7 +226,7 @@ describe('a blade Hit', () => {
     };
     const after = (s: SimState) => [s.fighters[0]!.daggers, s.fighters[0]!.throwKills];
 
-    it('reads 1 for the Throwing Daggers, 2 for the Spear, 6 for the Fuma from the shipped data', () => {
+    it('reads 1 for the Throwing Knives, 2 for the Spear, 6 for the Fuma from the shipped data', () => {
       expect([tuning.dagger.delveKills, tuning.throwables[SPEAR]!.delveKills, tuning.throwables[FUMA]!.delveKills]).toEqual([1, 2, 6]);
     });
 
@@ -252,7 +252,7 @@ describe('a blade Hit', () => {
   });
 });
 
-describe('a Throwing Dagger', () => {
+describe('a Throwing Knife', () => {
   const lineup = (teams = [0, 1]): SimState => {
     const placements: Placement[] = [{ position: { x: 0, z: 0 }, facing: 0 }, { position: { x: 0, z: 5 }, facing: Math.PI }];
     return createInitialState(tuning, 1, placements, [], teams, 'mods');

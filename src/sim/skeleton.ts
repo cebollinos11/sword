@@ -87,6 +87,19 @@ export interface Placement {
 
 const TOE_LENGTH = 0.14;
 
+/** The share of a swing's `hipTurn` the shoulders turn along with the pelvis, on top of the torso's own twist. */
+export const HIP_TURN_SHOULDERS = 0.4;
+
+/**
+ * How far (degrees) the pelvis turns, + toward the Fighter's left, and the shoulders on top of the torso's own twist, + toward its right: the
+ * stride's twist (and `HipTarget.twist`) turns them against each other, a swing's `hipTurn` together.
+ */
+function pelvisTurn(gait: GaitOffsets, targets: PoseTargets): { twist: number; shoulders: number } {
+  const stride = (gait.hipShift.twist ?? 0) + (targets.hip.twist ?? 0);
+  const hipTurn = targets.hipTurn ?? 0;
+  return { twist: stride - hipTurn, shoulders: stride / 2 + hipTurn * HIP_TURN_SHOULDERS };
+}
+
 /** Which way the sword arm's elbow bends with a two-handed Weapon (Fighter-local, before the spine turns it); the off arm's is its mirror. */
 export const TWO_HANDED_POLE: Vec3 = { x: 1, y: -0.5, z: 0.3 };
 
@@ -131,10 +144,32 @@ let midZ = 0;
 let endX = 0;
 let endY = 0;
 let endZ = 0;
-/** The last vector `spine`, `handTurned` or `spot` worked out. */
+/** The last vector `spine`, `handTurned`, `spot` or `kickToe` worked out. */
 let outX = 0;
 let outY = 0;
 let outZ = 0;
+
+/** The toes of a foot a Motion owns (a Kick's), into `outX/Y/Z`: along the shin from knee to ankle, or flexed up from it by `flex` degrees, toward the front of the shin. */
+function kickToe(kneeX: number, kneeY: number, kneeZ: number, ankleX: number, ankleY: number, ankleZ: number, flex: number | undefined): void {
+  let dx = ankleX - kneeX;
+  let dy = ankleY - kneeY;
+  let dz = ankleZ - kneeZ;
+  const shin = Math.sqrt(dx * dx + dy * dy + dz * dz);
+  const inv = shin > 1e-9 ? 1 / shin : 0;
+  dx *= inv;
+  dy *= inv;
+  dz = inv > 0 ? dz * inv : 1;
+  if (flex !== undefined) {
+    const c = Math.cos(flex * DEG);
+    const sn = Math.sin(flex * DEG);
+    const y = dy * c + dz * sn;
+    dz = dz * c - dy * sn;
+    dy = y;
+  }
+  outX = ankleX + dx * TOE_LENGTH;
+  outY = ankleY + dy * TOE_LENGTH;
+  outZ = ankleZ + dz * TOE_LENGTH;
+}
 
 /** `twoBoneIk` on plain numbers: the middle joint is left in `mid*`, the end joint in `end*`. */
 function ik(rx: number, ry: number, rz: number, tx: number, ty: number, tz: number, l1: number, l2: number, px: number, py: number, pz: number): void {
@@ -267,6 +302,60 @@ export function offHandPull(shoulder: Vec3, spot: Vec3, reach: number): Vec3 {
 /** Which way the sword arm's elbow bends with a one-handed Weapon (Fighter-local, before the spine turns it); the off arm's is its mirror. */
 const ONE_HANDED_POLE: Vec3 = { x: 0.6, y: -1, z: -0.4 };
 
+/**
+ * Which way an elbow bends while its arm trails down and behind the body (torso-local, like the poles above, the off arm's its mirror):
+ * out and back, so the elbow is the high point and the forearm folds down from it. The poles above, made for a hand in front, point
+ * under such an arm and would bend the elbow backward.
+ */
+export const TRAILING_POLE: Vec3 = { x: 0.6, y: 0, z: -1 };
+
+/** An arm starts to trail once its hand is this share of its shoulder-to-hand distance behind the torso, and wholly does by `TRAIL_FULL`. */
+const TRAIL_FROM = 0.3;
+const TRAIL_FULL = 0.5;
+/** ...provided the hand is below the shoulder: wholly by this share of the distance, not at all level with it or above. */
+const TRAIL_DOWN = 0.2;
+
+/** 0..1: how far an arm trails behind the body, its hand `up` and `ahead` (m, along the torso's own axes) of its shoulder and `reach` from it. */
+export function armTrail(up: number, ahead: number, reach: number): number {
+  if (reach < 1e-9) return 0;
+  const behind = Math.min(1, Math.max(0, (-ahead / reach - TRAIL_FROM) / (TRAIL_FULL - TRAIL_FROM)));
+  return behind * Math.min(1, Math.max(0, -up / reach / TRAIL_DOWN));
+}
+
+/**
+ * Which way a one-handed Weapon's elbow bends while its hand is raised over the shoulder (torso-local, the off arm's its mirror): forward and
+ * out, so the forearm cocks back over the shoulder. `ONE_HANDED_POLE`, made for a hand below the shoulder, would point the elbow out to the side and back.
+ */
+export const RAISED_POLE: Vec3 = { x: 0.5, y: -0.3, z: 1 };
+
+/** An arm starts to count as raised once its hand is this share of its shoulder-to-hand distance above the shoulder, and wholly does by `RAISE_FULL`. */
+const RAISE_FROM = 0.3;
+const RAISE_FULL = 0.8;
+
+/** 0..1: how far an arm is raised, its hand `up` (m, along the torso) of its shoulder and `reach` from it. Never of an arm that trails (`armTrail`). */
+export function armRaise(up: number, reach: number): number {
+  if (reach < 1e-9) return 0;
+  return Math.min(1, Math.max(0, (up / reach - RAISE_FROM) / (RAISE_FULL - RAISE_FROM)));
+}
+
+/**
+ * The Fighter-local pole of an arm reaching by (`dx`, `dy`, `dz`) from its shoulder, on a spine leaned and twisted as `spine` takes it:
+ * `pole` (`side` 1 for the sword arm, -1 its mirror), giving way to `TRAILING_POLE` as the arm trails and, for `ONE_HANDED_POLE`, to
+ * `RAISED_POLE` as it is raised. Left in `out*`.
+ */
+function armPole(pole: Vec3, side: number, dx: number, dy: number, dz: number, cl: number, sl: number, ct: number, st: number): void {
+  // The reach along the torso's own axes: `spine` undone.
+  const z1 = dx * st + dz * ct;
+  const up = dy * cl + z1 * sl;
+  const reach = Math.sqrt(dx * dx + dy * dy + dz * dz);
+  const trail = armTrail(up, z1 * cl - dy * sl, reach);
+  const raise = pole === ONE_HANDED_POLE ? armRaise(up, reach) : 0;
+  const to = trail > 0 ? TRAILING_POLE : RAISED_POLE;
+  const share = trail > 0 ? trail : raise;
+  if (share === 0) spine(side * pole.x, pole.y, pole.z, cl, sl, ct, st);
+  else spine(side * (pole.x + (to.x - pole.x) * share), pole.y + (to.y - pole.y) * share, pole.z + (to.z - pole.z) * share, cl, sl, ct, st);
+}
+
 /** `v` leaned (about x, cosine `cl` and sine `sl`) and then twisted (about y, `ct` and `st`), as the spine turns it: left in `out*`. */
 function spine(x: number, y: number, z: number, cl: number, sl: number, ct: number, st: number): void {
   const y1 = y * cl - z * sl;
@@ -341,19 +430,11 @@ export function solveSkeleton(targets: PoseTargets, s: SkeletonTuning, weapon: W
   const hip = targets.hip;
   // Elbows bend down and back, out of the way of a one-handed sword; both hands on a two-handed grip in front of the body
   // bend them down and out instead, so the forearms reach round the body to the grip rather than through it.
-  // A shield's off arm bends its elbow down and out too, so its forearm lies across the chest with the shield on it.
+  // A shield's off arm bends its elbow down and out too, so its forearm lies across the chest with the shield on it. An arm trailing behind the body bends out and back (`armPole`).
   const twoHanded = weapon.grip === 'twoHanded';
   const pole = twoHanded ? TWO_HANDED_POLE : ONE_HANDED_POLE;
-  spine(pole.x, pole.y, pole.z, cl, sl, ct, st);
-  const rightPoleX = outX;
-  const rightPoleY = outY;
-  const rightPoleZ = outZ;
   // The off arm's pole is the sword arm's (or, with a shield, the two-handed one) mirrored in x.
   const offPole = weapon.shield ? TWO_HANDED_POLE : pole;
-  spine(-offPole.x, offPole.y, offPole.z, cl, sl, ct, st);
-  const leftPoleX = outX;
-  const leftPoleY = outY;
-  const leftPoleZ = outZ;
   // Aiming up/down swings hands and Weapon about the chest (rotateX is positive downward).
   const aimDeg = -((gait.aim ?? 0) * 180) / Math.PI;
   const aiming = aimDeg !== 0;
@@ -426,6 +507,10 @@ export function solveSkeleton(targets: PoseTargets, s: SkeletonTuning, weapon: W
     rightTargetY = rightTargetY + (out ? 0 : toY * pull) * (1 - free);
     rightTargetZ = rightTargetZ + (out ? 0 : toZ * pull) * (1 - free);
   }
+  armPole(pole, 1, rightTargetX - rightShoulderX, rightTargetY - rightShoulderY, rightTargetZ - rightShoulderZ, cl, sl, ct, st);
+  const rightPoleX = outX;
+  const rightPoleY = outY;
+  const rightPoleZ = outZ;
   ik(rightShoulderX, rightShoulderY, rightShoulderZ, rightTargetX, rightTargetY, rightTargetZ, s.upperArm, s.forearm, rightPoleX, rightPoleY, rightPoleZ);
   let rightElbowX = midX;
   let rightElbowY = midY;
@@ -461,6 +546,10 @@ export function solveSkeleton(targets: PoseTargets, s: SkeletonTuning, weapon: W
       leftTargetZ = outZ + (leftTargetZ - outZ) * free;
     }
   }
+  armPole(offPole, -1, leftTargetX - leftShoulderX, leftTargetY - leftShoulderY, leftTargetZ - leftShoulderZ, cl, sl, ct, st);
+  const leftPoleX = outX;
+  const leftPoleY = outY;
+  const leftPoleZ = outZ;
   ik(leftShoulderX, leftShoulderY, leftShoulderZ, leftTargetX, leftTargetY, leftTargetZ, s.upperArm, s.forearm, leftPoleX, leftPoleY, leftPoleZ);
   let leftElbowX = midX;
   let leftElbowY = midY;
@@ -471,8 +560,8 @@ export function solveSkeleton(targets: PoseTargets, s: SkeletonTuning, weapon: W
   // ...and when the Gait shifts or turns the pelvis (or the Motion turns it: `HipTarget.twist`, on top of the stride's), the arms re-bend
   // from the moved shoulders to those same hands.
   const { sideways, drop } = gait.hipShift;
-  const twist = (gait.hipShift.twist ?? 0) + (targets.hip.twist ?? 0);
-  const shifted = sideways !== 0 || drop !== 0 || twist !== 0;
+  const { twist, shoulders } = pelvisTurn(gait, targets);
+  const shifted = sideways !== 0 || drop !== 0 || twist !== 0 || shoulders !== 0;
   let pelvisX = hip.x;
   let pelvisY = hip.y;
   let pelvisZ = hip.z;
@@ -480,9 +569,9 @@ export function solveSkeleton(targets: PoseTargets, s: SkeletonTuning, weapon: W
     pelvisX = hip.x + sideways;
     pelvisY = hip.y + -drop;
     pelvisZ = hip.z + 0;
-    // The spine turned a further half of the pelvis's twist.
-    const ct2 = Math.cos((targets.torso.twist + twist / 2) * DEG);
-    const st2 = Math.sin((targets.torso.twist + twist / 2) * DEG);
+    // The spine turned further with the pelvis.
+    const ct2 = Math.cos((targets.torso.twist + shoulders) * DEG);
+    const st2 = Math.sin((targets.torso.twist + shoulders) * DEG);
     spine(0, s.spine, 0, cl, sl, ct2, st2);
     chestX = pelvisX + outX;
     chestY = pelvisY + outY;
@@ -527,7 +616,7 @@ export function solveSkeleton(targets: PoseTargets, s: SkeletonTuning, weapon: W
   const leftHipZ = pelvisZ - halfHipZ;
   // A Motion that owns the right foot (a Kick) sets the ankle itself; otherwise it stands on the ground under the foot. The knees bend forward (and up, for a leg stretched out in front: `kneeLift`).
   const kick = targets.kickFoot;
-  if (kick) ik(rightHipX, rightHipY, rightHipZ, kick.x, kick.y, kick.z, s.thigh, s.shin, 0, 0, 1);
+  if (kick) legIk(rightHipX, rightHipY, rightHipZ, kick.x, kick.y, kick.z, s);
   else legIk(rightHipX, rightHipY, rightHipZ, targets.rightFoot.x, groundRight + s.ankleHeight + lift.right, targets.rightFoot.z, s);
   const rightKneeX = midX;
   const rightKneeY = midY;
@@ -562,23 +651,10 @@ export function solveSkeleton(targets: PoseTargets, s: SkeletonTuning, weapon: W
   let rightToeY = groundRight + lift.right;
   let rightToeZ = rightAnkleZ + TOE_LENGTH;
   if (kick) {
-    // A foot the Motion owns points along the shin instead.
-    const ax = rightAnkleX - rightKneeX;
-    const ay = rightAnkleY - rightKneeY;
-    const az = rightAnkleZ - rightKneeZ;
-    const shin = Math.sqrt(ax * ax + ay * ay + az * az);
-    let dx = 0;
-    let dy = 0;
-    let dz = 1;
-    if (shin > 1e-9) {
-      const inv = 1 / shin;
-      dx = ax * inv;
-      dy = ay * inv;
-      dz = az * inv;
-    }
-    rightToeX = rightAnkleX + dx * TOE_LENGTH;
-    rightToeY = rightAnkleY + dy * TOE_LENGTH;
-    rightToeZ = rightAnkleZ + dz * TOE_LENGTH;
+    kickToe(rightKneeX, rightKneeY, rightKneeZ, rightAnkleX, rightAnkleY, rightAnkleZ, kick.flex);
+    rightToeX = outX;
+    rightToeY = outY;
+    rightToeZ = outZ;
   } else if (pitchRight !== 0) {
     const c = Math.cos(-pitchRight * DEG);
     const sn = Math.sin(-pitchRight * DEG);
@@ -597,7 +673,9 @@ export function solveSkeleton(targets: PoseTargets, s: SkeletonTuning, weapon: W
   const c = Math.cos(at.facing);
   const sn = Math.sin(at.facing);
   const roll = body?.roll ?? 0;
-  placeLaid = tilt !== 0 || bodyDrop !== 0 || roll !== 0;
+  turnSideways(body?.side ?? 0);
+  const turned = tilt !== 0 || roll !== 0 || placeSided;
+  placeLaid = turned || bodyDrop !== 0;
   placeRolled = roll !== 0;
   placeRollCos = Math.cos(roll * DEG);
   placeRollSin = Math.sin(roll * DEG);
@@ -632,7 +710,7 @@ export function solveSkeleton(targets: PoseTargets, s: SkeletonTuning, weapon: W
     rightAnkle: place(rightAnkleX, rightAnkleY, rightAnkleZ),
     rightToe: place(rightToeX, rightToeY, rightToeZ),
   };
-  const blade = placeBlade(joints.rightHand, rightHandX, rightHandY, rightHandZ, bladeX, bladeY, bladeZ, edgeX, edgeY, edgeZ, weapon.length, tilt !== 0 || roll !== 0);
+  const blade = placeBlade(joints.rightHand, rightHandX, rightHandY, rightHandZ, bladeX, bladeY, bladeZ, edgeX, edgeY, edgeZ, weapon.length, turned);
   if (weapon.grip !== 'dual') return { joints, blade };
   // A dual Weapon's off sword: the off hand's rotation is written for the mirror image, so its axis and edge are the sword hand's
   // for that rotation, mirrored in x; then aimed like the sword's.
@@ -646,7 +724,7 @@ export function solveSkeleton(targets: PoseTargets, s: SkeletonTuning, weapon: W
   handTurned(0, -1, 0, Math.cos(off.z * DEG), Math.sin(off.z * DEG), Math.cos(off.x * DEG), Math.sin(off.x * DEG), Math.cos(off.y * DEG), Math.sin(off.y * DEG));
   if (aiming) aimed(-outX, outY, outZ, sf, cf, ca, sa);
   else outX = -outX;
-  const offBlade = placeBlade(joints.leftHand, leftHandX, leftHandY, leftHandZ, offBladeX, offBladeY, offBladeZ, outX, outY, outZ, weapon.length, tilt !== 0 || roll !== 0);
+  const offBlade = placeBlade(joints.leftHand, leftHandX, leftHandY, leftHandZ, offBladeX, offBladeY, offBladeZ, outX, outY, outZ, weapon.length, turned);
   return { joints, blade, offBlade };
 }
 
@@ -693,6 +771,9 @@ let placeTiltSin = 0;
 let placeRolled = false;
 let placeRollCos = 1;
 let placeRollSin = 0;
+let placeSided = false;
+let placeSideCos = 1;
+let placeSideSin = 0;
 let placeDrop = 0;
 let placeCos = 1;
 let placeSin = 0;
@@ -700,7 +781,14 @@ let placeX = 0;
 let placeY = 0;
 let placeZ = 0;
 
-/** A point of a body laid back: rolled about the spine (the vertical through the pivot), swung about the pivot by the tilt, then dropped. Left in `out*`. */
+/** Set how far (degrees) the body `place` lays is turned sideways about its pivot (`BodyTarget.side`). */
+function turnSideways(side: number): void {
+  placeSided = side !== 0;
+  placeSideCos = Math.cos(side * DEG);
+  placeSideSin = Math.sin(side * DEG);
+}
+
+/** A point of a body laid back: rolled about the spine (the vertical through the pivot), swung about the pivot by the tilt, then sideways by the side turn, then dropped. Left in `out*`. */
 function lay(x: number, y: number, z: number): void {
   let dx = x - placePivotX;
   let dz = z - placePivotZ;
@@ -710,12 +798,18 @@ function lay(x: number, y: number, z: number): void {
     dx = rx;
   }
   const dy = y - placePivotY;
+  let up = dy * placeTiltCos - dz * placeTiltSin;
+  if (placeSided) {
+    const sx = dx * placeSideCos + up * placeSideSin;
+    up = up * placeSideCos - dx * placeSideSin;
+    dx = sx;
+  }
   outX = placePivotX + dx;
-  outY = placePivotY + (dy * placeTiltCos - dz * placeTiltSin) - placeDrop;
+  outY = placePivotY + up - placeDrop;
   outZ = placePivotZ + (dy * placeTiltSin + dz * placeTiltCos);
 }
 
-/** A direction (the blade's axis, its edge) of a body laid back: rolled and tilted with it, neither moved nor dropped. Left in `out*`. */
+/** A direction (the blade's axis, its edge) of a body laid back: rolled, tilted and turned sideways with it, neither moved nor dropped. Left in `out*`. */
 function turn(x: number, y: number, z: number): void {
   let dx = x;
   let dz = z;
@@ -723,8 +817,14 @@ function turn(x: number, y: number, z: number): void {
     dx = x * placeRollCos + z * placeRollSin;
     dz = z * placeRollCos - x * placeRollSin;
   }
+  let up = y * placeTiltCos - dz * placeTiltSin;
+  if (placeSided) {
+    const sx = dx * placeSideCos + up * placeSideSin;
+    up = up * placeSideCos - dx * placeSideSin;
+    dx = sx;
+  }
   outX = dx;
-  outY = y * placeTiltCos - dz * placeTiltSin;
+  outY = up;
   outZ = y * placeTiltSin + dz * placeTiltCos;
 }
 

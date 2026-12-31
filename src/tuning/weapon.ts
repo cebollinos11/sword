@@ -11,8 +11,10 @@
 import { secondsToTicks, TICK_SECONDS } from '../sim/constants';
 import { DIRECTIONS, type Direction } from '../sim/intent';
 import type { Vec3 } from '../sim/vec';
+import type { HitZone } from './index';
 import { parseRelicEffects, type RelicEffects } from './relics';
 import { finiteNumber, nonEmptyString, nonNegativeNumber, positiveNumber, record, TuningDataError } from './validate';
+
 
 export const WEAPON_GRIPS = ['oneHanded', 'twoHanded', 'dual'] as const;
 /**
@@ -21,7 +23,7 @@ export const WEAPON_GRIPS = ['oneHanded', 'twoHanded', 'dual'] as const;
  */
 export type WeaponGrip = (typeof WEAPON_GRIPS)[number];
 
-export const WEAPON_LOOKS = ['sword', 'polearm', 'hammer', 'flail', 'staff', 'dagger', 'scimitar'] as const;
+export const WEAPON_LOOKS = ['sword', 'polearm', 'hammer', 'flail', 'staff', 'dagger', 'scimitar', 'rapier'] as const;
 /** How the Renderer draws the Weapon. */
 export type WeaponLook = (typeof WEAPON_LOOKS)[number];
 
@@ -52,6 +54,7 @@ export interface WeaponBlockImpact {
  * A Weapon's Heavy Blow: a Head contact at or above `speed` × its reference Blade Speed. A Heavy Hit knocks the
  * victim down and pushes it away (a Slide of `knockdownSlide` over `knockdownSlideTicks`); a Blocked Heavy Blow
  * pushes the defender back (`blockSlide` over `blockSlideTicks`), its Block holding. `speed` 0: the Weapon has none.
+ * With `legSweep` (only the Quarterstaff's) a Hit is a Heavy Blow only from a Left or Right swing that lands on the legs; a Block is not limited.
  */
 export interface WeaponHeavyBlow {
   readonly speed: number;
@@ -59,6 +62,8 @@ export interface WeaponHeavyBlow {
   readonly knockdownSlideTicks: number;
   readonly blockSlide: number;
   readonly blockSlideTicks: number;
+  /** Left out when false. */
+  readonly legSweep?: boolean;
 }
 
 /**
@@ -87,6 +92,24 @@ export interface WeaponSpinUp {
   readonly seconds: number;
   readonly from: number;
   readonly to: number;
+}
+
+/**
+ * A Weapon's lunge (the Rapier's; docs/plans/rapier.md): its Thrust, on the ground, carries its wielder forward along its facing as its Release begins,
+ * a Slide of `distance` metres over `ticks` Ticks, however long the Wind-up was held. It ends on whoever it meets, Hit or Blocked.
+ */
+export interface WeaponLunge {
+  readonly distance: number;
+  readonly ticks: number;
+}
+
+/**
+ * A Weapon's Riposte (the Rapier's): for `seconds` after its Block stops a blade, the next Attack begun has a Wind-up `windUp` times as long
+ * (`FighterState.riposte`, `AttackAction.riposte`).
+ */
+export interface WeaponRiposte {
+  readonly seconds: number;
+  readonly windUp: number;
 }
 
 export const SHEATHE_SLOTS = ['hip', 'back'] as const;
@@ -130,7 +153,7 @@ export interface WeaponShield {
 }
 
 /**
- * How a Weapon's hands move with the Gait's steps while the Fighter plays Idle (`walkCarry`, `carriedTargets`): they ride the pelvis's bob
+ * How a Weapon's hands move with the Gait's steps while the Fighter plays Idle, and less in a Block (`block.walkCarry`; `walkCarry`, `carriedTargets`): they ride the pelvis's bob
  * and sway, and swing forward and back against the stride, each blade rocking as its hand swings.
  */
 export interface WeaponWalkCarry {
@@ -148,7 +171,7 @@ export const UNIT_TEMPO: WeaponTempo = { windUp: 1, release: 1, recovery: 1 };
 /** No Heavy Blow (the default for a Weapon file without one). */
 export const NO_HEAVY_BLOW: WeaponHeavyBlow = { speed: 0, knockdownSlide: 0, knockdownSlideTicks: 1, blockSlide: 0, blockSlideTicks: 1 };
 
-/** What a Weapon gives its wielder in a Run (docs/plans/loot-rarity.md): Relic effects that count only while a Player wields it, scaled by its Rarity. */
+/** What a Weapon gives its wielder in a Run (docs/plans/loot-rarity.md): Relic effects that count only while a Player wields it, scaled by its Grade. */
 export interface WeaponLoot {
   readonly effects: RelicEffects;
 }
@@ -181,6 +204,10 @@ export interface WeaponTuning {
   readonly tempo: WeaponTempo;
   /** Its Spin-up, if it has one (only the Flail): absent, an Attack carries no charge and its Blade Speed is as swung. */
   readonly spinUp?: WeaponSpinUp;
+  /** How far its Thrust carries its wielder, if it does (only the Rapier's). */
+  readonly lunge?: WeaponLunge;
+  /** What a Block with it earns its next Attack, if anything (only the Rapier's). */
+  readonly riposte?: WeaponRiposte;
   /** Where it rides while Sheathed. */
   readonly sheathe: WeaponSheathe;
   /** Its shield, if it has one (only the Sword and Shield; one-handed only): the off hand carries it instead of following an empty guard. */
@@ -192,6 +219,8 @@ export interface WeaponTuning {
    * Direction is an Overhead (`attackDirection`), so no press is dead; it still Blocks in all four.
    */
   readonly attacks?: readonly Direction[];
+  /** Its Special by name (data/specials.json), what the Special button does with it. Absent: it has none. */
+  readonly special?: string;
   readonly look: WeaponLook;
   /** Metres of chain between the shaft's end and the ball (the Head), drawn by the flail look only. Render-only: the Simulation's Weapon is rigid. */
   readonly chain?: number;
@@ -248,6 +277,12 @@ export function whirlTurns(weapon: Pick<WeaponTuning, 'spinUp'>, tick: number, c
 /** Whether a Head contact at `bladeSpeed` is a Heavy Blow of `weapon` (never for a Weapon without one, or a shaft contact). */
 export function isHeavyBlow(weapon: WeaponTuning, bladeSpeed: number, head: boolean): boolean {
   return head && weapon.heavyBlow.speed > 0 && bladeSpeed >= weapon.heavyBlow.speed * weapon.speed;
+}
+
+/** Whether a Hit in `direction` on `zone` is a Heavy Blow (`isHeavyBlow`), and so knocks down: with `heavyBlow.legSweep`, only a side swing on the legs. */
+export function isHeavyHit(weapon: WeaponTuning, bladeSpeed: number, head: boolean, direction: Direction, zone: HitZone): boolean {
+  if (weapon.heavyBlow.legSweep && !(zone === 'legs' && (direction === 'Left' || direction === 'Right'))) return false;
+  return isHeavyBlow(weapon, bladeSpeed, head);
 }
 
 /** The repo file a Weapon lives in, under `data/weapons/` (its stem also names its Motion override folder). */
@@ -325,12 +360,14 @@ export function parseWeapon(raw: unknown, where = 'weapon'): WeaponTuning {
       if (!Number.isInteger(v)) throw new TuningDataError(`${where}.${key} must be a whole number of Ticks, got ${v}`);
       return v;
     };
+    if (h.legSweep !== undefined && typeof h.legSweep !== 'boolean') throw new TuningDataError(`${where}.legSweep must be true or false, got ${JSON.stringify(h.legSweep)}`);
     heavyBlow = {
       speed: atLeast('speed', 0),
       knockdownSlide: atLeast('knockdownSlide', 0),
       knockdownSlideTicks: ticks('knockdownSlideTicks'),
       blockSlide: atLeast('blockSlide', 0),
       blockSlideTicks: ticks('blockSlideTicks'),
+      ...(h.legSweep === true ? { legSweep: true } : {}),
     };
   }
 
@@ -349,6 +386,21 @@ export function parseWeapon(raw: unknown, where = 'weapon'): WeaponTuning {
     const to = positiveNumber(sp, 'to', where);
     if (to < from) throw new TuningDataError(`${where}.to must be >= from (${from}), got ${to}`);
     spinUp = { seconds: positiveNumber(sp, 'seconds', where), from, to };
+  }
+
+  let lunge: WeaponLunge | undefined;
+  if (o.lunge !== undefined) {
+    const where = `${at}.lunge`;
+    const l = record(o.lunge, where);
+    const ticks = positiveNumber(l, 'ticks', where);
+    if (!Number.isInteger(ticks)) throw new TuningDataError(`${where}.ticks must be a whole number of Ticks, got ${ticks}`);
+    lunge = { distance: positiveNumber(l, 'distance', where), ticks };
+  }
+  let riposte: WeaponRiposte | undefined;
+  if (o.riposte !== undefined) {
+    const where = `${at}.riposte`;
+    const r = record(o.riposte, where);
+    riposte = { seconds: positiveNumber(r, 'seconds', where), windUp: positiveNumber(r, 'windUp', where) };
   }
 
   const sheatheAt = `${at}.sheathe`;
@@ -387,6 +439,7 @@ export function parseWeapon(raw: unknown, where = 'weapon'): WeaponTuning {
     // In the roster's Direction order, and absent when it is all four, so a file listing them all reads as one that lists none.
     attacks = list.length === DIRECTIONS.length ? undefined : DIRECTIONS.filter((d) => list.includes(d));
   }
+  const special = o.special === undefined ? undefined : nonEmptyString(o, 'special', at);
   const look = oneOf(o, 'look', at, WEAPON_LOOKS, 'sword');
   let chain: number | undefined;
   if (o.chain !== undefined) {
@@ -425,9 +478,12 @@ export function parseWeapon(raw: unknown, where = 'weapon'): WeaponTuning {
     heavyBlow,
     tempo,
     ...(spinUp ? { spinUp } : {}),
+    ...(lunge ? { lunge } : {}),
+    ...(riposte ? { riposte } : {}),
     sheathe,
     ...(shield ? { shield } : {}),
     ...(attacks ? { attacks } : {}),
+    ...(special ? { special } : {}),
     look,
     ...(chain === undefined ? {} : { chain }),
     ...(walkCarry ? { walkCarry } : {}),
@@ -456,11 +512,16 @@ export function serializeWeapon(w: WeaponTuning): string {
   out.tempo = { windUp: w.tempo.windUp, release: w.tempo.release, recovery: w.tempo.recovery };
   // Written only for a Weapon that has one (the Flail), so the other Weapon files stay as they are.
   if (w.spinUp) out.spinUp = { seconds: w.spinUp.seconds, from: w.spinUp.from, to: w.spinUp.to };
+  // Written only for a Weapon that has them (the Rapier), so the other Weapon files stay as they are.
+  if (w.lunge) out.lunge = { distance: w.lunge.distance, ticks: w.lunge.ticks };
+  if (w.riposte) out.riposte = { seconds: w.riposte.seconds, windUp: w.riposte.windUp };
   out.sheathe = { slot: w.sheathe.slot, offset: { ...w.sheathe.offset }, rotation: { ...w.sheathe.rotation } };
   // Written only for a Weapon that has one (the Sword and Shield), so the other Weapon files stay as they are.
   if (w.shield) out.shield = { radius: w.shield.radius, thickness: w.shield.thickness, along: w.shield.along, standoff: w.shield.standoff, raiseSeconds: w.shield.raiseSeconds, lowerSeconds: w.shield.lowerSeconds, blockWalkFactor: w.shield.blockWalkFactor, heavyBlockSlide: w.shield.heavyBlockSlide };
   // Written only for a Weapon that lacks a Direction, so the other Weapon files stay as they are.
   if (w.attacks && w.attacks.length < DIRECTIONS.length) out.attacks = [...w.attacks];
+  // Written only for a Weapon that has one (all but the Flail).
+  if (w.special) out.special = w.special;
   out.look = w.look;
   if (w.chain !== undefined) out.chain = w.chain;
   // Written only for a Weapon that has one (the Twin Swords), so the other Weapon files stay as they are.

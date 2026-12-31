@@ -2,7 +2,7 @@
   "name": "Longsword",
   "grip": "twoHanded",
   "length": 1,
-  "damage": 40,
+  "damage": 28,
   "speed": 29,
   "gripLength": 0.28,
   "offHandGrip": {
@@ -34,6 +34,7 @@
       "z": 0
     }
   },
+  "special": "Crescent Wave",
   "look": "sword",
   "walkCarry": {
     "bob": 1,

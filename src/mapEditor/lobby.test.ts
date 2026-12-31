@@ -28,7 +28,7 @@ describe('a Battle map saved from the Map Editor', () => {
   });
 
   it("appears in the Lobby's map picker with its card, after the shipped maps", () => {
-    expect(battleMaps(tuning).map((m) => m.id)).toEqual(['open', 'fort', 'ziggurat', 'city', 'cavern', EDITED]);
+    expect(battleMaps(tuning).map((m) => m.id)).toEqual(['open', 'fort', 'ziggurat', 'city', 'cavern', 'palace', EDITED]);
     expect(battleMapChoice(tuning, { map: EDITED })).toEqual({ id: EDITED, ...EDITED_CARD });
     expect(battleCard(tuning, { map: EDITED }).note).toContain(`meet ${EDITED_CARD.where} and fight over five Objectives.`);
     // Its army size row offers its own standard, as a shipped map's does.
@@ -63,7 +63,7 @@ describe('a Battle map saved from the Map Editor', () => {
 
 describe('the shipped maps', () => {
   it('keep their cards: no file carries a lobby, so the Lobby shows its own entries', () => {
-    for (const name of ['fort', 'ziggurat', 'city', 'cavern']) expect(base.battle.maps[name]).not.toHaveProperty('lobby');
+    for (const name of ['fort', 'ziggurat', 'city', 'cavern', 'palace']) expect(base.battle.maps[name]).not.toHaveProperty('lobby');
     expect(battleMaps(base)).toEqual(BATTLE_MAPS);
   });
 

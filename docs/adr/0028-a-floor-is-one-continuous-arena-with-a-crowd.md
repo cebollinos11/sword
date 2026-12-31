@@ -44,3 +44,11 @@ The Delver's Stage 0 measured what that costs, on a hand-written Floor of 20 Enc
 ## Amended (2026-11-14, the Delver's Stage 6)
 
 Floors have levels: Halls at whole 2 m levels, sloped Passages, and Galleries (a Deck along one wall of its own Hall, reached by a Ramp inside it). The Deck's open front edge is a Jump shortcut, so a Floor's navmesh is no longer jump-free. A Floor's map asks for **shortcut jump Links only** (`shortcuts: true`, `ArenaGeometry.jumpLinks: 'shortcuts'`): Links onto a Walk Surface walking already reaches, checked by the Simulation's arc as ADR 0013's are, never onto a roof. "Generated Floors must never need a jump" still holds: Soldiers never Jump, and `walkCheck` still proves every Walk Surface but the roofs is walked to and from without one. Battle maps keep `jumpLinks: false`. The navmesh's build grew from about 17 ms to about 100 ms here; it is warmed a Floor ahead.
+
+## Amended (2026-12-22, free Brushes, Stages 11a and 11b)
+
+Floors have Walls and ledges off the axes (octagonal and round Halls, a ring gallery's fills), which run through the destination fields' cells. In a Hall of rects they lie on the cells' own sides, so two rules never had to say what happens inside a cell. Both now do (`src/sim/destinations.ts`; static data in, no state, ties by index as before):
+- **A field to a point whose cell has no node on its level** (the cell's centre is past a slanted Wall, or off the open edge of a Walk Surface with a slanted edge) runs to the nearest node of the eight cells round it that the point walks straight to (`goalNode`). It was empty, so no Warband ever reached a Fighter standing there.
+- **A Soldier or an anchor led by a field drops off a ledge where the way left is shorter below** (`leadsDown`), and also where it is as short and both places are in one cell. Before, it stood at a slanted ledge for good.
+
+A map with nothing off the axes never comes to the first. Every peer must run the same rules, but no protocol bump is needed: no message changed, and `DELVER_VERSION` (in the Tuning Data's hash that peers compare) moved with the Halls that need them. The navmesh's string (`pull`, `src/sim/nav.ts`) also learnt to turn where a path doubles back on itself (off a Deck's open end onto the floor beside the Deck), for every Arena.

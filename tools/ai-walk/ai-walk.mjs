@@ -7,6 +7,8 @@
  * `--dais rect|octagon|round|roundStep` gives every Boss and Treasure Hall that may take a dais one of that shape, and `--gallery straight|spiral|ring` every Hall with room a gallery, its Ramp a half
  * turn round a core where it fits, or wrapped and its corners filled round where that fits; `--pit rect|round` every Hall that may take a split or pit a 2 m pit, round where
  * it is wide enough (free Brushes, Stage 8; the Map Editor link deals the Floor as a Run does).
+ * `--hall rect|octagon|round|cavern` gives every Hall that may take a shape that one where it fits (free Brushes, Stages 11a to 11c; `rect`: none shaped), as the Map Editor's Hall shape choice does.
+ * `--passage angled` turns every L Passage angled where it fits and more Passages turn (free Brushes, Stage 12; `rect`: none angled), as the Map Editor's Passages choice does.
  * `--lava rect|octagon|round|bend|diagonal|curved` gives every Hall that may hold lava lava of that kind and shape (free Brushes, Stage 7; `rect`: the plain kinds, none free; the Map Editor link deals the Floor as a Run does).
  * For each (seed, Floor) it probes the Fighters' navmesh and walks one AI Fighter through the real Simulation to every Hall centre and marker,
  * printing what got stuck, fell, was slow or had no route, with a Map Editor link (on `npm run dev`) that opens the Floor and walks it again.
@@ -35,8 +37,10 @@ const lava = value('--lava');
 const dais = value('--dais');
 const gallery = value('--gallery');
 const pit = value('--pit');
-if ([...seeds, ...floors].some((n) => !Number.isInteger(n) || n < 0) || (piece !== undefined && !['cross', 'uphill', 'spiral', 'room'].includes(piece)) || (room !== undefined && piece !== 'room') || (pillars !== undefined && !['square', 'octagon', 'diamond', 'cover'].includes(pillars)) || (lava !== undefined && !['rect', 'octagon', 'round', 'bend', 'diagonal', 'curved'].includes(lava)) || (dais !== undefined && !['rect', 'octagon', 'round', 'roundStep'].includes(dais)) || (gallery !== undefined && !['straight', 'spiral', 'ring'].includes(gallery)) || (pit !== undefined && !['rect', 'round'].includes(pit))) {
-  console.error('usage: npm run ai-walk -- [--seeds 1-20] [--floors 1,5,9] [--drawn] [--walk-only] [--difficulty Hard] [--quirks Hopper] [--piece cross|uphill|spiral|room] [--room <name>] [--pillars square|octagon|diamond|cover] [--lava rect|octagon|round|bend|diagonal|curved] [--dais rect|octagon|round|roundStep] [--gallery straight|spiral|ring] [--pit rect|round] [--prisoner] [--notes] [--json]');
+const hall = value('--hall');
+const passage = value('--passage');
+if ([...seeds, ...floors].some((n) => !Number.isInteger(n) || n < 0) || (piece !== undefined && !['cross', 'uphill', 'spiral', 'room'].includes(piece)) || (room !== undefined && piece !== 'room') || (pillars !== undefined && !['square', 'octagon', 'diamond', 'cover'].includes(pillars)) || (lava !== undefined && !['rect', 'octagon', 'round', 'bend', 'diagonal', 'curved'].includes(lava)) || (dais !== undefined && !['rect', 'octagon', 'round', 'roundStep'].includes(dais)) || (gallery !== undefined && !['straight', 'spiral', 'ring'].includes(gallery)) || (pit !== undefined && !['rect', 'round'].includes(pit)) || (hall !== undefined && !['rect', 'octagon', 'round', 'cavern'].includes(hall)) || (passage !== undefined && !['rect', 'angled'].includes(passage))) {
+  console.error('usage: npm run ai-walk -- [--seeds 1-20] [--floors 1,5,9] [--drawn] [--walk-only] [--difficulty Hard] [--quirks Hopper] [--piece cross|uphill|spiral|room] [--room <name>] [--pillars square|octagon|diamond|cover] [--lava rect|octagon|round|bend|diagonal|curved] [--dais rect|octagon|round|roundStep] [--gallery straight|spiral|ring] [--pit rect|round] [--hall rect|octagon|round|cavern] [--passage rect|angled] [--prisoner] [--notes] [--json]');
   process.exit(2);
 }
 
@@ -53,7 +57,7 @@ try {
     ...(value('--quirks') ? { quirks: value('--quirks').split(',') } : {}),
     notes: args.includes('--notes'),
     ...(piece ? { piece } : {}),
-    ...(room ? { room } : {}), ...(pillars ? { pillars } : {}), ...(lava ? { lava } : {}), ...(dais ? { dais } : {}), ...(gallery ? { gallery } : {}), ...(pit ? { pit } : {}),
+    ...(room ? { room } : {}), ...(pillars ? { pillars } : {}), ...(lava ? { lava } : {}), ...(dais ? { dais } : {}), ...(gallery ? { gallery } : {}), ...(pit ? { pit } : {}), ...(hall ? { hall } : {}), ...(passage ? { passage } : {}),
     ...(args.includes('--prisoner') ? { prisoner: true } : {}),
   });
   console.log(args.includes('--json') ? JSON.stringify(reports, null, 2) : text);

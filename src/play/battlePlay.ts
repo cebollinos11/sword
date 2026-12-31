@@ -3,7 +3,7 @@
  * Team 0's army, with Skirmish controls (the Local Controller, mouse and keyboard) and the third-person camera; every
  * other Pool slot driven by a Pool AI. Soldiers near the Player promote to full Fighters and demote again as the Player
  * moves on, the swap crossfaded (`BubbleSwap`) with a dust puff. Dev only for now (`#/battle/<seed>/play?dev=1`, from the
- * title screen with `?dev=1`): no HUD, Lobby or result screen yet (Stage 5), just a panel with the Player's HP, the armies,
+ * Options with `?dev=1`): no HUD, Lobby or result screen yet (Stage 5), just a panel with the Player's HP, the armies,
  * the Pool and the frame's cost. Esc frees the mouse; a click takes it again.
  */
 import { battleNameFor, battlefieldHeight, battlefieldOf, createMatch, crowdAlive, inDuel, soldierBody, stepMatch, TICK_SECONDS, type Heightfield, type Intent, type MatchState, type SimState, type SoldierRole } from '../sim';
@@ -104,7 +104,7 @@ export async function startBattlePlay(container: HTMLElement, tuning: TuningData
 
   const seedOf = options.seed ?? Number(location.hash.split(/[/?]/)[2]);
   const seed = Number.isInteger(seedOf) && seedOf >= 0 ? seedOf : 1;
-  let match: MatchState = createMatch(tuning, { format: 'Battle', bestOf: 1, seed, ...(options.map ? { arena: battleNameFor(options.map, seed) } : {}), teams: [0], weapons: [defaultWeaponName(tuning)] });
+  let match: MatchState = createMatch(tuning, { format: 'Battle', bestOf: 1, seed, ...(options.map ? { arena: battleNameFor(options.map, seed) } : {}), teams: [0], metered: [0], weapons: [defaultWeaponName(tuning)] });
   const controllers = poolControllers(tuning, [player]);
   const hf: Heightfield = battlefieldOf(tuning.battle, match.arena)!.heights;
   local.setYaw(match.duel.fighters[0]!.facing);

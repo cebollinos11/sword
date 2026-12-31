@@ -5,6 +5,7 @@
  */
 import * as THREE from 'three';
 import type { BladeTransform, SimState, Vec3 } from '../sim';
+import { GLOW_ORDER } from './motes';
 
 /** How long a sample stays on screen, seconds (of effect time, so slow-motion stretches it). */
 const LIFE = 0.16;
@@ -44,8 +45,8 @@ export interface RibbonStyle {
   readonly colour: THREE.Color;
 }
 
-/** A blade's ribbon as a swing leaves it. */
-const SWING_STYLE: RibbonStyle = { life: LIFE, tipAlpha: TIP_ALPHA, innerAlpha: INNER_ALPHA, colour: COLOUR };
+/** A blade's ribbon as a swing leaves it (an effect's has its own: `effectTrail`). */
+export const SWING_STYLE: RibbonStyle = { life: LIFE, tipAlpha: TIP_ALPHA, innerAlpha: INNER_ALPHA, colour: COLOUR };
 
 /** The vertex-coloured, see-through material every Ribbon is drawn with. */
 export const ribbonMaterial = (): THREE.MeshBasicMaterial =>
@@ -53,20 +54,26 @@ export const ribbonMaterial = (): THREE.MeshBasicMaterial =>
 
 /**
  * A fading ribbon swept by a moving edge (inner point to tip): each `update` while live adds the edge where it is now, and
- * samples older than the style's life drop off. Used for swing trails and for flying Throwing Daggers.
+ * samples older than the style's life drop off. Used for swing trails and for flying Throwing Knives.
  */
 export class Ribbon {
   readonly mesh: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
   private samples: Sample[] = [];
   private stroke = 0;
   private wasLive = false;
+  /** How many samples its buffers hold. */
+  private room = 0;
+  private at: THREE.BufferAttribute | null = null;
+  private tint: THREE.BufferAttribute | null = null;
+  private index: THREE.BufferAttribute | null = null;
 
   constructor(
     material: THREE.MeshBasicMaterial,
-    private readonly style: RibbonStyle = SWING_STYLE,
+    private style: RibbonStyle = SWING_STYLE,
   ) {
     this.mesh = new THREE.Mesh(new THREE.BufferGeometry(), material);
     this.mesh.frustumCulled = false;
+    this.mesh.renderOrder = GLOW_ORDER;
   }
 
   /** Whether nothing is left to draw. */
@@ -74,8 +81,9 @@ export class Ribbon {
     return this.samples.length === 0;
   }
 
-  /** `edge` is where the edge is now, or null when it leaves no trail (the old samples still fade). */
-  update(edge: { inner: Vec3; tip: Vec3 } | null, clock: number): void {
+  /** `edge` is where the edge is now, or null when it leaves no trail (the old samples still fade); `style`: how the whole ribbon looks from now on. */
+  update(edge: { inner: Vec3; tip: Vec3 } | null, clock: number, style = this.style): void {
+    this.style = style;
     const live = edge !== null;
     if (live && !this.wasLive) this.stroke++;
     this.wasLive = live;
@@ -101,23 +109,33 @@ export class Ribbon {
 
   private rebuild(clock: number): void {
     const { life, tipAlpha, innerAlpha, colour } = this.style;
-    const pos: number[] = [];
-    const col: number[] = [];
-    const index: number[] = [];
+    const n = this.samples.length;
+    if (n > this.room) this.grow(n);
+    let indices = 0;
     this.samples.forEach((s, k) => {
       const fade = 1 - (clock - s.at) / life;
-      pos.push(s.inner.x, s.inner.y, s.inner.z, s.tip.x, s.tip.y, s.tip.z);
-      col.push(colour.r, colour.g, colour.b, innerAlpha * fade, colour.r, colour.g, colour.b, tipAlpha * fade * fade);
+      this.at!.setXYZ(k * 2, s.inner.x, s.inner.y, s.inner.z).setXYZ(k * 2 + 1, s.tip.x, s.tip.y, s.tip.z);
+      this.tint!.setXYZW(k * 2, colour.r, colour.g, colour.b, innerAlpha * fade).setXYZW(k * 2 + 1, colour.r, colour.g, colour.b, tipAlpha * fade * fade);
       if (k > 0 && this.samples[k - 1]!.stroke === s.stroke) {
         const a = (k - 1) * 2;
-        index.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
+        for (const v of [a, a + 1, a + 2, a + 1, a + 3, a + 2]) this.index!.setX(indices++, v);
       }
     });
-    const g = this.mesh.geometry;
-    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    g.setAttribute('color', new THREE.Float32BufferAttribute(col, 4));
-    g.setIndex(index);
-    this.mesh.visible = index.length > 0;
+    this.mesh.geometry.setDrawRange(0, indices);
+    this.mesh.visible = indices > 0;
+    if (indices > 0) this.at!.needsUpdate = this.tint!.needsUpdate = this.index!.needsUpdate = true;
+  }
+
+  /** Buffers for `n` samples and then some, kept from frame to frame: made anew each frame they would have the graphics card make as many. */
+  private grow(n: number): void {
+    this.room = Math.max(32, n * 2);
+    this.at = new THREE.BufferAttribute(new Float32Array(this.room * 6), 3).setUsage(THREE.DynamicDrawUsage);
+    this.tint = new THREE.BufferAttribute(new Float32Array(this.room * 8), 4).setUsage(THREE.DynamicDrawUsage);
+    this.index = new THREE.BufferAttribute(new Uint16Array(this.room * 6), 1).setUsage(THREE.DynamicDrawUsage);
+    this.mesh.geometry.dispose();
+    this.mesh.geometry.setAttribute('position', this.at);
+    this.mesh.geometry.setAttribute('color', this.tint);
+    this.mesh.geometry.setIndex(this.index);
   }
 }
 
@@ -133,8 +151,8 @@ export class SwingTrails {
     scene.add(this.root);
   }
 
-  /** One blade per Fighter; a Fighter not drawn (undefined) leaves no trail. */
-  update(prev: SimState, curr: SimState, blades: readonly (BladeTransform | undefined)[], seconds: number): void {
+  /** One blade per Fighter; a Fighter not drawn (undefined) leaves no trail. `styleOf`: how Fighter `i`'s looks (default: as any swing's). */
+  update(prev: SimState, curr: SimState, blades: readonly (BladeTransform | undefined)[], seconds: number, styleOf: (i: number) => RibbonStyle = () => SWING_STYLE): void {
     this.clock += Math.min(0.1, Math.max(0, seconds));
     blades.forEach((blade, i) => {
       let trail = this.trails[i];
@@ -149,7 +167,7 @@ export class SwingTrails {
       }
       const { hilt, tip } = blade;
       const inner = { x: hilt.x + (tip.x - hilt.x) * INNER, y: hilt.y + (tip.y - hilt.y) * INNER, z: hilt.z + (tip.z - hilt.z) * INNER };
-      trail.update(trailing(prev, curr, i) ? { inner, tip } : null, this.clock);
+      trail.update(trailing(prev, curr, i) ? { inner, tip } : null, this.clock, styleOf(i));
     });
     // A smaller Match than the last one: the missing Fighters leave no trail. (A Fighter never drawn has none: a Battle's Pool leaves gaps.)
     for (let i = blades.length; i < this.trails.length; i++) this.trails[i]?.clear();

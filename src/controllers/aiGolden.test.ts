@@ -2,6 +2,18 @@
  * The golden test: Easy, Normal and Hard must never change (docs/plans/ai-behaviour.md). AI vs AI Matches recorded
  * before any AI behaviour Stage, with the hash of the Match state at every Tick, must play out the same Tick for Tick.
  *
+ * Re-recorded for the Disarm (docs/plans/disarm.md: a Chamber of theirs is pressed later unless it means to Disarm); with
+ * `chamber.disarmSeconds` 0 they still played out as first recorded. And again for the Bind an early Chamber begins: only Hard's 2 v 2 has one.
+ * And for `pow` (`src/math.ts`), which plays the same on Node 22 and 24 where `**` did not: only Hard's 2 v 2 moved.
+ * And for the Sledge Hammer's Wind-up of 23 Ticks instead of 25 (docs/plans/specials.md): only the six Matches with one in them changed, and with 25 they
+ * still played out as recorded.
+ * And for a struck Weapon flying over the striker's shoulder (docs/plans/disarm.md): only Hard's 2 v 2, the one with a Disarm, moved.
+ * And for the Blocks that settle and are carried by the steps (docs/plans/animation-polish.md, Stage 6): all nine changed, from their first Block on; with
+ * the Block Motions as they were and `block.walkCarry` 0 they still played out as recorded.
+ * And for the swings of the whole body (the same plan, Stage 7): all nine changed; with the Attack Motions as they were they still played out as recorded.
+ * And for the chest Kick and the Stomp (docs/plans/kick-mechanic.md): the Kick's poses and reach changed, so every Match with a Kick in it plays on differently.
+ * And for the Arming Sword's own Attacks and the raised elbow (docs/plans/animation-polish.md, Stage 8): all nine changed, as every one has an Arming Sword in it.
+ *
  * Re-record (only when the Simulation itself is meant to change, never for an AI change): RECORD_AI_GOLDEN=1 npx vitest run src/controllers/aiGolden.test.ts
  */
 import { readFileSync, writeFileSync } from 'node:fs';

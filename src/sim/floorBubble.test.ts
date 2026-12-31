@@ -12,6 +12,7 @@ import { warbandBrain } from './warband';
 import { hashValue } from './hash';
 import { standingFighter } from './step';
 import type { FighterState, SimState } from './state';
+import { weaponless } from './actions/sheathe';
 import { flatFloors } from './delver/flat.testdata';
 
 const tuning = flatFloors(loadTuningData());
@@ -331,6 +332,19 @@ describe('the Bubble with elites and a Boss', { timeout: TIMEOUT }, () => {
     return { s, ids, hall, centre, stand };
   }
 
+  it('promotes a Soldier of an unarmed Prefab with no Weapon, Sheathed for good', () => {
+    const s = scene(1, 1);
+    const prefab = s.t.delver.troops.findIndex((p) => p.unarmed);
+    const kind = s.battle.troops.findIndex((x) => x.prefab === prefab);
+    const q = s.crowd.warbands!.rank.indexOf(ELITE);
+    const id = s.crowd.squad.indexOf(q);
+    const post = s.homes.posts[s.crowd.warbands!.post[q]!]!;
+    const crowd: CrowdState = { ...s.crowd, alive: s.crowd.alive.map((a, i) => (i === id ? a : 0)), troop: s.crowd.troop.map((k, i) => (i === id ? kind : k)) };
+    const got = promoted(stepBubbles(s.duel([{ x: post.x + 3, z: post.z }], crowd), 1, 1, s.t)).find((f) => f.s === id)!;
+    expect(got.f).toMatchObject({ noWeapon: true, sheathed: true });
+    expect(weaponless(got.f)).toBe(true);
+  });
+
   it('gives a promoted elite its Relics\' Mods on top of its Variant\'s (Whetstone\'s damage folded with its own)', () => {
     const s = scene(1, 1);
     const w = s.crowd.warbands!;
@@ -356,9 +370,9 @@ describe('the Bubble with elites and a Boss', { timeout: TIMEOUT }, () => {
     const guard = promoted(next).find((f) => f.s === ids[1])!;
     expect(boss).toBeDefined();
     expect(s.battle.troops[s.crowd.troop[ids[0]!]!]!.boss).toBe(true);
-    // No half-damage Mod: only its Juggernaut Quirk's Poise and its Relics' (the Warden's Throwable Bandolier).
+    // No half-damage Mod: only its own damage (the Warden's 0.93, ADR 0034), its Juggernaut Quirk's Poise and its Relics' (the Warden's Throwable Bandolier).
     const bossRelics = s.battle.troops[s.crowd.troop[ids[0]!]!]!.relics ?? [];
-    expect(boss.f.mods).toEqual({ ...storedMods(NO_MODS), poise: 5, daggers: bossRelics.includes('Throwable Bandolier') ? 1 : 0 });
+    expect(boss.f.mods).toEqual({ ...storedMods(NO_MODS), damage: 0.93, poise: 5, daggers: bossRelics.includes('Throwable Bandolier') ? 1 : 0 });
     const guardTroop = s.battle.troops[s.crowd.troop[ids[1]!]!]!;
     expect(guard.f.mods!.damage).toBeCloseTo(guardTroop.mods.damage!);
     expect(guardTroop.mods.damage).toBeLessThan(1);

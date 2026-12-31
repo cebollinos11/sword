@@ -9,9 +9,10 @@ import { loadTuningData } from '../tuning';
 import { compileDraft } from '../map/compile';
 import { MAP_MODEL_ROOT, MAX_TORCH_LIGHTS, TORCH_LIGHT } from '../mapEditor/look';
 import { dressedSampleSource, GROUND, sampleSource, withBrushes } from '../mapEditor/sample.testdata';
-import type { Brush, EnclosureBrush, MapSource } from '../map/source';
+import { inEnclosure, withOutline, type Brush, type EnclosureBrush, type MapSource } from '../map/source';
 import { floorArenaName, floorOf } from '../sim/delver';
-import { noSetPieces } from '../sim/delver/flat.testdata';
+import { groundBelow, pushOutOfWalls } from '../sim/ground';
+import { noBigRooms, noRoomCount, noSetPieces, rarePits } from '../sim/delver/flat.testdata';
 import { delverFloor } from '../sim/delver/generate';
 import { onlySetPiece } from '../sim/delver/plan';
 import { mapModel } from './mapModel';
@@ -238,6 +239,77 @@ describe('the model of a Map Editor map', () => {
     expect(fights(stairwell, [...eyes(2), v(-6, 1, -5), v(8, 1.6, -6), v(8, 2.5, -2), v(0.5, 2.2, -0.2)])).toEqual([]);
   });
 
+  it('draws no Wall where a body can stand: none sticks out into a Passage or beside its doorway, sloped ones too (a stub stopped nobody)', () => {
+    // Fewer drawn rooms and no big rooms, so these seeds hold those corners.
+    const tuning = noBigRooms(noRoomCount(loadTuningData()));
+    const { radius } = tuning.fighter;
+    let sloped = 0;
+    const stubs: string[] = [];
+    // Seeds whose first Floor turns a corner at a sloped piece's high end: at right angles (30, 45, 49, 51, 53, 58), and at 45 degrees (Floor 9, 17).
+    for (const [seed, floor] of [[30, 1], [45, 1], [49, 1], [51, 1], [53, 1], [58, 1], [17, 9]] as const) {
+      const f = delverFloor(tuning, seed, floor);
+      const draft = compileDraft(f.source, tuning.battle);
+      const rooms = f.source.brushes.filter((b): b is EnclosureBrush => b.kind === 'enclosure');
+      // The upright faces, as lines seen from above with the heights they span.
+      const faces: { a: THREE.Vector3; b: THREE.Vector3; lo: number; hi: number }[] = [];
+      for (const m of meshes(mapModel(f.source, draft))) {
+        if (m.name === SEAM_SHADE) continue;
+        const pos = m.geometry.getAttribute('position');
+        for (let i = 0; i + 2 < pos.count; i += 3) {
+          const p = [0, 1, 2].map((k) => new THREE.Vector3().fromBufferAttribute(pos, i + k));
+          const n = new THREE.Vector3().subVectors(p[1]!, p[0]!).cross(new THREE.Vector3().subVectors(p[2]!, p[0]!));
+          if (n.length() < 1e-9 || Math.abs(n.normalize().y) > 0.01) continue;
+          const [u, v] = [-n.z, n.x];
+          p.sort((q, r) => q.x * u + q.z * v - (r.x * u + r.z * v));
+          faces.push({ a: p[0]!, b: p[2]!, lo: Math.min(...p.map((q) => q.y)), hi: Math.max(...p.map((q) => q.y)) });
+        }
+      }
+      for (const p of f.plan.passages) {
+        if (p.pieces.some((q) => q.y0 !== q.y1)) sloped++;
+        for (const q of p.pieces) {
+          const { x0, z0, x1, z1 } = q.rect;
+          const near = faces.filter(({ a, b }) => Math.max(a.x, b.x) > x0 - 1 && Math.min(a.x, b.x) < x1 + 1 && Math.max(a.z, b.z) > z0 - 1 && Math.min(a.z, b.z) < z1 + 1);
+          for (let x = x0 - 0.95; x < x1 + 1; x += 0.2)
+            for (let z = z0 - 0.95; z < z1 + 1; z += 0.2) {
+              if (!rooms.some((e) => inEnclosure(e, x, z))) continue;
+              const ground = groundBelow(draft.arena, x, z, Math.max(q.y0, q.y1) + 0.5);
+              if (!ground || draft.arena.walk[ground.surface]!.roof || ground.y < Math.min(q.y0, q.y1) - 0.5) continue;
+              const { y } = ground;
+              const at = pushOutOfWalls({ x, z }, y, draft.arena, tuning);
+              if (Math.hypot(at.x - x, at.z - z) > 1e-6) continue;
+              // A body's centre keeps its radius from every Wall, so no upright face taller than a step at chest height comes within half of it.
+              for (const { a, b, lo, hi } of near) {
+                if (lo > y + 1.2 || hi < y + 1.2) continue;
+                const [ex, ez] = [b.x - a.x, b.z - a.z];
+                const t = Math.max(0, Math.min(1, ((x - a.x) * ex + (z - a.z) * ez) / (ex * ex + ez * ez || 1)));
+                if (Math.hypot(a.x + ex * t - x, a.z + ez * t - z) < radius / 2) {
+                  stubs.push(`seed ${seed} Floor ${floor} ${p.id} (${p.shape}): (${x.toFixed(1)}, ${z.toFixed(1)})`);
+                  break;
+                }
+              }
+            }
+        }
+      }
+    }
+    expect(sloped).toBeGreaterThan(10);
+    expect(stubs).toEqual([]);
+  }, 60_000);
+
+  it('draws a diagonal Passage into an octagonal Hall with no faces fighting for depth, its Walls running a lip into it (free Brushes, Stage 12)', () => {
+    const abyss: Brush = { kind: 'hazard', id: 'abyss', rect: { x0: -100, z0: -100, x1: 100, z1: 100 }, y: -8, hazard: 'abyss' };
+    // The Hall's north-east side is x + z = 14, 6 m each way; the Passage leaves it 3 m each side of x = z.
+    const hall = withOutline({ kind: 'enclosure', id: 'hall', rect: { x0: -10, z0: -10, x1: 10, z1: 10 }, y: 0, doors: {}, material: 'brick' }, [
+      { x: -10, z: -10 }, { x: 10, z: -10 }, { x: 10, z: 4 }, { x: 4, z: 10 }, { x: -10, z: 10 },
+    ]);
+    const floor = [{ x: 8.5, z: 5.5 }, { x: 18.5, z: 15.5 }, { x: 15.5, z: 18.5 }, { x: 5.5, z: 8.5 }];
+    const passage = withOutline({ kind: 'enclosure', id: 'pass', rect: { x0: 5.5, z0: 5.5, x1: 18.5, z1: 18.5 }, outline: floor, y: 0, doors: { '3': 8 }, material: 'stone' }, floor);
+    // Turned an eighth, so that its slanted faces lie on the axes, where `fights` looks.
+    const model = modelOf(withBrushes([abyss, hall, passage], [-8, 0, 4]));
+    for (const m of meshes(model)) m.geometry.rotateY(Math.PI / 4);
+    const eye = (x: number, z: number) => new THREE.Vector3(x, 1.6, z).applyAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI / 4);
+    expect(fights(model, [eye(0, 0), eye(4, 2), eye(2, 4), eye(6, 6), eye(9, 9), eye(8, 1), eye(1, 8)])).toEqual([]);
+  });
+
   it('shades where Walls meet floor and ceiling and each other: wall bases, a roof, a pillar, a Deck’s underside, a Hall’s corners; never a doorway (issue #171)', () => {
     const abyss: Brush = { kind: 'hazard', id: 'abyss', rect: { x0: -100, z0: -100, x1: 100, z1: 100 }, y: -8, hazard: 'abyss' };
     const hall: EnclosureBrush = { kind: 'enclosure', id: 'hall', rect: { x0: -10, z0: -10, x1: 10, z1: 0 }, y: 0, doors: { n: 3 }, top: 6, material: 'brick' };
@@ -315,7 +387,7 @@ describe('a Wall over lava (Delver, Stage 7d)', () => {
     [8, 4, 'river'],
   ] as const)('draws a Hall Wall down to the lava beside it (seed %i, Floor %i, a %s)', (seed, n, kind) => {
     // Stage 7f's set pieces off (`noSetPieces`): these Floors were found on 7d's data.
-    const tuning = noSetPieces(loadTuningData());
+    const tuning = noSetPieces(rarePits(loadTuningData()));
     const floor = floorOf(tuning, floorArenaName(seed, n))!;
     const hall = floor.plan.halls.find((h) => h.lava?.kind === kind)!;
     expect(hall).toBeDefined();
@@ -433,5 +505,37 @@ describe('free Ramps (docs/plans/free-brushes.md, Stage 4)', () => {
       const hit = ray.intersectObjects(meshes(root), false)[0];
       expect(hit?.point.y).toBeCloseTo(rampHeight(r, i + 1), 4);
     });
+  });
+});
+
+describe('under a Block something else draws', () => {
+  // A room floored at 0 with a Platform at 4 along its east half, and a 4 x 4 m Block that stands half way into neither: its east side is against the Platform.
+  const source: MapSource = {
+    ...sampleSource(),
+    levels: [0, 4],
+    brushes: [
+      { kind: 'floor', id: 'ground', rect: { x0: -100, z0: -100, x1: 100, z1: 100 }, y: 0 },
+      { kind: 'platform', id: 'rim', rect: { x0: 4, z0: -20, x1: 20, z1: 20 }, top: 4 },
+      { kind: 'block', id: 'b', rect: { x0: 0, z0: -2, x1: 4, z1: 2 }, top: 12 },
+    ],
+  };
+  const draft = compileDraft(source, battle);
+  const hit = (kind: 'room' | 'pillar', from: [number, number, number], way: [number, number, number]) => {
+    const root = mapModel(source, draft, new Set(), new Map([['b', kind]]));
+    root.updateMatrixWorld(true);
+    for (const m of meshes(root)) (m.material as THREE.Material).side = THREE.DoubleSide;
+    return new THREE.Raycaster(new THREE.Vector3(...from), new THREE.Vector3(...way)).intersectObjects(meshes(root))[0]?.point;
+  };
+
+  it('carries the lower floor on under a room model\'s, up to the side of the higher one', () => {
+    for (const [x, z] of [[0.3, -1.7], [2, 0], [3.7, 1.7]] as const) expect(hit('room', [x, 3, z], [0, -1, 0])?.y).toBeCloseTo(0, 5);
+    const side = hit('room', [2, 2, 0.1], [1, 0, 0])!.x;
+    expect(side).toBeGreaterThan(3.5);
+    expect(side).toBeLessThan(4.01);
+  });
+
+  it('stands a kit\'s pillar on a base from the lower floor to the higher', () => {
+    expect(hit('pillar', [2, 8, 0.1], [0, -1, 0])?.y).toBeCloseTo(4, 5);
+    for (const y of [0.1, 2, 3.9]) expect(hit('pillar', [-3, y, 0.1], [1, 0, 0])?.x).toBeCloseTo(0, 5);
   });
 });

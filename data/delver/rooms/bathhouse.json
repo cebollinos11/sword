@@ -1,0 +1,21 @@
+{
+  "name": "bathhouse",
+  "half": [12, 12],
+  "doorways": {"n": 0, "e": 1, "s": 0, "w": 1},
+  "centre": [0, -8],
+  "material": "palace",
+  "theme": "palace",
+  "brushes": [
+    {"kind":"platform","id":"ledge-e","rect":{"x0":8,"z0":-8,"x1":12,"z1":8},"top":2,"material":"palace"},
+    {"kind":"platform","id":"ledge-w","rect":{"x0":-12,"z0":-8,"x1":-8,"z1":8},"top":2,"material":"palace"},
+    {"kind":"platform","id":"corner-ne","rect":{"x0":4,"z0":8,"x1":12,"z1":12},"outline":[{"x":4,"z":12},{"x":8,"z":8},{"x":12,"z":8},{"x":12,"z":12}],"top":2,"material":"palace"},
+    {"kind":"platform","id":"corner-nw","rect":{"x0":-12,"z0":8,"x1":-4,"z1":12},"outline":[{"x":-12,"z":12},{"x":-12,"z":8},{"x":-8,"z":8},{"x":-4,"z":12}],"top":2,"material":"palace"},
+    {"kind":"platform","id":"corner-se","rect":{"x0":4,"z0":-12,"x1":12,"z1":-8},"outline":[{"x":12,"z":-12},{"x":12,"z":-8},{"x":8,"z":-8},{"x":4,"z":-12}],"top":2,"material":"palace"},
+    {"kind":"platform","id":"corner-sw","rect":{"x0":-12,"z0":-12,"x1":-4,"z1":-8},"outline":[{"x":-4,"z":-12},{"x":-8,"z":-8},{"x":-12,"z":-8},{"x":-12,"z":-12}],"top":2,"material":"palace"},
+    {"kind":"ramp","id":"stair-e","rect":{"x0":4,"z0":2,"x1":8,"z1":6},"lo":0,"hi":2,"up":"e","material":"marble"},
+    {"kind":"ramp","id":"stair-w","rect":{"x0":-8,"z0":-6,"x1":-4,"z1":-2},"lo":0,"hi":2,"up":"w","material":"marble"},
+    {"kind":"platform","id":"slab","rect":{"x0":-4,"z0":-4,"x1":4,"z1":4},"outline":[{"x":4,"z":-2},{"x":4,"z":2},{"x":2,"z":4},{"x":-2,"z":4},{"x":-4,"z":2},{"x":-4,"z":-2},{"x":-2,"z":-4},{"x":2,"z":-4}],"top":1,"material":"palace"},
+    {"kind":"ramp","id":"step-e","rect":{"x0":4,"z0":-2,"x1":6,"z1":2},"lo":0,"hi":1,"up":"w","material":"marble"},
+    {"kind":"ramp","id":"step-w","rect":{"x0":-6,"z0":-2,"x1":-4,"z1":2},"lo":0,"hi":1,"up":"e","material":"marble"}
+  ]
+}

@@ -8,12 +8,12 @@ import { compileDraft, mapFileText } from '../../map/compile';
 import { loadTuningData, type TuningData } from '../../tuning';
 import { hashValue } from '../hash';
 import { DIAGONAL_PATH, RIVER_BEND } from './dims';
-import { everyFloorRests, noFreeLava, noRooms } from './flat.testdata';
+import { noThemes, everyFloorRests, noFreeLava, noRooms, rarePits } from './flat.testdata';
 import { delverFloor, judgeAttempt, lavaShapesOf, onlyLava, planFloor, type FloorPlan, type LavaShape } from './index';
 import { floorSource, holeId, lavaId } from './source';
 import { floorTuningOf } from './troops';
 
-const shipped = loadTuningData();
+const shipped = noThemes(rarePits(loadTuningData()));
 const plan = (t: TuningData, seed: number, floor: number): FloorPlan => planFloor(floorTuningOf(t.delver, floor), seed, floor, 0, floor % 3 === 0, Math.ceil(floor / 3));
 const CASES = [[1, 1], [2, 4], [3, 5], [4, 7], [5, 8], [6, 1], [7, 4], [8, 7], [9, 5], [10, 8], [11, 7], [12, 5]] as const;
 const SHAPES: readonly LavaShape[] = ['octagon', 'round', 'bend', 'diagonal', 'curved'];

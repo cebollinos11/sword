@@ -215,3 +215,20 @@ Goal: the AI uses and respects the Kick.
 - **Downed opponent:** the AI never Kicks a target in a Knockdown (the leg passes over a lying body). Its Attack logic is unchanged, so it still swings standing blows at a lying Fighter, which miss (only a crouched swing reaches). The AI has no crouch, so it cannot punish a Knockdown; teaching it to crouch-attack a downed target is a possible later change.
 - Tests: new `AI Controller: Kick` block in `ai.test.ts`, cases in `tuning.test.ts`.
 - **For the manual pass in the app:** feel and tune `kickRate`/`kickRange`; check Easy/Hard difficulty feel (mistimed Kicks on Easy); watch AI vs AI for Kick loops (a kicked AI stands still against a Kick Wind-up, so two AIs should rarely knock each other down); a Wall/Dummy never moves so is only Shoved by the player.
+
+**Landing Kicks (2026-12, after Player feedback)**
+- The Kick turns with its aim through Wind-up and Release and has an aim assist (`kickAim` in `step.ts`, `kick.assistAngle` 45 degrees, `kick.assistRange` 2.5 m); `lungeDistance` 0.5 -> 0.8 m over `lungeTicks` 30 -> 15.
+- The Local Controller asks for a pressed Kick again for up to `KICK_QUEUE_SECONDS` (0.25 s), so a press just before the Fighter is free is not lost (`kickQueue.test.ts`).
+- **Cost to shields:** a shield-bearing AI that backs away once it sees the Kick (`answerKickWithShield`) no longer gets clear of it (it used to about two times in three). The longer step is the whole cause, not the assist; `lungeDistance` 0.6 over 20 Ticks gives some of it back.
+- `ai.kickRate` and `ai.kickRange` are unchanged. The AI golden Matches were re-recorded (the Simulation changed).
+
+**Impact effects (2026-12)**
+- `impactBursts` makes a `Kick` burst of a `KickLanded` (`src/render/impacts.ts`): a flash, a spray of dust-pale streaks and an upright ring, on the front of the victim, all driven along the push. Strength by outcome: Knockdown 1, Resisted 0.75, Shove 0.5. A Knockdown's floor dust is fuller and dragged along.
+- The victim's body flashes and shudders along the push (`strikesOf`, `src/render/strike.ts`), a Shove's faintly, a teammate's harmless Kick not at all. All of it is drawing only: no Hit-stop, no change to the Simulation. The camera shakes as before (only for the one knocked down).
+
+**Chest kick and Stomp (2026-12, after Player feedback that the Kick looked stiff)**
+- The `Kick` Motion is a push kick to the chest: the heel peels, the knee chambers high, the leg snaps out in 0.06 s with the hips behind it and the torso back, then folds before it is put down. Same `windUpEnd`, `releaseEnd` and `duration`, so its timing is unchanged. New on `kickFoot`: `flex` (degrees up from the line of the shin; absent points the toes as before), and the knee is lifted (`kneeLift`) when the ankle comes level with the hip.
+- A miss used to freeze the leg in the air for `whiffRecovery`; now the Recovery plays slower over the same Ticks (`updateKick`: the playhead and `KickAction.whiff` run down together, neither a whole number).
+- **Stomp** (`src/sim/actions/stomp.ts`): a Kick started at an enemy lying down plays the `Stomp` Motion and deals `kick.stompDamage` (10), no push. A lying body stretches about 1.6 m back from its Fighter's position (its feet), so it aims at the nearest of its thighs to chest, steps in over the legs (the bodies do not collide during a Stomp) and steps back off. `kick.stompRest` keeps the foot on top of the body.
+- The AI Stomps at its `stompRate` (docs/plans/ai-behaviour.md, "Stomping"); as first built only Players did.
+- The two-handed and shield overrides of both Motions come from `tools/two-handed-motions` and `tools/shield-motions` as ever.

@@ -8,8 +8,11 @@ import { finiteNumber, nonNegativeNumber, positiveNumber, record, TuningDataErro
 export const VOICE_PACKS = ['male', 'female', 'monster'] as const;
 export type VoicePack = (typeof VOICE_PACKS)[number];
 
-/** What a Voice says: calling out on spotting the party, falling, being hurt, and letting go into a Whirlwind's Spin. */
-export const VOICE_LINES = ['spotted', 'death', 'pain', 'cry'] as const;
+/**
+ * What a Voice says: calling out on spotting the party, falling, being hurt, letting go into a Whirlwind's Spin, winding up a Fuma Shuriken's Throw, taking up an
+ * item (one in every `pickupEvery`), and stepping out of a cage as a freed Prisoner.
+ */
+export const VOICE_LINES = ['spotted', 'death', 'pain', 'cry', 'fuma', 'pickup', 'freed'] as const;
 export type VoiceLine = (typeof VOICE_LINES)[number];
 
 /** How one Body speaks: its pack, and multipliers that set it apart from other Bodies on the same pack. */
@@ -35,6 +38,8 @@ export interface VoiceTuning {
   readonly painGap: number;
   /** A Hit weaker than this (0..1, the Hit sound's strength) draws no pain line. */
   readonly painMin: number;
+  /** A Fighter speaks of one item in every this many it takes up (its 4th, 8th… at 4). */
+  readonly pickupEvery: number;
 }
 
 export const DEFAULT_VOICE: Voice = { pack: 'male', pitch: 1, volume: 1 };
@@ -95,5 +100,7 @@ export function parseVoices(raw: unknown, where = 'audio.voices'): VoiceTuning {
   }
   const painMin = finiteNumber(v, 'painMin', where);
   if (painMin < 0 || painMin > 1) throw new TuningDataError(`${where}.painMin must be 0 to 1, got ${painMin}`);
-  return { packs, levels, bodies, painGap: nonNegativeNumber(v, 'painGap', where), painMin };
+  const pickupEvery = finiteNumber(v, 'pickupEvery', where);
+  if (!Number.isInteger(pickupEvery) || pickupEvery < 1) throw new TuningDataError(`${where}.pickupEvery must be a whole number from 1, got ${pickupEvery}`);
+  return { packs, levels, bodies, painGap: nonNegativeNumber(v, 'painGap', where), painMin, pickupEvery };
 }

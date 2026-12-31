@@ -30,8 +30,8 @@ const facingOff = (d: number, x = 0) => [
 
 /** The repo Tuning Data with the Overhead Motion's phase markers moved (same swing, different phases). */
 function withOverheadMarkers(markers: { windUpEnd: number; releaseEnd: number }): TuningData {
-  const overhead = tuning.motions.Overhead!;
-  return { ...tuning, motions: { ...tuning.motions, Overhead: { ...overhead, markers } } };
+  const own = tuning.motionOverrides['Arming Sword']!;
+  return { ...tuning, motionOverrides: { ...tuning.motionOverrides, 'Arming Sword': { ...own, Overhead: { ...own.Overhead!, markers } } } };
 }
 
 describe('Overhead Attack', () => {
@@ -131,7 +131,7 @@ describe('Combat determinism', () => {
 });
 
 describe('Duel end', () => {
-  const swings: Track = Array.from({ length: 10 }, () => [...attack('Overhead'), ...wait(80)]).flat();
+  const swings: Track = Array.from({ length: 16 }, () => [...attack('Overhead'), ...wait(80)]).flat();
 
   it('the Duel ends when HP reaches zero, with the other Fighter the winner', () => {
     const run = runDuel(tuning, { distance: 1.2, a: swings });

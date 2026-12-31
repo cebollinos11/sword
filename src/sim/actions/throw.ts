@@ -4,6 +4,9 @@
  * Attack, and like an Attack's its Wind-up plays to its held pose and holds there while throw is held, for up to `dagger.maxHoldTicks`.
  * It cannot be cancelled. The dagger leaves the hand on the first Tick of Release (spent in `step.ts`). The Fighter can still walk (at
  * `dagger.throwWalkFactor`), turn and crouch.
+ *
+ * One on a rope (a `tether`: the Grappling Hook, `src/sim/hook.ts`) has no Recovery: it stays in Release, its arm out after the hook, and once the hook has caught
+ * someone hauls hand over hand (the Motion past `releaseEnd`, round and round). `resolveHooks` ends it.
  */
 import { hasShield, throwableTuning, weaponByName, weaponMotion, type TuningData } from '../../tuning';
 import { secondsToTicks } from '../constants';
@@ -11,7 +14,7 @@ import type { AttackPhase, FighterState, ThrowAction } from '../state';
 import { IDLE_ACTION, IDLE_MOTION } from './idleAction';
 import type { ActionHandler, ActionStarter, ActionUpdate } from './types';
 
-/** The Motion that animates (and times) a Throwing Dagger's Throw; every other Throwable names its own (`motion`). */
+/** The Motion that animates (and times) a Throwing Knife's Throw; every other Throwable names its own (`motion`). */
 export const THROW_MOTION = 'Throw';
 
 /** The Motion a Fighter's Throw plays: its Throwable's (`throwables.<kind>.motion`; the daggers' is `THROW_MOTION`). */
@@ -40,11 +43,14 @@ export function throwTimings(tuning: TuningData, f: Pick<FighterState, 'weapon' 
 const play = (name: string, action: ThrowAction, tick: number): ActionUpdate => ({ action, motion: { name, tick } });
 
 /**
- * Whether `f` can Throw its Throwable: it has one left, and a free off hand (a dual Weapon, the Twin Swords, fills it;
+ * Whether `f` can Throw its Throwable: it carries one (`noThrowable`), has one left, and a free off hand (a dual Weapon, the Twin Swords, fills it;
  * a shield-bearer's holds the shield), which every Fighter has while Sheathed (its Weapon rides its body).
  */
-export const canThrow = (f: Pick<FighterState, 'daggers' | 'weapon' | 'sheathed'>, tuning: TuningData): boolean =>
-  f.daggers > 0 && (f.sheathed || (weaponByName(tuning, f.weapon).grip !== 'dual' && !hasShield(tuning, f.weapon)));
+export const canThrow = (f: Pick<FighterState, 'daggers' | 'weapon' | 'sheathed' | 'noThrowable'>, tuning: TuningData): boolean =>
+  !f.noThrowable && f.daggers > 0 && (f.sheathed || (weaponByName(tuning, f.weapon).grip !== 'dual' && !hasShield(tuning, f.weapon)));
+
+/** Whether `f` has a hook out on its rope: it can do nothing else but turn and walk slowly. */
+export const ropeOut = (f: Pick<FighterState, 'action'>): boolean => f.action.kind === 'Throw' && f.action.rope !== undefined;
 
 /** Pressing throw starts a Throw if `canThrow` (`startAction` already refuses anything in the air unless the Fighter jumped there). Crouching is allowed. */
 export const startThrow: ActionStarter = (f, intent, ctx) => {
@@ -65,9 +71,10 @@ export const updateThrow: ActionHandler<ThrowAction> = (f, intent, ctx) => {
       if (tick < t.windUpEnd) return enter(a, 'Wind-up', tick + 1);
       const held = a.held ?? 0;
       if (intent.throwHeld === true && held < ctx.tuning.dagger.maxHoldTicks) return enter({ ...a, held: held + 1 }, 'Wind-up', tick);
-      return enter(a, 'Release', tick + 1);
+      return enter(throwableTuning(ctx.tuning, f.throwable).tether ? { ...a, rope: {} } : a, 'Release', tick + 1);
     }
     case 'Release':
+      if (a.rope) return enter(a, 'Release', a.rope.with === undefined ? Math.min(tick + 1, t.releaseEnd) : tick + 1 > t.end ? t.releaseEnd + 1 : tick + 1);
       return enter(a, tick + 1 >= t.releaseEnd ? 'Recovery' : 'Release', tick + 1);
     case 'Recovery':
       if (tick + 1 >= t.end) return { action: IDLE_ACTION, motion: IDLE_MOTION };

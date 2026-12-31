@@ -3,7 +3,7 @@ import { loadTuningData, type TuningData } from '../../tuning';
 import type { DelverPillarsTuning } from '../../tuning/delver';
 import { inSight } from '../destinations';
 import { surfaceHeight, surfacesAt } from '../ground';
-import { inView } from '../warband';
+import { inView } from '../sight';
 import { buildFloor } from './build';
 import { planFloor, type FloorPlan } from './plan';
 import { floorTuningOf } from './troops';

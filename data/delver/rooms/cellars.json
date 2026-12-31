@@ -1,0 +1,21 @@
+{
+  "name": "cellars",
+  "half": [10, 10],
+  "doorways": {"n": 0, "e": 0, "s": 0, "w": 0},
+  "centre": [0, 0],
+  "weight": 2,
+  "material": "cobble",
+  "theme": "castle",
+  "brushes": [
+    {"kind":"block","id":"pier-ne","rect":{"x0":4,"z0":4,"x1":6,"z1":6},"top":6},
+    {"kind":"block","id":"pier-nw","rect":{"x0":-6,"z0":4,"x1":-4,"z1":6},"top":6},
+    {"kind":"block","id":"pier-se","rect":{"x0":4,"z0":-6,"x1":6,"z1":-4},"top":6},
+    {"kind":"block","id":"pier-sw","rect":{"x0":-6,"z0":-6,"x1":-4,"z1":-4},"top":6},
+    {"kind":"block","id":"tuns-ne","rect":{"x0":8,"z0":4,"x1":10,"z1":8},"top":6},
+    {"kind":"block","id":"tuns-sw","rect":{"x0":-10,"z0":-8,"x1":-8,"z1":-4},"top":6},
+    {"kind":"block","id":"tuns-nw","rect":{"x0":-8,"z0":8,"x1":-4,"z1":10},"top":6},
+    {"kind":"block","id":"tuns-se","rect":{"x0":4,"z0":-10,"x1":8,"z1":-8},"top":6},
+    {"kind":"rail","id":"casks-ne","a":{"x":6,"z":8},"b":{"x":8,"z":8},"y":0,"height":1,"material":"stone"},
+    {"kind":"rail","id":"casks-sw","a":{"x":-8,"z":-8},"b":{"x":-6,"z":-8},"y":0,"height":1,"material":"stone"}
+  ]
+}

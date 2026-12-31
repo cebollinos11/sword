@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { FighterState } from '../sim';
 import { FIRST_PERSON_BLEND_SECONDS, FIRST_PERSON_ZOOM, firstPersonBlocked, FirstPersonView, placeFirstPersonCamera } from './firstPerson';
 
-const fighter = (action: unknown, extra: Partial<FighterState> = {}) => ({ action, ...extra }) as unknown as FighterState;
+const fighter = (action: unknown, extra: Partial<FighterState> = {}) => ({ action, motion: { name: 'Idle', tick: 0 }, ...extra }) as unknown as FighterState;
 
 function memory(): Pick<Storage, 'getItem' | 'setItem'> & { data: Map<string, string> } {
   const data = new Map<string, string>();
@@ -18,6 +18,12 @@ describe('firstPersonBlocked', () => {
     expect(firstPersonBlocked(fighter({ kind: 'Stagger', cause: 'Landed' }))).toBe(true);
     expect(firstPersonBlocked(fighter({ kind: 'Idle' }, { death: {} as FighterState['death'] }))).toBe(true);
     expect(firstPersonBlocked(undefined)).toBe(true);
+  });
+
+  it('steps out for a Cartwheel, and for an Attack made in one while the body still turns', () => {
+    expect(firstPersonBlocked(fighter({ kind: 'Cartwheel', phase: 'Wheel', side: 'Left' }))).toBe(true);
+    expect(firstPersonBlocked(fighter({ kind: 'Attack' }, { motion: { name: 'Left', tick: 3, wheel: { name: 'CartwheelLeft', tick: 9 } } }))).toBe(true);
+    expect(firstPersonBlocked(fighter({ kind: 'Cartwheel', phase: 'Recovery', side: 'Left' }))).toBe(false);
   });
 
   it('stays in for fighting as usual: guard, Attacks, Blocks, a hit Stagger, a Kick, a Jump', () => {

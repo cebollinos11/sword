@@ -1,3 +1,5 @@
+import { FREE_HALL_SHAPES, type FreeHallShape } from './sim/delver';
+
 /** The URL's query parameters: the search's, then those after the route (`#/editor/sandbox?dev=1`), which win. */
 function query(search: string, hash: string): URLSearchParams {
   const params = new URLSearchParams(search);
@@ -14,8 +16,8 @@ export function devMode(search: string = location.search, hash: string = locatio
 }
 
 /**
- * Dev mode only: `relics=a,b,c` (names as in `data/relics.json` or `data/consumables.json`) starts every Player's Fighter with those
- * Relics and Consumables, the Relics equipped in order and the rest carried (`MatchOptions.relics`). The option to add to a Run's: none without `dev=1`
+ * Dev mode only: `relics=a,b,c` (names as in `data/relics.json`, `data/consumables.json` or `data/weapons`; `Whetstone:7` is a Grade 7) starts every
+ * Player's Fighter with those Items, each equipped while a slot is free and the rest carried (`MatchOptions.relics`). The option to add to a Run's: none without `dev=1`
  * or a `relics`. The sim throws on an unknown name.
  */
 export function devRunRelics(search: string = location.search, hash: string = location.hash): { relics?: string[] } {
@@ -42,6 +44,20 @@ export function devBattlePilot(search: string = location.search, hash: string = 
   return query(search, hash).get('battlePilot') || null;
 }
 
+/**
+ * Dev mode only (docs/plans/disarm.md, "Dev"): the keys that strike a Weapon away in a Match stepped here, by `KeyboardEvent.code`. K: the
+ * local Player's own; L: its nearest enemy's. Not one key with Shift: the left Shift Sheathes.
+ */
+const DISARM_KEYS: Readonly<Record<string, 'own' | 'enemy'>> = Object.freeze({ KeyK: 'own', KeyL: 'enemy' });
+
+/** Whose Weapon key `code` strikes away, or null: no such key, or not in dev mode. */
+export function devDisarmKey(code: string, search: string = location.search, hash: string = location.hash): 'own' | 'enemy' | null {
+  return devMode(search, hash) ? (DISARM_KEYS[code] ?? null) : null;
+}
+
+/** Dev mode only (docs/plans/primed-blade.md): whether key `code` fills the local Player's Rage in a Match stepped here (J, beside the Disarm keys). */
+export const devRageKey = (code: string, search: string = location.search, hash: string = location.hash): boolean => code === 'KeyJ' && devMode(search, hash);
+
 /** A query parameter that is a whole number from `min` up to 4294967295 (digits only), else null. */
 function whole(params: URLSearchParams, name: string, min: number): number | null {
   const raw = params.get(name);
@@ -56,7 +72,7 @@ function whole(params: URLSearchParams, name: string, min: number): number | nul
  * or with either missing or bad. With `delverPiece=cross`, `uphill` or `spiral` too (Stage 7f) the Floor is dealt with every Hall rolled for that set
  * piece (`piece`); any other value is left out.
  */
-export function devDelverFloor(search: string = location.search, hash: string = location.hash): { seed: number; floor: number; piece?: 'cross' | 'uphill' | 'spiral' | 'room'; room?: string; prisoner?: true } | null {
+export function devDelverFloor(search: string = location.search, hash: string = location.hash): { seed: number; floor: number; piece?: 'cross' | 'uphill' | 'spiral' | 'room'; room?: string; prisoner?: true; hall?: FreeHallShape; passage?: 'angled' } | null {
   if (!devMode(search, hash)) return null;
   const params = query(search, hash);
   const seed = whole(params, 'delverSeed', 0);
@@ -66,7 +82,11 @@ export function devDelverFloor(search: string = location.search, hash: string = 
   // Stage 7g: `delverPiece=room&delverRoom=<name>` deals every Hall where it fits that drawn room (without `delverRoom`, any of them).
   const room = params.get('delverRoom');
   // docs/plans/prisoner.md: `delverPrisoner=1` rolls the Floor for a Prisoner Hall (never the first Floor or a Boss Floor).
-  const prisoner = params.get('delverPrisoner') === '1' ? { prisoner: true as const } : {};
+  // Free Brushes, Stages 11a to 11c: `delverHall=octagon` (or `round`, `cavern`) deals every Hall that may take a shape that one where it fits.
+  const hall = FREE_HALL_SHAPES.find((v) => v === params.get('delverHall'));
+  // Stage 12: `delverPassage=angled` turns every L Passage angled where it fits.
+  const passage = params.get('delverPassage') === 'angled' ? { passage: 'angled' as const } : {};
+  const prisoner = { ...(params.get('delverPrisoner') === '1' ? { prisoner: true as const } : {}), ...(hall ? { hall } : {}), ...passage };
   if (piece === 'room') return room && /^[A-Za-z0-9-]+$/.test(room) ? { seed, floor, piece, room, ...prisoner } : { seed, floor, piece, ...prisoner };
   return piece === 'cross' || piece === 'uphill' || piece === 'spiral' ? { seed, floor, piece, ...prisoner } : { seed, floor, ...prisoner };
 }

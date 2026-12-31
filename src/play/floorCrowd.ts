@@ -1,8 +1,8 @@
 /**
  * A Delver Run's Crowd on screen (docs/plans/delver.md, Stage 3; docs/plans/delver-troops.md): the Floor's Warbands drawn as a Battle draws
  * its armies, each Soldier an impostor (`CrowdView`) until the Bubble promotes it into the Fighter Pool, when `BubbleSwap` crossfades it with
- * its full model. One `FloorCrowd` lives for the whole Run. A Floor's impostors are its Prefabs' atlases (`floorLooks`: a few Prefabs, each one
- * Body and Weapon), so a Run never bakes its whole roster at once:
+ * its full model. One `FloorCrowd` lives for the whole Run. A Floor's impostors are the atlases of the Prefabs its Warbands place (`placedLooks`:
+ * a few Prefabs, each one Body and Weapon), so a Run never bakes its whole roster at once, nor a Prefab drawn for a Floor that no Warband took:
  * - The first Floor's looks bake on the Run's first frames, reporting each look baked (`onProgress`) so the game can put a loading bar over them;
  *   until they are ready the Soldiers are undrawn (a promoted Soldier is a Fighter, drawn by the Renderer as ever).
  * - Once a Floor is drawn, the next Floor's new looks bake in the background, a few cells a frame (`PACE_MS`), so they are ready at its Stairs.
@@ -12,7 +12,7 @@
  */
 import type * as THREE from 'three';
 import { battlefieldHeight, battlefieldOf, soldierHeight, type Heightfield, type SimState } from '../sim';
-import { arenaTuning, floorArenaName, floorLooks, floorTroops, parseFloorArena } from '../sim/delver';
+import { arenaTuning, deployWarbands, floorArenaName, floorLooks, floorOf, floorTroops, parseFloorArena } from '../sim/delver';
 import { weaponByName, type BattleTuning, type TuningData } from '../tuning';
 import { blobTexture } from '../render/blobShadow';
 import { BubbleSwap } from '../render/bubbleSwap';
@@ -61,6 +61,25 @@ export function floorAtlases(battle: BattleTuning, looks: readonly number[], atl
   return { atlases, index: [of, of], dispose() {} };
 }
 
+/**
+ * The Prefabs with a Soldier on Floor `arena` for a party of `party` (ascending, each once): the Warbands the Simulation deploys there
+ * (`deployWarbands`, as `floorDuel` calls it), so some of the Floor's `floorLooks` or all. None for an Arena that is not a Floor. It needs the
+ * Floor built (`floorOf`: at once when it is kept, else about half a second); every one of its `floorLooks` when it fails to build.
+ */
+export function placedLooks(tuning: TuningData, arena: string, party: number): number[] {
+  const f = parseFloorArena(arena);
+  if (!f) return [];
+  try {
+    const built = floorOf(tuning, arena)!;
+    const t = arenaTuning(tuning, arena);
+    const placed = new Set(deployWarbands(t, built.plan, built.field, f.seed, f.floor, party).troop.map((k) => t.battle.troops[k]!.prefab));
+    return floorLooks(tuning.delver, f.seed, f.floor).filter((p) => placed.has(p));
+  } catch (e) {
+    console.error('Reading which enemies the Floor places failed; all it may place are drawn.', e);
+    return floorLooks(tuning.delver, f.seed, f.floor);
+  }
+}
+
 /** A Delver Run's Crowd view: owns the atlases, the `CrowdView` and the `BubbleSwap` from the Run's start to its end. */
 export class FloorCrowd {
   private readonly swap = new BubbleSwap();
@@ -99,8 +118,9 @@ export class FloorCrowd {
       bake: (prefab, pace) => {
         const p = tuning.delver.troops[prefab]!;
         const weapon = weaponByName(tuning, p.weapon).name;
-        if (!clips.has(weapon)) clips.set(weapon, soldierClips(tuning, weapon));
-        return bakeImpostorAtlas(stage.gl, tuning, { body: p.body, weapon: p.weapon }, clips.get(weapon), pace);
+        const held = p.unarmed ? '' : weapon;
+        if (!clips.has(held)) clips.set(held, soldierClips(tuning, weapon, p.unarmed));
+        return bakeImpostorAtlas(stage.gl, tuning, { body: p.body, weapon: p.weapon, unarmed: p.unarmed }, clips.get(held), pace);
       },
       view: (atlases) => new CrowdView(atlases, battle, blobTexture()),
       frame: nextPaint,
@@ -124,10 +144,14 @@ export class FloorCrowd {
     return this.view !== null;
   }
 
-  /** The Prefabs Floor `arena` draws (none for an Arena that is not a Floor). */
-  private looksOf(arena: string): number[] {
-    const f = parseFloorArena(arena);
-    return f ? floorLooks(this.tuning.delver, f.seed, f.floor) : [];
+  /** Each Floor's `placedLooks` once read (a Run's Floors are few): asked again, it never builds a Floor no longer kept. */
+  private readonly placed = new Map<string, readonly number[]>();
+
+  /** The Prefabs Floor `arena` draws (`placedLooks`). */
+  private looksOf(arena: string): readonly number[] {
+    let looks = this.placed.get(arena);
+    if (!looks) this.placed.set(arena, (looks = placedLooks(this.tuning, arena, this.party)));
+    return looks;
   }
 
   /** The Floor after Floor `arena`, or null after a Run's last. */
@@ -199,7 +223,10 @@ export class FloorCrowd {
     }
   }
 
-  /** Draw Floor `arena` from here on: a view of its looks' atlases, the last one's freed, and every atlas neither it nor the next Floor draws freed; then the next Floor's looks bake in the background. */
+  /**
+   * Draw Floor `arena` from here on: a view of its looks' atlases, the last one's freed. A frame later (reading the next Floor's looks builds that
+   * Floor, unless `prepareDescent` or the loading bar has) every atlas neither it nor the next Floor draws is freed, and the next Floor's looks bake in the background.
+   */
   private show(arena: string): void {
     if (this.disposed || this.wanted !== arena) return;
     const looks = this.looksOf(arena).filter((p) => this.atlases.get(p));
@@ -210,19 +237,23 @@ export class FloorCrowd {
     }
     this.shown = arena;
     const next = this.nextOf(arena);
-    const keep = new Set([...looks, ...(next ? this.looksOf(next) : [])]);
-    for (const [prefab, atlas] of this.atlases)
-      if (atlas && !keep.has(prefab)) {
-        atlas.dispose();
-        this.atlases.delete(prefab);
-      }
     if (looks.length > 0) {
       this.view = this.parts.view(floorAtlases(this.battle, looks, looks.map((p) => this.atlases.get(p)!)));
       this.stage.scene.add(this.view.root);
     }
-    // The next Floor's new looks, one after another, a few cells a frame.
-    if (next) void (async () => {
-      for (const prefab of this.looksOf(next)) {
+    void (async () => {
+      await this.parts.frame();
+      // (Left, or on to another Floor meanwhile, whose own `show` frees.)
+      if (this.disposed || this.wanted !== arena) return;
+      const ahead = next ? this.looksOf(next) : [];
+      const keep = new Set([...looks, ...ahead]);
+      for (const [prefab, atlas] of this.atlases)
+        if (atlas && !keep.has(prefab)) {
+          atlas.dispose();
+          this.atlases.delete(prefab);
+        }
+      // The next Floor's new looks, one after another, a few cells a frame.
+      for (const prefab of ahead) {
         if (this.disposed || this.shown !== arena) return;
         await this.atlasOf(prefab, true);
       }

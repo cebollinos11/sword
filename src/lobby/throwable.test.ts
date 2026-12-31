@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { lineupMatch } from '../controllers';
 import { createMatch, TICK_RATE } from '../sim';
 import { createMemoryTransportPair } from '../net';
-import { loadTuningData, THROWING_DAGGERS } from '../tuning';
+import { loadTuningData, THROWING_KNIVES } from '../tuning';
 import { join, lobbyLineup, newLobby, setFormat, setSeat, updateMember } from './lobby';
 import { parseLobbyMessage } from './messages';
 import { GuestLobby, HostLobby } from './sync';
@@ -28,13 +28,13 @@ describe('Throwables in the Lobby', () => {
     ]);
   });
 
-  it('keeps the Throwing Daggers out of the state and the Lineup, as before', () => {
-    expect('throwable' in lobby(false, THROWING_DAGGERS).members[0]!).toBe(false);
+  it('keeps the Throwing Knives out of the state and the Lineup, as before', () => {
+    expect('throwable' in lobby(false, THROWING_KNIVES).members[0]!).toBe(false);
     const armed = updateMember(lobby(), 0, { throwable: SPEAR });
     expect(armed.members[0]!.throwable).toBe(SPEAR);
     // Another patch keeps it; picking the daggers drops it.
     expect(updateMember(armed, 0, { weapon }).members[0]!.throwable).toBe(SPEAR);
-    for (const back of [THROWING_DAGGERS, undefined]) {
+    for (const back of [THROWING_KNIVES, undefined]) {
       const daggers = updateMember(armed, 0, { throwable: back });
       expect('throwable' in daggers.members[0]!).toBe(false);
       expect('throwable' in lobbyLineup(daggers).lineup[0]!).toBe(false);

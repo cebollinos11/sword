@@ -1,6 +1,6 @@
 /**
- * The pixel art of the Run's icons (`icons.ts`): every Relic, Consumable, Weapon, Throwable and Upgrade drawn on a 64x64 grid
- * in one fixed 30-colour palette, in the old-school RPG item-icon style. Every icon is built from the same few parts, so the
+ * The pixel art of the Run's icons (`icons.ts`): every Relic, Consumable, Weapon, Throwable, Upgrade and Special drawn on a 64x64
+ * grid in one fixed 32-colour palette, in the old-school RPG item-icon style. Every icon is built from the same few parts, so the
  * set reads as one family:
  *
  * - A part is a silhouette (polygons, circles, capsules) in one Material, a ramp of palette colours from dark to light.
@@ -35,6 +35,8 @@ export const PALETTE = [
   '#1a2050', '#2a4a96', '#3f80d0', '#86c0f0',
   // 27-29 bone and parchment
   '#7a6650', '#b49a72', '#dccaa0',
+  // 30-31 rose: a Crescent Wave's light
+  '#c22f96', '#ff8adc',
 ] as const;
 
 const INK = 0;
@@ -46,6 +48,7 @@ const R = [15, 16, 17, 18] as const;
 const GR = [19, 20, 21, 22] as const;
 const B = [23, 24, 25, 26] as const;
 const BN = [27, 28, 29] as const;
+const RS = [30, 31] as const;
 
 /** A ramp of palette indices, dark to light, and the step a flat face takes. */
 interface Material {
@@ -63,6 +66,13 @@ const GREEN: Material = { ramp: [...GR], mid: 2 };
 const BLUE: Material = { ramp: [...B, S[4]], mid: 2 };
 const BONE: Material = { ramp: [...BN, CREAM], mid: 2 };
 const STONE: Material = { ramp: [S[0], S[1], S[2], S[3]], mid: 2 };
+const ROSE: Material = { ramp: [R[0], ...RS, S[4]], mid: 2 };
+/** White card, its edges yellowed. */
+const PAPER: Material = { ramp: [BN[1], BN[2], S[4], CREAM], mid: 2 };
+/** The light of a Flurry's cuts. */
+const MINT: Material = { ramp: [GR[1], GR[2], GR[3], S[4]], mid: 1 };
+/** Fire: the hot end of red into gold. */
+const FIRE: Material = { ramp: [R[1], R[2], R[3], G[2], G[3], CREAM], mid: 2 };
 const GLASS: Material = { ramp: [B[1], B[2], B[3], S[4]], mid: 2 };
 
 /** A silhouette: 1 where a pixel is in. */
@@ -358,6 +368,10 @@ function glint(c: Canvas, x: number, y: number, r = 3): void {
 const heart = (cx: number, cy: number, s: number): Mask =>
   union(circle(cx - s * 0.5, cy - s * 0.25, s * 0.56), circle(cx + s * 0.5, cy - s * 0.25, s * 0.56), poly([[cx - s * 1.02, cy - s * 0.05], [cx + s * 1.02, cy - s * 0.05], [cx, cy + s * 1.1]]));
 
+/** A heart `s` big at (u, v) of a frame, its lobes towards the frame's far end. */
+const heartAlong = (f: Frame, u: number, s: number, v = 0): Mask =>
+  union(circle(...f(u + s * 0.25, v - s * 0.5), s * 0.56), circle(...f(u + s * 0.25, v + s * 0.5), s * 0.56), fpoly(f, [[u + s * 0.05, v - s * 1.02], [u + s * 0.05, v + s * 1.02], [u - s * 1.1, v]]));
+
 /** A small knife pointing along its frame from the origin (the butt of the grip). */
 function knife(c: Canvas, f: Frame, len: number, half: number, gripMat = LEATHER): void {
   const grip = len * 0.36;
@@ -392,6 +406,13 @@ const DIAG = -45;
 
 export const WEAPON_ART: Readonly<Record<string, () => Uint8Array>> = {
   'Arming Sword': draw((c) => sword(c, { at: [10, 54], deg: DIAG, guard: 16, tip: 63, half: 4, halfTip: 3.2, guardHalf: 10, pommel: 3.8, wrap: true })),
+  // A long needle of a blade out of a round golden cup, a bar across it and a bow round the grip.
+  Rapier: draw((c) => {
+    const f = frame(8, 56, DIAG);
+    c.part(minus(circle(...f(8, 0), 9), circle(...f(8, 0), 6)), GOLD, { shade: 'flat', tone: -1 });
+    sword(c, { at: [8, 56], deg: DIAG, guard: 17, tip: 74, half: 2.7, halfTip: 1.7, guardHalf: 12, guardThick: 2.6, pommel: 3.6, wrap: true, fuller: false });
+    c.part(meet(circle(...f(15, 0), 8.5), fpoly(f, [[15, -10], [26, -10], [26, 10], [15, 10]])), GOLD, { shade: 'round', depth: 5 });
+  }),
   // A two-hander upright, seen close up at its hilt with the blade running down off the icon: a long wrapped grip, a wheel
   // pommel, and a wide crossguard with quillons curving down to the blade and a ricasso at the blade's root.
   Longsword: draw((c) => {
@@ -571,6 +592,40 @@ export const THROWABLE_ART = {
     c.part(circle(32, 32, 9.5), IRON, { shade: 'round', depth: 5 });
     c.part(circle(32, 32, 3.6), IRON, { shade: 'flat', tone: -1 });
     c.fill(circle(32, 32, 2.2), INK);
+  }),
+  // An iron grapnel, its claws turned up, on a coiled rope.
+  hook: draw((c) => {
+    const f = frame(12, 54, DIAG);
+    c.part(circle(17, 47, 11), LEATHER, { shade: 'round', depth: 3 });
+    c.part(circle(17, 47, 5), LEATHER, { shade: 'flat', tone: -2 });
+    c.part(seg(f(6, 0), f(26, 0), 2), LEATHER, { shade: 'round' });
+    c.part(seg(f(26, 0), f(54, 0), 3), IRON, { shade: 'round' });
+    for (const s of [1, -1]) c.part(fpoly(f, [[56, -2 * s], [60, 2 * s], [54, 13 * s], [38, 18 * s], [48, 9 * s], [52, 2 * s]]), STEEL, { depth: 2 });
+  }),
+  // A red and gold cannon slanting up, a rocket's nose in its muzzle, a shell bursting over it.
+  rocket: draw((c) => {
+    const f = frame(8, 58, DIAG);
+    // The burst first: rays of three colours round the corner the cannon points to.
+    for (let i = 0; i < 12; i++) {
+      const g = frame(49, 15, i * 30);
+      c.part(seg(g(7, 0), g(i % 2 ? 11 : 15, 0), 1.3), [RED, GOLD, BLUE, GREEN][i % 4]!, { shade: 'flat', tone: 1 });
+    }
+    c.part(fpoly(f, [[42, -5], [55, 0], [42, 5]]), GOLD, { shade: 'round', depth: 3 });
+    c.part(fpoly(f, [[4, -8], [40, -8], [40, 8], [4, 8]]), RED, { shade: 'round', depth: 7 });
+    c.part(fpoly(f, [[0, -6], [6, -10], [6, 10], [0, 6]]), GOLD, { depth: 2 });
+    c.part(fpoly(f, [[19, -9], [24, -9], [24, 9], [19, 9]]), GOLD, { depth: 2 });
+    c.part(fpoly(f, [[36, -9], [43, -12], [43, 12], [36, 9]]), GOLD, { depth: 2 });
+  }),
+  // The ace of hearts, sparks flying off its corner.
+  card: draw((c) => {
+    for (let i = 0; i < 8; i++) {
+      const g = frame(47, 14, i * 45);
+      c.part(seg(g(5, 0), g(i % 2 ? 11 : 15, 0), 1.4), i % 2 ? GOLD : RED, { shade: 'flat', tone: 1 });
+    }
+    const f = frame(21, 54, -68);
+    c.part(fpoly(f, [[0, -14], [3, -17], [43, -17], [46, -14], [46, 14], [43, 17], [3, 17], [0, 14]]), PAPER, { depth: 2 });
+    c.part(heartAlong(f, 23, 10), RED, { shade: 'flat' });
+    c.part(heartAlong(f, 38, 4, -11), RED, { shade: 'flat', outline: false });
   }),
 } as const;
 
@@ -889,9 +944,186 @@ export const UPGRADE_ART: Readonly<Record<string, () => Uint8Array>> = {
     c.set(28, 22, CREAM);
     c.set(27, 23, R[3]);
   }),
+  // A face of fire with a scowl: more Rage earned.
+  Fury: draw((c) => {
+    c.part(flame(32, 62, 27, 60), RED, { shade: 'round', depth: 6 });
+    c.part(flame(32, 61, 19, 42), FIRE, { shade: 'flat', tone: 1, outline: false });
+    c.part(poly([[17, 34], [30, 41], [28, 47], [20, 45]]), BONE, { shade: 'flat', tone: 2 });
+    c.part(poly([[47, 34], [34, 41], [36, 47], [44, 45]]), BONE, { shade: 'flat', tone: 2 });
+    c.fill(rect(25, 41, 3, 4), INK);
+    c.fill(rect(36, 41, 3, 4), INK);
+    c.part(poly([[23, 57], [27, 52], [37, 52], [41, 57]]), WOOD, { shade: 'flat' });
+  }),
+  // A gold arrow up through a burst of blue light: a stronger, longer Special.
+  'Special Power': draw((c) => {
+    c.part(spikes(32, 32, 20, 8, 11, Math.PI / 8, 5), BLUE, { depth: 3 });
+    c.part(circle(32, 32, 20), GLASS, { shade: 'round', depth: 8 });
+    c.part(poly([[32, 12], [48, 31], [39, 31], [39, 50], [25, 50], [25, 31], [16, 31]]), GOLD, { depth: 3 });
+  }),
 };
 
 /** The generic Upgrade: a gold arrow up. */
 export const GENERIC_UPGRADE_ART = draw((c) => {
   c.part(poly([[32, 4], [58, 32], [44, 32], [44, 60], [20, 60], [20, 32], [6, 32]]), GOLD, { depth: 3 });
+});
+
+// ---------------------------------------------------------------------------------------------------------------------------
+// Specials (data/specials.json), by name: the move itself, lit in the colour it has in the world (`effectColours.ts`), so none is taken for the
+// Weapon it is on.
+
+/** A crescent: what `r` round (cx, cy) keeps once a circle of `cut` radius, `off` away along `deg`, is bitten out of it. */
+const crescent = (cx: number, cy: number, r: number, deg: number, off: number, cut: number): Mask =>
+  minus(circle(cx, cy, r), circle(...frame(cx, cy, deg)(-off, 0), cut));
+
+/** A flame standing on (cx, by), `w` half wide and `h` high: a round foot, a tall tongue and one licking up at each side. */
+const flame = (cx: number, by: number, w: number, h: number): Mask =>
+  union(
+    ellipse(cx, by - w * 0.8, w, w * 0.8),
+    poly([[cx - w, by - w], [cx - w * 1.02, by - h * 0.72], [cx - w * 0.5, by - h * 0.56], [cx - w * 0.05, by - h], [cx + w * 0.42, by - h * 0.56], [cx + w * 0.95, by - h * 0.84], [cx + w, by - w]]),
+  );
+
+export const SPECIAL_ART: Readonly<Record<string, () => Uint8Array>> = {
+  // A whirling funnel of wind, a staff flung round in it.
+  Whirlwind: draw((c) => {
+    const f = frame(4, 42, -20);
+    // The funnel's coils, the lowest first, each lapping over the one under it.
+    for (const [x, y, rx, ry] of [[36, 58, 5, 3], [31, 51, 9, 4], [34, 42, 13, 5], [30, 32, 18, 6], [33, 20, 23, 7], [31, 10, 27, 7]] as const) {
+      c.part(ellipse(x, y, rx, ry), GLASS, { shade: 'round', depth: ry });
+      c.fill(ellipse(x, y - ry * 0.3, rx * 0.68, ry * 0.36), B[0]);
+      if (y !== 32) continue;
+      c.part(seg(f(0, 0), f(59, 0), 2.6), WOOD, { shade: 'round', depth: 2.5 });
+      c.part(seg(f(0, 0), f(6, 0), 3), IRON, { shade: 'round' });
+      c.part(seg(f(53, 0), f(59, 0), 3), IRON, { shade: 'round' });
+    }
+  }),
+  // A sword held point up, its steel alight in blue.
+  'Primed Blade': draw((c) => {
+    const f = frame(32, 60, -90);
+    c.part(fpoly(f, [[16, -11], [42, -10], [61, 0], [42, 10], [16, 11]]), BLUE, { shade: 'flat', tone: -1 });
+    c.part(seg(f(1, 0), f(12, 0), 2.6), LEATHER, { shade: 'round' });
+    for (let u = 4; u < 12; u += 3) c.line(f(u, -2.6), f(u + 1, 2.6), W[0]);
+    blade(c, f, [[15, -5.5], [46, -4.8], [57, 0], [46, 4.8], [15, 5.5]], 18, 48, GLASS);
+    c.part(fpoly(f, [[12, -15], [16.5, -13], [16.5, 13], [12, 15]]), GOLD, { depth: 1.5 });
+    c.part(circle(...f(1, 0), 3.6), GOLD, { shade: 'round', depth: 3 });
+    // Light sparking off it, and rays of it at each side.
+    for (const s of [-1, 1]) {
+      c.part(seg([32 + s * 17, 34], [32 + s * 24, 37], 1.3), BLUE, { shade: 'flat', tone: 1 });
+      c.part(seg([32 + s * 16, 24], [32 + s * 26, 22], 1.3), BLUE, { shade: 'flat', tone: 1 });
+      c.part(seg([32 + s * 13, 14], [32 + s * 20, 7], 1.3), BLUE, { shade: 'flat', tone: 1 });
+    }
+  }),
+  // A wide crescent of rose light flying to the upper right, its wake behind it.
+  'Crescent Wave': draw((c) => {
+    const f = frame(25, 39, DIAG);
+    for (const [v, a, b] of [[-13, -8, 9], [0, -22, 12], [13, -8, 9]] as const) c.part(fpoly(f, [[a, v], [b, v - 2.4], [b, v + 2.4]]), ROSE, { shade: 'flat', tone: -1 });
+    c.part(crescent(27, 37, 30, DIAG, 15, 30), ROSE, { shade: 'round', depth: 4, tone: -1 });
+    c.part(crescent(28, 36, 27.5, DIAG, 11, 28.5), ROSE, { shade: 'flat', outline: false });
+    c.part(crescent(29, 35, 25, DIAG, 5.5, 26), ROSE, { shade: 'flat', tone: 1, outline: false });
+  }),
+  // One sword in three places at once: the cuts before and after it in mint.
+  Flurry: draw((c) => {
+    for (const deg of [-85, -5, -65, -25]) blade(c, frame(10, 54, deg), [[17, -3.6], [44, -3], [52, 0], [44, 3], [17, 3.6]], 0, 0, MINT, false);
+    sword(c, { at: [10, 54], deg: DIAG, guard: 15, tip: 65, half: 4, halfTip: 3.2, guardHalf: 9, pommel: 3.8, wrap: true });
+  }),
+  // A dagger driven into a heart, drinking from it.
+  'Life Link': draw((c) => {
+    c.part(heart(28, 36, 23), RED, { shade: 'round', depth: 11 });
+    c.part(circle(15, 26, 2.6), RED, { shade: 'flat', tone: 2, outline: false });
+    const f = frame(60, 4, 135);
+    c.part(seg(f(2, 0), f(13, 0), 2.6), LEATHER, { shade: 'round' });
+    for (let u = 5; u < 13; u += 3) c.line(f(u, -2.6), f(u + 1, 2.6), W[0]);
+    blade(c, f, [[17, -5], [38, -4.4], [38, 4.4], [17, 5]], 19, 37, STEEL);
+    c.part(fpoly(f, [[13, -10], [17, -9], [17, 9], [13, 10]]), GOLD, { depth: 1.5 });
+    c.part(circle(...f(1, 0), 3.4), GOLD, { shade: 'round', depth: 3 });
+    // The wound's dark lip over the blade, and what runs out of it.
+    c.fill(fpoly(f, [[37, -7], [40, -6], [40, 6], [37, 7]]), R[0]);
+    c.part(union(circle(51, 54, 4.6), poly([[51, 43], [55, 52], [47, 52]])), RED, { shade: 'round', depth: 4 });
+  }),
+  // A golden shield giving off light.
+  Aegis: draw((c) => {
+    for (let i = 0; i < 12; i++) {
+      const f = frame(32, 32, i * 30 + 15);
+      c.part(fpoly(f, [[18, -4], [i % 2 ? 31 : 28, 0], [18, 4]]), GOLD, { shade: 'flat', tone: 1 });
+    }
+    const shield = (k: number) => poly(([[-19, -20], [0, -24], [19, -20], [19, 0], [13, 14], [0, 25], [-13, 14], [-19, 0]] as Pt[]).map(([x, y]) => [32 + x * k, 32 + y * k] as Pt));
+    c.part(shield(1), GOLD, { shade: 'round', depth: 4 });
+    c.part(shield(0.72), GOLD, { shade: 'round', depth: 9, tone: 0 });
+    // Its device: a white sun.
+    c.part(union(spikes(32, 31, 5, 5, 4, 0, 3), circle(32, 31, 5)), BONE, { shade: 'flat', tone: 1 });
+  }),
+  // A flail's spiked ball, burning.
+  Hellfire: draw((c) => {
+    c.part(flame(32, 62, 26, 60), FIRE, { shade: 'round', depth: 6 });
+    c.part(flame(32, 60, 19, 45), FIRE, { shade: 'flat', tone: 1, outline: false });
+    c.part(flame(32, 59, 15, 36), FIRE, { shade: 'flat', tone: 2, outline: false });
+    c.part(spikes(32, 44, 10, 5, 8, Math.PI / 8, 2.6), STEEL, { depth: 1.5 });
+    c.part(circle(32, 44, 10.5), IRON, { shade: 'round', depth: 7 });
+    c.part(circle(28, 40, 2), FIRE, { shade: 'flat', tone: 2, outline: false });
+  }),
+  // A hammer head slammed down, the ground split and thrown up round it.
+  Earthshaker: draw((c) => {
+    c.part(seg([32, 2], [32, 20], 3), WOOD, { shade: 'round', depth: 3 });
+    // The slabs of ground, tipped up from the middle, over the light in the cracks between them.
+    c.part(poly([[8, 44], [56, 44], [50, 60], [14, 60]]), FIRE, { shade: 'flat', tone: 1 });
+    c.part(poly([[1, 38], [17, 46], [13, 61], [1, 61]]), WOOD, { depth: 2.5 });
+    c.part(poly([[63, 38], [47, 46], [51, 61], [63, 61]]), WOOD, { depth: 2.5 });
+    c.part(poly([[21, 47], [31, 50], [28, 61], [17, 61]]), WOOD, { depth: 2, tone: -1 });
+    c.part(poly([[43, 47], [34, 50], [32, 61], [47, 61]]), WOOD, { depth: 2, tone: -1 });
+    c.part(rect(18, 18, 28, 20), IRON, { depth: 3 });
+    c.part(poly([[14, 35], [50, 35], [52, 46], [12, 46]]), STEEL, { depth: 2 });
+    c.part(poly([[14, 13], [50, 13], [48, 20], [16, 20]]), STEEL, { depth: 2 });
+    for (const x of [25, 32, 39]) c.part(circle(x, 27.5, 1.8), STEEL, { shade: 'flat', tone: 2 });
+    // Stones thrown clear.
+    c.part(poly([[3, 24], [9, 21], [12, 27], [6, 31]]), WOOD, { depth: 1.5, tone: 1 });
+    c.part(poly([[61, 24], [55, 21], [52, 27], [58, 31]]), WOOD, { depth: 1.5, tone: 1 });
+    c.part(poly([[5, 9], [10, 11], [7, 15]]), WOOD, { depth: 1, tone: 1 });
+    c.part(poly([[59, 9], [54, 11], [57, 15]]), WOOD, { depth: 1, tone: 1 });
+  }),
+  // A rapier's point through a ring, the streaks of its rush behind it.
+  Fleche: draw((c) => {
+    const f = frame(6, 58, DIAG);
+    for (const [v, a, b] of [[-15, 4, 34], [-8, -4, 22], [8, -4, 22], [15, 4, 34]] as const) c.part(fpoly(f, [[a, v], [b, v - 2.2], [b, v + 2.2]]), BLUE, { shade: 'flat', tone: 1 });
+    c.part(minus(circle(...f(48, 0), 14), circle(...f(48, 0), 9.5)), RED, { shade: 'round', depth: 3 });
+    blade(c, f, [[8, -3.6], [58, -2.8], [76, 0], [58, 2.8], [8, 3.6]], 12, 56, STEEL);
+  }),
+  // A hand of five playing cards fanned out, the ace of hearts on top.
+  'Royal Flush': draw((c) => {
+    for (const deg of [-116, -103, -90, -77, -64]) {
+      const f = frame(32, 64, deg);
+      // (Cut corners.)
+      c.part(fpoly(f, [[12, -7], [14, -9], [52, -9], [54, -7], [54, 7], [52, 9], [14, 9], [12, 7]]), PAPER, { depth: 1 });
+      c.part(deg === -64 ? heartAlong(f, 34, 7) : heartAlong(f, 45, 3.8, -3.5), RED, { shade: 'flat', outline: false });
+    }
+  }),
+  // An iron hook on its pole, and the way what it catches goes: up, over and down behind.
+  'Hook and Fling': draw((c) => {
+    const arc: Mask = minus(meet(circle(31, 35, 29), rect(0, 0, 64, 38)), circle(31, 38, 22.5));
+    c.part(arc, GREEN, { shade: 'round', depth: 3, tone: 1 });
+    c.part(poly([[-1, 35], [17, 35], [7, 50]]), GREEN, { depth: 2, tone: 1 });
+    const f = frame(18, 61, -62);
+    c.part(seg(f(0, 0), f(27, 0), 2.4), WOOD, { shade: 'round', depth: 2.5 });
+    c.part(union(bend(f(26, 0), f(47, -2), f(41, 13), 3.2, 3), bend(f(41, 13), f(37, 20), f(28, 15), 3, 0.8)), STEEL, { shade: 'round', depth: 3 });
+    c.part(seg(f(22, 0), f(28, 0), 3.3), IRON, { shade: 'round' });
+  }),
+  // A Fighter arching back with another held over its head.
+  Suplex: draw((c) => {
+    // The one who lifts: planted legs, trunk, then arms up.
+    c.part(union(bend([28, 42], [18, 46], [19, 60], 4, 3.2), bend([34, 42], [45, 46], [44, 60], 4, 3.2)), LEATHER, { shade: 'round', depth: 4 });
+    c.part(union(seg([15, 60], [20, 60], 2.6), seg([44, 60], [49, 60], 2.6)), IRON, { shade: 'round' });
+    c.part(poly([[21, 26], [42, 26], [38, 45], [25, 45]]), RED, { shade: 'round', depth: 6 });
+    c.part(rect(24, 41, 15, 4), GOLD, { depth: 1 });
+    // The one held, laid across: legs hanging one side, head the other.
+    c.part(union(bend([42, 10], [54, 7], [57, 21], 3.4, 2.6), bend([42, 13], [50, 12], [49, 25], 3.2, 2.4)), IRON, { shade: 'round', depth: 3 });
+    c.part(seg([20, 11], [42, 11], 6), BLUE, { shade: 'round', depth: 6 });
+    c.part(bend([19, 13], [12, 17], [12, 26], 2.4, 2), BLUE, { shade: 'round', depth: 2 });
+    c.part(circle(9, 10, 5.2), BONE, { shade: 'round', depth: 5 });
+    c.part(union(bend([23, 29], [14, 26], [21, 15], 3, 2.7), bend([40, 29], [49, 26], [41, 15], 3, 2.7)), BONE, { shade: 'round', depth: 3 });
+    c.part(circle(31.5, 24, 5.6), BONE, { shade: 'round', depth: 5 });
+  }),
+};
+
+/** The generic Special: a burst of gold. */
+export const GENERIC_SPECIAL_ART = draw((c) => {
+  c.part(union(spikes(32, 32, 12, 18, 8, Math.PI / 8, 5), circle(32, 32, 13)), GOLD, { depth: 3 });
+  c.part(circle(32, 32, 7), RED, { shade: 'round', depth: 6 });
 });

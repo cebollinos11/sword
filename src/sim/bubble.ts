@@ -43,23 +43,36 @@
  * Player's Fighter is never promoted into its Bubble (Promotion goes by the distance across the ground, so nobody is promoted through a
  * floor), and a Demotion stands its Soldier on the Walk Surface its Fighter stood on. On a Delver Run's Floor (`crowd.warbands`; docs/plans/delver.md,
  * Stage 3) every distance to a Bubble's centre is the walk (`walkDistance`: through a Wall is a long way round, Infinity where unreached), a promoted
- * Soldier's Fighter takes its `crowd.maxHp`, and no Player takes over a Soldier. Pure.
+ * Soldier's Fighter takes its `crowd.maxHp`, and no Player takes over a Soldier. There a walk alone would send back Fighters in plain view, so:
+ *  - an enemy under an open ledge, whose walk back up is long, is near while it is within reach across the ground (`bubbleReach`), and nobody
+ *    is lost while it or the Player is in the air;
+ *  - a slot-holder past its Bubble's share goes over to another Bubble near it with room (a fight that moves between two Players) before it lets its
+ *    slot go (`shareAttackSlots`), and one that is `Waiting` never demotes inside a Player's `bubble.hold`: it backs off to the ring first;
+ *  - a `Waiting` one whose Warband still chases stays a Fighter at the ring, on guard, while the Pool has a free slot for every open Attack Slot
+ *    (`stayWaiting`); when it has not, the farthest go back first.
+ * Pure.
  */
 import { bubbleSlots, sizedTuning, type BattleTuning, type BubbleSlots, type Size, type TroopTuning, type TuningData } from '../tuning';
+import { ropeOut } from './actions';
 import { arenaOf } from './arena';
 import { battlefieldHeight, battlefieldOf, groundOf, soldierHeight } from './battlefield';
 import { secondsToTicks } from './constants';
 import { soldierSize, troopOf, walkDistance, walkField, type BattlePlayer, type CrowdState } from './crowd';
-import { battleMapOf } from './destinations';
+import { battleMapOf, inSight } from './destinations';
 import type { Battlefield, MapPoint } from './battlefield';
 import { inDuel } from './duel';
 import { groundBelow } from './ground';
+import { sameLevel, trace } from './levels';
 import type { Intent } from './intent';
 import { troopMods } from './delver/troops';
-import { daggerCapacity, isNoMods, storedMods, withThrowable, type StoredMods } from './mods';
+import { daggerCapacity, isNoMods, storedMods, withoutThrowable, withThrowable, type StoredMods } from './mods';
+import { disarmed } from './pose';
+import { withWeaponSpecial } from './special';
 import type { FighterState, SimState, SoldierRole } from './state';
+import { plainInventory, withoutInventory } from './inventory';
+import { unmetered } from './rage';
 import { standingFighter } from './step';
-import { alertWarband, soldierUnaware, warbandUnaware } from './warband';
+import { alertWarband, CHASE, soldierPosted, warbandStands, warbandUnaware } from './warband';
 
 /** Whether two Sizes are the same body (absent: the standard one). */
 const sameSize = (a: Size | undefined, b: Size | undefined): boolean => (a?.height ?? 1) === (b?.height ?? 1) && (a?.thick ?? 1) === (b?.thick ?? 1);
@@ -80,20 +93,24 @@ export function unboundSlot(tuning: TuningData, arena: string): FighterState {
   return { ...standingFighter(tuning, geometry, { position: { x: 0, z: 0 }, y: y ? battlefieldHeight(y, 0, 0) : 0, facing: 0 }, tuning.battle.soldier.weapon, 1), hp: 0, benched: true };
 }
 
-/** A Bubble: where its Player's Fighter stands (its feet's height too), and its Team. */
+/** A Bubble: where its Player's Fighter stands (its feet's height too), its Team, and whether it is in the air. */
 interface Centre {
   readonly x: number;
   readonly z: number;
   readonly y: number;
   readonly team: number;
+  readonly air: boolean;
 }
+
+/** On a Floor, the most (m) a promoted Fighter in sight stands above or below a Player and still counts as near it (`bubbleReach`): two levels and a step. */
+const KEEP_RISE = 4.5;
 
 /**
  * Each Bubble: each Player's Fighter (the first `players` slots) still in the fight, but a Player's who left (`BattlePlayer.away`). With none,
  * Fighter `lone`'s (a Delver Run's Companion, docs/plans/prisoner.md) if it is in the fight, so enemies near it still promote and it can fight them.
  */
 function bubbleCentres(fighters: readonly FighterState[], players: number, crowd: CrowdState, lone: number): Centre[] {
-  const centre = (f: FighterState): Centre => ({ x: f.position.x, z: f.position.z, y: f.y, team: f.team });
+  const centre = (f: FighterState): Centre => ({ x: f.position.x, z: f.position.z, y: f.y, team: f.team, air: f.air !== undefined });
   const out = fighters.slice(0, players).flatMap((f, k) => (inDuel(f) && !crowd.players[k]?.away ? [centre(f)] : []));
   const alone = lone >= 0 ? fighters[lone] : undefined;
   return out.length === 0 && alone && inDuel(alone) ? [centre(alone)] : out;
@@ -121,8 +138,11 @@ function nearestCentre(centres: readonly Centre[], team: number, ally: boolean, 
 function canTakeOver(fighters: readonly FighterState[], crowd: CrowdState, players: number, team: number, s: number): boolean {
   if (s < 0 || s >= crowd.x.length || !crowd.alive[s] || crowd.team[s] !== team) return false;
   const k = crowd.slot[s]!;
-  return k < 0 || (k >= players && fighters[k]!.soldier?.role === 'Ally' && inDuel(fighters[k]!));
+  return k < 0 || (k >= players && fighters[k]!.soldier?.role === 'Ally' && inDuel(fighters[k]!) && !inHold(fighters[k]!));
 }
+
+/** Whether `f` is held, holds another, was thrown and has yet to land, or is on either end of a hook's rope: each names a slot, so it keeps its own till that is over. */
+const inHold = (f: FighterState): boolean => f.thrown !== undefined || f.hookedBy !== undefined || ropeOut(f) || (f.action.kind === 'Hold' && f.action.with !== undefined);
 
 /**
  * Where a fallen Player of Team `team` comes back near: the spawn Objectives its Team owns with no enemy Soldier in their circle,
@@ -265,11 +285,14 @@ function troopModsOf(tuning: TuningData): readonly { readonly mods?: StoredMods 
 }
 
 /**
- * `f`, a Soldier of `troop` made a Fighter, carrying its Troop's Throwable with a full count of it (docs/plans/throwables.md, Stage 5), before
- * its Troop's Mods: a promoted Soldier is then filled to its count with them (`fullyArmed`), so a Bandolier among its Relics adds one.
- * `f` itself for a Troop of the Throwing Daggers.
+ * `f`, a Soldier of `troop` made a Fighter: with no Weapon if its Troop is `unarmed` (`disarmed`), else with its Troop's Special on it (`withWeaponSpecial`), and carrying its Troop's Throwable (if any) with a
+ * full count of it (docs/plans/throwables.md, Stage 5), before its Troop's Mods: a promoted Soldier is then filled to its count with them
+ * (`fullyArmed`), so a Bandolier among its Relics adds one. `f` itself for an armed Troop of the Throwing Knives.
  */
-const troopThrowable = (f: FighterState, troop: Pick<TroopTuning, 'throwable'>, tuning: TuningData): FighterState => (troop.throwable ? withThrowable(f, troop.throwable, tuning) : f);
+const asTroop = (f: FighterState, troop: Pick<TroopTuning, 'throwable' | 'noThrowable' | 'special' | 'unarmed'>, tuning: TuningData): FighterState => {
+  const bare = troop.unarmed ? disarmed(f, tuning) : withWeaponSpecial(f, troop.special, tuning);
+  return troop.noThrowable ? withoutThrowable(bare) : troop.throwable ? withThrowable(bare, troop.throwable, tuning) : bare;
+};
 
 /** `f`, with its Mods, holding its full count of Throwables (`daggerCapacity`: a Bandolier among its Relics included), as a promoted Soldier starts. */
 const fullyArmed = (f: FighterState, tuning: TuningData): FighterState => ({ ...f, daggers: daggerCapacity(tuning, f) });
@@ -283,7 +306,7 @@ export function promotedFighter(tuning: TuningData, arena: string, crowd: CrowdS
   const field = battlefieldOf(tuning.battle, arena)!;
   const at = { x: crowd.x[s]!, z: crowd.z[s]! };
   const troop = troopOf(tuning.battle, crowd, s);
-  const f = troopThrowable(standingFighter(tuning, arenaOf(tuning, arena), { position: at, y: soldierHeight(field, crowd.surface[s]!, at.x, at.z), facing: crowd.heading[s]! }, troop.weapon, crowd.team[s]!, size === undefined ? soldierSize(crowd, s) : (size ?? undefined)), troop, tuning);
+  const f = asTroop(standingFighter(tuning, arenaOf(tuning, arena), { position: at, y: soldierHeight(field, crowd.surface[s]!, at.x, at.z), facing: crowd.heading[s]! }, troop.weapon, crowd.team[s]!, size === undefined ? soldierSize(crowd, s) : (size ?? undefined)), troop, tuning);
   const mods = troopModsOf(tuning);
   return fullyArmed({ ...f, hp: crowd.hp[s]!, maxHp: crowd.maxHp?.[s] ?? troopOf(tuning.battle, crowd, s).hp, ...(mods[crowd.troop[s] ?? 0] ?? mods[0]!) }, tuning);
 }
@@ -313,6 +336,8 @@ interface BubbleStep {
   readonly writeBack: (c: CrowdEdit, s: number, f: FighterState) => void;
   /** An unbound slot's Fighter (the same one all step). */
   readonly free: () => FighterState;
+  /** How many slots are unbound and free to promote into. */
+  readonly freeSlots: () => number;
   /** Slot `k`'s Fighter goes back to the Crowd: its Soldier takes its place, heading and HP, and the slot is unbound. */
   readonly demote: (k: number) => void;
   /** The Boss's Soldier, or -1. */
@@ -417,27 +442,26 @@ function bubbleStep(duel: SimState, before: CrowdState, players: number, lone: n
   const isBoss = (f: FighterState) => bossSoldier >= 0 && f.soldier?.index === bossSoldier;
   const held = (f: FighterState) => boss?.hold === true && isBoss(f);
   const demotesNow = (f: FighterState) => tick - f.soldier!.since >= minTicks && demotable(f) && !held(f);
-  /** The first unbound (Benched) slot after the Players', or -1. A Player's corpse is neither bound nor Benched: never free. */
-  const openSlot = () => {
-    const p = pool();
-    for (let k = players; k < p.length; k++) if (p[k]!.benched && !isBound(p[k]!) && !reserved.includes(k)) return k;
-    return -1;
-  };
+  /** Whether slot `k` is unbound (Benched), after the Players' and not reserved. A Player's corpse is neither bound nor Benched: never free. */
+  const isFree = (f: FighterState, k: number): boolean => k >= players && f.benched === true && !isBound(f) && !reserved.includes(k);
+  /** The first free slot, or -1. */
+  const openSlot = () => pool().findIndex(isFree);
+  const freeSlots = () => pool().filter(isFree).length;
   const fighterOf = (c: CrowdEdit, s: number, size?: Size | null): FighterState => {
     const at = { x: c.x[s]!, z: c.z[s]! };
     const geometry = arenaOf(tuning, duel.arena);
     const troop = troopOf(tuning.battle, c, s);
-    const f = troopThrowable(standingFighter(tuning, geometry, { position: at, y: soldierHeight(field, c.surface[s]!, at.x, at.z), facing: c.heading[s]! }, troop.weapon, c.team[s]!, size === undefined ? soldierSize(c, s) : (size ?? undefined)), troop, tuning);
+    const f = asTroop(standingFighter(tuning, geometry, { position: at, y: soldierHeight(field, c.surface[s]!, at.x, at.z), facing: c.heading[s]! }, troop.weapon, c.team[s]!, size === undefined ? soldierSize(c, s) : (size ?? undefined)), troop, tuning);
     return { ...f, hp: c.hp[s]!, maxHp: c.maxHp?.[s] ?? troopOf(tuning.battle, c, s).hp };
   };
   /** Fighter `f` (a promoted ally a Player takes over) re-made at guard where it stands, with its HP, in a body of `size`. */
   const resized = (f: FighterState, size: Size | undefined): FighterState => {
-    const made = standingFighter(tuning, arenaOf(tuning, duel.arena), { position: f.position, y: f.y, facing: f.facing }, f.weapon, f.team, size);
-    return { ...(f.throwable ? withThrowable(made, f.throwable, tuning) : made), hp: f.hp, maxHp: f.maxHp };
+    const made = withWeaponSpecial(standingFighter(tuning, arenaOf(tuning, duel.arena), { position: f.position, y: f.y, facing: f.facing }, f.weapon, f.team, size), f.weaponSpecial, tuning);
+    return { ...(f.noThrowable ? withoutThrowable(made) : f.throwable ? withThrowable(made, f.throwable, tuning) : made), hp: f.hp, maxHp: f.maxHp };
   };
   const troopMods = troopModsOf(tuning);
   const modded = (c: CrowdState, s: number) => troopMods[c.troop[s] ?? 0] ?? troopMods[0]!;
-  const step: BubbleStep = { duel, before, players, lone, tick, tuning, field, edit, pool, soldiers, writeBack, free, demote, bossSoldier, isBoss, demotesNow, openSlot, fighterOf, resized, modded };
+  const step: BubbleStep = { duel, before, players, lone, tick, tuning, field, edit, pool, soldiers, writeBack, free, demote, bossSoldier, isBoss, demotesNow, openSlot, freeSlots, fighterOf, resized, modded };
   return { step, done: () => (fighters ? { ...duel, fighters, crowd: crowd! } : duel) };
 }
 
@@ -481,8 +505,9 @@ function takeOverAllies(step: BubbleStep): void {
       e.fighters[p] = sameSize(ally.size, f.size) ? ally : resized(ally, f.size);
       e.fighters[k] = free();
     } else e.fighters[p] = fighterOf(e.crowd, s, own);
-    // The Player comes back fresh: `takeover.hp`, whatever the Soldier had left.
-    e.fighters[p] = { ...e.fighters[p]!, hp: takeoverHp, maxHp: takeoverHp };
+    // The Player comes back fresh: `takeover.hp`, whatever the Soldier had left, with the Rage it fell with, and holds what the Soldier held.
+    const taken = e.fighters[p]!;
+    e.fighters[p] = { ...taken, hp: takeoverHp, maxHp: takeoverHp, ...(f.rage ? { rage: f.rage } : {}), ...(f.inventory ? { inventory: plainInventory(taken) } : {}) };
     // The Soldier is the Player's body now: its impostor (once it falls) is drawn in the Player's Size too.
     e.crowd.sizeHeight = e.crowd.sizeHeight.slice();
     e.crowd.sizeThick = e.crowd.sizeThick.slice();
@@ -495,7 +520,7 @@ function takeOverAllies(step: BubbleStep): void {
     if (record.soldier >= 0) e.crowd.slot[record.soldier] = -1;
     else {
       corpse = openSlot();
-      if (corpse >= 0) e.fighters[corpse] = f;
+      if (corpse >= 0) e.fighters[corpse] = withoutInventory(unmetered(f));
     }
     const { next: _next, ...rest } = record;
     e.crowd.players[p] = { ...rest, soldier: s, taken: record.taken + 1, corpse } satisfies BattlePlayer;
@@ -507,35 +532,72 @@ interface BubbleReach {
   readonly centres: readonly Centre[];
   /** Each Bubble's slots, shrunk while several are in use so they share the Pool. */
   readonly budget: BubbleSlots;
-  /** The distance from a point on Walk Surface `s` to Bubble `b`'s Player: the walk on a Floor (Infinity unreached), else across the ground. */
-  readonly away: (b: number, x: number, z: number, s: number) => number;
-  /** The same for a promoted Fighter, on the Walk Surface under its feet. */
+  /** Whether this is a Delver Floor (distances are walks). */
+  readonly floor: boolean;
+  /**
+   * The distance from a promoted Fighter to Bubble `b`'s Player: the walk on a Floor (Infinity unreached), else across the ground. A walk goes down a
+   * ledge but not up it, so on a Floor one in sight (or straight down a ledge) no more than `KEEP_RISE` above or below is no further than across the ground (`promote` at the
+   * least: those that can walk there come first); and while either is in the air, whose floor below may be far off or lava, than the straight way.
+   */
   readonly awayFighter: (b: number, f: FighterState) => number;
+  /** The same for Soldier `s` in the Crowd (nobody in the air; one off the walk is near only where the Player could drop straight to it, never under its floor). A Soldier whose Warband stands on its ground (`warbandStands`), in the Crowd or promoted, is as near as the straight way: it looks and throws over a drop or lava. */
+  readonly awaySoldier: (b: number, s: number) => number;
 }
 
 function bubbleReach(step: BubbleStep): BubbleReach {
-  const { duel, before, players, lone, tuning, field, pool, soldiers } = step;
-  const { slots } = tuning.battle;
+  const { duel, before, players, lone, tick, tuning, field, pool, soldiers } = step;
+  const { slots, bubble, levels } = tuning.battle;
   const centres = bubbleCentres(pool(), players, soldiers(), lone);
   // Each Bubble's slots, shrunk while several are in use so they share the Pool.
   const budget = bubbleSlots(slots, centres.length);
   // On a Floor (docs/plans/delver.md, Stage 3) everything the Bubble measures is by walking: each Bubble's field is built once (`fieldToward` keeps it).
-  const walks = before.warbands !== undefined && centres.length > 0 ? centres.map((c) => walkField(tuning.battle, battleMapOf(tuning.battle, duel.arena), c.x, c.z, c.y)) : null;
+  const map = before.warbands !== undefined && centres.length > 0 ? battleMapOf(tuning.battle, duel.arena) : null;
+  const walks = map && centres.map((c) => walkField(tuning.battle, map, c.x, c.z, c.y));
   const away = (b: number, x: number, z: number, s: number): number => (walks ? walkDistance(walks[b]!, x, z, s) : Math.hypot(x - centres[b]!.x, z - centres[b]!.z));
   // On a Floor each (Fighter, Bubble) walk is found once a step (a Fighter's state is replaced, never edited, so it is the key).
   const walked = new WeakMap<FighterState, number[]>();
+  const stands = (s: number): boolean => walks !== null && warbandStands(soldiers(), soldiers().squad[s]!, tick);
+  const straight = (b: number, x: number, z: number): number => Math.hypot(x - centres[b]!.x, z - centres[b]!.z);
+  const awaySoldier = (b: number, s: number): number => {
+    const c = soldiers();
+    const [x, z, on] = [c.x[s]!, c.z[s]!, c.surface[s]!];
+    if (stands(s)) return straight(b, x, z);
+    const d = away(b, x, z, on);
+    if (!walks || d <= bubble.promote || straight(b, x, z) > bubble.promote || centres[b]!.air) return d;
+    return dropsTo(b, x, z, on) ? bubble.promote : d;
+  };
+  /** Whether Bubble `b`'s Player could walk or drop straight to (x, z) on Walk Surface `on`. */
+  const dropsTo = (b: number, x: number, z: number, on: number): boolean => {
+    const c = centres[b]!;
+    const from = groundOf(tuning.battle, field, c.x, c.z, c.y);
+    const to = from < 0 || on < 0 ? -1 : trace(field.arena, levels, from, c.x, c.z, x, z, true);
+    return to >= 0 && sameLevel(field.arena, levels, to, on, x, z);
+  };
+  /** `awayFighter` on a Floor, from the walk `d`. */
+  const near = (b: number, f: FighterState, d: number, on: number): number => {
+    const c = centres[b]!;
+    const { x, z } = f.position;
+    const flat = straight(b, x, z);
+    if (d <= flat || flat > bubble.demote) return d;
+    if (f.air || c.air) return flat;
+    if (d <= bubble.promote || Math.abs(f.y - c.y) > KEEP_RISE || !(inSight(map!.fields, c.x, c.z, x, z, 0, c.y, f.y) || dropsTo(b, x, z, on))) return d;
+    return Math.min(d, Math.max(flat, bubble.promote));
+  };
   const awayFighter = (b: number, f: FighterState): number => {
+    if (f.soldier && stands(f.soldier.index)) return straight(b, f.position.x, f.position.z);
     if (!walks) return away(b, f.position.x, f.position.z, -1);
     let row = walked.get(f);
     if (!row) walked.set(f, (row = []));
-    return (row[b] ??= away(b, f.position.x, f.position.z, groundOf(tuning.battle, field, f.position.x, f.position.z, f.y)));
+    if (row[b] !== undefined) return row[b];
+    const on = groundOf(tuning.battle, field, f.position.x, f.position.z, f.y);
+    return (row[b] = near(b, f, away(b, f.position.x, f.position.z, on), on));
   };
-  return { centres, budget, away, awayFighter };
+  return { centres, budget, floor: walks !== null, awayFighter, awaySoldier };
 }
 
 /**
  * On a Floor (Stealth): an Unaware promoted Soldier that was hurt (its HP below its Soldier's, kept from its Promotion), Staggered, knocked
- * down or felled alerts its Warband, which chases the nearest party Fighter to it.
+ * down or felled alerts its Warband, which chases the nearest party Fighter to it; and so one whose Warband stands on its ground (`warbandStands`).
  */
 function alertHurtUnaware(step: BubbleStep): void {
   const { duel, before, players, tick, tuning, edit, soldiers } = step;
@@ -544,7 +606,7 @@ function alertHurtUnaware(step: BubbleStep): void {
     if (f.soldier?.role !== 'Unaware') continue;
     const s = f.soldier.index;
     const q = before.squad[s]!;
-    if (!warbandUnaware(soldiers(), tuning.battle, q)) continue;
+    if (!warbandUnaware(soldiers(), tuning.battle, q) && !warbandStands(soldiers(), q, tick)) continue;
     if (!(f.death !== undefined || f.hp < before.hp[s]! || f.action.kind === 'Stagger' || f.action.kind === 'Knockdown')) continue;
     let quarry = -1;
     let near = Infinity;
@@ -590,8 +652,10 @@ interface SlotStep {
   /** The promoted Fighters still fighting (bound, not fallen), as slots. */
   readonly promoted: () => number[];
   readonly roleOf: (k: number) => SoldierRole;
-  /** The Bubble a promoted Fighter counts in: an enemy's nearest enemy Player's, an ally's nearest Team-mate's. */
+  /** The Bubble a promoted Fighter counts in: the one it went over to this step (`moveTo`), else an enemy's nearest enemy Player's, an ally's nearest Team-mate's. */
   readonly bubbleOf: (k: number) => number;
+  /** Slot `k`'s Fighter counts in Bubble `b` for the rest of the step. */
+  readonly moveTo: (k: number, b: number) => void;
   readonly engagedByAlly: (k: number) => boolean;
   /** Slot `k`'s Fighter takes `role`. */
   readonly assign: (k: number, role: SoldierRole) => void;
@@ -605,23 +669,60 @@ interface SlotStep {
 
 /** Each Bubble settles its Attack Slots (the share, then the free ones filled), sends idle Waiting Fighters back, and then its allies. */
 function fillBubbles(step: BubbleStep, reach: BubbleReach): void {
-  const { tuning, soldiers, pool, demote, demotesNow } = step;
+  const { tick, tuning, soldiers, pool, demote, demotesNow } = step;
   const ss = slotStep(step, reach);
   const { promoted, roleOf, assign, engagedByAlly } = ss;
-  // An Unaware Fighter whose Warband is aware now (it saw the party, or was alerted) waits for an Attack Slot.
-  for (const k of promoted()) if (roleOf(k) === 'Unaware' && !soldierUnaware(soldiers(), tuning.battle, pool()[k]!.soldier!.index)) assign(k, 'Waiting');
+  // An Unaware Fighter whose Warband is aware now (it saw the party, or was alerted) and does not stand on its ground waits for an Attack Slot.
+  for (const k of promoted()) if (roleOf(k) === 'Unaware' && !soldierPosted(soldiers(), tuning.battle, pool()[k]!.soldier!.index, tick)) assign(k, 'Waiting');
   // A slot-holding enemy a promoted ally engages lets its Attack Slot go.
   for (const k of promoted()) if (roleOf(k) === 'Attack' && engagedByAlly(k)) assign(k, 'Waiting');
   shareAttackSlots(step, reach, ss);
   fillAttackSlots(step, reach, ss);
-  // A Waiting Fighter with no slot and no ally on it goes back to the Crowd as soon as it may, to wait at the ring.
-  for (const k of promoted()) if (roleOf(k) === 'Waiting' && demotesNow(pool()[k]!) && !engagedByAlly(k)) demote(k);
+  // A Waiting Fighter with no slot and no ally on it goes back to the Crowd as soon as it may, to wait at the ring (on a Floor once it is out of every
+  // Player's `hold`, and only where it cannot stay a Fighter there: `stayWaiting`).
+  const inHold = (f: FighterState): boolean => reach.floor && reach.centres.some((c) => c.team !== f.team && Math.hypot(c.x - f.position.x, c.z - f.position.z) < tuning.battle.bubble.hold && Math.abs(c.y - f.y) < tuning.battle.levels.height);
+  const idle = promoted().filter((k) => roleOf(k) === 'Waiting' && demotesNow(pool()[k]!) && !engagedByAlly(k) && !inHold(pool()[k]!));
+  const staying = new Set(stayWaiting(step, reach, ss, idle));
+  for (const k of idle) if (!staying.has(k)) demote(k);
   fillAllies(step, reach, ss);
+}
+
+/** A Fighter whose walk to a Player is this much (m) longer than the straight way is round a corner from it (or a Wall is between them): it does not stay a Fighter there. */
+const ROUND_ABOUT = 3;
+
+/**
+ * Which of the Waiting Fighters `idle` stay Fighters, at the ring, rather than go back to the Crowd in the party's sight: on a Floor, one whose Warband
+ * still chases, within `promote` of a Player by a walk about as short as the straight way (`ROUND_ABOUT`). They only take what the Pool can spare: a
+ * free slot is left for every open Attack Slot, and when there are fewer the farthest go back first (the higher slot on a tie).
+ */
+function stayWaiting(step: BubbleStep, reach: BubbleReach, ss: SlotStep, idle: readonly number[]): number[] {
+  const { tuning, pool, soldiers, freeSlots } = step;
+  const { centres, budget, floor, awayFighter } = reach;
+  const { warbands, squad } = soldiers();
+  if (!floor || !warbands || idle.length === 0) return [];
+  const { promoted, roleOf } = ss;
+  const near: { k: number; d: number }[] = [];
+  for (const k of idle) {
+    const f = pool()[k]!;
+    if (warbands.mode[squad[f.soldier!.index]!] !== CHASE) continue;
+    const b = nearestCentre(centres, f.team, false, (i) => awayFighter(i, f));
+    if (b < 0) continue;
+    const d = awayFighter(b, f);
+    if (d <= tuning.battle.bubble.promote && d <= Math.hypot(centres[b]!.x - f.position.x, centres[b]!.z - f.position.z) + ROUND_ABOUT) near.push({ k, d });
+  }
+  const held = promoted().filter((k) => roleOf(k) === 'Attack' || roleOf(k) === 'Unaware').length;
+  const open = Math.max(0, budget.enemies * centres.length - held);
+  // Those that do not stay leave their slots free too.
+  const over = Math.max(0, open - freeSlots() - (idle.length - near.length));
+  return near
+    .sort((p, q) => p.d - q.d || p.k - q.k)
+    .slice(0, Math.max(0, near.length - over))
+    .map((n) => n.k);
 }
 
 function slotStep(step: BubbleStep, reach: BubbleReach): SlotStep {
   const { duel, players, tick, tuning, field, edit, pool, soldiers, isBoss, fighterOf, modded } = step;
-  const { centres, away, awayFighter } = reach;
+  const { centres, awayFighter, awaySoldier } = reach;
   const { bubble, slots } = tuning.battle;
   const promoted = (): number[] => {
     const out: number[] = [];
@@ -631,7 +732,11 @@ function slotStep(step: BubbleStep, reach: BubbleReach): SlotStep {
     return out;
   };
   const roleOf = (k: number): SoldierRole => pool()[k]!.soldier!.role;
+  const moved = new Map<number, number>();
+  const moveTo = (k: number, b: number) => void moved.set(k, b);
   const bubbleOf = (k: number) => {
+    const over = moved.get(k);
+    if (over !== undefined) return over;
     const f = pool()[k]!;
     return nearestCentre(centres, f.team, f.soldier!.role === 'Ally', (i) => awayFighter(i, f));
   };
@@ -680,16 +785,20 @@ function slotStep(step: BubbleStep, reach: BubbleReach): SlotStep {
   /**
    * Whether Soldier `s` may promote into Bubble `b`, as an ally of its Player or an enemy: in the Crowd, living, its Team not
    * routed, within `promote` of the Player's Fighter and no nearer another Bubble of that kind; on a hand-built map, no more than
-   * `levels.promote` above or below it (never through a floor); and where its Fighter has room (`roomFor`).
+   * `levels.promote` above or below it (never through a floor), or `posts.hold.down` for one that stands on its ground; and where its Fighter has room (`roomFor`).
    */
+  const upTo = (s: number): number => {
+    const promote = tuning.battle.levels.promote;
+    return warbandStands(soldiers(), soldiers().squad[s]!, tick) ? Math.max(promote, tuning.delver.floor.posts?.hold?.down ?? 0) : promote;
+  };
   const promotable = (s: number, b: number, ally: boolean) => {
     const c = soldiers();
     const centre = centres[b]!;
     if (!c.alive[s] || c.slot[s]! >= 0 || c.rout?.team === c.team[s] || (c.team[s] === centre.team) !== ally) return false;
-    if (away(b, c.x[s]!, c.z[s]!, c.surface[s]!) > bubble.promote) return false;
-    if (field.heights.walk && Math.abs(soldierHeight(field, c.surface[s]!, c.x[s]!, c.z[s]!) - centre.y) > tuning.battle.levels.promote) return false;
+    if (awaySoldier(b, s) > bubble.promote) return false;
+    if (field.heights.walk && Math.abs(soldierHeight(field, c.surface[s]!, c.x[s]!, c.z[s]!) - centre.y) > upTo(s)) return false;
     if (!roomFor(s)) return false;
-    return nearestCentre(centres, c.team[s]!, ally, (i) => away(i, c.x[s]!, c.z[s]!, c.surface[s]!)) === b;
+    return nearestCentre(centres, c.team[s]!, ally, (i) => awaySoldier(i, s)) === b;
   };
   const nearestIn = (b: number, role: SoldierRole) => {
     const far = (k: number) => awayFighter(b, pool()[k]!);
@@ -697,7 +806,7 @@ function slotStep(step: BubbleStep, reach: BubbleReach): SlotStep {
       .filter((k) => roleOf(k) === role && bubbleOf(k) === b)
       .sort((p, q) => Number(!isBoss(pool()[p]!)) - Number(!isBoss(pool()[q]!)) || far(p) - far(q) || p - q);
   };
-  return { promoted, roleOf, bubbleOf, engagedByAlly, assign, promote, promotable, nearestIn };
+  return { promoted, roleOf, bubbleOf, moveTo, engagedByAlly, assign, promote, promotable, nearestIn };
 }
 
 /**
@@ -734,24 +843,59 @@ function allyPairs(pool: () => readonly FighterState[], promoted: () => number[]
 /**
  * No Bubble holds more than its share (as when more Bubbles come into use, or a slot-holder comes nearer another Bubble's Player):
  * the slot-holders farthest from its Player let their Attack Slots go. Unaware Fighters count against the share too (they take an
- * Attack Slot once their Warband is alerted): those past it go back to the Crowd as soon as they may.
+ * Attack Slot once their Warband is alerted): those past it go back to the Crowd as soon as they may. On a Floor one past the share first goes
+ * over to the nearest other Bubble within `promote` of it with room, and so does a `Waiting` one whose own Bubble is full; but no more than a lone
+ * Player's share (`slots.enemies`) stay on one Player this way.
  */
 function shareAttackSlots(step: BubbleStep, reach: BubbleReach, ss: SlotStep): void {
-  const { pool, demote, demotesNow } = step;
-  const { centres, budget } = reach;
-  const { assign, nearestIn } = ss;
+  const { tuning, pool, demote, demotesNow } = step;
+  const { centres, budget, floor, awayFighter } = reach;
+  const { promoted, roleOf, bubbleOf, moveTo, engagedByAlly, assign, nearestIn } = ss;
+  /** Whether Bubble `b` holds fewer than its share. */
+  const room = (b: number): boolean => promoted().filter((k) => (roleOf(k) === 'Attack' || roleOf(k) === 'Unaware') && bubbleOf(k) === b).length < budget.enemies;
+  /** How many of each Bubble's own went over to another this step. */
+  const gone = centres.map(() => 0);
+  /** Whether slot `k`'s Fighter, with `others` on the same Player before it, went over to another Bubble. */
+  const goesOver = (k: number, others: number): boolean => {
+    if (!floor || centres.length < 2 || others >= tuning.battle.slots.enemies) return false;
+    const f = pool()[k]!;
+    const from = bubbleOf(k);
+    const to = nearestCentre(centres, f.team, false, (b) => (b !== from && awayFighter(b, f) <= tuning.battle.bubble.promote && room(b) ? awayFighter(b, f) : Infinity));
+    if (to >= 0) moveTo(k, to);
+    return to >= 0;
+  };
   centres.forEach((_, b) => {
-    for (const k of nearestIn(b, 'Attack').slice(budget.enemies)) assign(k, 'Waiting');
-    for (const k of nearestIn(b, 'Unaware').slice(Math.max(0, budget.enemies - nearestIn(b, 'Attack').length))) if (demotesNow(pool()[k]!)) demote(k);
+    // (Those that came over from another Bubble before this one's turn are in its count, and within its share.)
+    nearestIn(b, 'Attack').forEach((k, i) => {
+      if (i < budget.enemies) return;
+      if (goesOver(k, i)) gone[b]!++;
+      else assign(k, 'Waiting');
+    });
+    const held = nearestIn(b, 'Attack').length;
+    const left = gone[b]!;
+    nearestIn(b, 'Unaware').forEach((k, i) => {
+      if (held + i < budget.enemies) return;
+      if (goesOver(k, held + left + i)) gone[b]!++;
+      else if (demotesNow(pool()[k]!)) demote(k);
+    });
   });
+  if (!floor) return;
+  for (const k of promoted()) {
+    const b = roleOf(k) === 'Waiting' && !engagedByAlly(k) ? bubbleOf(k) : -1;
+    if (b >= 0 && !room(b) && goesOver(k, budget.enemies + gone[b]!)) gone[b]!++;
+  }
 }
 
 /** Each Bubble fills its free Attack Slots, nearest its Player first: a Waiting Fighter no ally engages, or a Soldier. */
 function fillAttackSlots(step: BubbleStep, reach: BubbleReach, ss: SlotStep): void {
-  const { tuning, pool, soldiers, demote, demotesNow, bossSoldier, openSlot } = step;
-  const { centres, budget, away, awayFighter } = reach;
+  const { tick, tuning, pool, soldiers, demote, demotesNow, bossSoldier, openSlot } = step;
+  const { centres, budget, floor, awayFighter, awaySoldier } = reach;
   const { promoted, roleOf, bubbleOf, engagedByAlly, assign, promote, promotable, nearestIn } = ss;
   const { bubble } = tuning.battle;
+  // A Waiting Fighter takes a slot back within `promote`; on a Floor as far out as it would stay promoted, so none demotes beside a free slot.
+  const back = floor ? bubble.demote : bubble.promote;
+  // On a Floor one within `promote` comes before the Soldiers in the Crowd, so they do not trade places in view.
+  const first = (n: { k: number; d: number }): number => (floor && n.k >= 0 && n.d <= bubble.promote ? 0 : 1);
   centres.forEach((_, b) => {
     const mine = promoted().filter((k) => roleOf(k) !== 'Ally' && bubbleOf(k) === b);
     // On a Floor an Unaware Fighter holds a place in its Bubble's share as a slot-holder does.
@@ -760,12 +904,12 @@ function fillAttackSlots(step: BubbleStep, reach: BubbleReach, ss: SlotStep): vo
     for (const k of mine) {
       const f = pool()[k]!;
       const d = awayFighter(b, f);
-      if (roleOf(k) === 'Waiting' && d <= bubble.promote && !engagedByAlly(k)) near.push({ k, s: f.soldier!.index, d, unaware: false });
+      if (roleOf(k) === 'Waiting' && d <= back && !engagedByAlly(k)) near.push({ k, s: f.soldier!.index, d, unaware: false });
     }
     const c0 = soldiers();
-    for (let s = 0; s < c0.x.length; s++) if (promotable(s, b, false)) near.push({ k: -1, s, d: away(b, c0.x[s]!, c0.z[s]!, c0.surface[s]!), unaware: soldierUnaware(c0, tuning.battle, s) });
+    for (let s = 0; s < c0.x.length; s++) if (promotable(s, b, false)) near.push({ k: -1, s, d: awaySoldier(b, s), unaware: soldierPosted(c0, tuning.battle, s, tick) });
     // The Boss first, then a Soldier of an aware Warband before an unaware one, then nearest first; on a tie a Fighter already promoted, then the lower Soldier.
-    near.sort((p, q) => Number(p.s !== bossSoldier) - Number(q.s !== bossSoldier) || Number(p.unaware) - Number(q.unaware) || p.d - q.d || (p.k < 0 ? 1 : 0) - (q.k < 0 ? 1 : 0) || p.s - q.s);
+    near.sort((p, q) => Number(p.s !== bossSoldier) - Number(q.s !== bossSoldier) || Number(p.unaware) - Number(q.unaware) || first(p) - first(q) || p.d - q.d || (p.k < 0 ? 1 : 0) - (q.k < 0 ? 1 : 0) || p.s - q.s);
     for (const n of near) {
       if (open <= 0) break;
       if (n.k >= 0) assign(n.k, 'Attack');

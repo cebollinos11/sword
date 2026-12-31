@@ -77,7 +77,7 @@ describe('Block Break', () => {
     }
   });
 
-  it('a Throwing Dagger Blocked by a Dagger never breaks it', () => {
+  it('a Throwing Knife Blocked by a Dagger never breaks it', () => {
     // A thrown dagger already in flight, 0.6 m short of a Dagger wielder who faces it with a Block up.
     const initial = createInitialState(tuning, 1, [{ position: { x: 0, z: 0 }, facing: 0 }, { position: { x: 0, z: 3 }, facing: Math.PI }], ['Arming Sword', 'Dagger']);
     const thrown = { ...initial, daggers: [{ owner: 0, team: 0, thrownAt: 0, position: { x: 0, y: 1.1, z: 2.4 }, velocity: { x: 0, y: 0, z: 18 }, ticks: 3 }] };
@@ -88,9 +88,9 @@ describe('Block Break', () => {
     expect(run.states.every((s) => s.fighters[1]!.action.kind !== 'Knockdown')).toBe(true);
   });
 
-  it('no other Weapon but the shield has a Block Break: it takes the same blow from the Sledge Hammer without going down', () => {
-    // The Sword and Shield's Block Break is in shieldCounters.test.ts.
-    for (const defender of Object.keys(tuning.weapons).filter((w) => w !== 'Dagger' && w !== 'Sword and Shield')) {
+  it('no other Weapon but the Rapier and the shield has a Block Break: it takes the same blow from the Sledge Hammer without going down', () => {
+    // The Sword and Shield's Block Break is in shieldCounters.test.ts, the Rapier's in rapier.test.ts.
+    for (const defender of Object.keys(tuning.weapons).filter((w) => w !== 'Dagger' && w !== 'Rapier' && w !== 'Sword and Shield')) {
       expect(tuning.weapons[defender]!.blockImpact.breakAt, defender).toBe(0);
       const run = into(tuning, 'Sledge Hammer', 'Left', 1.5, defender);
       const blocks = events<BlockEvent>(run, 'Block');

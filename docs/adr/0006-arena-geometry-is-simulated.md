@@ -25,5 +25,5 @@ The navmesh is the Walk Surfaces themselves (`src/sim/nav.ts`): no extra data, b
 - Height, falls, Landings and Deaths by Fall are deterministic and rolled back like everything else; the Skeleton is solved at the Fighter's height, so Hit Zones, the Blade Sweep and Blocks follow it for free.
 - The Tick does a few grid lookups per Fighter (a 1 m grid over the Walk Surfaces) and a Wall pass; the render mesh never enters it.
 - Changing the Arena's shape is a Tuning Data change: it changes the Tuning Data hash, so peers with different Arenas refuse each other, as with any other tuning.
-- What the sim sees is simpler than what is drawn: small props (chairs, ladders) are not Walls, and balustrades block bodies fully though they look open. The camera uses the same geometry (tall Walls and Walk Surfaces) to keep out of the walls, and the Death Ragdoll lands on the Walk Surfaces, both outside the Tick.
+- What the sim sees is simpler than what is drawn: small props (chairs, ladders) are not Walls, and balustrades block bodies fully though they look open. The camera uses the same geometry (tall Walls and Walk Surfaces) to keep out of the walls, and the Death Ragdoll lands on the Walk Surfaces and is stopped by the Walls, both outside the Tick.
 - A new Arena needs its generator to emit the helpers; the flat `circle` (the Editor's) is written by hand.

@@ -1,0 +1,18 @@
+{
+  "name": "alcazar",
+  "half": [10, 13],
+  "doorways": {"n": 1, "e": 0, "s": 0, "w": 0},
+  "centre": [0, -3],
+  "material": "palace",
+  "theme": "palace",
+  "brushes": [
+    {"kind":"platform","id":"throne","rect":{"x0":-10,"z0":7,"x1":10,"z1":13},"top":2,"material":"palace"},
+    {"kind":"ramp","id":"stair","rect":{"x0":-4,"z0":3,"x1":4,"z1":7},"lo":0,"hi":2,"up":"n","material":"marble"},
+    {"kind":"block","id":"column-e1","rect":{"x0":4,"z0":-11,"x1":6,"z1":-9},"top":8},
+    {"kind":"block","id":"column-e2","rect":{"x0":4,"z0":-7,"x1":6,"z1":-5},"top":8},
+    {"kind":"block","id":"column-w1","rect":{"x0":-6,"z0":-11,"x1":-4,"z1":-9},"top":8},
+    {"kind":"block","id":"column-w2","rect":{"x0":-6,"z0":-7,"x1":-4,"z1":-5},"top":8},
+    {"kind":"block","id":"column-e3","rect":{"x0":6,"z0":5,"x1":8,"z1":7},"top":8},
+    {"kind":"block","id":"column-w3","rect":{"x0":-8,"z0":5,"x1":-6,"z1":7},"top":8}
+  ]
+}

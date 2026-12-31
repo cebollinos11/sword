@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { loadTuningData } from '../tuning';
-import { attackTimings, DIRECTIONS, isArenaName, MATCH_FORMATS, MAX_TEAM_SIZE, withGeneratedArena } from '../sim';
+import { isArenaName, MATCH_FORMATS, MAX_TEAM_SIZE, withGeneratedArena } from '../sim';
 import { moveMember, newLobby, runTuning, setFormat, startMatch, type LobbyState } from '../lobby';
 import { NO_TROOP, quirkChoices, troopChoices, troopLine, troopName } from './lobbyView';
-import { addToSide, arenaLabel, joinSeat, removeFromSide, sideCount, traitorSeat, swingSpeedBars, battleCard, battleKnobRows, battleMapChoice, battleMaps, dungeonCard, formatRefusal, mapSeed, pickableArenas, randomBlurb, randomMap, seedLabel, shownArenas, shownTeams, showsBestOf, withBattleKnob, withBattleMap } from './lobbyView';
+import { addToSide, arenaLabel, joinSeat, removeFromSide, sideCount, traitorSeat, battleCard, battleKnobRows, battleMapChoice, battleMaps, dungeonCard, formatRefusal, mapSeed, pickableArenas, randomBlurb, randomMap, seedLabel, shownArenas, shownTeams, showsBestOf, withBattleKnob, withBattleMap } from './lobbyView';
 
 const tuning = loadTuningData();
 
@@ -59,7 +59,7 @@ describe('the Lobby view in Gauntlet', () => {
       members: [0, 1, 2, 3, 4].map((id) => ({ id, name: `P${id}`, weapon, body: 'monk', ready: false })),
       teams: [[seat(0), seat(1), seat(2), seat(3)], [seat(4), { kind: 'Open' }, { kind: 'Closed' }, { kind: 'Closed' }]],
     };
-    expect(formatRefusal(five)).toBe(`Switching to a Gauntlet seats every player on Team 0, which holds ${MAX_TEAM_SIZE}; this Lobby has 5.`);
+    expect(formatRefusal(five)).toBe(`Switching to Delver seats every player on Team 0, which holds ${MAX_TEAM_SIZE}; this Lobby has 5.`);
     expect(setFormat(five, 'Gauntlet', 'gen:greybox:5')).toBe(five);
   });
 
@@ -99,7 +99,7 @@ describe("the Lobby's Battle map picker (docs/plans/battle-objectives.md, Stage 
   const fort = tuning.battle.maps.fort!;
 
   it('offers the open field and the Fort; picking a map sets the army size back to its standard', () => {
-    expect(battleMaps(tuning).map((m) => m.label)).toEqual(['Open field', 'Fort', 'Ziggurat', 'City', 'Cavern']);
+    expect(battleMaps(tuning).map((m) => m.label)).toEqual(['Open field', 'Fort', 'Ziggurat', 'City', 'Cavern', 'Palace']);
     expect(battleMapChoice(tuning, undefined).id).toBe('open');
     expect(battleMapChoice(tuning, { map: 'fort' }).label).toBe('Fort');
     expect(battleMapChoice(tuning, { map: 'nowhere' }).id).toBe('open');
@@ -118,27 +118,6 @@ describe("the Lobby's Battle map picker (docs/plans/battle-objectives.md, Stage 
     expect(runTuning(tuning, settings).battle.armySize).toBe(Math.min(300, fort.armySize.max));
     expect(battleCard(runTuning(tuning, settings), settings.battle).note).toMatch(/ruined fort/);
     expect(battleCard(tuning).note).toMatch(/open field/);
-  });
-});
-
-describe("the Weapon cards' Speed bar (docs/plans/flail.md, Stage 6)", () => {
-  it('shows how fast each Weapon swings: the inverse of its Wind-up plus Release Ticks, the fastest full', () => {
-    const bars = swingSpeedBars(tuning);
-    expect(Object.keys(bars).sort()).toEqual(Object.keys(tuning.weapons).sort());
-    expect(Math.max(...Object.values(bars))).toBe(1);
-    // The Flail (`speed` 45, the roster's highest reference Blade Speed) is the slowest to swing: no longer the fullest bar.
-    for (const [name, bar] of Object.entries(bars)) if (name !== 'Flail') expect(bars.Flail!, name).toBeLessThan(bar);
-    // Its bar is the fastest Weapon's mean Wind-up plus Release Ticks over its own (the Flail swings only Overhead, Left and Right).
-    const mean = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
-    const ticks = (name: string) => mean((name === 'Flail' ? (['Overhead', 'Left', 'Right'] as const) : DIRECTIONS).map((d) => attackTimings(tuning, name, d).releaseEnd));
-    const fastest = Math.min(...Object.keys(tuning.weapons).map(ticks));
-    expect(bars.Flail).toBeCloseTo(fastest / ticks('Flail'), 9);
-  });
-
-  it('reads Tempo: a slower Wind-up shortens the bar', () => {
-    const sword = tuning.weapons['Arming Sword']!;
-    const slowed = { ...tuning, weapons: { ...tuning.weapons, 'Arming Sword': { ...sword, tempo: { ...sword.tempo, windUp: 2 } } } };
-    expect(swingSpeedBars(slowed)['Arming Sword']).toBeLessThan(swingSpeedBars(tuning)['Arming Sword']!);
   });
 });
 
@@ -200,27 +179,27 @@ describe('the Lobby view: an AI Seat fighting as a Delver Troop (docs/plans/enem
     const choices = troopChoices(tuning);
     const labels = choices.map(([, label]) => label);
     expect(choices[0]).toEqual([NO_TROOP, '(none)', null]);
-    expect(labels).toContain('Uruk · Beginner');
+    expect(labels).toContain('Ork Smasher · Skilled');
     expect(labels).toContain('Warden · Warden (Boss)');
-    expect(labels).toContain('Revenant · Wraith Lord (Boss)');
+    expect(labels).toContain('Wraith · Wraith Lord (Boss)');
     expect(choices.length).toBe(1 + tuning.delver.troops.reduce((n, p) => n + p.variants.length, 0));
-    expect(choices.find(([, label]) => label === 'Uruk · Beginner')![2]).toEqual({ prefab: 'Uruk', variant: 'Uruk (Beginner)' });
+    expect(choices.find(([, label]) => label === 'Ork Smasher · Skilled')![2]).toEqual({ prefab: 'Ork Smasher', variant: 'Ork Smasher (Skilled)' });
     expect(new Set(choices.map(([value]) => value)).size).toBe(choices.length);
   });
 
   it("reads the Troop out in place of the Seat's own settings: Body, Weapon, HP and tier, difficulty and Style, Relics", () => {
-    expect(troopLine(tuning, { prefab: 'Uruk', variant: 'Uruk (Beginner)' })).toBe('uruk · Sledge Hammer · Throwing Spear · 80 HP (Floor tier 2) · Beginner Reckless + Slow · Throwable Bandolier');
-    expect(troopLine(tuning, { prefab: 'Uruk', variant: 'Uruk (Beginner)', tier: 3 })).toBe('uruk · Sledge Hammer · Throwing Spear · 120 HP (Floor tier 3) · Beginner Reckless + Slow · Throwable Bandolier');
-    expect(troopLine(tuning, { prefab: 'Revenant', variant: 'Wraith Lord' })).toBe('wraith · Longsword · 300 HP (Boss) · Expert Aggressive + Juggernaut · Heavy Gauntlet');
-    expect(troopLine(tuning, { prefab: 'Uruk', variant: 'Goblin' })).toBe('Unknown Troop Uruk · Goblin');
+    expect(troopLine(tuning, { prefab: 'Ork Smasher', variant: 'Ork Smasher (Skilled)' })).toBe('uruk · Sledge Hammer · 75 HP (Floor tier 2) · Skilled Reckless + Slow + NoThrow · no Relics');
+    expect(troopLine(tuning, { prefab: 'Ork Smasher', variant: 'Ork Smasher (Skilled)', tier: 3 })).toBe('uruk · Sledge Hammer · 113 HP (Floor tier 3) · Skilled Reckless + Slow + NoThrow · no Relics');
+    expect(troopLine(tuning, { prefab: 'Wraith', variant: 'Wraith Lord' })).toBe('wraith · Flail (Life Link) · Grappling Hook · 300 HP (Boss) · Expert Aggressive + Juggernaut + Watchful + Eager · Heavy Gauntlet');
+    expect(troopLine(tuning, { prefab: 'Ork Smasher', variant: 'Goblin' })).toBe('Unknown Troop Ork Smasher · Goblin');
     expect(troopName(tuning, { prefab: 'Warden', variant: 'Warden' })).toBe('Warden · Warden (Boss)');
-    // The Warden, a Boss-only Prefab of its own, is an uruk with a Flail, and not Slow as the Uruk is.
-    expect(troopLine(tuning, { prefab: 'Warden', variant: 'Warden' })).toBe('uruk · Flail · Throwing Spear · 250 HP (Boss) · Skilled Aggressive + Juggernaut · Throwable Bandolier');
+    // The Warden, a Boss-only Prefab of its own, is an uruk with a Flail, and not Slow as the Ork Smasher is.
+    expect(troopLine(tuning, { prefab: 'Warden', variant: 'Warden' })).toBe('uruk · Flail (Earthshaker) · Throwing Spear · 250 HP (Boss) · Skilled Aggressive + Juggernaut + Watchful + Eager · Throwable Bandolier');
   });
 
   it("lists a Troop's Quirks after its Style (Stage 4)", () => {
-    const quirky = { ...tuning, delver: { ...tuning.delver, troops: tuning.delver.troops.map((p) => (p.name !== 'Uruk' ? p : { ...p, variants: p.variants.map((v) => ({ ...v, quirks: ['Dumb', 'Hopper'] })) })) } };
-    expect(troopLine(quirky, { prefab: 'Uruk', variant: 'Uruk (Beginner)' })).toBe('uruk · Sledge Hammer · Throwing Spear · 80 HP (Floor tier 2) · Beginner Reckless + Dumb + Hopper · Throwable Bandolier');
+    const quirky = { ...tuning, delver: { ...tuning.delver, troops: tuning.delver.troops.map((p) => (p.name !== 'Ork Smasher' ? p : { ...p, variants: p.variants.map((v) => ({ ...v, quirks: ['Dumb', 'Hopper'] })) })) } };
+    expect(troopLine(quirky, { prefab: 'Ork Smasher', variant: 'Ork Smasher (Skilled)' })).toBe('uruk · Sledge Hammer · 75 HP (Floor tier 2) · Skilled Reckless + Dumb + Hopper · no Relics');
   });
 });
 

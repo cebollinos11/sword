@@ -79,7 +79,7 @@ describe('Backflip', () => {
   });
 
   it('cannot do anything else: no Attack, Block, Kick, Throw, Sheathe, Whirlwind, Jump, turn or crouch until it is over', () => {
-    for (const meanwhile of [{ attack: true }, { block: true }, { kick: true }, { throw: true }, { sheathe: true }, { whirlwind: true }, { jump: true }, { crouch: true }, { face: 2 }] as Partial<Intent>[]) {
+    for (const meanwhile of [{ attack: true }, { block: true }, { kick: true }, { throw: true }, { sheathe: true }, { special: true }, { jump: true }, { crouch: true }, { face: 2 }] as Partial<Intent>[]) {
       const { states } = runFlip(meanwhile);
       for (const s of states.slice(0, -1)) {
         expect(me(s).action.kind).toBe('Backflip');

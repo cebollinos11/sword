@@ -3,7 +3,7 @@ import { loadTuningData, type TuningData } from '../tuning';
 import { secondsToTicks } from './constants';
 import { flatFloors } from './delver/flat.testdata';
 import { arenaTuning } from './delver/world';
-import { canChooseTraitorPrefab, countTraitorKills, freshTraitors, nearestToParty, soldierInCombat, traitorFallback, traitorPick, traitorPool, traitorPrefabPicks, reservedSlots, respawnTicks, soldierPrefab, traitorCandidates, traitorChoosable, traitorPrefabCounts, traitorsOnFloor, traitorSlot, traitorTarget, type TraitorState } from './delverTraitors';
+import { canChooseTraitorPrefab, countTraitorKills, freshTraitors, nearestToParty, soldierInCombat, traitorFallback, traitorPick, traitorPool, traitorPrefabPicks, reservedSlots, respawnTicks, soldierPrefab, takeoverRage, traitorCandidates, traitorChoosable, traitorPrefabCounts, traitorsOnFloor, traitorSlot, traitorTarget, type TraitorState } from './delverTraitors';
 import { runSeed } from './dungeon';
 import { inDuel } from './duel';
 import { IDLE_INTENT } from './intent';
@@ -19,7 +19,7 @@ const base = flatFloors(loadTuningData());
 /** One tier of two short flat Floors; a traitor waits 1 s, then 1.5 s, at most 2 s. */
 const tuning: TuningData = {
   ...base,
-  delver: { ...base.delver, tiers: 1, floorsPerTier: 2, tierRooms: [7], traitor: { minDistance: 20, respawnSeconds: 1, respawnStep: 0.5, respawnMax: 2, lockSeconds: 0.5 } },
+  delver: { ...base.delver, tiers: 1, floorsPerTier: 2, tierRooms: [7], traitor: { minDistance: 20, respawnSeconds: 1, respawnStep: 0.5, respawnMax: 2, lockSeconds: 0.5, startRage: [45] } },
 };
 const ARENA = 'gen:greybox:4242';
 
@@ -41,10 +41,35 @@ const holding = (m: MatchState) => rec(m).soldier >= 0 && inDuel(m.duel.fighters
 describe("a Delver Run's traitors", { timeout: 120_000 }, () => {
   it('wait respawnSeconds, plus respawnStep per earlier death, at most respawnMax', () => {
     const real = loadTuningData();
-    expect(real.delver.traitor).toEqual({ minDistance: 20, respawnSeconds: 8, respawnStep: 4, respawnMax: 30, lockSeconds: 4 });
+    expect(real.delver.traitor).toEqual({ minDistance: 20, respawnSeconds: 8, respawnStep: 4, respawnMax: 30, lockSeconds: 4, startRage: [45, 75, 90] });
     expect(respawnTicks(real, 0)).toBe(secondsToTicks(8));
     expect(respawnTicks(real, 1)).toBe(secondsToTicks(12));
     expect(respawnTicks(real, 10)).toBe(secondsToTicks(30));
+  });
+
+  it('have at least their tier\'s startRage at each takeover, more they had kept, and none unmetered', () => {
+    const real = loadTuningData();
+    const at = (floor: number, points = 0) => takeoverRage(real, floor, { points });
+    expect([1, 3, 4, 6, 7, 9].map((f) => at(f).points)).toEqual([45, 45, 75, 75, 90, 90]);
+    expect(at(1, 60)).toEqual({ points: 60 });
+    const metered = { metered: [0, 1, 2] };
+    let m = delver(metered);
+    expect(m.duel.fighters[2]!.rage?.points).toBe(0);
+    m = until(m, holding, 400);
+    expect(m.duel.fighters[2]!.rage?.points).toBe(45);
+    // It falls with its Rage spent: the next Soldier has it again.
+    const set = (x: MatchState, points: number): MatchState => ({
+      ...x,
+      duel: { ...x.duel, fighters: x.duel.fighters.map((f, i) => (i === 2 ? { ...f, rage: { points }, hp: 0, death: { tick: x.duel.tick, cause: 'Fall' as const, blow: null } } : f)) },
+    });
+    for (const [had, want] of [[5, 45], [80, 80]] as const) {
+      const taken = rec(m).taken;
+      m = until(set(m, had), (x) => rec(x).taken > taken, 400);
+      expect(m.duel.fighters[2]!.rage?.points).toBe(want);
+    }
+    // The party starts empty as ever, and an unmetered traitor (an AI's) gets no meter.
+    expect(m.duel.fighters[0]!.rage?.points).toBe(0);
+    expect(until(delver(), holding, 400).duel.fighters[2]!.rage).toBeUndefined();
   });
 
   it('are configured only on a Delver Run, and let the party be all AI', () => {

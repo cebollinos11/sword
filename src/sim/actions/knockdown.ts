@@ -10,13 +10,15 @@
  * A Recovery Roll: lying on the ground with its push over (no Slide) and not propped up against a Wall, a Fighter that asks to roll (Intent `roll`, `move` leaning left or
  * right of its facing) rolls over sideways (Roll, the RecoveryRollLeft or RecoveryRollRight Motion), carried `kick.rollDistance` that way by a
  * Slide (`step.ts`), and rises from the end of it: the Get-up from `kick.rollRiseFrom` seconds in, so the roll also cuts its time down short.
- * It is not invulnerable: it can be hit throughout, and a Hit's push takes over from the roll's. A shield-bearer never rolls while its shield is
+ * A roll that would kill it by itself (into Lava, Water or an Abyss, or off a ledge it would not survive: `rollIsDeadly`) never starts: it lies on, free to roll
+ * the other way. It is not invulnerable: it can be hit throughout, and a Hit's push takes over from the roll's. A shield-bearer never rolls while its shield is
  * drawn: it lies its whole `kick.knockdownTicks` (the shield's cost, docs/plans/sword-and-shield.md); Sheathed, it rolls like anyone.
  */
 import { hasShield, weaponMotion, type TuningData } from '../../tuning';
 import { secondsToTicks } from '../constants';
 import type { Intent } from '../intent';
-import type { FighterState, KnockdownAction, RollSide } from '../state';
+import { recoverySlide, rollIsDeadly } from '../rollPath';
+import type { FighterState, KnockdownAction, RollSide, Slide } from '../state';
 import { IDLE_ACTION, IDLE_MOTION } from './idleAction';
 import { advance, type ActionHandler, type ActionUpdate } from './types';
 
@@ -36,13 +38,24 @@ export const rightOf = (facing: number): { readonly x: number; readonly z: numbe
 
 /** The side a Recovery Roll asked for this Tick rolls to: where `move` leans from the Fighter's facing, or null when it asks for none. */
 export function rollSide(f: Pick<FighterState, 'facing'>, intent: Intent): RollSide | null {
-  if (intent.roll !== true) return null;
+  return intent.roll === true ? leanSide(f, intent) : null;
+}
+
+/** The side `intent.move` leans to from the Fighter's facing (by at least `ROLL_MIN_LEAN`), or null when it leans to neither. */
+export function leanSide(f: Pick<FighterState, 'facing'>, intent: Intent): RollSide | null {
   const len = Math.hypot(intent.move.x, intent.move.z);
   if (len === 0) return null;
   const right = rightOf(f.facing);
   const lean = (intent.move.x * right.x + intent.move.z * right.z) / len;
   if (Math.abs(lean) < ROLL_MIN_LEAN) return null;
   return lean > 0 ? 'Right' : 'Left';
+}
+
+/** The Slide that carries a Fighter through a Recovery Roll to `side`: `kick.rollDistance` that way, over the roll's Motion. */
+export function rollSlideTo(f: Pick<FighterState, 'facing' | 'weapon'>, side: RollSide, tuning: TuningData): Slide {
+  const right = rightOf(f.facing);
+  const sign = side === 'Left' ? -1 : 1;
+  return recoverySlide(right.x * sign, right.z * sign, f.weapon, ROLL_MOTIONS[side], tuning);
 }
 
 /** How far through the Get-up Motion (0 to 1) a Fighter can guard again; falling, lying and before then it holds none. */
@@ -61,6 +74,9 @@ function motionTicks(tuning: TuningData, weapon: string, name: string): number {
   return secondsToTicks(motion.duration);
 }
 
+/** The playhead of `KNOCKDOWN_MOTION` for a Fighter lying flat, as it is held while Down. */
+export const lyingTick = (tuning: TuningData, weapon: string): number => motionTicks(tuning, weapon, KNOCKDOWN_MOTION);
+
 export const updateKnockdown: ActionHandler<KnockdownAction> = (f, intent, ctx) => {
   const a = f.action;
   switch (a.phase) {
@@ -73,11 +89,11 @@ export const updateKnockdown: ActionHandler<KnockdownAction> = (f, intent, ctx) 
       return { action: { ...a, guard: null }, motion: advance(f.motion) };
     }
     case 'Down': {
-      // In the air the time lying waits for the ground.
-      if (f.air) return { action: { ...a, guard: null }, motion: f.motion };
+      // In the air, or dragged along by a hook, the time lying waits for the ground.
+      if (f.air || f.hookedBy !== undefined) return { action: { ...a, guard: null }, motion: f.motion };
       // On the ground with its push over, it can roll away instead of lying on; propped up against a Wall (its Wall Lean), or bearing a drawn shield, it cannot.
       const side = f.slide || (f.motion.wall ?? 0) > 0 || (hasShield(ctx.tuning, f.weapon) && !f.sheathed) ? null : rollSide(f, intent);
-      if (side) {
+      if (side && !rollIsDeadly(f, rollSlideTo(f, side, ctx.tuning), ctx.arena, ctx.tuning)) {
         ctx.emit({ type: 'KnockdownPhase', fighter: ctx.fighter, phase: 'Roll' });
         return { action: { kind: 'Knockdown', phase: 'Roll', ticks: 0, guard: null, side }, motion: { name: ROLL_MOTIONS[side], tick: 0 } };
       }

@@ -7,7 +7,8 @@
  * keeps its colour (and a vertex colour its tint), times the slot's `tint`. Render-only. Textures are CC0 (public/textures/battle/CREDITS.txt).
  */
 import * as THREE from 'three';
-import { applyLava, isLava } from './lavaMaterial';
+import { GLOW_ADD, GLOW_DECLARE, type GlowUniforms } from './delverGlow';
+import { applyLava, liquidOf } from './lavaMaterial';
 
 /** A texture (public/textures/battle/<name>.png) and how many times it repeats per metre. */
 const TEXTURES = {
@@ -37,6 +38,7 @@ const TEXTURES = {
   mossy_sewer_bricks: 0.35,
   weathered_stone_block_wall_smooth: 0.4,
   smooth_onyx_stone_rough: 0.3,
+  arabesque_stucco: 0.5,
   // Floors.
   cobblestone_pavers_smooth_1: 0.5,
   roughhewn_stone_pavement_rough: 0.35,
@@ -57,16 +59,23 @@ const TEXTURES = {
   mossy_cobblestone_walkway_sharp_2: 0.4,
   grey_stone_path_sharp: 0.4,
   black_interlocking_pavers_bright_2: 0.3,
+  zellige_stars: 0.5,
+  palace_carpet: 0.5,
+  ward_slab: 0.25,
+  ward_flags: 0.35,
+  ward_ice: 0.35,
+  ward_seal: 1,
   // Ceilings.
   stacked_cabin_beams_dark: 0.5,
   log_cabin_wall_sharp: 0.5,
 } as const satisfies Record<string, number>;
 export type TextureName = keyof typeof TEXTURES;
 
-/** One slot of a finish: its texture, and a colour it is multiplied by (default white: the material's own colour). */
+/** One slot of a finish: its texture, a colour it is multiplied by (default white: the material's own colour), and its repeats per metre if not the texture's own. */
 interface Slot {
   readonly tex: TextureName;
   readonly tint?: number;
+  readonly scale?: number;
 }
 /** A Surface's finish: the walls' texture, and the floor's and ceiling's (each the wall's when absent). */
 export interface Finish {
@@ -74,6 +83,9 @@ export interface Finish {
   readonly floor?: Slot;
   readonly ceiling?: Slot;
 }
+
+/** How many times a Door leaf's planks repeat per metre: one repeat (three boards) spans the 1.34 m of a leaf. */
+export const DOOR_PLANKS = 1 / 1.34;
 
 /** The finishes, by Surface. A Map Editor material (`look.ts`) and each shipped Battle map's materials (`MAP_RULES`) take one each. */
 export const FINISHES = {
@@ -100,12 +112,42 @@ export const FINISHES = {
   mossy: { wall: { tex: 'mossy_sewer_bricks' }, floor: { tex: 'mossy_cobblestone_walkway_sharp_2' } },
   keep: { wall: { tex: 'weathered_stone_block_wall_smooth' }, floor: { tex: 'grey_stone_path_sharp' } },
   onyx: { wall: { tex: 'smooth_onyx_stone_rough' }, floor: { tex: 'black_interlocking_pavers_bright_2' } },
+  // The themed rooms (docs/plans/room-art.md). A palace: carved stucco over checkered marble, a ceiling of star tiles; its tiles and its carpets.
+  palace: { wall: { tex: 'arabesque_stucco' }, floor: { tex: 'dirty_checker_marble_smooth', tint: 0xf0e4d0 }, ceiling: { tex: 'zellige_stars', tint: 0x5a6a8a } },
+  zellige: { wall: { tex: 'zellige_stars', scale: 0.72 } },
+  palemarble: { wall: { tex: 'rough_medieval_plaster_smooth', scale: 0.5 } },
+  carpet: { wall: { tex: 'palace_carpet' } },
+  // Its moonlit places: the same stucco over dark slate tiles, under a dark ceiling; its Rest, on boards under timber; its Treasure, white marble; its Boss Hall, dark
+  // pavers under dark plaster; its prison, bare plaster (docs/plans/palace-dungeon.md).
+  nightpalace: { wall: { tex: 'arabesque_stucco' }, floor: { tex: 'weathered_granite_tiles', tint: 0xb8c0d8 }, ceiling: { tex: 'dark_old_wood', tint: 0x707890 } },
+  restpalace: { wall: { tex: 'arabesque_stucco' }, floor: { tex: 'aged_pine_floor', tint: 0xd8a878 }, ceiling: { tex: 'dark_old_wood', tint: 0xa08468 } },
+  whitepalace: { wall: { tex: 'arabesque_stucco' }, floor: { tex: 'dirty_checker_marble_smooth', tint: 0xf0ecdc }, ceiling: { tex: 'arabesque_stucco', tint: 0xb0a488 } },
+  redpalace: { wall: { tex: 'arabesque_stucco' }, floor: { tex: 'dirty_checker_marble_smooth', tint: 0x987878 }, ceiling: { tex: 'dark_old_wood', tint: 0x907060 } },
+  barepalace: { wall: { tex: 'rough_medieval_plaster_smooth' }, floor: { tex: 'weathered_granite_tiles', tint: 0xc8b898 }, ceiling: { tex: 'dark_old_wood', tint: 0x9a8468 } },
+  // The frozen keep (docs/plans/frozen-keep-dungeon.md): black slab over frosted flagstones; warmer at its Rest, paler in its Treasure, violet where the seal broke,
+  // bare in its cells, and white with rime where nobody has been.
+  wardstone: { wall: { tex: 'ward_slab' }, floor: { tex: 'ward_flags' }, ceiling: { tex: 'ward_slab', tint: 0x8890a0 } },
+  wardrest: { wall: { tex: 'ward_slab', tint: 0xffe8d4 }, floor: { tex: 'ward_flags', tint: 0xd8bca4 }, ceiling: { tex: 'ward_slab', tint: 0xa08c80 } },
+  wardhoard: { wall: { tex: 'ward_slab', tint: 0xfff4dc }, floor: { tex: 'ward_flags', tint: 0xf0e8d4 }, ceiling: { tex: 'ward_slab', tint: 0xa09c90 } },
+  wardseal: { wall: { tex: 'ward_slab', tint: 0xe8dcff }, floor: { tex: 'ward_flags', tint: 0xb8b0d0 }, ceiling: { tex: 'ward_slab', tint: 0x8880a0 } },
+  wardcell: { wall: { tex: 'ward_slab', tint: 0xd8e4e4 }, floor: { tex: 'ward_flags', tint: 0xa8b0b4 }, ceiling: { tex: 'ward_slab', tint: 0x808a90 } },
+  wardrime: { wall: { tex: 'ward_ice', tint: 0xb8c8dc }, floor: { tex: 'ward_ice' }, ceiling: { tex: 'ward_slab', tint: 0xa8b8cc } },
+  wardslab: { wall: { tex: 'ward_slab' } },
+  flags: { wall: { tex: 'ward_flags' } },
+  ice: { wall: { tex: 'ward_ice' } },
+  sealband: { wall: { tex: 'ward_seal' } },
+  // A magical cave: raw rock over trodden earth. The pits of hell: cracked volcanic rock all round.
+  geode: { wall: { tex: 'mountain_rock_bright' }, floor: { tex: 'rocky_soil_smooth', tint: 0xb0a8c0 } },
+  brimstone: { wall: { tex: 'volcanic_lava_1' }, floor: { tex: 'fractured_dark_rock_bright', tint: 0xb09a90 } },
   // Wood: plank walls, boards underfoot, a log ceiling.
   wood: { wall: { tex: 'cracked_cabin_planks' }, floor: { tex: 'weathered_even_planks_sharp' }, ceiling: { tex: 'log_cabin_wall_sharp', tint: 0xb0a090 } },
   roofTile: { wall: { tex: 'interlocking_clay_roof_tiles_smooth' } },
   slate: { wall: { tex: 'round_slate_roof_tiles_bright' } },
   timber: { wall: { tex: 'dark_old_wood' } },
   bark: { wall: { tex: 'japanese_camphor_bark_rough' } },
+  // A Door's leaf (`doorView.ts`): the plank walls' boards, three to a leaf; its straps and ring, rusted iron.
+  doorPlanks: { wall: { tex: 'cracked_cabin_planks', scale: DOOR_PLANKS } },
+  rust: { wall: { tex: 'corroded_metal_grid_sharp_2' } },
   // Grass, dirt and sand: the ground on top, earth or sandstone down its banks.
   grass: { wall: { tex: 'earthy_rock_wall_smooth_2', tint: 0x9a8a70 }, floor: { tex: 'dense_green_grass_sharp' } },
   dirt: { wall: { tex: 'earthy_rock_wall_smooth_2' }, floor: { tex: 'dusty_rocky_trail_smooth' } },
@@ -144,7 +186,7 @@ export const textureUrl = (tex: TextureName): string => `${import.meta.env.BASE_
  * Each shipped Battle map's materials (`<Map>_<Part>`, built in art/) and the Map Editor's (`Map_<Part>`, `look.ts`), by map: the first rule
  * whose pattern matches the part gives its Surface, null to leave it flat (glow, metal, cloth, glass, foliage).
  */
-const FLAT = /Fire|Gold|Rune|Lava|Crust|Window|Banner|Awning|Leaf|DeckLine|Beam|Metal|Water|Abyss/;
+const FLAT = /Fire|Gold|Rune|Lava|Crust|Window|Banner|Awning|Leaf|DeckLine|Beam|Metal|Water|Abyss|Crystal|Bone|Cloth|Glow|Shroom|Oil|Brass/;
 const MAP_RULES: Readonly<Record<string, readonly (readonly [RegExp, Surface])[]>> = {
   Map: [
     [/^BloodDungeon$/, 'bloodstone'],
@@ -165,6 +207,41 @@ const MAP_RULES: Readonly<Record<string, readonly (readonly [RegExp, Surface])[]
     [/^MossyStone$/, 'mossy'],
     [/^Keep$/, 'keep'],
     [/^Onyx$/, 'onyx'],
+    [/^Palace$/, 'palace'],
+    [/^NightPalace$/, 'nightpalace'],
+    [/^RestPalace$/, 'restpalace'],
+    [/^WhitePalace$/, 'whitepalace'],
+    [/^RedPalace$/, 'redpalace'],
+    [/^BarePalace$/, 'barepalace'],
+    [/^WardStone$/, 'wardstone'],
+    [/^WardRest$/, 'wardrest'],
+    [/^WardHoard$/, 'wardhoard'],
+    [/^WardSeal$/, 'wardseal'],
+    [/^WardCell$/, 'wardcell'],
+    [/^WardRime$/, 'wardrime'],
+    [/^Geode$/, 'geode'],
+    [/^Brimstone$/, 'brimstone'],
+  ],
+  // The Blender-made room models (`roomArt.ts`, built by art/build_rooms.py): `Room_<Surface><Variant>`, a variant capitalised. Flat parts are named for what `FLAT` lists.
+  Room: [
+    [/^Keep/, 'keep'],
+    [/^Dungeon/, 'dungeon'],
+    [/^Planks/, 'wood'],
+    [/^Palace/, 'palace'],
+    // The palace kit's marble: pale and calm, so that its edges read at the game's few lines.
+    [/^Marble(White|Lip)$/, 'palemarble'],
+    [/^Marble/, 'marble'],
+    [/^Zellige/, 'zellige'],
+    [/^Carpet/, 'carpet'],
+    [/^Geode/, 'geode'],
+    [/^Bark/, 'bark'],
+    [/^Brimstone/, 'brimstone'],
+    [/^Obsidian/, 'obsidian'],
+    // The frozen keep: its slab, its flagstones, its ice and the silver band its seals are cut in.
+    [/^Ward/, 'wardslab'],
+    [/^Flags/, 'flags'],
+    [/^Ice/, 'ice'],
+    [/^SealBand/, 'sealband'],
   ],
   Fort: [
     [/^Stone|^Wall/, 'fortress'],
@@ -213,14 +290,13 @@ export function surfaceOf(name: string): Surface | null {
 /** The three textures a Surface draws (wall, floor, ceiling), each with its tint. */
 export function finishOf(surface: Surface): { wall: Required<Slot>; floor: Required<Slot>; ceiling: Required<Slot> } {
   const f: Finish = FINISHES[surface];
-  const full = (s: Slot): Required<Slot> => ({ tex: s.tex, tint: s.tint ?? 0xffffff });
+  const full = (s: Slot): Required<Slot> => ({ tex: s.tex, tint: s.tint ?? 0xffffff, scale: s.scale ?? TEXTURES[s.tex] });
   return { wall: full(f.wall), floor: full(f.floor ?? f.wall), ceiling: full(f.ceiling ?? f.wall) };
 }
 
 interface Loaded {
   map: { value: THREE.Texture | null };
   mean: { value: THREE.Vector3 };
-  scale: { value: number };
 }
 const loaded = new Map<TextureName, Loaded>();
 
@@ -228,7 +304,7 @@ const loaded = new Map<TextureName, Loaded>();
 function textureOf(tex: TextureName): Loaded {
   let s = loaded.get(tex);
   if (s) return s;
-  s = { map: { value: null }, mean: { value: new THREE.Vector3(1, 1, 1) }, scale: { value: TEXTURES[tex] } };
+  s = { map: { value: null }, mean: { value: new THREE.Vector3(1, 1, 1) } };
   loaded.set(tex, s);
   const uniforms = s;
   new THREE.TextureLoader().load(textureUrl(tex), (texture) => {
@@ -264,25 +340,31 @@ function averageOf(image: CanvasImageSource & { width: number; height: number })
 
 const SLOTS = ['Wall', 'Floor', 'Ceil'] as const;
 
-/** Texture `material` triplanar as `surface`: it keeps its colour and gains its finish's detail. Safe to call once per material. */
-export function applyTriplanar(material: THREE.Material, surface: Surface): void {
+/**
+ * Texture `material` triplanar as `surface`: it keeps its colour and gains its finish's detail, and its Floor's baked `glow` if it has one (`delverGlow`). Safe to call once per material.
+ * `local`: projected in the mesh's own space, not the world's, for a thing that moves (a Door's leaf): its texture turns with it, its grain along the mesh's x.
+ */
+export function applyTriplanar(material: THREE.Material, surface: Surface, glow?: GlowUniforms, local = false): void {
   const f = finishOf(surface);
-  const slots = [f.wall, f.floor, f.ceiling].map((s) => ({ t: textureOf(s.tex), tint: { value: new THREE.Color(s.tint) } }));
+  const slots = [f.wall, f.floor, f.ceiling].map((s) => ({ t: textureOf(s.tex), tint: { value: new THREE.Color(s.tint) }, scale: { value: s.scale } }));
+  // Where a texture is read, and the way its face looks: the world's, or the mesh's own.
+  const [at, face] = local ? ['vTpAt', 'vTpFace'] : ['vTpPos', 'vTpNormal'];
   material.onBeforeCompile = (shader) => {
+    if (glow) Object.assign(shader.uniforms, glow);
     SLOTS.forEach((name, k) => {
       const s = slots[k]!;
       shader.uniforms[`tp${name}Map`] = s.t.map;
       shader.uniforms[`tp${name}Mean`] = s.t.mean;
-      shader.uniforms[`tp${name}Scale`] = s.t.scale;
+      shader.uniforms[`tp${name}Scale`] = s.scale;
       shader.uniforms[`tp${name}Tint`] = s.tint;
     });
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vTpPos;\nvarying vec3 vTpNormal;')
+      .replace('#include <common>', `#include <common>\nvarying vec3 vTpPos;\nvarying vec3 vTpNormal;${local ? '\nvarying vec3 vTpAt;\nvarying vec3 vTpFace;' : ''}`)
       .replace(
         '#include <begin_vertex>',
         `#include <begin_vertex>
         vTpPos = (modelMatrix * vec4(transformed, 1.0)).xyz;
-        vTpNormal = mat3(modelMatrix) * objectNormal;`,
+        vTpNormal = mat3(modelMatrix) * objectNormal;${local ? '\nvTpAt = transformed;\nvTpFace = objectNormal;' : ''}`,
       );
     const decl = SLOTS.map((n) => `uniform sampler2D tp${n}Map;\nuniform vec3 tp${n}Mean;\nuniform float tp${n}Scale;\nuniform vec3 tp${n}Tint;`).join('\n');
     shader.fragmentShader = shader.fragmentShader
@@ -291,7 +373,9 @@ export function applyTriplanar(material: THREE.Material, surface: Surface): void
         `#include <common>
         varying vec3 vTpPos;
         varying vec3 vTpNormal;
+        ${local ? 'varying vec3 vTpAt;\nvarying vec3 vTpFace;' : ''}
         ${decl}
+        ${glow ? GLOW_DECLARE : ''}
         // A texel-snapped sample: the nearest texel's colour, blended with its neighbour only across the pixel-wide edge between them.
         // The mip is picked from the unsnapped coordinates, so the snapping makes no seams.
         vec3 tpSample(sampler2D map, vec2 uv) {
@@ -308,34 +392,39 @@ export function applyTriplanar(material: THREE.Material, surface: Surface): void
         `#include <color_fragment>
         {
           // The side seen: a double-sided face wound the other way (a Walk Surface's polygon may be) is lit from its back, so is turned round.
-          vec3 n = normalize(vTpNormal) * (gl_FrontFacing ? 1.0 : -1.0);
+          vec3 n = normalize(${face}) * (gl_FrontFacing ? 1.0 : -1.0);
           vec3 w = pow(abs(n), vec3(${SHARPNESS.toFixed(1)}));
           w /= w.x + w.y + w.z;
-          vec3 pw = vTpPos * tpWallScale;
+          vec3 pw = ${at} * tpWallScale;
           vec3 side = (tpSample(tpWallMap, pw.zy) * w.x + tpSample(tpWallMap, pw.xy) * w.z) / tpWallMean * tpWallTint;
           // Both sampled, outside any branch, so their screen derivatives are defined.
-          vec3 floorC = tpSample(tpFloorMap, vTpPos.xz * tpFloorScale) / tpFloorMean * tpFloorTint;
-          vec3 ceilC = tpSample(tpCeilMap, vTpPos.xz * tpCeilScale) / tpCeilMean * tpCeilTint;
+          vec3 floorC = tpSample(tpFloorMap, ${at}.xz * tpFloorScale) / tpFloorMean * tpFloorTint;
+          vec3 ceilC = tpSample(tpCeilMap, ${at}.xz * tpCeilScale) / tpCeilMean * tpCeilTint;
           vec3 top = n.y >= 0.0 ? floorC : ceilC;
           diffuseColor.rgb *= side + top * w.y;
         }`,
       );
+    if (glow) shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\n${GLOW_ADD}`);
   };
-  material.customProgramCacheKey = () => 'triplanar4';
+  material.customProgramCacheKey = () => `triplanar4${glow ? '+glow' : ''}${local ? '+local' : ''}`;
   material.needsUpdate = true;
 }
 
-/** Texture every material under `root` whose name says what it is (`surfaceOf`); a model shared between Matches is done once. */
+/** Texture every material under `root` whose name says what it is (`surfaceOf`), lit by the glow the root holds (`userData.glow`), if any; a model shared between Matches is done once. */
 export function texturedModel(root: THREE.Object3D): void {
   if (root.userData.triplanar) return;
   root.userData.triplanar = true;
+  const glow = root.userData.glow as GlowUniforms | undefined;
   root.traverse((o) => {
     if (!(o instanceof THREE.Mesh)) return;
     for (const m of Array.isArray(o.material) ? o.material : [o.material]) {
       const name = (m as THREE.Material).name;
-      if (isLava(name)) applyLava(m as THREE.Material);
+      // An unlit material's texture is its own (the Palace's).
+      if (m instanceof THREE.MeshBasicMaterial) continue;
+      const liquid = liquidOf(name);
+      if (liquid) applyLava(m as THREE.Material, liquid);
       const surface = surfaceOf(name);
-      if (surface) applyTriplanar(m as THREE.Material, surface);
+      if (surface) applyTriplanar(m as THREE.Material, surface, glow);
     }
   });
 }

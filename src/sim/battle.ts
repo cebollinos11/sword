@@ -12,7 +12,8 @@ import { battleMapOf } from './destinations';
 import { inDuel } from './duel';
 import type { Intent } from './intent';
 import type { MatchEvent, MatchState } from './match';
-import type { SimEvent } from './events';
+import { moveItems } from './inventory';
+import { killerOf, type SimEvent } from './events';
 import type { SimState } from './state';
 import { step } from './step';
 
@@ -35,19 +36,8 @@ const TRAVEL_EPSILON = 1e-4;
 /** Ticks a routed Team flees before the Battle ends (`battle.rout.seconds`, at least 1). */
 export const routTicks = (tuning: TuningData): number => Math.max(1, secondsToTicks(tuning.battle.rout.seconds));
 
-/** The Fighter whose blow this Tick last struck Fighter `fighter` (a Hit, Kick, Throwing Dagger, or the Chain Knockdown its blow started), or -1. */
-export function killerOf(events: readonly SimEvent[], fighter: number): number {
-  let by = -1;
-  for (const b of events) {
-    if ((b.type === 'Hit' || b.type === 'KickLanded') && b.defender === fighter) by = b.attacker;
-    else if (b.type === 'ChainKnockdown' && b.fighter === fighter) by = b.source;
-    else if (b.type === 'DaggerHit' && b.defender === fighter) by = b.thrower;
-  }
-  return by;
-}
-
 /**
- * The Players' records with this Tick's kills counted: a Fighter that fell to a Hit, Kick, Throwing Dagger or Chain Knockdown (one the
+ * The Players' records with this Tick's kills counted: a Fighter that fell to a Hit, Kick, Throwing Knife or Chain Knockdown (one the
  * Player's blow started) of a Player's Fighter (one of the first `players` slots) on another Team is that Player's kill, while it plays (not once it has left);
  * so is a Soldier in the Crowd its Throwable killed (`SoldierHit.killed`; `soldierTeams` the Crowd's `team`).
  */
@@ -86,9 +76,9 @@ function chargeDeaths(crowd: CrowdState, prev: CrowdState, bubbled: CrowdState, 
  * `bubbled` had it: the Bubbles step before the Fighters), its Pool `slot`, and, for each of the first `players` slots that is not `away`, its
  * Bubble's centre (`ahead`: the way it moves, or its facing standing). A Battle passes `(k) => crowd.players[k]?.away === true`; a Floor
  * `() => false` (every party Fighter has a Bubble, an AI Takeover changing nothing). `layered` is the map's (`map.field.layered`): where it is,
- * each Fighter's feet's height goes too. Pure.
+ * each Fighter's feet's height goes too. `crouchDepth` is `fighter.crouchDepth`. Pure.
  */
-export function crowdFighters(duel: SimState, bubbled: SimState, players: number, away: (k: number) => boolean, layered: boolean): CrowdFighter[] {
+export function crowdFighters(duel: SimState, bubbled: SimState, players: number, away: (k: number) => boolean, layered: boolean, crouchDepth: number): CrowdFighter[] {
   return duel.fighters.flatMap((f, k) => {
     if (!inDuel(f)) return [];
     const was = bubbled.fighters[k]!.position;
@@ -98,7 +88,7 @@ export function crowdFighters(duel: SimState, bubbled: SimState, players: number
     const moving = d > TRAVEL_EPSILON;
     const dx = moving ? ox / d : 0;
     const dz = moving ? oz / d : 0;
-    return [{ x: f.position.x, z: f.position.z, ...(layered ? { y: f.y } : {}), team: f.team, dx, dz, slot: k, facing: f.facing, ...(k < players && !away(k) ? { ahead: moving ? Math.atan2(dx, dz) : f.facing } : {}) }];
+    return [{ x: f.position.x, z: f.position.z, ...(layered ? { y: f.y } : {}), team: f.team, dx, dz, slot: k, facing: f.facing, tall: f.size?.height ?? 1, low: f.crouch * crouchDepth, ...(k < players && !away(k) ? { ahead: moving ? Math.atan2(dx, dz) : f.facing } : {}) }];
   });
 }
 
@@ -113,9 +103,10 @@ export function stepBattle(match: MatchState, intents: readonly Intent[], tuning
   const players = match.config.teams.length;
   const bubbled = stepBubbles(match.duel, players, match.duel.tick + 1, tuning, intents);
   let duel = step(bubbled, intents, tuning);
+  duel = { ...duel, fighters: moveItems(duel.fighters, intents, tuning) };
   const before = chargeDeaths(duel.crowd!, match.duel.crowd!, bubbled.crowd!, duel.events, duel.fighters.map((f) => f.team), players);
   const map = battleMapOf(tuning.battle, match.arena);
-  const fighters = crowdFighters(duel, bubbled, players, (k) => before.players[k]?.away === true, map.field.layered);
+  const fighters = crowdFighters(duel, bubbled, players, (k) => before.players[k]?.away === true, map.field.layered, tuning.fighter.crouchDepth);
   const stepped: CrowdState = stepCrowd(before, duel.tick, tuning.battle, fighters, map);
   const tally = countKills(stepped.players, duel.events, duel.fighters.map((f) => f.team), players, before.team);
   const crowd = tally === stepped.players ? stepped : { ...stepped, players: tally };

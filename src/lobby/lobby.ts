@@ -22,10 +22,10 @@
  * against the other's, on a Battlefield of its own (a fresh seed each Battle). The Seats only say which Team each Player is
  * on (an AI Seat fields nobody: the armies are the Battle's); the Map and the Match length are set aside (kept for Duels).
  */
-import { MATCH_FORMATS, MAX_TEAM_SIZE, nextArenaName, parseGeneratedName, type MatchFormat } from '../sim';
+import { MAX_TEAM_SIZE, nextArenaName, parseGeneratedName, type MatchFormat } from '../sim';
 import type { TroopRef } from '../sim/delver';
 import { FLOOR_DIFFICULTY, MAX_PLAYERS, type Lineup, type LineupSlot, type PlayerNumber } from '../controllers';
-import { applyBattleKnobs, storedSize, THROWING_DAGGERS, type BattleKnobs, type Size, type TuningData } from '../tuning';
+import { applyBattleKnobs, storedSize, THROWING_KNIVES, type BattleKnobs, type Size, type TuningData } from '../tuning';
 
 /** The most humans a Room holds (and a Match fields). */
 export { MAX_PLAYERS };
@@ -45,7 +45,7 @@ export interface Member {
   readonly body: string;
   /** How tall and thick they are (absent: the standard body). */
   readonly size?: Size;
-  /** Their Throwable in Duels (a Tuning Data Throwable name; absent: the Throwing Daggers, docs/plans/throwables.md, Stage 3). */
+  /** Their Throwable in Duels (a Tuning Data Throwable name; absent: the Throwing Knives, docs/plans/throwables.md, Stage 3). */
   readonly throwable?: string;
   /** Ready to start (guests; the host starts when everyone is). */
   readonly ready: boolean;
@@ -59,7 +59,7 @@ export type Seat =
    * An AI. `troop` (dev mode sets it, docs/plans/enemy-behaviours.md, Stage 0): in Duels it fights as that Delver Troop, and its difficulty,
    * Style, Quirks, Weapon and Size are ignored meanwhile (kept, for when the Troop is cleared); a Gauntlet or a Battle ignores it. `quirks`
    * (dev mode sets it, Stage 4): `ai.quirks` names it plays on top of its Style; absent for none. `throwable`: its Throwable in Duels (absent:
-   * the Throwing Daggers; docs/plans/throwables.md, Stage 3).
+   * the Throwing Knives; docs/plans/throwables.md, Stage 3).
    */
   | { readonly kind: 'AI'; readonly difficulty: string; readonly weapon: string; readonly style?: string; readonly quirks?: readonly string[]; readonly size?: Size; readonly throwable?: string; readonly troop?: TroopRef };
 
@@ -173,10 +173,13 @@ export function runTuning(tuning: TuningData, settings: LobbySettings): TuningDa
   return tuning;
 }
 
-/** The Formats a Lobby offers, in a Skirmish and online alike: the Lobby's wire list (`MATCH_FORMATS`) and Battle. */
+/** The Formats a Lobby offers, in a Skirmish and online alike, in the order it shows them: the main one first. */
 export function lobbyFormats(): readonly MatchFormat[] {
-  return [...MATCH_FORMATS, 'Battle'];
+  return ['Gauntlet', 'Duels', 'Battle'];
 }
+
+/** What the players know each Format as. (A Delver Run's Format is still `Gauntlet` on the wire and in the Simulation, its first name.) */
+export const FORMAT_LABELS: Readonly<Record<MatchFormat, string>> = { Gauntlet: 'Delver', Duels: 'Duels', Battle: 'Battle' };
 
 /** The Lobby plays a Battle (two armies, docs/plans/big-battle.md). */
 export function isBattle(state: LobbyState): boolean {
@@ -277,10 +280,10 @@ export function leave(state: LobbyState, id: number): LobbyState {
 
 const sameSize = (a: Size | undefined, b: Size | undefined): boolean => (a?.height ?? 1) === (b?.height ?? 1) && (a?.thick ?? 1) === (b?.thick ?? 1);
 
-/** `{ throwable }` for a Throwable other than the Throwing Daggers, or nothing (they are what absent means). */
-export const ownThrowable = (throwable: string | undefined): { throwable?: string } => (throwable === undefined || throwable === THROWING_DAGGERS ? {} : { throwable });
+/** `{ throwable }` for a Throwable other than the Throwing Knives, or nothing (they are what absent means). */
+export const ownThrowable = (throwable: string | undefined): { throwable?: string } => (throwable === undefined || throwable === THROWING_KNIVES ? {} : { throwable });
 
-/** A Member with `patch` laid over it (a `throwable` given as undefined or THROWING_DAGGERS: back to the Throwing Daggers). */
+/** A Member with `patch` laid over it (a `throwable` given as undefined or THROWING_KNIVES: back to the Throwing Knives). */
 export function updateMember(state: LobbyState, id: number, patch: Partial<Omit<Member, 'id'>>): LobbyState {
   const old = member(state, id);
   if (!old) return state;
@@ -309,20 +312,34 @@ export function updateSettings(state: LobbyState, patch: Partial<Omit<LobbySetti
 export function formatProblem(state: LobbyState, format: MatchFormat): string | null {
   if (format !== 'Gauntlet') return null;
   const players = state.teams.flat().filter((s) => s.kind === 'Player').length;
-  return players > MAX_TEAM_SIZE ? `Switching to a Gauntlet seats every player on Team 0, which holds ${MAX_TEAM_SIZE}; this Lobby has ${players}.` : null;
+  return players > MAX_TEAM_SIZE ? `Switching to Delver seats every player on Team 0, which holds ${MAX_TEAM_SIZE}; this Lobby has ${players}.` : null;
 }
 
 /**
- * Switch the Format (host only). Gauntlet forces a Random Map: a hand-made Map gives way to `randomArena` (a Random Map
+ * `state`, just switched from a Gauntlet, on `arena`. A Room opened as a Gauntlet has every Open Seat beside the host and nobody opposite: they become
+ * a new Room's of Duels (`newLobby`), one beside the host and two opposite.
+ */
+function leaveGauntlet(state: LobbyState, arena: string): LobbyState {
+  let next: LobbyState = { ...state, settings: { ...state.settings, arena }, matchArena: null };
+  const open = (team: number) => next.teams[team]!.flatMap((s, index) => (s.kind === 'Open' ? [{ team, index }] : []));
+  if (open(0).length === 0 || next.teams[1]!.some((s) => s.kind !== 'Closed')) return next;
+  for (const at of open(0).slice(1)) next = withSeat(next, at, CLOSED);
+  for (const index of [0, 1]) next = withSeat(next, { team: 1, index }, OPEN);
+  return next;
+}
+
+/**
+ * Switch the Format (host only). Gauntlet forces a Random Map: a hand-made Map gives way to `arena` (a Random Map
  * with a fresh seed, picked by the caller), and moves every Player on Team 1 to Team 0 (swapping with what sat there,
  * an AI last). Online, Team 1's Open Seats then move to Team 0's Empty ones, so guests can still join a Run (they join
- * only on Team 0). Unchanged when `formatProblem` refuses it.
+ * only on Team 0). Leaving Gauntlet undoes both: the Run's Random Map gives way to `arena`, and an empty Team 1 opens to guests
+ * (`leaveGauntlet`). Unchanged when `formatProblem` refuses it.
  */
-export function setFormat(state: LobbyState, format: MatchFormat, randomArena: string): LobbyState {
+export function setFormat(state: LobbyState, format: MatchFormat, arena: string): LobbyState {
   if ((state.settings.format ?? 'Duels') === format || formatProblem(state, format)) return state;
   let next: LobbyState = { ...state, settings: { ...state.settings, format } };
-  if (format !== 'Gauntlet') return next;
-  if (!isRandomMap(next.settings.arena)) next = { ...next, settings: { ...next.settings, arena: randomArena }, matchArena: null };
+  if (format !== 'Gauntlet') return isGauntlet(state) ? leaveGauntlet(next, arena) : next;
+  if (!isRandomMap(next.settings.arena)) next = { ...next, settings: { ...next.settings, arena }, matchArena: null };
   next = playersToTeam0(next);
   for (let index = 0; index < MAX_TEAM_SIZE; index++) {
     if (next.teams[1]![index]!.kind !== 'Open') continue;
@@ -347,7 +364,7 @@ const memberSize = (state: LobbyState, id: number): { size?: Size } => {
   return size ? { size } : {};
 };
 
-/** `{ throwable }` of Member `id`, or nothing for the Throwing Daggers. */
+/** `{ throwable }` of Member `id`, or nothing for the Throwing Knives. */
 const memberThrowable = (state: LobbyState, id: number): { throwable?: string } => ownThrowable(member(state, id)?.throwable);
 
 /**

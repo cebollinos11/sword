@@ -1,0 +1,29 @@
+{
+  "name": "fault",
+  "half": [13,13],
+  "doorways": {"n":1,"e":1,"s":0,"w":0},
+  "centre": [-4,-6],
+  "island": 5,
+  "weight": 6,
+  "brushes": [
+    {"kind":"platform","id":"cliff-0","outline":[{"x":-13,"z":6.5},{"x":-7,"z":8},{"x":-7,"z":13},{"x":-13,"z":13}],"top":2,"material":"basalt"},
+    {"kind":"platform","id":"cliff-1","outline":[{"x":-7,"z":8},{"x":-3,"z":8},{"x":-3,"z":13},{"x":-7,"z":13}],"top":2,"material":"basalt"},
+    {"kind":"platform","id":"cliff-2","outline":[{"x":-3,"z":8},{"x":1,"z":3},{"x":1,"z":13},{"x":-3,"z":13}],"top":2,"material":"basalt"},
+    {"kind":"platform","id":"cliff-3","outline":[{"x":1,"z":3},{"x":4,"z":1.5},{"x":4,"z":13},{"x":1,"z":13}],"top":2,"material":"basalt"},
+    {"kind":"platform","id":"cliff-4","outline":[{"x":4,"z":1.5},{"x":8,"z":1.5},{"x":8,"z":13},{"x":4,"z":13}],"top":2,"material":"basalt"},
+    {"kind":"platform","id":"cliff-5","outline":[{"x":8,"z":1.5},{"x":11,"z":-3.5},{"x":11,"z":13},{"x":8,"z":13}],"top":2,"material":"basalt"},
+    {"kind":"platform","id":"cliff-6","outline":[{"x":11,"z":-3.5},{"x":13,"z":-4.5},{"x":13,"z":13},{"x":11,"z":13}],"top":2,"material":"basalt"},
+    {"kind":"hole","id":"pool-crack-0","outline":[{"x":-13,"z":3.5},{"x":-7,"z":5},{"x":-7,"z":8},{"x":-13,"z":6.5}],"y":0},
+    {"kind":"hazard","id":"lava-crack-0","outline":[{"x":-13,"z":3.5},{"x":-7,"z":5},{"x":-7,"z":8},{"x":-13,"z":6.5}],"y":-4,"hazard":"lava"},
+    {"kind":"ramp","id":"ramp-west","lo":0,"hi":2,"left":[{"x":-7,"z":4},{"x":-7,"z":8}],"right":[{"x":-3,"z":4},{"x":-3,"z":8}],"material":"basalt"},
+    {"kind":"hole","id":"pool-crack-2","outline":[{"x":-3,"z":5},{"x":1,"z":0},{"x":1,"z":3},{"x":-3,"z":8}],"y":0},
+    {"kind":"hazard","id":"lava-crack-2","outline":[{"x":-3,"z":5},{"x":1,"z":0},{"x":1,"z":3},{"x":-3,"z":8}],"y":-4,"hazard":"lava"},
+    {"kind":"hole","id":"pool-crack-3","outline":[{"x":1,"z":0},{"x":4,"z":-1.5},{"x":4,"z":1.5},{"x":1,"z":3}],"y":0},
+    {"kind":"hazard","id":"lava-crack-3","outline":[{"x":1,"z":0},{"x":4,"z":-1.5},{"x":4,"z":1.5},{"x":1,"z":3}],"y":-4,"hazard":"lava"},
+    {"kind":"ramp","id":"ramp-east","lo":0,"hi":2,"left":[{"x":4,"z":-2.5},{"x":4,"z":1.5}],"right":[{"x":8,"z":-2.5},{"x":8,"z":1.5}],"material":"basalt"},
+    {"kind":"hole","id":"pool-crack-5","outline":[{"x":8,"z":-1.5},{"x":11,"z":-6.5},{"x":11,"z":-3.5},{"x":8,"z":1.5}],"y":0},
+    {"kind":"hazard","id":"lava-crack-5","outline":[{"x":8,"z":-1.5},{"x":11,"z":-6.5},{"x":11,"z":-3.5},{"x":8,"z":1.5}],"y":-4,"hazard":"lava"},
+    {"kind":"hole","id":"pool-crack-6","outline":[{"x":11,"z":-6.5},{"x":13,"z":-7.5},{"x":13,"z":-4.5},{"x":11,"z":-3.5}],"y":0},
+    {"kind":"hazard","id":"lava-crack-6","outline":[{"x":11,"z":-6.5},{"x":13,"z":-7.5},{"x":13,"z":-4.5},{"x":11,"z":-3.5}],"y":-4,"hazard":"lava"}
+  ]
+}

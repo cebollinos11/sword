@@ -1,5 +1,5 @@
 {
-  "xp": { "kill": { "Plain": 10, "Elite": 25, "Boss": 100 }, "tier": [1, 2, 3], "destroy": { "Common": 8, "Rare": 16, "Legendary": 32 } },
+  "xp": { "kill": { "Plain": 10, "Elite": 25, "Boss": 100 }, "tier": [1, 2, 3], "destroy": [8, 16, 32] },
   "upgrades": [
     { "name": "Relic Slot", "slot": "relics", "perRank": 1, "costs": [250, 600] },
     { "name": "Pack Slot", "slot": "bag", "perRank": 1, "costs": [80, 140, 220] },
@@ -7,6 +7,8 @@
     { "name": "Toughness", "effect": "damageTaken", "perRank": 0.1, "costs": [100, 160, 250, 380] },
     { "name": "Vigour", "effect": "maxHp", "perRank": 0.1, "costs": [80, 130, 200, 300, 450] },
     { "name": "Dagger Belt", "effect": "daggers", "perRank": 1, "costs": [60, 110, 180] },
-    { "name": "Bloodthirst", "effect": "healOnKill", "perRank": 5, "costs": [90, 160, 260] }
+    { "name": "Bloodthirst", "effect": "healOnKill", "perRank": 5, "costs": [90, 160, 260] },
+    { "name": "Fury", "effect": "rageGain", "perRank": 0.15, "costs": [100, 160, 250, 380] },
+    { "name": "Special Power", "effect": "specialPower", "perRank": 0.15, "costs": [120, 200, 320] }
   ]
 }

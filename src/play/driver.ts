@@ -5,10 +5,10 @@
  * the Match locally) and Player vs Player (#23: wrap the Rollback session,
  * which already has this shape) plug into the same loop.
  */
-import { cageExit, createMatch, inDuel, type Intent, type MatchOptions, type MatchState } from '../sim';
-import { floorOf } from '../sim/delver';
+import { arenaOf, cageExit, canBeDisarmed, createMatch, disarmFighter, inDuel, type Intent, type MatchOptions, type MatchState, type SimEvent } from '../sim';
+import { arenaTuning, floorOf } from '../sim/delver';
 import type { Size, TuningData } from '../tuning';
-import type { Ping } from '../net';
+import type { Activity, Ping } from '../net';
 import { checkLineup, createDelverPilot, createTraitorPilot, lineupAis, lineupMatch, playerFighter, poolControllers, prepareAi, stepMatchWith, type Controller, type Lineup } from '../controllers';
 
 export interface MatchDriver {
@@ -26,8 +26,16 @@ export interface MatchDriver {
   readonly waiting?: string | null;
   /** Round-trip time, split into network and CPU (online only: a guest's to the host, the host's to its slowest guest; null until measured). */
   readonly ping?: Ping | null;
+  /** Tell the other Players what this one does on its inventory screen (null: it is closed); online only. */
+  setActivity?(activity: Activity | null): void;
+  /** What the Player driving `fighter` does on its inventory screen, or null; online only. */
+  activityOf?(fighter: number): Activity | null;
   /** The oldest notice for the HUD not yet shown (online: a Player left and the AI took over), or null. */
   takeNotice?(): string | null;
+  /** Dev mode only (`devDisarmKey`): strike the local Player's own Weapon, or its nearest enemy's, away with the next Tick. A Match stepped here only, never an online one. */
+  strikeWeapon?(whose: 'own' | 'enemy'): void;
+  /** Dev mode only (`devRageKey`): fill the local Player's Rage with the next Tick. A Match stepped here only, never an online one. */
+  fillRage?(): void;
   /** The loop is done with this driver (Match over or abandoned): release its connection. */
   close?(): void;
 }
@@ -73,6 +81,36 @@ export function withImmortalParty(match: MatchState): MatchState {
 }
 
 /**
+ * `match` with the Weapon of Fighter `me`, or of the nearest enemy that has its own in hand, struck away as a blow does (`disarmFighter`), its
+ * event with the Tick's own so the effects play. The same Match when there is none to strike. Playtest only.
+ */
+export function withDisarm(tuning: TuningData, match: MatchState, me: number, whose: 'own' | 'enemy'): MatchState {
+  const { duel } = match;
+  const self = duel.fighters[me];
+  if (!self) return match;
+  let target = whose === 'own' ? me : -1;
+  if (whose === 'enemy') {
+    let nearest = Infinity;
+    duel.fighters.forEach((f, i) => {
+      const d = Math.hypot(f.position.x - self.position.x, f.position.z - self.position.z);
+      if (f.team !== self.team && canBeDisarmed(f) && d < nearest) [target, nearest] = [i, d];
+    });
+  }
+  if (target < 0 || !canBeDisarmed(duel.fighters[target]!)) return match;
+  const t = arenaTuning(tuning, duel.arena);
+  const events: SimEvent[] = [];
+  const struck = disarmFighter(duel.fighters, target, me, duel.tick, arenaOf(t, duel.arena), t, (e) => events.push(e));
+  return { ...match, duel: { ...duel, fighters: duel.fighters.map((f, i) => (i === target ? struck : f)), events: [...duel.events, ...events] } };
+}
+
+/** `match` with Fighter `me`'s Rage full; the same Match when it has no meter. Playtest only. */
+export function withFullRage(tuning: TuningData, match: MatchState, me: number): MatchState {
+  const { duel } = match;
+  if (!duel.fighters[me]?.rage) return match;
+  return { ...match, duel: { ...duel, fighters: duel.fighters.map((f, i) => (i === me ? { ...f, rage: { ...f.rage!, points: tuning.rage.max } } : f)) } };
+}
+
+/**
  * A Player vs AI Match stepped locally: the player drives their slot of the Lineup, an AI Controller every other (in a
  * Gauntlet, the party's Ally AIs and the Pool AIs, `lineupAis`). Throws on an invalid Lineup.
  */
@@ -84,12 +122,22 @@ export function playerVsAi(tuning: TuningData, options: PlayerVsAiOptions): Matc
   // A Run's traitor (the player on Team 1, docs/plans/delver.md, Stage 8a) drives its own Pool slot past the party's: Lineup index = Fighter
   // index, as in a Rollback session. `lineupAis` gives that slot a Pool AI, so the player's Controller replaces it there.
   const traitor = format === 'Gauntlet' && lineup[me]!.team === 1;
-  let match = withRunStart(tuning, createMatch(tuning, lineupMatch(tuning, lineup, [weapon], matchOptions)), me, xp, atFire, atCage);
+  const match = withRunStart(tuning, createMatch(tuning, lineupMatch(tuning, lineup, [weapon], matchOptions)), me, xp, atFire, atCage);
   prepareAi(tuning, match.duel);
+  const pilot = autopilot && format === 'Gauntlet' ? (traitor ? createTraitorPilot(tuning, 'Hard') : createDelverPilot(tuning, 'Hard')) : undefined;
+  return steppedHere(tuning, match, me, lineup, (local) => lineupAis(tuning, lineup, format, matchOptions).map((ai, i) => (i === me ? (pilot ?? local) : ai ?? local)), immortal ? withImmortalParty : undefined);
+}
+
+/**
+ * A Match stepped here, from `match`: `controllersOf` gives every Fighter's Controller, the local Player's (Fighter `me`, or its slot) `local`: the Local Controller's
+ * Intent, sampled by the game loop and handed to `tick`. `after`: done to each Tick's Match (playtest only).
+ */
+function steppedHere(tuning: TuningData, match: MatchState, me: number, lineup: Lineup, controllersOf: (local: Controller) => Controller[], after?: (match: MatchState) => MatchState): MatchDriver {
   let pending: Intent | null = null;
-  /** The Local Controller's Intent, sampled by the game loop and handed to `tick`. */
-  const local: Controller = autopilot && format === 'Gauntlet' ? (traitor ? createTraitorPilot(tuning, 'Hard') : createDelverPilot(tuning, 'Hard')) : { intent: () => pending! };
-  const controllers = lineupAis(tuning, lineup, format, matchOptions).map((ai, i) => (i === me ? local : ai ?? local));
+  /** The Weapon the dev key strikes away with the next Tick, whose events are then heard and seen as any Tick's. */
+  let strike: 'own' | 'enemy' | null = null;
+  let rage = false;
+  const controllers = controllersOf({ intent: () => pending! });
   return {
     localFighter: me,
     lineup,
@@ -99,8 +147,18 @@ export function playerVsAi(tuning: TuningData, options: PlayerVsAiOptions): Matc
     tick(localIntent) {
       pending = localIntent;
       match = stepMatchWith(match, controllers, tuning);
-      if (immortal) match = withImmortalParty(match);
+      if (after) match = after(match);
+      if (strike) match = withDisarm(tuning, match, me, strike);
+      if (rage) match = withFullRage(tuning, match, me);
+      rage = false;
+      strike = null;
       return { advanced: true };
+    },
+    strikeWeapon(whose) {
+      strike = whose;
+    },
+    fillRage() {
+      rage = true;
     },
   };
 }
@@ -123,19 +181,7 @@ export interface PlayerInBattleOptions {
  */
 export function playerInBattle(tuning: TuningData, options: PlayerInBattleOptions): MatchDriver {
   const team = options.team ?? 0;
-  let match = createMatch(tuning, { format: 'Battle', bestOf: 1, seed: options.seed, ...(options.arena ? { arena: options.arena } : {}), teams: [team], weapons: [options.weapon], ...(options.size ? { sizes: [options.size] } : {}) });
-  let pending: Intent | null = null;
-  const controllers = poolControllers(tuning, [options.pilot ?? { intent: () => pending! }]);
-  return {
-    localFighter: 0,
-    lineup: [{ team, pilot: { kind: 'Player', player: 0 }, ...(options.size ? { size: options.size } : {}) }],
-    get state() {
-      return match;
-    },
-    tick(localIntent) {
-      pending = localIntent;
-      match = stepMatchWith(match, controllers, tuning);
-      return { advanced: true };
-    },
-  };
+  const match = createMatch(tuning, { format: 'Battle', bestOf: 1, seed: options.seed, ...(options.arena ? { arena: options.arena } : {}), teams: [team], metered: [0], weapons: [options.weapon], ...(options.size ? { sizes: [options.size] } : {}) });
+  const lineup: Lineup = [{ team, pilot: { kind: 'Player', player: 0 }, ...(options.size ? { size: options.size } : {}) }];
+  return steppedHere(tuning, match, 0, lineup, (local) => poolControllers(tuning, [options.pilot ?? local]));
 }

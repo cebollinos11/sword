@@ -10,7 +10,7 @@
 import type { ArenaGeometry, TuningData } from '../tuning';
 import { dropSpots } from './delverLoot';
 import { inDuel } from './duel';
-import { commonItem, EXIT_KEY, isKey, keySlot, withoutBagSlot, type Item } from './inventory';
+import { gradeOneItem, EXIT_KEY, isKey, keySlot, withoutBagSlot, type Item } from './inventory';
 import type { MatchConfig, MatchEvent } from './match';
 import { presentPlayers, standsWithin } from './party';
 import { PICKUP_RADIUS, type Pickup, type PickupAt } from './pickups';
@@ -55,7 +55,7 @@ function withoutKeys(f: FighterState): FighterState {
 
 /** A shared pickup of Key `name` at `at`, id `id`; `warband` the Warband that dropped it, if one did. */
 export function keyPickup(id: number, name: string, at: PickupAt, warband?: number): Pickup {
-  return { id, owner: null, kind: 'key', item: commonItem(name), at: { x: at.x, y: at.y, z: at.z }, taken: false, ...(warband === undefined ? {} : { warband }) };
+  return { id, owner: null, kind: 'key', item: gradeOneItem(name), at: { x: at.x, y: at.y, z: at.z }, taken: false, ...(warband === undefined ? {} : { warband }) };
 }
 
 /**

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DAGGER_RULES } from './throwables';
-import { DEFAULT_DISMEMBER, loadTuningData, motionFileName, parseMotion, parseTuningData, quirkByName, quirkName, serializeMotion, styleEntry, styleParts, TuningDataError } from './index';
+import { DEFAULT_DISMEMBER, loadTuningData, motionFileName, parseMotion, parseTuningData, throwableNames, quirkByName, quirkName, serializeMotion, styleEntry, styleParts, TuningDataError } from './index';
 
 /** A minimal valid raw Tuning Data set (independent of the repo files). */
 function goodRaw() {
@@ -8,7 +8,7 @@ function goodRaw() {
     fighter: { maxHp: 100, walkSpeed: 2, radius: 0.3, height: 1.8, turnSpeed: 360, motionBlend: 0.15, lookPitchMax: 50, lookLean: 0.45, lookHipShift: 0.3, crouchDepth: 0.4, crouchSpeed: 6, crouchWalkFactor: 0.5, sheathedWalkFactor: 1.6, backwardWalkFactor: 0.6, lyingHitFactor: 2 },
     arena: { match: 'flat', editor: 'flat' },
     arenas: [{ name: 'flat', radius: 8, walk: [{ id: 'WALK_floor', points: [[-8, 0, -8], [8, 0, -8], [8, 0, 8], [-8, 0, 8]] }] }],
-    fall: { gravity: 14, jumpSpeed: 4.8, jumpBoost: 20, jumpBoostDelay: 0.12, jumpBoostTime: 0.35, airControl: 4, fallDelay: 0.2, safeHeight: 1.6, damagePerMetre: 22, knockdownDamageFactor: 2, stepUp: 0.35, snapDown: 0.4, backflipUpSpeed: 4.6, backflipBackSpeed: 3.4 },
+    fall: { gravity: 14, jumpSpeed: 4.8, jumpBoost: 20, jumpBoostDelay: 0.12, jumpBoostTime: 0.35, airControl: 4, playerAirControl: 14, fallDelay: 0.2, safeHeight: 1.6, damagePerMetre: 22, knockdownDamageFactor: 2, stepUp: 0.35, snapDown: 0.4, backflipUpSpeed: 4.6, backflipBackSpeed: 3.4, cartwheelUpSpeed: 3.5, cartwheelSideSpeed: 4.4 },
     weapons: [{ name: 'Sword', grip: 'oneHanded', length: 0.9, damage: 30, speed: 10, gripLength: 0.12, sheathe: { slot: 'hip', offset: { x: 0, y: 0, z: 0 }, rotation: { x: 0, y: 0, z: 0 } } }],
     hitZones: {
       head: { multiplier: 1.5, radius: 0.11 },
@@ -16,11 +16,15 @@ function goodRaw() {
       limbs: { multiplier: 0.6, radius: 0.06 },
       legs: { multiplier: 0.6, radius: 0.09 },
     },
-    chamber: { windowSeconds: 0.15 },
-    kick: { knockdownDamage: 5, shoveDamage: 1, knockdownSlide: 2.5, shoveSlide: 0.3, knockdownSlideTicks: 24, shoveSlideTicks: 6, knockdownTicks: 60, whiffRecovery: 24, legRadius: 0.08, rollDistance: 1.6, rollRiseFrom: 0.3, carryFactor: 1, carrySlideTicks: 10, lungeDistance: 0.2, lungeTicks: 10 },
+    chamber: { windowSeconds: 0.15, disarmSeconds: 0.05 },
+    disarm: { flightSeconds: 0.6, arcHeight: 1.2, distance: 5, primedDistance: 5, shoulderAngle: 150, bind: { lockSeconds: 0.15, wrenchSeconds: 0.3, followSeconds: 0.2, radius: 0.25, arcHeight: 2, pushDistance: 0.7, pushSeconds: 0.3 }, reach: 0.6, returnSeconds: 10 },
+    punch: { damage: 10, fistRadius: 0.07, slowSeconds: 0.35, restSeconds: 1 },
+    kick: { knockdownDamage: 5, shoveDamage: 1, knockdownSlide: 2.5, shoveSlide: 0.3, knockdownSlideTicks: 24, shoveSlideTicks: 6, knockdownTicks: 60, wallSlamDamage: 10, wallSlamSpeed: 3, whiffRecovery: 24, legRadius: 0.08, rollDistance: 1.6, rollRiseFrom: 0.3, carryFactor: 1, carrySlideTicks: 10, lungeDistance: 0.2, lungeTicks: 10, assistAngle: 20, assistRange: 2, stompDamage: 10, stompRange: 2, stompStep: 1, stompReach: 0.8, stompRest: 0.3 },
     whirlwind: { armSeconds: 1, holdWalkFactor: 0.4, turns: 5, turnSeconds: 0.3, driveSpeed: 3, steerSpeed: 90, damageFactor: 0.5, knockdownSlide: 1.5, knockdownSlideTicks: 24, blockSlide: 0.4, blockSlideTicks: 8, allySlide: 0.5, allySlideTicks: 12, recoverySeconds: 0.5, unavailableWeapons: [] as string[] },
+    specials: { specials: { Whirlwind: { kind: 'whirlwind', cost: 50, aiRestSeconds: 10 } } },
+    rage: { max: 100, gains: { kill: 4, chamber: 2, hit: 1, block: 1, light: 0.5, damageTaken: 0.2 }, floorKeeps: 0.5 },
     dagger: { count: 3, speed: 18, gravity: 9.8, loft: 4, homingCone: 25, homingRange: 20, homingTurn: 60, radius: 0.04, maxTicks: 90, damage: 5, slowFactor: 0.6, slowTicks: 180, throwWalkFactor: 1, maxHoldTicks: 120, blockImpact: 0.3 },
-    block: { facingHalfAngle: 60, bladeRadius: 0.05, impactDistance: 0.12, impactTilt: 15, impactLean: 5, impactFrequency: 4, impactDuration: 0.2, correctionWindow: 0.15 },
+    block: { facingHalfAngle: 60, bladeRadius: 0.05, impactDistance: 0.12, impactTilt: 15, impactLean: 5, impactFrequency: 4, impactDuration: 0.2, correctionWindow: 0.15, walkCarry: 0.5 },
     match: { duelDistance: 2, interDuelSeconds: 2, lineSpacing: 1.5 },
     dungeon: {
       stairsSeconds: 1.5,
@@ -30,10 +34,10 @@ function goodRaw() {
       perPlayerHp: 0.5,
       depthHp: 0.1,
       inventory: { weapons: 2, relics: 3, belt: 2, bag: 8 },
-      loot: { weights: { Relic: 4, Weapon: 1 }, drops: { Fight: 1, Elite: 0, Boss: 2 }, pedestals: 3, rarity: { multipliers: { Common: 1, Rare: 1.5, Legendary: 2 }, weaponDamage: { Common: 1, Rare: 1.15, Legendary: 1.3 }, odds: [[80, 18, 2]], eliteTierStep: 1, bossMin: 'Rare', pedestalMin: 'Rare', carried: ['Common'], bossCarriedStep: 1 } },
+      loot: { weights: { Relic: 4, Weapon: 1 }, drops: { Fight: 1, Elite: 0, Boss: 2 }, pedestals: 3, grade: { effectStep: 0.5, damageStep: 0.15, strike: { window: 300, shrink: 0.91 }, drop: { base: [1], perTierPast: 1, bonus: [[80, 18, 2]] }, eliteTierStep: 1, bossMinBonus: 1, pedestalMinBonus: 1, carried: [1], bossCarriedStep: 1 } },
       floors: [{ rows: [2, 2, 2], weights: { Fight: 1 }, encounters: { Fight: [{ enemies: [{ difficulty: 'Normal', weapon: 'random' }] }] }, boss: { enemies: [{ difficulty: 'Normal', weapon: 'random' }] } }],
     },
-    delver: { tiers: 1, floorsPerTier: 1, flowCell: 2, fireRadius: 3, descendSeconds: 4, sight: 16, sightCone: 120, sense: 3, leash: 45, forgetSeconds: 8, chaseSpeed: 1, closeIn: 4, arrive: 3, postFill: 75, patrolFill: 100, perPlayerSoldiers: 1.5, attackSlots: [4, 3, 3, 3], tierHp: [1], prefabsPerFloor: 1, skillTints: {}, troops: [{ name: 'Soldier', body: 'female', weapon: 'Sword', variants: [{ difficulty: 'Normal', hp: 50 }] }], warbands: [{ guard: [{ troops: [{ skill: 'Normal', count: 3 }], hpScale: 1 }], patrol: [{ troops: [{ skill: 'Normal', count: 3 }], hpScale: 1 }] }], floor: { cols: 2, rows: 2, rooms: 2, gaps: [20], halfSize: [4, 6], minPassage: 4, passage: 3, farPercent: 25, loops: [0, 1], rests: [1, 1], treasures: 0, emptyPercent: 30, patrols: 0, follow: 1.5, maxAttempts: 3, levels: { max: 4, min: 2, changePercent: 35, galleryPercent: 40 }, galleries: { wrapPercent: 0, uPercent: 30, stairPercent: 0 }, features: { percent: 0, weights: { split: 1, pit: 1 }, threePercent: 40, deepPercent: [25, 40, 55], daisPercent: 0 }, turnPercent: 0, great: { count: [0, 0], half: [8, 12] }, shapes: { percent: 0, weights: { L: 3, T: 2, cross: 2, ring: 2 } }, pillars: { percent: 0, weights: { colonnade: 1, grid: 1 } }, lava: { percent: [0, 0, 0], weights: { pit: 2, river: 2, trough: 3 }, twoPercent: 40 }, setPieces: { percent: [0, 0, 0], weights: { cross: 1, uphill: 1, spiral: 1, room: 0 } }, prisoners: { percent: [0, 0, 0] } } },
+    delver: { tiers: 1, floorsPerTier: 1, flowCell: 2, fireRadius: 3, descendSeconds: 4, sight: 16, sightCone: 120, sense: 3, leash: 45, forgetSeconds: 8, chaseSpeed: 1, closeIn: 4, arrive: 3, postFill: 75, patrolFill: 100, perPlayerSoldiers: 1.5, attackSlots: [4, 3, 3, 3], tierHp: [1], prefabsPerFloor: 1, troops: [{ name: 'Soldier', body: 'female', weapon: 'Sword', variants: [{ difficulty: 'Normal', hp: 50 }] }], warbands: [{ guard: [{ troops: [{ skill: 'Normal', count: 3 }], hpScale: 1 }], patrol: [{ troops: [{ skill: 'Normal', count: 3 }], hpScale: 1 }] }], floor: { cols: 2, rows: 2, rooms: 2, gaps: [20], halfSize: [4, 6], minPassage: 4, passage: 3, farPercent: 25, loops: [0, 1], rests: [1, 1], treasures: 0, emptyPercent: 30, patrols: 0, follow: 1.5, maxAttempts: 3, levels: { max: 4, min: 2, changePercent: 35, galleryPercent: 40 }, galleries: { wrapPercent: 0, uPercent: 30, stairPercent: 0 }, features: { percent: 0, weights: { split: 1, pit: 1 }, threePercent: 40, deepPercent: [25, 40, 55], daisPercent: 0 }, turnPercent: 0, great: { count: [0, 0], half: [8, 12] }, shapes: { percent: 0, weights: { L: 3, T: 2, cross: 2, ring: 2 } }, pillars: { percent: 0, weights: { colonnade: 1, grid: 1 } }, lava: { percent: [0, 0, 0], weights: { pit: 2, river: 2, trough: 3 }, twoPercent: 40 }, setPieces: { percent: [0, 0, 0], weights: { cross: 1, uphill: 1, spiral: 1, room: 0 } }, prisoners: { percent: [0, 0, 0] } } },
     relics: [],
     battle: {
       armySize: 20,
@@ -53,7 +57,8 @@ function goodRaw() {
       levels: { stepUp: 0.35, drop: 3, height: 1.8, promote: 2.5 },
     },
     gait: { strideThreshold: 0.2, strideLength: 0.6, squareUp: 0.8, maxLead: 0.3, stepDuration: 0.1, stepHeight: 0.08, hipBob: 0.02, hipSway: 0.02, hipTwist: 8, toeRoll: 25, runSpeed: 3.2, runStepDuration: 0.2, runContact: 0.65, runStepHeight: 0.3, runBob: 0.04 },
-    camera: { back: 3, shoulder: 0.7, eyeHeight: 2, ahead: 2.5, lookHeight: 1.2, orbitDistance: 7, orbitHeight: 5, finalBlowLead: 0.35, finalBlowTail: 0.55, finalBlowSpeed: 0.3, finalBlowDistance: 3.4, finalBlowHeight: 1.6, finalBlowSpin: 0.35, shake: 1 },
+    sway: { strength: 1, lean: 1, bank: 1, trail: 1, breath: 1, strain: 1, jolt: 1, carry: 0.6 },
+    camera: { back: 3, shoulder: 0.7, eyeHeight: 2, ahead: 2.5, lookHeight: 1.2, orbitDistance: 7, orbitHeight: 5, fallSeconds: 3, finalBlowLead: 0.35, finalBlowTail: 0.55, finalBlowSpeed: 0.3, finalBlowDistance: 3.4, finalBlowHeight: 1.6, finalBlowSpin: 0.35, bindDistance: 2.7, bindHeight: 1.15, bindAngle: 70, fovAim: 8, fovBind: 6, fovPower: 7, shake: 1 },
     skeleton: {
       pelvisHeight: 0.95,
       hipWidth: 0.2,
@@ -91,23 +96,23 @@ function goodRaw() {
 }
 
 describe('Tuning Data', () => {
-  it('refuses a Relic whose damage taken Legendary would take to 0 or below, and accepts one that stays above', () => {
+  it('accepts a Relic with any damage taken above 0: scaled by Grade it falls geometrically and never reaches 0 (docs/plans/item-grades.md, Stage 2)', () => {
     const good = goodRaw();
     const withRelic = (effects: object) => ({ ...good, relics: [{ name: 'Test Plate', icon: 'plate', effects }] });
-    expect(() => parseTuningData(withRelic({ damageTaken: 0.5 }))).toThrow(/Test Plate.*damageTaken 0\.5 at Legendary/);
-    expect(() => parseTuningData(withRelic({ blockImpactTaken: 0.5 }))).toThrow(/blockImpactTaken/);
-    expect(parseTuningData(withRelic({ damageTaken: 0.51 })).relics[0]!.effects).toEqual({ damageTaken: 0.51 });
+    expect(parseTuningData(withRelic({ damageTaken: 0.1, blockImpactTaken: 0.5 })).relics[0]!.effects).toEqual({ damageTaken: 0.1, blockImpactTaken: 0.5 });
+    expect(() => parseTuningData(withRelic({ damageTaken: 0 }))).toThrow(/damageTaken must be a factor above 0/);
     expect(loadTuningData().relics.length).toBeGreaterThan(0);
   });
 
-  it('refuses a Rarity odds or carried table whose length is not delver.tiers', () => {
+  it('refuses a Grade drop base, bonus or carried table whose length is not delver.tiers', () => {
     const good = goodRaw();
-    const withRarity = (patch: object) => ({ ...good, dungeon: { ...good.dungeon, loot: { ...good.dungeon.loot, rarity: { ...good.dungeon.loot.rarity, ...patch } } } });
-    expect(parseTuningData(good).dungeon.loot.rarity.odds).toHaveLength(1);
-    expect(() => parseTuningData(withRarity({ odds: [[80, 18, 2], [60, 32, 8]] }))).toThrow(/dungeon\.loot\.rarity\.odds must have 1 rows .*got 2/);
-    expect(() => parseTuningData(withRarity({ odds: [] }))).toThrow(/rarity\.odds must have 1 rows/);
-    expect(() => parseTuningData(withRarity({ carried: ['Common', 'Rare'] }))).toThrow(/dungeon\.loot\.rarity\.carried must have 1 Rarities .*got 2/);
-    expect(() => parseTuningData(withRarity({ carried: [] }))).toThrow(/rarity\.carried must have 1 Rarities/);
+    const withGrade = (patch: object) => ({ ...good, dungeon: { ...good.dungeon, loot: { ...good.dungeon.loot, grade: { ...good.dungeon.loot.grade, ...patch } } } });
+    const drop = good.dungeon.loot.grade.drop;
+    expect(parseTuningData(good).dungeon.loot.grade.drop.bonus).toHaveLength(1);
+    expect(() => parseTuningData(withGrade({ drop: { ...drop, bonus: [[80, 18, 2], [60, 32, 8]] } }))).toThrow(/dungeon\.loot\.grade\.drop\.bonus must have 1 rows .*got 2/);
+    expect(() => parseTuningData(withGrade({ drop: { ...drop, base: [1, 2] } }))).toThrow(/dungeon\.loot\.grade\.drop\.base must have 1 Grades .*got 2/);
+    expect(() => parseTuningData(withGrade({ carried: [1, 2] }))).toThrow(/dungeon\.loot\.grade\.carried must have 1 Grades .*got 2/);
+    expect(() => parseTuningData(withGrade({ carried: [] }))).toThrow(/grade\.carried must have 1 Grades/);
   });
 
   it('loads the repo data/ files', () => {
@@ -154,10 +159,18 @@ describe('Tuning Data', () => {
     );
     expect(() => parseTuningData({ ...good, chamber: { windowSeconds: 0 } })).toThrow(/chamber\.windowSeconds/);
     expect(() => parseTuningData({ ...good, chamber: undefined })).toThrow(/chamber/);
+    expect(() => parseTuningData({ ...good, chamber: { windowSeconds: 0.15 } })).toThrow(/chamber\.disarmSeconds/);
+    expect(() => parseTuningData({ ...good, chamber: { windowSeconds: 0.15, disarmSeconds: -0.01 } })).toThrow(/chamber\.disarmSeconds/);
+    expect(parseTuningData({ ...good, chamber: { windowSeconds: 0.15, disarmSeconds: 0 } }).chamber.disarmSeconds).toBe(0);
+    expect(() => parseTuningData({ ...good, disarm: undefined })).toThrow(/disarm/);
+    for (const key of ['flightSeconds', 'reach', 'returnSeconds'] as const) expect(() => parseTuningData({ ...good, disarm: { ...good.disarm, [key]: 0 } }), key).toThrow(new RegExp(`disarm\\.${key}`));
+    for (const shoulderAngle of [-1, 181, undefined]) expect(() => parseTuningData({ ...good, disarm: { ...good.disarm, shoulderAngle } })).toThrow(/disarm\.shoulderAngle/);
+    for (const key of ['arcHeight', 'distance'] as const) expect(() => parseTuningData({ ...good, disarm: { ...good.disarm, [key]: -1 } }), key).toThrow(new RegExp(`disarm\\.${key}`));
     expect(() => parseTuningData({ ...good, skeleton: { ...good.skeleton, forearm: -1 } })).toThrow(/skeleton\.forearm/);
     expect(() => parseTuningData({ ...good, block: undefined })).toThrow(/block/);
     expect(() => parseTuningData({ ...good, block: { ...good.block, facingHalfAngle: 0 } })).toThrow(/block\.facingHalfAngle/);
     expect(() => parseTuningData({ ...good, block: { ...good.block, facingHalfAngle: 181 } })).toThrow(/block\.facingHalfAngle/);
+    expect(() => parseTuningData({ ...good, block: { ...good.block, walkCarry: 1.1 } })).toThrow(/block\.walkCarry/);
     expect(() => parseTuningData({ ...good, match: undefined })).toThrow(/match/);
     expect(() => parseTuningData({ ...good, match: { duelDistance: 0, interDuelSeconds: 2, lineSpacing: 1.5 } })).toThrow(/match\.duelDistance/);
     expect(() => parseTuningData({ ...good, match: { duelDistance: 2, interDuelSeconds: 0, lineSpacing: 1.5 } })).toThrow(/match\.interDuelSeconds/);
@@ -181,7 +194,7 @@ describe('Tuning Data', () => {
 
   it('loads the Kick Tuning Data and its Motion, and rejects bad Kick data', () => {
     const t = loadTuningData();
-    expect(t.kick).toEqual({ knockdownDamage: 5, shoveDamage: 1, knockdownSlide: 1.5, shoveSlide: 0.3, knockdownSlideTicks: 24, shoveSlideTicks: 6, knockdownTicks: 60, whiffRecovery: 24, legRadius: 0.08, rollDistance: 1.6, rollRiseFrom: 0.3, carryFactor: 1, carrySlideTicks: 30, lungeDistance: 0.5, lungeTicks: 30 });
+    expect(t.kick).toEqual({ knockdownDamage: 5, shoveDamage: 1, knockdownSlide: 1.5, shoveSlide: 0.3, knockdownSlideTicks: 24, shoveSlideTicks: 6, knockdownTicks: 60, wallSlamDamage: 10, wallSlamSpeed: 3, whiffRecovery: 24, legRadius: 0.08, rollDistance: 1.6, rollRiseFrom: 0.3, carryFactor: 1, carrySlideTicks: 30, lungeDistance: 0.8, lungeTicks: 15, assistAngle: 45, assistRange: 2.5, stompDamage: 10, stompRange: 2.2, stompStep: 1.45, stompReach: 0.78, stompRest: 0.34 });
     expect(t.motions.Kick!.markers.windUpEnd).toBeLessThan(t.motions.Kick!.markers.releaseEnd!);
     const good = goodRaw();
     expect(() => parseTuningData({ ...good, kick: undefined })).toThrow(/kick/);
@@ -190,15 +203,141 @@ describe('Tuning Data', () => {
     expect(() => parseTuningData({ ...good, kick: { ...good.kick, rollDistance: 0 } })).toThrow(/kick\.rollDistance/);
   });
 
+  it('loads every Special and who has it, and rejects a bad one', () => {
+    const t = loadTuningData();
+    expect(t.specials).toEqual({
+      unarmed: 'Suplex',
+      aiDamage: 0.5,
+      aiSeconds: 0.5,
+      specials: {
+        Whirlwind: { name: 'Whirlwind', kind: 'whirlwind', cost: 50, aiRestSeconds: 10 },
+        'Primed Blade': { name: 'Primed Blade', kind: 'primed', cost: 40, aiRestSeconds: 4 },
+        'Crescent Wave': { name: 'Crescent Wave', kind: 'wave', cost: 50, aiRestSeconds: 10, chargeSeconds: 1, projectile: 'Crescent' },
+        Flurry: { name: 'Flurry', kind: 'effect', cost: 50, aiRestSeconds: 22, seconds: 10, swingSpeed: 1.8, noRecovery: true },
+        'Life Link': { name: 'Life Link', kind: 'effect', cost: 50, aiRestSeconds: 14, seconds: 16, lifeSteal: 0.5 },
+        Aegis: { name: 'Aegis', kind: 'effect', cost: 50, aiRestSeconds: 16, seconds: 8, invulnerable: true },
+        Hellfire: { name: 'Hellfire', kind: 'effect', cost: 50, aiRestSeconds: 20, seconds: 16, unblockable: true, fullSpinUp: true },
+        Earthshaker: { name: 'Earthshaker', kind: 'cast', cost: 50, startCost: 10, aiRestSeconds: 12, motion: 'Earthshaker', walk: 0.4, shock: { radius: 4, damage: 60, height: 0.5, slide: 1.5, slideTicks: 24 } },
+        'Royal Flush': { name: 'Royal Flush', kind: 'cast', cost: 50, aiRestSeconds: 12, motion: 'FanThrow', walk: 0.6, shots: { projectile: 'Playing Card', count: 5, spread: 60, rounds: 3, roundTicks: 23 } },
+        'Hook and Fling': { name: 'Hook and Fling', kind: 'hold', cost: 50, startCost: 10, aiRestSeconds: 12, motion: 'Hook', by: 'weapon', chargeSeconds: 0.2, reach: 2.2, arc: 35, lunge: 0, walk: 0.4, carrySeconds: 0, throwForward: -4, throwUp: 2, landDamage: 60 },
+        Suplex: { name: 'Suplex', kind: 'hold', cost: 50, startCost: 10, aiRestSeconds: 12, motion: 'Suplex', by: 'hands', reach: 1.1, arc: 45, lunge: 0.5, walk: 0.35, carrySeconds: 3, throwForward: 5, throwUp: 3, landDamage: 60 },
+        Fleche: { name: 'Fleche', kind: 'cast', cost: 50, aiRestSeconds: 12, motion: 'Fleche', walk: 0.3, dash: { distance: 5, damage: 60, halfWidth: 0.6, reach: 1 } },
+      },
+    });
+    expect(Object.fromEntries(Object.values(t.weapons).map((w) => [w.name, w.special]))).toEqual({
+      'Arming Sword': 'Primed Blade',
+      Dagger: 'Life Link',
+      Flail: 'Hellfire',
+      Halberd: 'Hook and Fling',
+      Longsword: 'Crescent Wave',
+      Quarterstaff: 'Whirlwind',
+      Rapier: 'Fleche',
+      'Sledge Hammer': 'Earthshaker',
+      'Sword and Shield': 'Aegis',
+      'Twin Swords': 'Flurry',
+    });
+    const good = goodRaw();
+    const specials = (whirl: object, more: object = {}) => ({ ...good, specials: { ...more, specials: { Whirlwind: { kind: 'whirlwind', cost: 50, aiRestSeconds: 10, ...whirl } } } });
+    expect(() => parseTuningData({ ...good, specials: undefined })).toThrow(/specials/);
+    expect(() => parseTuningData(specials({ cost: 101 }))).toThrow(/specials\.Whirlwind\.cost must be at most rage\.max/);
+    expect(() => parseTuningData(specials({ cost: 0 }))).toThrow(/specials\.Whirlwind\.cost/);
+    expect(() => parseTuningData(specials({ aiRestSeconds: undefined }))).toThrow(/specials\.Whirlwind\.aiRestSeconds/);
+    expect(() => parseTuningData(specials({ aiRestSeconds: -1 }))).toThrow(/specials\.Whirlwind\.aiRestSeconds/);
+    expect(() => parseTuningData(specials({ kind: 'spin' }))).toThrow(/specials\.Whirlwind\.kind must be one of whirlwind, primed, wave, effect, cast, hold/);
+    // A name nobody defines, and one whose Motions are missing (this set has none of the Whirlwind's), for a Weapon and for bare hands.
+    const armed = (special: string) => ({ ...good, weapons: [{ ...good.weapons[0]!, special }] });
+    expect(() => parseTuningData(armed('Nope'))).toThrow(/weapons\/Sword\.special must be one of Whirlwind, got "Nope"/);
+    expect(() => parseTuningData(armed('Whirlwind'))).toThrow(/weapons\/Sword\.special: the Whirlwind plays the Motion "WhirlwindHoldLeft"/);
+    expect(() => parseTuningData(specials({}, { unarmed: 'Nope' }))).toThrow(/specials\.unarmed must be one of Whirlwind, got "Nope"/);
+    expect(() => parseTuningData(specials({}, { unarmed: 'Whirlwind' }))).toThrow(/specials\.unarmed: the Whirlwind plays the Motion/);
+  });
+
+  it('rejects a bad hold', () => {
+    const t = loadTuningData();
+    const suplex = t.specials.specials.Suplex!;
+    const raw = (hold: object, motions = Object.values(t.motions)) => ({ ...t, weapons: Object.values(t.weapons), motions, motionOverrides: {}, specials: { specials: { ...t.specials.specials, Test: { ...suplex, ...hold } } } });
+    expect(parseTuningData(raw({})).specials.specials.Test).toEqual({ ...suplex, name: 'Test' });
+    for (const [key, value] of [['by', 'feet'], ['reach', 0], ['startCost', 51], ['arc', -1], ['lunge', -1], ['walk', 'slow'], ['carrySeconds', -1], ['throwForward', '5'], ['throwUp', -1], ['landDamage', -1], ['motion', 'Nope']] as const)
+      expect(() => parseTuningData(raw({ [key]: value })), key).toThrow(/Test/);
+    // One that carries needs the Motion of being carried.
+    const without = Object.values(t.motions).filter((m) => m.name !== 'SuplexHeldCarry');
+    expect(() => parseTuningData(raw({}, without))).toThrow(/SuplexHeldCarry/);
+  });
+
+  it('rejects a bad cast', () => {
+    const t = loadTuningData();
+    const raw = (cast: object, more: object = {}) => ({ ...t, weapons: Object.values(t.weapons), motions: Object.values(t.motions), motionOverrides: {}, ...more, specials: { specials: { ...t.specials.specials, Test: { kind: 'cast', cost: 50, aiRestSeconds: 0, motion: 'FanThrow', walk: 0.5, ...cast } } } });
+    const shock = { radius: 4, damage: 0, height: 0.5, slide: 1, slideTicks: 10 };
+    const shots = { projectile: 'Playing Card', count: 3, spread: 0 };
+    expect(parseTuningData(raw({ shock, shots })).specials.specials.Test).toEqual({ name: 'Test', kind: 'cast', cost: 50, aiRestSeconds: 0, motion: 'FanThrow', walk: 0.5, shock, shots });
+    // What it takes as it starts, up to its cost; only a cast or a hold has one.
+    for (const startCost of [0, 10, 50]) expect(parseTuningData(raw({ shock, startCost })).specials.specials.Test).toMatchObject({ startCost });
+    for (const startCost of [-1, 51, '10']) expect(() => parseTuningData(raw({ shock, startCost }))).toThrow(/Test\.startCost/);
+    expect(() => parseTuningData(raw({ kind: 'primed', startCost: 10 }))).toThrow(/Test\.startCost is only for a cast or a hold/);
+    expect(() => parseTuningData(raw({}))).toThrow(/Test must do something: a shock, shots or both/);
+    expect(() => parseTuningData(raw({ shock, walk: 1.5 }))).toThrow(/Test\.walk must be at most 1/);
+    expect(() => parseTuningData(raw({ shock: { ...shock, height: 0 } }))).toThrow(/Test\.shock\.height/);
+    expect(() => parseTuningData(raw({ shock: { ...shock, slideTicks: 1.5 } }))).toThrow(/Test\.shock\.slideTicks must be a whole number/);
+    expect(() => parseTuningData(raw({ shots: { ...shots, count: 2.5 } }))).toThrow(/Test\.shots\.count must be a whole number/);
+    expect(() => parseTuningData(raw({ shots: { ...shots, spread: 400 } }))).toThrow(/Test\.shots\.spread must be at most 360/);
+    // Rounds need the Ticks between them, and must all leave before the Motion is over.
+    expect(parseTuningData(raw({ shots: { ...shots, rounds: 2, roundTicks: 9 } })).specials.specials.Test).toMatchObject({ shots: { rounds: 2, roundTicks: 9 } });
+    expect(() => parseTuningData(raw({ shots: { ...shots, rounds: 2 } }))).toThrow(/Test\.shots\.roundTicks/);
+    expect(() => parseTuningData(raw({ shots: { ...shots, rounds: 9, roundTicks: 15 } }))).toThrow(/Test\.shots\.rounds: the last leaves on Tick 147/);
+    // Its projectile and its Motion must exist, the Motion with the markers that time it, though no Weapon has it.
+    expect(() => parseTuningData(raw({ shots: { ...shots, projectile: 'Throwing Spear' } }))).toThrow(/Test\.shots\.projectile: no projectile "Throwing Spear"/);
+    expect(() => parseTuningData(raw({ shock, motion: 'Nope' }))).toThrow(/Test\.motion: no Motion "Nope"/);
+    expect(() => parseTuningData(raw({ shock, motion: 'Idle' }))).toThrow(/Test\.motion: the Motion "Idle" needs a windUpEnd marker/);
+  });
+
+  it('loads the projectiles of casts, no Throwables among them, and rejects a bad one', () => {
+    const t = loadTuningData();
+    const card = t.projectiles['Playing Card']!;
+    expect(card).toMatchObject({ damage: 20, homingCone: 12, homingRange: 12, homingTurn: 60, onHit: 'slow', slow: { factor: 0.6, ticks: 90 }, perVictim: 1, look: 'card' });
+    expect(throwableNames(t)).toEqual(['Throwing Knives', 'Throwing Spear', 'Fuma Shuriken', 'Grappling Hook', 'Fireworks Cannon', 'Explosive Ace']);
+    const raw = (projectiles: object) => ({ ...t, weapons: Object.values(t.weapons), motions: Object.values(t.motions), motionOverrides: {}, projectiles });
+    const crescent = t.projectiles.Crescent!;
+    const bad = (more: object) => () => parseTuningData(raw({ Crescent: crescent, 'Playing Card': { ...card, ...more } }));
+    expect(bad({})).not.toThrow();
+    expect(bad({ slow: { factor: 1.5, ticks: 9 } })).toThrow(/Playing Card\.slow\.factor must be at most 1/);
+    // It homes with all three numbers or none, and a wave never does.
+    expect(bad({ homingRange: 0 })).toThrow(/Playing Card\.homingRange/);
+    expect(bad({ homingCone: 0, homingRange: 0, homingTurn: 0 })).not.toThrow();
+    expect(() => parseTuningData(raw({ Crescent: { ...crescent, homingTurn: 5 }, 'Playing Card': card }))).toThrow(/Crescent: a wave \(arc\) does not home/);
+    expect(bad({ onHit: 'stagger' })).toThrow(/Playing Card\.slow needs onHit "slow"/);
+    expect(bad({ pierces: true })).toThrow(/Playing Card\.perVictim/);
+    expect(bad({ perVictim: 0 })).toThrow(/Playing Card\.perVictim/);
+    expect(() => parseTuningData(raw({ Crescent: crescent, 'Playing Card': card, 'Throwing Spear': card }))).toThrow(/"Throwing Spear" is a Throwable already/);
+  });
+
+  it('loads a wave: a projectile with an arc, looking like one, that cuts on through and knows nothing of gravity', () => {
+    const t = loadTuningData();
+    const { Crescent: crescent, 'Playing Card': card } = t.projectiles;
+    expect(crescent).toMatchObject({ damage: 60, shieldOnly: true, pierces: true, onHit: 'stagger', look: 'crescent', arc: { width: 2.4, bow: 0.45, tilt: 5, high: 1.52, low: 0.38, staggerPace: 2 } });
+    const raw = (more: object, specials: object = t.specials) => () => parseTuningData({ ...t, weapons: Object.values(t.weapons), motions: Object.values(t.motions), motionOverrides: {}, projectiles: { 'Playing Card': card, Crescent: { ...crescent, ...more } }, specials });
+    expect(raw({})).not.toThrow();
+    for (const wrong of [{ look: 'dagger' }, { arc: undefined }, { pierces: false }, { gravity: 9 }, { loft: 2 }, { arc: { ...crescent!.arc, width: 0 } }, { arc: { ...crescent!.arc, staggerPace: 0 } }]) expect(raw(wrong), JSON.stringify(wrong)).toThrow(/Crescent/);
+    const wave = (projectile: string) => ({ ...t.specials, specials: { ...t.specials.specials, 'Crescent Wave': { kind: 'wave', cost: 50, aiRestSeconds: 10, chargeSeconds: 1, projectile } } });
+    expect(raw({}, wave('Crescent'))).not.toThrow();
+    for (const none of ['Playing Card', 'Fuma Shuriken', 'Nothing']) expect(raw({}, wave(none)), none).toThrow(/arc/);
+  });
+
+  it('loads the Rage Tuning Data, and rejects bad Rage data', () => {
+    const t = loadTuningData();
+    expect(t.rage).toMatchObject({ max: 100 });
+    const good = goodRaw();
+    expect(() => parseTuningData({ ...good, rage: { ...good.rage, gains: { ...good.rage.gains, kill: -1 } } })).toThrow(/rage\.gains\.kill|kill/);
+    expect(() => parseTuningData({ ...good, rage: { ...good.rage, floorKeeps: 1.5 } })).toThrow(/floorKeeps/);
+  });
+
   it('loads the Whirlwind Tuning Data and its hold Motions, and rejects bad Whirlwind data', () => {
     const t = loadTuningData();
-    expect(t.whirlwind).toEqual({ armSeconds: 1, holdWalkFactor: 0.4, turns: 5, turnSeconds: 0.3, driveSpeed: 3, steerSpeed: 90, damageFactor: 0.5, knockdownSlide: 1.5, knockdownSlideTicks: 24, blockSlide: 0.4, blockSlideTicks: 8, allySlide: 0.5, allySlideTicks: 12, recoverySeconds: 0.5, unavailableWeapons: ['Flail'] });
+    expect(t.whirlwind).toEqual({ armSeconds: 1, holdWalkFactor: 0.4, turns: 5, turnSeconds: 0.3, driveSpeed: 3, steerSpeed: 90, damageFactor: 1, knockdownSlide: 1.5, knockdownSlideTicks: 24, blockSlide: 0.4, blockSlideTicks: 8, allySlide: 0.5, allySlideTicks: 12, recoverySeconds: 0.5 });
     expect(t.motions.WhirlwindHoldLeft).toBeDefined();
     expect(t.motions.WhirlwindHoldRight).toBeDefined();
     const good = goodRaw();
     expect(() => parseTuningData({ ...good, whirlwind: undefined })).toThrow(/whirlwind/);
     expect(() => parseTuningData({ ...good, whirlwind: { ...good.whirlwind, turns: 2.5 } })).toThrow(/whirlwind\.turns/);
-    expect(() => parseTuningData({ ...good, whirlwind: { ...good.whirlwind, unavailableWeapons: ['Spear'] } })).toThrow(/whirlwind\.unavailableWeapons/);
     expect(() => parseTuningData({ ...good, whirlwind: { ...good.whirlwind, armSeconds: 0 } })).toThrow(/whirlwind\.armSeconds/);
     expect(() => parseTuningData({ ...good, whirlwind: { ...good.whirlwind, holdWalkFactor: 1.5 } })).toThrow(/whirlwind\.holdWalkFactor/);
     expect(() => parseTuningData({ ...good, whirlwind: { ...good.whirlwind, blockSlideTicks: 1.5 } })).toThrow(/whirlwind\.blockSlideTicks/);
@@ -208,7 +347,6 @@ describe('Tuning Data', () => {
     for (const key of ['armSeconds', 'turnSeconds', 'recoverySeconds']) {
       expect(() => parseTuningData({ ...good, whirlwind: { ...good.whirlwind, [key]: 0.001 } }), key).toThrow(new RegExp(`whirlwind\\.${key}`));
     }
-    expect(parseTuningData({ ...good, whirlwind: { ...good.whirlwind, unavailableWeapons: ['Sword'] } }).whirlwind.unavailableWeapons).toEqual(['Sword']);
   });
 
   it('loads the Block facing rule and the Match pacing from data/block.json and data/match.json', () => {
@@ -292,9 +430,23 @@ describe('Tuning Data', () => {
     expect(() => parseTuningData({ ...good, ai: { ...good.ai, styles: undefined } })).toThrow(/ai\.styles/);
   });
 
-  it('loads the Quirks from data/ai.json: Dumb (defendRate 0), Hopper (its jump chances, and jumpNav at least 10), Slow (walk 0.7, Wind-up 1.35), NoThrow (throwRate and kite 0), Armored (poise 3) and Juggernaut (poise 5)', () => {
+  it('loads ai.sight (100) and ai.focusSight (60) from data/ai.json, and refuses a focusSight of 0 or past 180', () => {
+    const { ai } = loadTuningData();
+    expect([ai.sight, ai.focusSight]).toEqual([100, 60]);
+    const good = goodRaw();
+    expect(parseTuningData({ ...good, ai: { ...good.ai, focusSight: 45 } }).ai.focusSight).toBe(45);
+    expect(() => parseTuningData({ ...good, ai: { ...good.ai, focusSight: 0 } })).toThrow(/ai\.focusSight/);
+    expect(() => parseTuningData({ ...good, ai: { ...good.ai, focusSight: 200 } })).toThrow(/ai\.focusSight: at most 180/);
+  });
+
+  it('loads the Quirks from data/ai.json: Dumb (defendRate 0), Hopper (its jump chances, and jumpNav at least 10), Slow (walk 0.7, Wind-up 1.35), NoThrow (throwRate and kite 0), Armored (poise 3), Juggernaut (poise 5), Watchful (sight 160), Quick (walk 1.25, Wind-up 0.85), Thrower (throws at one standing too), Eager (its Special ready at once) and Dabbler (a rare Special)', () => {
     const { quirks } = loadTuningData().ai;
-    expect(Object.keys(quirks)).toEqual(['Dumb', 'Hopper', 'Slow', 'NoThrow', 'Armored', 'Juggernaut']);
+    expect(Object.keys(quirks)).toEqual(['Dumb', 'Hopper', 'Slow', 'NoThrow', 'Armored', 'Juggernaut', 'Watchful', 'Quick', 'Thrower', 'Eager', 'Dabbler']);
+    expect(quirks.Watchful).toEqual({ sight: 160 });
+    expect(quirks.Quick).toEqual({ body: { walkSpeed: 1.25, windUp: 0.85 } });
+    expect(quirks.Thrower).toEqual({ ai: { throwRate: { min: 0.07 }, throwStanding: { min: 0.6 } } });
+    expect(quirks.Eager).toEqual({ ai: { startRest: 0 } });
+    expect(quirks.Dabbler).toEqual({ ai: { specialRate: { min: 0.004 } } });
     expect(quirks.Armored).toEqual({ body: { poise: 3 } });
     expect(quirks.Juggernaut).toEqual({ body: { poise: 5 } });
     expect(quirks.NoThrow).toEqual({ ai: { throwRate: 0, kite: 0 } });
@@ -321,8 +473,9 @@ describe('Tuning Data', () => {
     const q = parseTuningData(withQuirks({ Clumsy: { ai: { defendRate: 0.5, chamberRate: { min: 0.1 }, caution: { mul: 2, min: 0 }, jumpNav: 4 } }, Heavy: { body: { damage: 1.2, maxHp: 0.5 } }, Plain: {} })).ai.quirks;
     expect(q).toEqual({ Clumsy: { ai: { defendRate: 0.5, chamberRate: { min: 0.1 }, caution: { mul: 2, min: 0 }, jumpNav: 4 } }, Heavy: { body: { damage: 1.2, maxHp: 0.5 } }, Plain: {} });
     expect(parseTuningData(withQuirks({ Up: { ai: { jumpNav: { min: 10 } } } })).ai.quirks.Up).toEqual({ ai: { jumpNav: { min: 10 } } });
+    expect(parseTuningData(withQuirks({ Eyes: { sight: 150 } })).ai.quirks.Eyes).toEqual({ sight: 150 });
     const refused: [unknown, RegExp][] = [
-      [{ ai: { reactionTime: 0.1 } }, /ai\.quirks\.Q\.ai\.reactionTime: a Quirk changes only .*defendRate, jumpNav/],
+      [{ ai: { reactionTime: 0.1 } }, /ai\.quirks\.Q\.ai\.reactionTime: a Quirk changes only .*defendRate, startRest, jumpNav/],
       [{ ai: { mistakeRate: 0 } }, /ai\.quirks\.Q\.ai\.mistakeRate: a Quirk changes only/],
       [{ ai: { feintRate: 0 } }, /ai\.quirks\.Q\.ai\.feintRate: a Quirk changes only/],
       [{ ai: { defendRate: 1.5 } }, /ai\.quirks\.Q\.ai\.defendRate must be between 0 and 1/],
@@ -334,7 +487,9 @@ describe('Tuning Data', () => {
       [{ ai: { jumpNav: { min: -1 } } }, /ai\.quirks\.Q\.ai\.jumpNav\.min must be a whole number of Ticks, 0 or more/],
       [{ ai: { jumpNav: { min: 1.5 } } }, /ai\.quirks\.Q\.ai\.jumpNav\.min/],
       [{ body: { luck: 2 } }, /ai\.quirks\.Q\.body: unknown effect "luck"/],
-      [{ mind: {} }, /ai\.quirks\.Q\.mind: a Quirk has only an ai part and a body part/],
+      [{ mind: {} }, /ai\.quirks\.Q\.mind: a Quirk has only an ai part, a body part and a sight/],
+      [{ sight: 0 }, /ai\.quirks\.Q\.sight/],
+      [{ sight: 200 }, /ai\.quirks\.Q\.sight: at most 180/],
     ];
     for (const [entry, error] of refused) expect(() => parseTuningData(withQuirks({ Q: entry })), JSON.stringify(entry)).toThrow(error);
     expect(() => parseTuningData(withQuirks({ random: {} }))).toThrow(/ai\.quirks\.random/);
@@ -350,6 +505,16 @@ describe('Tuning Data', () => {
     expect(gait.hipBob).toBeLessThan(0.1);
     expect(gait.hipSway).toBeGreaterThan(0);
     expect(gait.hipSway).toBeLessThan(0.1);
+  });
+
+  it('rejects invalid Sway Tuning Data, naming the full path, and takes a strength of 0 (off)', () => {
+    const good = goodRaw();
+    const withSway = (s: object) => ({ ...good, sway: { ...good.sway, ...s } });
+    expect(() => parseTuningData({ ...good, sway: undefined })).toThrow(/sway/);
+    expect(() => parseTuningData(withSway({ lean: -0.1 }))).toThrow(/sway\.lean/);
+    expect(() => parseTuningData(withSway({ carry: 1.1 }))).toThrow(/sway\.carry/);
+    expect(() => parseTuningData(withSway({ jolt: 'hard' }))).toThrow(/sway\.jolt/);
+    expect(parseTuningData(withSway({ strength: 0 })).sway.strength).toBe(0);
   });
 
   it('rejects invalid Gait Tuning Data, naming the full path', () => {

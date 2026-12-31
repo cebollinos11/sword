@@ -1,5 +1,7 @@
 # Whirlwind (spinning AOE move): staged implementation plan
 
+> Since 2026-12-29 `damageFactor` is 1, not 0.5 or 0.7: a standing enemy is met three or four times in a Spin, 60 to 80 HP with the Quarterstaff, enough to kill an average one.
+
 > Every stage first reads: this file, `CONTEXT.md` (**Whirlwind**, **Kick**, **Knockdown**, **Block**, **Stagger**), `docs/adr/` (0001, 0002, 0007, 0012, 0026, 0027, **0029**), and the files that stage names.
 > A stage ends only when `npm test` passes and the work is committed. Before finishing, tick the stage's box in **Progress** and add notes for later stages.
 > **Status:** Stages 1-5 done: the Whirlwind is playable, reads, and Skilled/Expert AIs use and answer it. Stage 6 (the Flail) needs its design interview first.
@@ -89,6 +91,7 @@ Settled here; a subagent makes no judgement call on these.
 
 **Tuning Data `data/whirlwind.json`** → `TuningData.whirlwind: WhirlwindTuning` (`src/tuning/index.ts`, parsed like `parseKick`; every key required). All keys of the whole move are parsed now, even those used only from Stage 2 or 3, so the file and its type never change shape again:
 `armSeconds 1.0` (positive), `holdWalkFactor 0.4` (fraction), `turns 5` (whole, ≥1), `turnSeconds 0.3` (positive), `driveSpeed 3.0` (non-negative), `steerSpeed 90` (°/s, non-negative), `damageFactor 0.5` (non-negative), `knockdownSlide 1.5` (m), `knockdownSlideTicks 24` (whole), `blockSlide 0.4` (m), `blockSlideTicks 8` (whole), `allySlide 0.5` (m), `allySlideTicks 12` (whole), `recoverySeconds 0.5` (positive; an Attack's Recovery is 0.5 s), `unavailableWeapons ["Flail"]` (Weapon names that cannot Whirlwind yet; each must be a Weapon of the roster).
+- **Since replaced:** `unavailableWeapons` is gone; each Weapon names its Special instead (`special`, docs/plans/rage.md), and a Player's Whirlwind costs Rage. `Intent.whirlwind` is `Intent.special`, and `canWhirlwind` is `specialOf` (docs/plans/specials.md). The Sledge Hammer has the Earthshaker in its place.
 - **Why `unavailableWeapons`:** every Motion falls back to the default (`weaponMotion`), so "a Weapon with no Whirlwind Motion" cannot be expressed by leaving a file out without touching the Flail's Weapon file. Stage 6 empties the list. `canWhirlwind(tuning, weapon): boolean` (exported from `src/tuning`) is the one test: not listed, and `weaponMotion` finds both hold Motions.
 - Ticks: `whirlwindTimings(tuning): { armTicks, turnTicks, spinTicks, recoveryTicks }` in `src/sim/actions/whirlwind.ts`, each `secondsToTicks` (`spinTicks = turns × turnTicks`): 60, 18, 90, 30 by default.
 
@@ -272,6 +275,7 @@ Settled here; a subagent makes no judgement call on these. Nothing in `src/sim` 
 **Wiring.** `Renderer.render` (`renderer.ts`) owns one `WhirlwindEffects` and calls `update(prev, curr, alpha, poses.map((p) => p?.blade), world.tuning)` beside the swing trails (a Benched Fighter: undefined, so nothing drawn). The Editor's Duel sandbox (`src/editor/sandbox.ts`) owns one too and calls it in its frame with its own `poses`, so the Whirlwind script shows it.
 
 **Audio** (`src/audio/cues.ts`, `synth.ts`).
+- `WhirlwindChargeCue { sound: 'WhirlwindCharge'; fighter; at }` for each `WhirlwindPhase` `Wind-up` (added later): the recorded `whirlwind-charge` clip as the hold begins. `SimAudio` fades it out quickly if the hold ends without a Spin (let go early, Staggered, knocked down, dead); a Spin lets it ring on.
 - `WhirlwindArmedCue { sound: 'WhirlwindArmed'; fighter; at }` for each `WhirlwindArmed` event (`at` the Fighter's chest, `body(i)`): synth `armed()`: a bright steel shimmer, a short rising ring (~0.4 s, two `ring`/`tone` partials gliding up about a fifth over a quick `hiss` of a blade drawn back). No stock clip (`stockFor` returns null for it).
 - `WhirlwindTurnCue { sound: 'WhirlwindTurn'; fighter; turn; of; weight; at }`: one whoosh per turn, from state as the flail's `whirled` is: after the event cues, for each Fighter of `now` not dead whose Action is a Whirlwind **Spin** with `ticks % turnTicks === 0` (the Spin's entering Tick and each turn's start: 5 whooshes at the defaults), `turn = a.turn`, `of = tuning.whirlwind.turns`, `weight = weaponWeight(f)`. Needs `tuning` (like `Whirl`; without it, none). Synth `whirlwindTurn(cue)`: a broad whoosh lasting about a turn (`turnSeconds`, 0.3 s; use 0.3), its pitch and level rising with `turn / max(1, of − 1)` (0.8× → 1.3× pitch), lower for a heavier Weapon (as `swing`). No stock clip.
 - Hits and Blocks of a Whirlwind sound as any (their events already sound); a Whirlwind makes no `Swing` cue (it has no `AttackPhase`).
@@ -311,6 +315,7 @@ Settled here; a subagent makes no judgement call on these. Only `src/controllers
 
 **Tuning Data** (`data/ai.json`, `AiDifficulty`, both optional, both in `AI_DIFFICULTY_EXTRAS` so a Style may scale them; `Skill` defaults both to 0 in `skillOf`):
 - `whirlwindRate` (fraction): the chance, each Tick the moment is right (below), that it begins a Whirlwind hold. **Skilled 0.03, Expert 0.05.** Absent (0) for Beginner, Easy, Normal and Hard.
+  (Since the Specials, an AI also rests between two, `aiRestSeconds`: docs/plans/specials.md, Stage 5.)
 - `whirlwindRead` (fraction): the chance, rolled once per enemy Whirlwind phase it sees (one hold, one Spin), that it answers it. **Skilled 0.7, Expert 0.9.** Absent (0) for Beginner, Easy, Normal and Hard.
 - Styles: Aggressive `whirlwindRate: 1.6`, Defensive `whirlwindRate: 0.4`. (Off stays off: a Style multiplies.)
 - So the legacy tiers and Beginner draw no new random number (`chance(0)` never draws), and `aiGolden.test.ts` does not move: **the AI golden is not re-recorded** (it pins Easy, Normal and Hard only, which are frozen).

@@ -14,17 +14,18 @@
  */
 import type { TuningData } from '../tuning';
 import { promotedFighter, unboundSlot } from './bubble';
-import { killerOf } from './battle';
+import { killerOf } from './events';
 import { groundOf, soldierHeight } from './battlefield';
 import { secondsToTicks } from './constants';
 import { walkDistance, walkField, type CrowdState } from './crowd';
 import { battleMapOf, inSight } from './destinations';
 import { runPick } from './runPick';
+import { tierOf } from './delver/troops';
 import { inDuel } from './duel';
 import type { MatchConfig } from './match';
 import type { SimEvent } from './events';
 import type { Intent } from './intent';
-import type { FighterState, SimState } from './state';
+import type { FighterState, RageState, SimState } from './state';
 import { BOSS, CHASE } from './warband';
 
 /** One traitor's record (`RunState.traitors`, mirrored on `SimDelver.traitors`). */
@@ -83,6 +84,13 @@ const PICK_SALT = 0x7a17;
 const PICK_SLOT = 16;
 /** Seconds a traitor that found no Soldier to take waits before it looks again (its `next` stays put: it looks each whole such step past it). */
 const RETRY_SECONDS = 1;
+
+/** A traitor's Rage as it takes over a Soldier on Floor `floor`: what it had, raised to its tier's `startRage` (at most a full meter). */
+export function takeoverRage(tuning: TuningData, floor: number, had: RageState): RageState {
+  const { startRage } = tuning.delver.traitor;
+  const start = startRage[Math.min(tierOf(tuning.delver, floor), startRage.length) - 1]!;
+  return { ...had, points: Math.max(had.points, Math.min(tuning.rage.max, start)) };
+}
 
 /** The wait (Ticks) before a takeover, `n` the deaths before the wait began (not the fall that began it): `respawnSeconds + respawnStep × n`, at most `respawnMax`. */
 export function respawnTicks(tuning: TuningData, n: number): number {
@@ -462,7 +470,8 @@ export function stepTraitors(
           e.fighters[p] = unboundSlot(tuning, duel.arena);
         }
         // The Fighter has the Soldier's own Size (its height and thickness), not the traitor's.
-        e.fighters[k] = promotedFighter(tuning, duel.arena, e.crowd, s);
+        const { rage } = e.fighters[k]!;
+        e.fighters[k] = { ...promotedFighter(tuning, duel.arena, e.crowd, s), ...(rage ? { rage: takeoverRage(tuning, floor, rage) } : {}) };
         if (r.soldier >= 0 && e.crowd.slot[r.soldier] === k) e.crowd.slot[r.soldier] = -1;
         const warband = e.crowd.squad[s]!;
         e.crowd.slot[s] = k;

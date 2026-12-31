@@ -162,6 +162,88 @@ describe('Death Ragdoll in a multilevel Arena', () => {
   });
 });
 
+describe('Death Ragdoll against Walls', () => {
+  const floorAt = (y: number) => [[-9, y, -9], [9, y, -9], [9, y, 9], [-9, y, 9]];
+  const wall = (id: string, a: number[], b: number[], top = 4) => ({ id, a, b, bottom: -1, top });
+  const room = (walls: ReturnType<typeof wall>[]) => parseArena({ name: 'walled', spawns: [], walk: [{ id: 'floor', points: floorAt(0) }], walls }, 'walled');
+  const thrown = (push: { x: number; z: number }, bladeSpeed = 14): Death => ({ ...death, blow: { ...death.blow!, bladeSpeed, push } });
+  const { pelvis } = pose.joints;
+  const points = (p: RagdollPose): Vec3[] => [...Object.values(p.joints), p.blade.hilt, p.blade.tip, ...(p.stumps ?? []).flatMap((s) => s.ends)];
+
+  // The blow drives it towards +z.
+  for (const gap of [0.36, 0.7, 1.2]) {
+    it(`stops at a Wall ${gap} m behind it, through the whole fall`, () => {
+      const z = pelvis.z + gap;
+      const arena = room([wall('w', [-9, z], [9, z])]);
+      const blow = thrown({ x: 0, z: 1.5 });
+      const open = ragdollPose(pose, blow, 3, weapon, tuning, room([]));
+      expect(Math.max(...points(open).map((p) => p.z))).toBeGreaterThan(z);
+      for (let t = 1 / 60; t <= 3; t += 1 / 60) for (const p of points(ragdollPose(pose, blow, t, weapon, tuning, arena))) expect(p.z, `at ${t.toFixed(2)} s`).toBeLessThan(z);
+      // It still comes down and lies still.
+      const lying = ragdollPose(pose, blow, 3, weapon, tuning, arena);
+      expect(lying.joints.pelvis.y).toBeLessThan(0.5);
+      expect(ragdollPose(pose, blow, 10, weapon, tuning, arena)).toEqual(lying);
+    });
+  }
+
+  it('stays in the corner of two Walls', () => {
+    const [x, z] = [pelvis.x + 0.5, pelvis.z + 0.5];
+    const arena = room([wall('n', [-9, z], [x, z]), wall('e', [x, -9], [x, z])]);
+    for (let t = 1 / 60; t <= 3; t += 1 / 60) {
+      for (const p of points(ragdollPose(pose, thrown({ x: 1.2, z: 1.2 }), t, weapon, tuning, arena))) {
+        expect(p.z).toBeLessThan(z);
+        expect(p.x).toBeLessThan(x);
+      }
+    }
+  });
+
+  it('brings back a hand and a blade held through a Wall without flinging the body or stretching it', () => {
+    // The Wall is in front of it (it faces -z), nearer than its hand and blade.
+    const z = pelvis.z - 0.36;
+    expect(pose.blade.tip.z).toBeLessThan(z);
+    const arena = room([wall('w', [-9, z], [9, z])]);
+    const slump: Death = { tick: 10, cause: 'Fall', blow: null };
+    const span = (p: RagdollPose, a: 'rightElbow' | 'pelvis', b: 'rightHand' | 'chest') => Math.hypot(p.joints[a].x - p.joints[b].x, p.joints[a].y - p.joints[b].y, p.joints[a].z - p.joints[b].z);
+    for (let t = 1 / 60; t <= 3; t += 1 / 60) {
+      const fall = ragdollPose(pose, slump, t, weapon, tuning, arena);
+      for (const p of points(fall)) expect(p.z, `at ${t.toFixed(2)} s`).toBeGreaterThan(z);
+      expect(Math.abs(span(fall, 'pelvis', 'chest') - span(pose, 'pelvis', 'chest'))).toBeLessThan(0.05);
+      expect(Math.abs(span(fall, 'rightElbow', 'rightHand') - span(pose, 'rightElbow', 'rightHand'))).toBeLessThan(0.08);
+      expect(Math.hypot(fall.joints.pelvis.x - pelvis.x, fall.joints.pelvis.z - pelvis.z)).toBeLessThan(1.5);
+    }
+  });
+
+  it('falls the same as in the open when no Wall is in its way: one far off, or one overhead', () => {
+    const blow = thrown({ x: 0, z: 0.5 });
+    const over = { ...wall('over', [-9, pelvis.z + 0.5], [9, pelvis.z + 0.5]), bottom: 3 };
+    expect(ragdollPose(pose, blow, 3, weapon, tuning, room([wall('far', [-9, 8], [9, 8]), over]))).toEqual(ragdollPose(pose, blow, 3, weapon, tuning, room([])));
+  });
+
+  it('lies in a pit below y 0, also where a gap parts its floor from the Wall', () => {
+    const down = (v: Vec3): Vec3 => ({ ...v, y: v.y - 4 });
+    const joints = Object.fromEntries(Object.entries(pose.joints).map(([n, v]) => [n, down(v)])) as SkeletonPose['joints'];
+    const pit: SkeletonPose = { ...pose, joints, blade: { ...pose.blade, hilt: down(pose.blade.hilt), tip: down(pose.blade.tip) } };
+    const z = pelvis.z + 0.8;
+    const edge = z - 0.3;
+    const arena = parseArena({ name: 'pit', spawns: [], walk: [{ id: 'floor', points: [[-9, -4, -9], [9, -4, -9], [9, -4, edge], [-9, -4, edge]] }], walls: [{ ...wall('w', [-9, z], [9, z]), bottom: -6 }] }, 'pit');
+    const blow = thrown({ x: 0, z: 1.5 });
+    const fell: Death = { ...blow, blow: { ...blow.blow!, point: pit.joints.chest } };
+    for (let t = 1 / 60; t <= 3; t += 1 / 60) expect(Math.max(...points(ragdollPose(pit, fell, t, weapon, tuning, arena)).map((p) => p.y)), `at ${t.toFixed(2)} s`).toBeLessThan(-1);
+    // On the pit's floor, if slumped with its hips up against the Wall.
+    expect(ragdollPose(pit, fell, 3, weapon, tuning, arena).joints.pelvis.y).toBeLessThan(-3.2);
+  });
+
+  it('stops the pieces of a body cut apart', () => {
+    const z = pelvis.z + 0.8;
+    const arena = room([wall('w', [-9, z], [9, z])]);
+    const at = pose.joints.head;
+    const cut: Death = { ...death, blow: { ...death.blow!, bladeSpeed: 25, direction: 'Left', point: { ...at, y: at.y - 0.12 }, cut: { hilt: { ...at, x: at.x - 0.8, y: at.y - 0.12 }, tip: { ...at, x: at.x + 0.3, y: at.y - 0.12 }, travel: { x: 0, y: 0, z: 1 } } } };
+    const severed = severing(pose, cut.blow, tuning);
+    expect(severed.length).toBeGreaterThan(0);
+    for (let t = 1 / 60; t <= 3; t += 1 / 60) for (const p of points(ragdollPose(pose, cut, t, weapon, tuning, arena, false, severed))) expect(p.z).toBeLessThan(z);
+  });
+});
+
 describe('Death Ragdoll in pieces (Dismemberment)', () => {
   const { speed } = tuning.fighter.dismember;
   /** A level swing at height `y` going toward +x from `x`, struck by an attacker at -z. */

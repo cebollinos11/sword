@@ -90,6 +90,8 @@ export interface ArenaGeometry {
    * reaches (ADR 0013), never onto a roof. Absent everywhere else: every jump Link.
    */
   readonly jumpLinks?: false | 'shortcuts';
+  /** The Doors standing shut this Tick (docs/plans/doors.md): Walls past `walls`, put there by `withDoors` for one Tick, never in an Arena's file. */
+  readonly doors?: readonly WallSegment[];
 }
 
 /** Which Arena each kind of play uses. */

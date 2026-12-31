@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { loadTuningData, THROWABLE_LOOKS } from '../tuning';
+import { throwableNames, throwableTuning, loadTuningData, THROWABLE_LOOKS } from '../tuning';
 import { PALETTE } from './iconArt';
-import { iconTexture, relicIcon, throwableIcon, upgradeIcon, weaponIcon } from './icons';
+import { iconTexture, itemIcon, relicIcon, specialIcon, throwableIcon, upgradeIcon, weaponIcon } from './icons';
 
 const tuning = loadTuningData();
 const relicIds = [...tuning.relics, ...tuning.consumables].map((r) => r.icon);
 const weapons = Object.keys(tuning.weapons);
+const specials = Object.keys(tuning.specials.specials);
 
 const wellFormed = (svg: string) => {
   expect(svg).toMatch(/^<svg [^>]*xmlns="http:\/\/www\.w3\.org\/2000\/svg"[^>]*viewBox="0 0 64 64"[^>]*>/);
@@ -30,6 +31,10 @@ describe('icons', () => {
     icons.forEach(wellFormed);
   });
 
+  it('draws a Throwable Item as its look, the Throwing Knives too', () => {
+    for (const name of throwableNames(tuning)) expect(itemIcon(tuning, name), name).toBe(throwableIcon(throwableTuning(tuning, name).look));
+  });
+
   it('draws every Throwable look, each its own', () => {
     const icons = THROWABLE_LOOKS.map(throwableIcon);
     expect(new Set(icons).size).toBe(THROWABLE_LOOKS.length);
@@ -40,6 +45,17 @@ describe('icons', () => {
     const icons = weapons.map(weaponIcon);
     expect(new Set(icons).size).toBe(weapons.length);
     for (const i of icons) expect(i).not.toBe(weaponIcon('no-such-weapon'));
+    icons.forEach(wellFormed);
+  });
+
+  it('draws every Special (data/specials.json), each its own, none a Weapon\'s or the fallback', () => {
+    expect(specials).toContain('Crescent Wave');
+    const icons = specials.map(specialIcon);
+    expect(new Set(icons).size).toBe(specials.length);
+    for (const i of icons) {
+      expect(i).not.toBe(specialIcon('no-such-special'));
+      expect(weapons.map(weaponIcon)).not.toContain(i);
+    }
     icons.forEach(wellFormed);
   });
 
@@ -64,7 +80,7 @@ describe('icons', () => {
 
   it('paints every icon in the one shared palette of at most 32 colours', () => {
     expect(PALETTE.length).toBeLessThanOrEqual(32);
-    const icons = [...relicIds.map(relicIcon), ...weapons.map(weaponIcon), ...THROWABLE_LOOKS.map(throwableIcon), ...tuning.upgrades.upgrades.map((u) => upgradeIcon(u.name))];
+    const icons = [...relicIds.map(relicIcon), ...weapons.map(weaponIcon), ...specials.map(specialIcon), ...THROWABLE_LOOKS.map(throwableIcon), ...tuning.upgrades.upgrades.map((u) => upgradeIcon(u.name))];
     for (const icon of icons) for (const m of icon.matchAll(/fill="([^"]+)"/g)) expect(PALETTE).toContain(m[1]);
   });
 

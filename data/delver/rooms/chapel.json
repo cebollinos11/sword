@@ -1,0 +1,24 @@
+{
+  "name": "chapel",
+  "half": [10, 13],
+  "doorways": {"e": 0, "s": 0, "w": 0},
+  "centre": [0, -3],
+  "weight": 3,
+  "material": "keep",
+  "theme": "castle",
+  "brushes": [
+    {"kind":"platform","id":"choir","rect":{"x0":-10,"z0":7,"x1":10,"z1":11},"top":2,"material":"keep"},
+    {"kind":"platform","id":"choir-e","rect":{"x0":2,"z0":11,"x1":10,"z1":13},"top":2,"material":"keep"},
+    {"kind":"platform","id":"choir-w","rect":{"x0":-10,"z0":11,"x1":-2,"z1":13},"top":2,"material":"keep"},
+    {"kind":"ramp","id":"steps","rect":{"x0":-4,"z0":3,"x1":4,"z1":7},"lo":0,"hi":2,"up":"n","material":"stone"},
+    {"kind":"block","id":"altar","rect":{"x0":-2,"z0":11,"x1":2,"z1":13},"top":8},
+    {"kind":"block","id":"column-ne","rect":{"x0":6,"z0":5,"x1":8,"z1":7},"top":8},
+    {"kind":"block","id":"column-nw","rect":{"x0":-8,"z0":5,"x1":-6,"z1":7},"top":8},
+    {"kind":"block","id":"column-se","rect":{"x0":6,"z0":-7,"x1":8,"z1":-5},"top":8},
+    {"kind":"block","id":"column-sw","rect":{"x0":-8,"z0":-7,"x1":-6,"z1":-5},"top":8},
+    {"kind":"rail","id":"pew-e0","a":{"x":2,"z":-11},"b":{"x":8,"z":-11},"y":0,"height":1,"material":"stone"},
+    {"kind":"rail","id":"pew-e1","a":{"x":2,"z":-9},"b":{"x":8,"z":-9},"y":0,"height":1,"material":"stone"},
+    {"kind":"rail","id":"pew-w0","a":{"x":-2,"z":-11},"b":{"x":-8,"z":-11},"y":0,"height":1,"material":"stone"},
+    {"kind":"rail","id":"pew-w1","a":{"x":-2,"z":-9},"b":{"x":-8,"z":-9},"y":0,"height":1,"material":"stone"}
+  ]
+}

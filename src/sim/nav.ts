@@ -712,6 +712,26 @@ function pull(tuning: TuningData, mesh: NavMesh, path: readonly number[], from: 
   let ri = 0;
   for (let k = 0; k < portals.length; k++) {
     const { left: L, right: R } = portals[k]!;
+    // A portal behind the funnel (the path turns back on itself past the last one, as off a Deck's end onto the floor beside the Deck): the tests below, which tell a side by less than
+    // half a turn, would leave it out or turn at the wrong side. Turn at the side with the shorter way round to it.
+    if (!same(apex, left) && !same(apex, right)) {
+      const pastLeft = (p: Vec2) => cross(apex, left, p) > 0;
+      const pastRight = (p: Vec2) => cross(apex, right, p) < 0;
+      const outside = (pastLeft(L) || pastRight(L)) && (pastLeft(R) || pastRight(R));
+      const oneSide = (pastLeft(L) && pastLeft(R) && !pastRight(L) && !pastRight(R)) || (pastRight(L) && pastRight(R) && !pastLeft(L) && !pastLeft(R));
+      // It holds the whole funnel between its ends: ahead, and too wide to tighten anything.
+      const across = cross(apex, R, L) > 0 && cross(apex, R, right) >= 0 && cross(apex, right, L) >= 0;
+      if (outside && !oneSide && !across) {
+        const m = { x: (L.x + R.x) / 2, z: (L.z + R.z) / 2 };
+        const round = (side: Vec2) => dist(apex, side) + dist(side, m);
+        const atRight = round(right) <= round(left);
+        const corner = atRight ? right : left;
+        out.push(corner);
+        apex = left = right = corner;
+        k = li = ri = atRight ? ri : li;
+        continue;
+      }
+    }
     // Tighten the right side: R must not swing past the left.
     if (cross(apex, right, R) >= 0) {
       if (same(apex, right) || cross(apex, left, R) < 0) {
@@ -746,4 +766,125 @@ function pull(tuning: TuningData, mesh: NavMesh, path: readonly number[], from: 
 export function steer(arena: ArenaGeometry, tuning: TuningData, path: readonly number[], from: Vec2, to: Vec2): Vec2 {
   const cs = corners(arena, tuning, path, from, to);
   return cs.find((c) => dist(c, from) > REACHED) ?? to;
+}
+
+/** How far (m) beyond a body's radius a way round a Wall passes its corners. */
+const ROUND_CLEAR = 0.1;
+/** The most Walls one way round is looked for past (a table, a block or two): beyond that, straight on. */
+const ROUND_WALLS = 24;
+/** The ground along a leg is looked at this often (m). */
+const ROUND_STEP = 0.25;
+
+/** How far `p` is from the segment `a`-`b`. */
+const toSegment = (p: Vec2, a: Vec2, b: Vec2): number => {
+  const [dx, dz] = [b.x - a.x, b.z - a.z];
+  const t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.z - a.z) * dz) / (dx * dx + dz * dz || 1)));
+  return Math.hypot(p.x - a.x - t * dx, p.z - a.z - t * dz);
+};
+
+/** How far along `a`-`b` (0 to 1) the line `c`-`d` crosses it; 1 where the two run side by side. */
+const crossingAt = (a: Vec2, b: Vec2, c: Vec2, d: Vec2): number => {
+  const [ex, ez] = [d.x - c.x, d.z - c.z];
+  const denom = (b.x - a.x) * ez - (b.z - a.z) * ex;
+  return Math.abs(denom) < 1e-12 ? 1 : Math.max(0, Math.min(1, ((c.x - a.x) * ez - (c.z - a.z) * ex) / denom));
+};
+
+/**
+ * Where to walk from `from` (feet at `y`) to get to `to` past the Walls standing on the ground between: `to` itself when nothing is in the way, else
+ * the first corner of the shortest way round. The navmesh does not know of them: it links Walk Surfaces, and a Wall inside one (a drawn room's
+ * waist-high table) is no edge of it, so a route's leg goes straight through (`steer`) and a body walking square into it stands there for good.
+ *
+ * A Wall is in the way of the body's own leg only when its centre would cross it: one that only clips a Wall's end slides past on that side, as the
+ * Tick pushes it. And it is judged at the height the body has come to by then: a Ramp's skirt and its top edge stand over its foot, and stop no one walking up it.
+ * Only Walls on the Walk Surface it stands on count: the route sees to the rest. It looks past the Walls it meets only, corner to corner over level safe ground. `to` too when it finds no way. Pure; ties go to the first found.
+ */
+export function roundWalls(arena: ArenaGeometry, tuning: TuningData, from: Vec2, y: number, to: Vec2): Vec2 {
+  const { radius, height } = tuning.fighter;
+  const { stepUp } = tuning.fall;
+  const stands = (w: ArenaGeometry['walls'][number], h: number) => w.bottom < h + height && w.top > h + stepUp;
+  /** The height of the ground a body with its feet at `h` at `a` has come to `t` (0 to 1) of the way to `b`, and whether all of it was level safe ground. */
+  const follow = (a: Vec2, h: number, b: Vec2, t: number): { h: number; safe: boolean } => {
+    const n = Math.max(1, Math.ceil((dist(a, b) * t) / ROUND_STEP));
+    let safe = true;
+    for (let k = 1; k <= n; k++) {
+      const s = (t * k) / n;
+      const p = { x: a.x + (b.x - a.x) * s, z: a.z + (b.z - a.z) * s };
+      const g = groundBelow(arena, p.x, p.z, h + stepUp);
+      if (!g || h - g.y > stepUp || deadly(arena.walk[g.surface]!) || blockedAt(arena, p.x, p.z, g.y, tuning)) safe = false;
+      if (g) h = g.y;
+    }
+    return { h, safe };
+  };
+  /** The first Wall in the way of a body walking a → b, its feet at `h` at a: one it crosses, or with `keep`, one it does not start or end beside but passes nearer than this. */
+  const meets = (a: Vec2, h: number, b: Vec2, keep: number): number =>
+    arena.walls.findIndex((w) => {
+      if (Math.max(a.x, b.x) + keep < Math.min(w.a.x, w.b.x) || Math.min(a.x, b.x) - keep > Math.max(w.a.x, w.b.x)) return false;
+      if (Math.max(a.z, b.z) + keep < Math.min(w.a.z, w.b.z) || Math.min(a.z, b.z) - keep > Math.max(w.a.z, w.b.z)) return false;
+      if (segmentsCross(a, b, w.a, w.b)) return stands(w, follow(a, h, b, crossingAt(a, b, w.a, w.b)).h);
+      if (keep === 0) return false;
+      const end = toSegment(w.a, a, b) <= toSegment(w.b, a, b) ? w.a : w.b;
+      if (toSegment(end, a, b) >= Math.min(keep, toSegment(a, w.a, w.b), toSegment(b, w.a, w.b))) return false;
+      const along = ((end.x - a.x) * (b.x - a.x) + (end.z - a.z) * (b.z - a.z)) / (dist(a, b) ** 2 || 1);
+      return stands(w, follow(a, h, b, Math.max(0, Math.min(1, along))).h);
+    });
+  if (meets(from, y, to, 0) < 0) return to;
+  // Only the leg over the Walk Surface it stands on: the next one's Walls are looked at from there, and `to` may lie past a jump Link or a drop, on another floor.
+  const on = groundBelow(arena, from.x, from.z, y + stepUp)?.surface;
+  if (on === undefined) return to;
+  const steps = Math.max(1, Math.ceil(dist(from, to) / ROUND_STEP));
+  let goal = from;
+  for (let k = 1, h = y; k <= steps; k++) {
+    const p = k === steps ? to : { x: from.x + ((to.x - from.x) * k) / steps, z: from.z + ((to.z - from.z) * k) / steps };
+    const g = groundBelow(arena, p.x, p.z, h + stepUp);
+    if (g?.surface !== on) break;
+    h = g.y;
+    goal = p;
+  }
+  const first = meets(from, y, goal, 0);
+  if (first < 0) return to;
+
+  const out = radius + ROUND_CLEAR;
+  const met = [first];
+  for (let k = 0; k < met.length && met.length <= ROUND_WALLS; ) {
+    // Corners round the ends of every Wall met so far; a way that meets another Wall adds it, and is looked for again.
+    k = met.length;
+    const nodes: Vec2[] = [from, goal];
+    for (const i of met) {
+      const w = arena.walls[i]!;
+      const length = dist(w.a, w.b) || 1;
+      const d = { x: ((w.b.x - w.a.x) / length) * out, z: ((w.b.z - w.a.z) / length) * out };
+      for (const [end, s] of [[w.a, -1], [w.b, 1]] as const) for (const side of [-1, 1]) nodes.push({ x: end.x + s * d.x - side * d.z, z: end.z + s * d.z + side * d.x });
+    }
+    const cost = nodes.map((_, n) => (n === 0 ? 0 : Infinity));
+    const feet = nodes.map(() => y);
+    const prev = nodes.map(() => -1);
+    const done = nodes.map(() => false);
+    for (;;) {
+      let at = -1;
+      for (let n = 0; n < nodes.length; n++) if (!done[n] && cost[n]! < Infinity && (at < 0 || cost[n]! < cost[at]!)) at = n;
+      if (at < 0) break;
+      if (at === 1) {
+        while (prev[at] !== 0) at = prev[at]!;
+        return nodes[at]!;
+      }
+      done[at] = true;
+      const a = nodes[at]!;
+      for (let n = 1; n < nodes.length; n++) {
+        const b = nodes[n]!;
+        const c = cost[at]! + dist(a, b);
+        if (done[n] || c >= cost[n]!) continue;
+        const wall = meets(a, feet[at]!, b, at === 0 ? 0 : radius);
+        if (wall >= 0) {
+          if (!met.includes(wall)) met.push(wall);
+          continue;
+        }
+        const way = follow(a, feet[at]!, b, 1);
+        if (!way.safe || (n !== 1 && arena.walls.some((w) => stands(w, way.h) && toSegment(b, w.a, w.b) < radius))) continue;
+        cost[n] = c;
+        feet[n] = way.h;
+        prev[n] = at;
+      }
+    }
+  }
+  return to;
 }

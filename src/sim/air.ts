@@ -4,10 +4,10 @@
  * Tick (`step.ts`) runs a Fighter through these, and `jumpArc` runs a predicted Jump through the very same ones,
  * so a prediction cannot drift from what the Simulation does. Pure functions of Tuning Data and their arguments.
  */
-import { blockedAt, ceilingAbove, groundBelow } from './ground';
+import { blockedAt, ceilingAbove, groundBelow, sweepOutOfWalls, type Ground } from './ground';
 import type { ArenaGeometry, TuningData } from '../tuning';
 import { secondsToTicks, TICK_SECONDS } from './constants';
-import type { Airborne, Vec2 } from './state';
+import type { Airborne, RollSide, Vec2 } from './state';
 
 /** What these steps need of a body: where it stands, the height of its feet, and its flight while off the ground. */
 export interface AirBody {
@@ -35,14 +35,26 @@ export function flipOff(facing: number, y: number, tuning: TuningData): Airborne
   return { vx: -Math.sin(facing) * back, vz: -Math.cos(facing) * back, vy: tuning.fall.backflipUpSpeed, peakY: y, ticks: 0, jumped: true, launchY: y };
 }
 
+/**
+ * The flight a Cartwheel to `side` starts with, from feet at `y` facing `facing`: straight to that side at `fall.cartwheelSideSpeed` and up
+ * at `fall.cartwheelUpSpeed`, with no boost. It counts as a Jump (it lands unhurt).
+ */
+export function wheelOff(facing: number, side: RollSide, y: number, tuning: TuningData): Airborne {
+  const speed = tuning.fall.cartwheelSideSpeed * (side === 'Right' ? 1 : -1);
+  return { vx: -Math.cos(facing) * speed, vz: Math.sin(facing) * speed, vy: tuning.fall.cartwheelUpSpeed, peakY: y, ticks: 0, jumped: true, launchY: y, wheel: side };
+}
+
+/** The Ticks a Cartwheel flies on level ground, from its take-off to the Tick it lands: what the Cartwheel Motion is played over. */
+export const cartwheelFlightTicks = (tuning: TuningData): number => Math.max(1, secondsToTicks((2 * tuning.fall.cartwheelUpSpeed) / tuning.fall.gravity));
+
 /** The Ticks a Backflip flies on level ground, from its take-off to the Tick it lands: what the Backflip Motion is played over. */
 export const backflipFlightTicks = (tuning: TuningData): number => Math.max(1, secondsToTicks((2 * tuning.fall.backflipUpSpeed) / tuning.fall.gravity));
 
 /**
  * An airborne body's flight this Tick: gravity pulls it down (a held Jump's boost pushes back up), and it steers its
- * horizontal velocity toward `move` (its walk, at most unit length) at `topSpeed` (m/s), changing it by no more than `fall.airControl` (m/s²).
+ * horizontal velocity toward `move` (its walk, at most unit length) at `topSpeed` (m/s), changing it by no more than `control` (m/s², default `fall.airControl`).
  */
-export function flyBody(body: AirBody, air: Airborne, move: Vec2, jumpHeld: boolean, topSpeed: number, tuning: TuningData): { position: Vec2; y: number; air: Airborne } {
+export function flyBody(body: AirBody, air: Airborne, move: Vec2, jumpHeld: boolean, topSpeed: number, tuning: TuningData, control: number = tuning.fall.airControl): { position: Vec2; y: number; air: Airborne } {
   let { x: mx, z: mz } = move;
   const len = Math.hypot(mx, mz);
   if (len > 1) {
@@ -52,7 +64,7 @@ export function flyBody(body: AirBody, air: Airborne, move: Vec2, jumpHeld: bool
   let dvx = mx * topSpeed - air.vx;
   let dvz = mz * topSpeed - air.vz;
   const dv = Math.hypot(dvx, dvz);
-  const maxDv = tuning.fall.airControl * TICK_SECONDS;
+  const maxDv = control * TICK_SECONDS;
   if (dv > maxDv) {
     dvx *= maxDv / dv;
     dvz *= maxDv / dv;
@@ -69,7 +81,16 @@ export function flyBody(body: AirBody, air: Airborne, move: Vec2, jumpHeld: bool
   const next: { -readonly [K in keyof Airborne]: Airborne[K] } = { vx, vz, vy, peakY: Math.max(air.peakY, y), ticks: air.ticks + 1, jumped: air.jumped };
   if (air.launchY !== undefined) next.launchY = air.launchY;
   if (boost > 0) next.boost = boost;
+  if (air.wheel !== undefined) next.wheel = air.wheel;
   return { position: { x: body.position.x + vx * TICK_SECONDS, z: body.position.z + vz * TICK_SECONDS }, y, air: next };
+}
+
+/** How many Ticks a body with feet at `y`, rising at `vy` (m/s), takes to come down on ground at height `ground`, by gravity alone (`flyBody` without a boost): at least 1. */
+export function ticksToLand(y: number, vy: number, ground: number, tuning: Pick<TuningData, 'fall'>): number {
+  // After n Ticks its feet are at y + n * vy * dt - a * n * (n + 1).
+  const a = (tuning.fall.gravity * TICK_SECONDS * TICK_SECONDS) / 2;
+  const b = vy * TICK_SECONDS - a;
+  return Math.max(1, Math.ceil((b + Math.sqrt(b * b + 4 * a * Math.max(0, y - ground))) / (2 * a) - 1e-9));
 }
 
 /**
@@ -86,6 +107,18 @@ export function bumpHead<T extends AirBody>(prev: AirBody, f: T, arena: ArenaGeo
 }
 
 /**
+ * Whether a body falling over Lava or Water (last Tick `prev`) would pass its edge to come over `g`, an Abyss under it: a pool's
+ * sides are solid, though no Wall is drawn there, so nobody drifts out of a pit under the floor around it.
+ */
+function leavesPool(prev: AirBody, g: Ground, arena: ArenaGeometry): boolean {
+  if (!arena.walk[g.surface]!.abyss) return false;
+  const pool = groundBelow(arena, prev.position.x, prev.position.z, prev.y);
+  if (!pool || pool.y <= g.y) return false;
+  const { lava, water } = arena.walk[pool.surface]!;
+  return lava === true || water === true;
+}
+
+/**
  * Put a body that has settled (`rising`; last Tick `prev`) on the ground, or in the air:
  *   - Standing, it follows the Walk Surface under it up a step (`fall.stepUp`) or down one
  *     (`fall.snapDown`), so ramps walk both ways. Where there is no ground within a step, or
@@ -95,17 +128,26 @@ export function bumpHead<T extends AirBody>(prev: AirBody, f: T, arena: ArenaGeo
  *     ledge (kicks, slides and knockback move it before the push, so they still do): where `own` still stands on the ground within a
  *     step, it stays there, and the other body takes the push.
  *   - Airborne, it lands once its feet reach the ground under them; rising, its head stops under a Walk Surface overhead (`bumpHead`).
+ *     Falling over Lava or Water, it stays over it (`leavesPool`).
  */
 export function settleGround<T extends AirBody>(prev: AirBody, rising: T, arena: ArenaGeometry, tuning: TuningData, own: Vec2 = rising.position): T {
   const { stepUp, snapDown } = tuning.fall;
   const f = bumpHead(prev, rising, arena, tuning);
   const reach = Math.max(prev.y, f.y) + stepUp;
-  const under = (p: Vec2) => (blockedAt(arena, p.x, p.z, f.y, tuning) ? null : groundBelow(arena, p.x, p.z, reach));
+  const under = (p: Vec2): Ground | null => {
+    const g = groundBelow(arena, p.x, p.z, reach);
+    // Ground it fell past this Tick catches it, however fast it falls: it is not inside that ground, it lands on it.
+    const feet = g && f.air && g.y <= prev.y ? Math.max(f.y, g.y) : f.y;
+    if (!g || blockedAt(arena, p.x, p.z, feet, tuning)) return null;
+    return f.air && p !== prev.position && leavesPool(prev, g, arena) ? null : g;
+  };
   let position = f.position;
   let g = under(position);
   if (!g) {
-    // Nothing to stand on within a step: blocked, so slide along whichever axis still has ground.
-    const tries: Vec2[] = [{ x: position.x, z: prev.position.z }, { x: prev.position.x, z: position.z }, prev.position];
+    // Nothing to stand on within a step: blocked, so slide along whichever axis still has ground, each way stopped at the first Wall
+    // on it from where it stood (a long push's axis could otherwise reach past a Wall: ADR 0035).
+    const along = (p: Vec2): Vec2 => sweepOutOfWalls(prev.position, prev.y, p, f.y, arena, tuning);
+    const tries: Vec2[] = [along({ x: position.x, z: prev.position.z }), along({ x: prev.position.x, z: position.z }), prev.position];
     for (const p of tries) {
       g = under(p);
       if (g) {

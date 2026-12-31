@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { loadTuningData, withWeapon, type TuningData } from '../tuning';
+import { loadTuningData, MAX_WIRE_GRADE, withWeapon, type TuningData } from '../tuning';
+import { swordWhirls } from '../sim/whirlwindWeapons.testdata';
 import { attack, createInitialState, createMatch, duelPlacements, hold, wait, walk, type SimState, IDLE_INTENT, MAX_TEAM_SIZE, NO_MODS, runDuel, storedMods, stepMatch, throwTimings, withThrowable, type Intent, type MatchState } from '../sim';
 import { aiDifficulty, createAiController, FLOOR_DIFFICULTY, lineupAis, lineupMatch, runControllers, scriptedController, type Controller, type Lineup } from '../controllers';
 import { resolveTroop } from '../sim/delver';
 import { isPoolAiMemory, isQuirkList, MAX_QUIRKS, parseNetMessage, PROTOCOL_VERSION } from './messages';
 
-const tuning = loadTuningData();
+const tuning = swordWhirls(loadTuningData());
 
 /** A real, mid-Duel Match state, as a host would send it in a resync. */
 function matchState(): MatchState {
@@ -25,7 +26,7 @@ function kickingMatchState(): MatchState {
 function whirlingMatchState(): MatchState {
   let m = createMatch(tuning, { bestOf: 3, distance: 1.3, seed: 3 });
   const held = Math.ceil(tuning.whirlwind.armSeconds * 60) + 4;
-  for (let t = 0; t < held; t++) m = stepMatch(m, [{ ...IDLE_INTENT, whirlwind: true }, IDLE_INTENT], tuning);
+  for (let t = 0; t < held; t++) m = stepMatch(m, [{ ...IDLE_INTENT, special: true }, IDLE_INTENT], tuning);
   return JSON.parse(JSON.stringify(m)) as MatchState;
 }
 
@@ -107,9 +108,9 @@ describe('Peer message validation', () => {
     expect(parseNetMessage(resync(state))).toEqual(resync(state));
   });
 
-  it('refuses an Intent whose whirlwind is not a boolean, and accepts one that Whirlwinds', () => {
-    expect(parseNetMessage(intents([{ ...IDLE_INTENT, whirlwind: 1 }]))).toBeNull();
-    expect(parseNetMessage(intents([{ ...IDLE_INTENT, whirlwind: true }]))).toEqual(intents([{ ...IDLE_INTENT, whirlwind: true }]));
+  it('refuses an Intent whose special is not a boolean, and accepts one that holds the Special button', () => {
+    expect(parseNetMessage(intents([{ ...IDLE_INTENT, special: 1 }]))).toBeNull();
+    expect(parseNetMessage(intents([{ ...IDLE_INTENT, special: true }]))).toEqual(intents([{ ...IDLE_INTENT, special: true }]));
   });
 
   it('carries a Whirlwind Action held until armed through a resync', () => {
@@ -120,10 +121,193 @@ describe('Peer message validation', () => {
     expect(parseNetMessage(resync(state))).toEqual(resync(state));
   });
 
+  it('carries a wave charging and one in flight through a resync, and refuses malformed ones', () => {
+    const t = withWeapon(tuning, { special: 'Crescent Wave' });
+    let m = createMatch(t, { bestOf: 3, distance: 6, seed: 3 });
+    const caught = (intent: Partial<Intent>, kept: (m: MatchState) => boolean): MatchState => {
+      for (let n = 0; n < 90 && !kept(m); n++) m = stepMatch(m, [{ ...IDLE_INTENT, ...intent }, IDLE_INTENT], t);
+      expect(kept(m)).toBe(true);
+      return JSON.parse(JSON.stringify(m)) as MatchState;
+    };
+    const sight = { from: { x: 0, y: 2, z: 0 }, dir: { x: 0, y: 0, z: 1 } };
+    const charging = caught({ special: true, sight }, (s) => { const a = s.duel.fighters[0]!.action; return a.kind === 'Attack' && a.wave?.ticks === 60; });
+    const flying = caught({}, (s) => s.duel.daggers.length === 1);
+    for (const state of [charging, flying]) expect(parseNetMessage(resync(state))).toEqual(resync(state));
+    const but = (more: object) => {
+      const copy = JSON.parse(JSON.stringify(flying)) as { duel: { daggers: { wave: object }[] } };
+      Object.assign(copy.duel.daggers[0]!.wave, more);
+      return parseNetMessage(resync(copy));
+    };
+    expect(but({ span: [0, 3] })).not.toBeNull();
+    for (const more of [{ swing: 'Overhead' }, { span: [3, 1] }, { span: [0] }, { span: [0, 1, 2] }, { span: [-1, 2] }, { span: [0, 1.5] }]) expect(but(more), JSON.stringify(more)).toBeNull();
+  });
+
+  it('carries a card stuck in a Fighter through a resync, and refuses a malformed one', () => {
+    let m = createMatch(tuning, { bestOf: 3, distance: 4, seed: 3, throwables: ['Explosive Ace', null] });
+    for (let n = 0; n < 300 && !m.duel.lodged; n++) m = stepMatch(m, [{ ...IDLE_INTENT, throw: n === 0 }, IDLE_INTENT], tuning);
+    const state = JSON.parse(JSON.stringify(m)) as MatchState;
+    expect(state.duel.lodged![0]!.on).toMatchObject({ fighter: 1 });
+    expect(parseNetMessage(resync(state))).toEqual(resync(state));
+    const but = (more: object) => parseNetMessage(resync({ ...state, duel: { ...state.duel, lodged: [{ ...state.duel.lodged![0]!, ...more }] } } as MatchState));
+    for (const more of [{ since: -1 }, { dagger: {} }, { on: {} }, { on: { fighter: 1, joint: 'tail', offset: { x: 0, y: 0, z: 0 } } }, { on: { fighter: 1 } }]) expect(but(more), JSON.stringify(more)).toBeNull();
+  });
+
+  it('carries a cast, its cards in flight and their own Slow through a resync, and refuses malformed ones', () => {
+    const t = withWeapon(tuning, { special: 'Royal Flush' });
+    let m = createMatch(t, { bestOf: 3, distance: 6, seed: 3 });
+    const [a, b] = m.duel.fighters.map((f) => f.position) as [{ x: number; z: number }, { x: number; z: number }];
+    const sight = { from: { x: a.x, y: 1.3, z: a.z }, dir: { x: (b.x - a.x) / 6, y: 0, z: (b.z - a.z) / 6 } };
+    const caught = (kept: (m: MatchState) => boolean): MatchState => {
+      for (let n = 0; n < 90 && !kept(m); n++) m = stepMatch(m, [{ ...IDLE_INTENT, special: true, sight }, IDLE_INTENT], t);
+      expect(kept(m)).toBe(true);
+      return JSON.parse(JSON.stringify(m)) as MatchState;
+    };
+    const casting = caught((s) => s.duel.fighters[0]!.action.kind === 'Cast');
+    expect(casting.duel.fighters[0]!.action).toEqual({ kind: 'Cast', phase: 'Wind-up', name: 'Royal Flush', sight });
+    const flying = caught((s) => s.duel.daggers.length === 5);
+    const slowed = caught((s) => s.duel.fighters[1]!.slow !== undefined);
+    expect(slowed.duel.fighters[1]!.slow).toHaveProperty('factor');
+    for (const state of [casting, flying, slowed]) expect(parseNetMessage(resync(state))).toEqual(resync(state));
+    const bad = (state: MatchState, change: (s: { duel: { fighters: Record<string, unknown>[]; daggers: Record<string, unknown>[] } }) => void) => {
+      const copy = JSON.parse(JSON.stringify(state));
+      change(copy);
+      return parseNetMessage(resync(copy));
+    };
+    for (const more of [{ name: '' }, { name: undefined }, { phase: 'Spin' }, { heading: 1 }, { sight: 1 }]) expect(bad(casting, (s) => Object.assign(s.duel.fighters[0]!.action as object, more)), JSON.stringify(more)).toBeNull();
+    for (const shot of [-1, 0.5, '1', null]) expect(bad(flying, (s) => (s.duel.daggers[0]!.shot = shot)), `shot ${shot}`).toBeNull();
+    // A later round says when the first left.
+    const later = caught((s) => s.duel.daggers.some((d) => d.castAt !== undefined));
+    expect(parseNetMessage(resync(later))).toEqual(resync(later));
+    for (const castAt of [-1, 0.5, '1', null]) expect(bad(later, (s) => (s.duel.daggers[0]!.castAt = castAt)), `castAt ${castAt}`).toBeNull();
+    for (const factor of [0, 1.1, -1, '0.5', null]) expect(bad(slowed, (s) => (s.duel.fighters[1]!.slow = { ticks: 5, factor })), `factor ${factor}`).toBeNull();
+  });
+
+  it('carries whom a Flèche has run through, and a Riposte open and one thrust, through a resync, and refuses malformed ones', () => {
+    const play = (distance: number, weapons: string[], intents: (m: MatchState) => Partial<Intent>[], kept: (m: MatchState) => boolean): MatchState => {
+      let m = createMatch(tuning, { bestOf: 3, distance, seed: 3, arena: 'circle', weapons });
+      for (let n = 0; n < 200 && !kept(m); n++) m = stepMatch(m, intents(m).map((i) => ({ ...IDLE_INTENT, ...i })), tuning);
+      expect(kept(m)).toBe(true);
+      return JSON.parse(JSON.stringify(m)) as MatchState;
+    };
+    const bad = (state: MatchState, change: (f: Record<string, unknown> & { action: Record<string, unknown> }) => void) => {
+      const copy = JSON.parse(JSON.stringify(state));
+      change(copy.duel.fighters[0]);
+      return parseNetMessage(resync(copy));
+    };
+    const through = play(3, ['Rapier', 'Longsword'], () => [{ special: true }, {}], (m) => { const a = m.duel.fighters[0]!.action; return a.kind === 'Cast' && a.struck !== undefined; });
+    expect(through.duel.fighters[0]!.action).toMatchObject({ struck: [1] });
+    // It Blocks until a blade meets its Block, then thrusts.
+    const guard = (m: MatchState): Partial<Intent>[] => [m.duel.fighters[0]!.riposte === undefined ? { block: true, direction: 'Overhead' } : { attack: m.duel.tick % 2 === 0, direction: 'Thrust' }, { attack: m.duel.tick === 0, direction: 'Overhead' }];
+    const open = play(1.4, ['Rapier', 'Longsword'], guard, (m) => m.duel.fighters[0]!.riposte !== undefined);
+    const thrust = play(1.4, ['Rapier', 'Longsword'], guard, (m) => { const a = m.duel.fighters[0]!.action; return a.kind === 'Attack' && a.riposte !== undefined; });
+    for (const state of [through, open, thrust]) expect(parseNetMessage(resync(state))).toEqual(resync(state));
+    for (const struck of [1, [-1], [0.5], ['1'], null]) expect(bad(through, (f) => (f.action.struck = struck)), `struck ${struck}`).toBeNull();
+    for (const riposte of [-1, 0.5, '1', null]) expect(bad(open, (f) => (f.riposte = riposte)), `open ${riposte}`).toBeNull();
+    for (const riposte of [0, -1, '1', null]) expect(bad(thrust, (f) => (f.action.riposte = riposte)), `thrust ${riposte}`).toBeNull();
+  });
+
+  it('carries a Rear Stab through a resync, and refuses a malformed one', () => {
+    const m = createMatch(tuning, { bestOf: 3, distance: 3, seed: 3, arena: 'circle' });
+    const withRear = (rear: unknown) => ({ ...m, duel: { ...m.duel, fighters: m.duel.fighters.map((f, i) => (i === 0 ? { ...f, action: { kind: 'Attack', direction: 'Thrust', phase: 'Wind-up', landed: false, rear } } : f)) } }) as unknown as MatchState;
+    expect(parseNetMessage(resync(withRear(true)))).toEqual(resync(withRear(true)));
+    for (const rear of [false, 1, 'true', null]) expect(parseNetMessage(resync(withRear(rear))), `rear ${rear}`).toBeNull();
+  });
+
+  it('carries both ends of a hook\'s rope through a resync, and refuses half a rope or a malformed one', () => {
+    let m = createMatch(tuning, { bestOf: 3, distance: 9, seed: 3, arena: 'circle', throwables: ['Grappling Hook', 'Throwing Knives'] });
+    const until = (kept: (m: MatchState) => boolean): MatchState => {
+      for (let n = 0; n < 200 && !kept(m); n++) m = stepMatch(m, [{ ...IDLE_INTENT, throw: true }, IDLE_INTENT], tuning);
+      expect(kept(m)).toBe(true);
+      return JSON.parse(JSON.stringify(m)) as MatchState;
+    };
+    const rope = (s: MatchState) => (s.duel.fighters[0]!.action.kind === 'Throw' ? s.duel.fighters[0]!.action.rope : undefined);
+    const flying = until((s) => rope(s) !== undefined);
+    const hauling = until((s) => rope(s)?.with !== undefined);
+    for (const state of [flying, hauling]) expect(parseNetMessage(resync(state))).toEqual(resync(state));
+    expect(hauling.duel.fighters[1]!.hookedBy).toBe(0);
+    const edited = (state: MatchState, i: number, edit: (f: { action: Record<string, unknown>; hookedBy?: unknown }) => void) => {
+      const copy = JSON.parse(JSON.stringify(state)) as { duel: { fighters: { action: Record<string, unknown> }[] } };
+      edit(copy.duel.fighters[i]!);
+      return parseNetMessage(resync(copy));
+    };
+    for (const bad of [{ with: 0 }, { with: 7 }, { with: 1.5 }, { with: '1' }, { with: 1, stray: 1 }, {}, 'x']) expect(edited(hauling, 0, (f) => (f.action.rope = bad)), JSON.stringify(bad)).toBeNull();
+    for (const bad of [1, 7, -1, 'x', undefined]) expect(edited(hauling, 1, (f) => (f.hookedBy = bad)), String(bad)).toBeNull();
+    expect(edited(flying, 1, (f) => (f.hookedBy = 0))).toBeNull();
+  });
+
+  it('carries both sides of a hold and a thrown body through a resync, and refuses half a hold or a malformed one', () => {
+    const t: TuningData = withWeapon(tuning, { special: 'Suplex' });
+    let m = createMatch(t, { bestOf: 3, distance: 1, seed: 3, arena: 'circle' });
+    const caught = (kept: (m: MatchState) => boolean): MatchState => {
+      for (let n = 0; n < 400 && !kept(m); n++) m = stepMatch(m, [{ ...IDLE_INTENT, special: true }, IDLE_INTENT], t);
+      expect(kept(m)).toBe(true);
+      return JSON.parse(JSON.stringify(m)) as MatchState;
+    };
+    const phase = (s: MatchState, p: string) => s.duel.fighters[0]!.action.kind === 'Hold' && 'phase' in s.duel.fighters[0]!.action && s.duel.fighters[0]!.action.phase === p;
+    const [reaching, lifting, carrying, throwing] = ['Wind-up', 'Lift', 'Carry', 'Throw'].map((p) => caught((s) => phase(s, p))) as [MatchState, MatchState, MatchState, MatchState];
+    const flying = caught((s) => s.duel.fighters[1]!.thrown !== undefined);
+    for (const state of [reaching, lifting, carrying, throwing, flying]) expect(parseNetMessage(resync(state))).toEqual(resync(state));
+    expect(flying.duel.fighters[1]!.thrown).toEqual({ by: 0, damage: 30, from: 0 });
+    const bad = (state: MatchState, i: number, more: object) => {
+      const copy = JSON.parse(JSON.stringify(state)) as { duel: { fighters: { action: object }[] } };
+      Object.assign(copy.duel.fighters[i]!.action, more);
+      return parseNetMessage(resync(copy));
+    };
+    // The Holder's: a name, a phase, someone just while it has them, a count just while it carries.
+    for (const more of [{ name: '' }, { role: 'Both' }, { phase: 'Spin' }, { with: undefined }, { with: 1.5 }, { with: 0 }, { with: 7 }, { with: '1' }, { carried: undefined }, { carried: -1 }, { phase: 'Lift' }, { stray: 1 }]) expect(bad(carrying, 0, more), JSON.stringify(more)).toBeNull();
+    expect(bad(reaching, 0, { with: 1 })).toBeNull();
+    expect(bad(reaching, 0, { carried: 1 })).toBeNull();
+    // The held one's, and one that does not answer the other.
+    for (const more of [{ with: 1 }, { with: undefined }, { phase: 'Lift' }, { name: 'Hook and Fling' }, { role: 'Holder', phase: 'Lift' }]) expect(bad(carrying, 1, more), JSON.stringify(more)).toBeNull();
+    for (const i of [0, 1]) {
+      const half = JSON.parse(JSON.stringify(carrying)) as { duel: { fighters: { action: object }[] } };
+      half.duel.fighters[i]!.action = { kind: 'Idle' };
+      expect(parseNetMessage(resync(half)), `without Fighter ${i}'s side`).toBeNull();
+    }
+    for (const thrown of [{ by: 1, damage: 1, from: 0 }, { by: 5, damage: 1, from: 0 }, { by: 0, damage: -1, from: 0 }, { by: 0, damage: 1 }, { by: 0, damage: 1, from: 0, more: 1 }, null]) {
+      const copy = JSON.parse(JSON.stringify(flying)) as { duel: { fighters: { thrown?: unknown }[] } };
+      copy.duel.fighters[1]!.thrown = thrown;
+      expect(parseNetMessage(resync(copy)), JSON.stringify(thrown)).toBeNull();
+    }
+    expect(flying.duel.fighters[1]!.bowled).toBe(true);
+    for (const more of [{ bowled: false }, { knockedBy: undefined }]) {
+      const copy = JSON.parse(JSON.stringify(flying)) as { duel: { fighters: object[] } };
+      Object.assign(copy.duel.fighters[1]!, more);
+      expect(parseNetMessage(resync(copy)), JSON.stringify(more)).toBeNull();
+    }
+  });
+
+  it("carries a Player's plain inventory through a resync, and refuses one that is not plain or not a Player's", () => {
+    const m = createMatch(tuning, { bestOf: 3, seed: 3, metered: [0] });
+    const state = () => JSON.parse(JSON.stringify(m)) as { duel: { fighters: { inventory?: { plain?: boolean } }[] } };
+    expect(parseNetMessage(resync(state() as unknown as MatchState))).not.toBeNull();
+    const rich = state();
+    delete rich.duel.fighters[0]!.inventory!.plain;
+    expect(parseNetMessage(resync(rich as unknown as MatchState))).toBeNull();
+    const ai = state();
+    ai.duel.fighters[1]!.inventory = ai.duel.fighters[0]!.inventory!;
+    expect(parseNetMessage(resync(ai as unknown as MatchState))).toBeNull();
+  });
+
+  it("carries a Player's Rage through a resync, and refuses it malformed or on a Fighter that is not metered", () => {
+    const m = stepMatch(createMatch(tuning, { bestOf: 3, seed: 3, metered: [0] }), [{ ...IDLE_INTENT, special: true }, IDLE_INTENT], tuning);
+    const state = () => JSON.parse(JSON.stringify(m)) as { config: { metered?: number[] }; duel: { fighters: { rage?: unknown }[] } };
+    expect(state().duel.fighters[0]!.rage).toEqual({ points: 0, held: true });
+    expect(parseNetMessage(resync(state()))).toEqual(resync(state()));
+    for (const rage of [{ points: -1 }, {}, { points: 1, idle: 0 }, { points: 1, held: false }, null]) {
+      const bad = state();
+      bad.duel.fighters[0]!.rage = rage;
+      expect(parseNetMessage(resync(bad)), JSON.stringify(rage)).toBeNull();
+    }
+    const other = state();
+    other.duel.fighters[1]!.rage = { points: 1 };
+    expect(parseNetMessage(resync(other))).toBeNull();
+  });
+
   it('carries a Whirlwind Spin with its heading through a resync, and refuses a Spin or Recovery without one', () => {
     let m = createMatch(tuning, { bestOf: 3, distance: 1.3, seed: 3 });
     const held = Math.ceil(tuning.whirlwind.armSeconds * 60) + 2;
-    for (let t = 0; t < held + 10; t++) m = stepMatch(m, [{ ...IDLE_INTENT, whirlwind: t < held }, IDLE_INTENT], tuning);
+    for (let t = 0; t < held + 10; t++) m = stepMatch(m, [{ ...IDLE_INTENT, special: t < held }, IDLE_INTENT], tuning);
     const state = JSON.parse(JSON.stringify(m)) as MatchState;
     const action = state.duel.fighters[0]!.action;
     expect(action.kind === 'Whirlwind' && action.phase).toBe('Spin');
@@ -140,7 +324,7 @@ describe('Peer message validation', () => {
   it('carries a Whirlwind\'s hit set through a resync, and refuses a malformed one', () => {
     let m = createMatch(tuning, { bestOf: 3, distance: 1.3, seed: 3 });
     const held = Math.ceil(tuning.whirlwind.armSeconds * 60) + 2;
-    for (let t = 0; t < held + 10; t++) m = stepMatch(m, [{ ...IDLE_INTENT, whirlwind: t < held }, IDLE_INTENT], tuning);
+    for (let t = 0; t < held + 10; t++) m = stepMatch(m, [{ ...IDLE_INTENT, special: t < held }, IDLE_INTENT], tuning);
     const state = JSON.parse(JSON.stringify(m)) as MatchState;
     expect(state.duel.fighters[0]!.action.kind === 'Whirlwind' && state.duel.fighters[0]!.action.phase).toBe('Spin');
     // The Simulation's own hit set is checked in whirlwindContact.test.ts; here only that the wire carries one (and only a sound one).
@@ -321,6 +505,10 @@ describe('Peer message validation', () => {
       withFighter({ ...fighter, action: { kind: 'Attack', direction: 'Left', phase: 'Wind-up', landed: false, charge: 2.5 } }),
       withFighter({ ...fighter, action: { kind: 'Attack', direction: 'Left', phase: 'Wind-up', landed: false, charge: '90' } }),
       withFighter({ ...fighter, action: { kind: 'Stagger', cause: 'Tired' } }),
+      withFighter({ ...fighter, action: { kind: 'Punch', hand: 'both', phase: 'Release', landed: false } }),
+      withFighter({ ...fighter, action: { kind: 'Punch', hand: 'left', phase: 'Release' } }),
+      withFighter({ ...fighter, punchSlow: { slowed: 3 } }),
+      withFighter({ ...fighter, punchSlow: { slowed: 3, rest: -1 } }),
       withFighter({ ...fighter, action: { kind: 'Kick', phase: 'Twirl', landed: false } }),
       withFighter({ ...fighter, action: { kind: 'Kick', phase: 'Release' } }),
       withFighter({ ...fighter, action: { kind: 'Kick', phase: 'Recovery', landed: false, whiff: -1 } }),
@@ -347,6 +535,71 @@ describe('Peer message validation', () => {
     const spinning = withFighter({ ...fighter, action: { kind: 'Attack', direction: 'Left', phase: 'Wind-up', landed: false, charge: 40 } });
     expect(parseNetMessage(resync(spinning))).toEqual(resync(spinning));
     expect(parseNetMessage({ ...resync(good), streams: [{ player: 0, from: 1, intents: [{}] }] })).toBeNull();
+  });
+});
+
+describe('Peer message validation: a swing in a Cartwheel', () => {
+  it('accepts a Fighter Cartwheeling with its Wind-up held, and refuses a side, a Motion or a playhead it does not know', () => {
+    const swing: Intent = { ...IDLE_INTENT, attack: true, direction: 'Left' };
+    let m = createMatch(tuning, { bestOf: 1, seed: 1, distance: 4 });
+    const { facing } = m.duel.fighters[0]!;
+    for (let t = 0; t < 40; t++) m = stepMatch(m, [t === 30 ? { ...swing, jump: true, cartwheel: true, move: { x: Math.cos(facing), z: -Math.sin(facing) } } : swing, IDLE_INTENT], tuning);
+    const state = JSON.parse(JSON.stringify(m));
+    const f = state.duel.fighters[0];
+    expect([f.action.phase, f.air.wheel, f.motion.wheel?.name]).toEqual(['Wind-up', expect.any(String), expect.any(String)]);
+    const send = (fighter: unknown) => parseNetMessage(resync({ ...state, duel: { ...state.duel, fighters: [fighter, state.duel.fighters[1]] } }, [null, null]));
+    expect(send(f)).not.toBeNull();
+    for (const bad of [{ ...f, air: { ...f.air, wheel: 'Up' } }, { ...f, motion: { ...f.motion, wheel: { ...f.motion.wheel, name: 'Nope' } } }, { ...f, motion: { ...f.motion, wheel: { name: f.motion.wheel.name, tick: 'x' } } }]) expect(send(bad)).toBeNull();
+  });
+});
+
+describe('Peer message validation: a Disarmed Fighter', () => {
+  const good = JSON.parse(JSON.stringify(matchState())) as MatchState;
+  const [f, other] = good.duel.fighters as [MatchState['duel']['fighters'][number], MatchState['duel']['fighters'][number]];
+  const send = (fighter: unknown) => parseNetMessage(resync({ ...good, duel: { ...good.duel, fighters: [fighter, other] } } as unknown as MatchState));
+  const lost = { from: { x: 0, y: 1.2, z: 0.4 }, at: { x: 0, y: 0, z: -3 }, tick: 12 };
+
+  it('carries its Lost Weapon, and refuses a malformed one or one of a Fighter that is not Sheathed', () => {
+    const disarmed = { ...f, sheathed: true, lost };
+    expect(send(disarmed)).toMatchObject({ state: { duel: { fighters: [{ lost }, {}] } } });
+    for (const bad of [null, true, {}, { ...lost, tick: -1 }, { ...lost, tick: 1.5 }, { ...lost, at: { x: 0, z: 0 } }, { ...lost, from: undefined }, { ...lost, from: { x: 0, y: '1', z: 0 } }, { ...lost, by: 1 }])
+      expect(send({ ...disarmed, lost: bad }), JSON.stringify(bad)).toBeNull();
+    expect(send({ ...disarmed, sheathed: false })).toBeNull();
+    expect(send({ ...disarmed, noWeapon: true })).toBeNull();
+  });
+
+  it('carries a Bind and a Weapon wrenched away through a resync, and refuses a malformed one', () => {
+    const bind = { kind: 'Bind', role: 'Wrench', with: 1, direction: 'Left', chamber: true, torn: true };
+    expect(send({ ...f, action: bind })).toMatchObject({ state: { duel: { fighters: [{ action: bind }, {}] } } });
+    expect(send({ ...f, sheathed: true, lost: { ...lost, wrenched: true } })).not.toBeNull();
+    for (const bad of [{ role: 'Other' }, { with: -1 }, { direction: 'Up' }, { offHand: false }, { chamber: false }, { role: 'Caught', torn: true }]) expect(send({ ...f, action: { ...bind, ...bad } }), JSON.stringify(bad)).toBeNull();
+    expect(send({ ...f, sheathed: true, lost: { ...lost, wrenched: false } })).toBeNull();
+  });
+
+  it('carries a Primed Blade and a held Special button through a resync, and refuses either malformed', () => {
+    const special = { name: 'Primed Blade' };
+    expect(send({ ...f, special, specialHeld: true })).toMatchObject({ state: { duel: { fighters: [{ special, specialHeld: true }, {}] } } });
+    for (const bad of [false, null, 1]) expect(send({ ...f, specialHeld: bad }), `specialHeld ${bad}`).toBeNull();
+    for (const bad of [true, null, 'Primed Blade', {}, { name: 1 }, { name: '' }, { ...special, on: true }]) expect(send({ ...f, special: bad }), JSON.stringify(bad)).toBeNull();
+  });
+
+  it('carries a running effect, with its end, its Weapon and the pace of an Attack, through a resync, and refuses any malformed', () => {
+    const special = { name: 'Flurry', until: 420, weapon: 'Twin Swords' };
+    const swing = (p: object) => ({ ...f, special, action: { kind: 'Attack', direction: 'Left', phase: 'Wind-up', landed: false, ...p } });
+    expect(send(swing({ pace: 1.8 }))).toMatchObject({ state: { duel: { fighters: [{ special, action: { pace: 1.8 } }, {}] } } });
+    expect(send({ ...f, special: { name: 'Flurry', until: 420 } })).not.toBeNull();
+    for (const bad of [{ until: 1.5 }, { until: -1 }, { until: '9' }, { until: null }, { weapon: '' }, { weapon: 3 }, { until: undefined }]) expect(send({ ...f, special: { ...special, ...bad } }), JSON.stringify(bad)).toBeNull();
+    for (const pace of [0, -1, '2', null, Infinity]) expect(send(swing({ pace })), `pace ${pace}`).toBeNull();
+    expect(send({ ...f, action: { kind: 'Stagger', cause: 'Hit', from: 'Left', pace: 1.8 } })).not.toBeNull();
+    for (const bad of [{ cause: 'Blocked' }, { pace: 0 }]) expect(send({ ...f, action: { kind: 'Stagger', cause: 'Hit', pace: 1.8, ...bad } })).toBeNull();
+  });
+
+  it('carries which of the chamberers pressed early, and refuses one that is no chamberer', () => {
+    const swing = (p: object) => send({ ...f, action: { kind: 'Attack', direction: 'Left', phase: 'Release', landed: false, ...p } });
+    expect(swing({ chamberedBy: [1], chamberedEarly: [1] })).not.toBeNull();
+    expect(swing({ chamberedBy: [1] })).not.toBeNull();
+    for (const bad of [{ chamberedEarly: [1] }, { chamberedBy: [1], chamberedEarly: [] }, { chamberedBy: [1], chamberedEarly: [0] }, { chamberedBy: [1], chamberedEarly: 1 }, { chamberedBy: [1], chamberedEarly: ['1'] }])
+      expect(swing(bad), JSON.stringify(bad)).toBeNull();
   });
 });
 
@@ -496,7 +749,7 @@ describe('Peer message validation: the Flail AI memory (docs/plans/flail.md, Sta
   });
 
   it("accepts a spinning Flail AI's memory (its aim and deadline), and refuses malformed ones", () => {
-    const ai = createAiController(tuning, 'Expert');
+    const ai = createAiController(tuning, { ...aiDifficulty(tuning, 'Expert'), cartwheelAttackRate: 0 });
     let m = createMatch(tuning, { bestOf: 1, seed: 1, distance: 2.8, weapons: ['Arming Sword', 'Flail'] });
     for (let t = 0; t < 200 && (ai.save!() as { attackPlan: { spin?: number } | null }).attackPlan?.spin === undefined; t++) m = stepMatch(m, [IDLE_INTENT, ai.intent(m.duel, 1)], tuning);
     const good = JSON.parse(JSON.stringify(ai.save!())) as Record<string, unknown>;
@@ -570,7 +823,7 @@ describe('Peer message validation: the AI memory load() reads (docs/plans/flail.
     const last = seen[seen.length - 1]!;
     expect((last.fighters as Memory[])[0]!.throwable).toBe('Throwing Spear');
     const sighting = (throwable: unknown): Memory => ({ ...good, seen: [...seen.slice(0, -1), { ...last, fighters: (last.fighters as Memory[]).map((f, i) => (i === 0 ? { ...f, throwable } : f)) }] });
-    refuses([{ ...good, throwPlan: { ...plan, side: 0 } }, { ...good, throwPlan: { ...plan, side: '1' } }, sighting(3)]);
+    refuses([{ ...good, throwPlan: { ...plan, side: 0 } }, { ...good, throwPlan: { ...plan, side: '1' } }, { ...good, throwPlan: { ...plan, wheel: 0 } }, sighting(3)]);
   });
 
   it("its own throw's aimError", () => {
@@ -584,6 +837,17 @@ describe('Peer message validation: the AI memory load() reads (docs/plans/flail.
 
   /** A Normal AI on the summit plateau chasing an enemy up on the containers (it takes a jump Link). */
   const summit = () => createInitialState(tuning, 1, [[0, 2, -8], [3, 2.5, -4.1]].map(([x, y, z]) => ({ position: { x: x!, z: z! }, y: y!, facing: 0 })), [], [0, 1], 'summit');
+
+  it('a Cartwheel Attack it is about (wheelPlan), and the Tick it lets the swing go (attackPlan.releaseAt)', () => {
+    const wheeler = { ...sharp, footwork: 0.5, aggression: 0, cartwheelAttackRate: 1 };
+    const good = memoryWhen(tuning, createInitialState(tuning, 3, duelPlacements(3)), createAiController(tuning, wheeler), [scriptedController(wait(1))], 1, (m) => m.wheelPlan?.releaseAt !== undefined, 400);
+    expect(accepted(good)).not.toBeNull();
+    const plan = good.wheelPlan as Memory;
+    refuses([{ ...good, wheelPlan: { ...plan, side: 0 } }, { ...good, wheelPlan: { ...plan, face: 'x' } }, { ...good, wheelPlan: { ...plan, direction: 'Up' } }, { ...good, wheelPlan: { ...plan, releaseAt: 1.5 } }, { ...good, wheelPlan: { ...plan, solo: 1 } }, { ...good, wheelPlan: omit(plan, 'until') }]);
+    const swinging = memoryWhen(tuning, createInitialState(tuning, 3, duelPlacements(3)), createAiController(tuning, wheeler), [scriptedController(wait(1))], 1, (m) => m.attackPlan?.releaseAt !== undefined, 400);
+    expect(accepted(swinging)).not.toBeNull();
+    refuses([{ ...swinging, attackPlan: { ...(swinging.attackPlan as Memory), releaseAt: 'now' } }]);
+  });
 
   it('a jump Link it is carrying out (jumpRun)', () => {
     const good = memoryWhen(tuning, summit(), createAiController(tuning, 'Normal'), [scriptedController(wait(1))], 0, (m) => m.jumpRun !== null, 600);
@@ -716,29 +980,33 @@ describe('Peer message validation: a Gauntlet Run (docs/plans/delver.md)', () =>
 
   it('accepts a Fighter with an inventory, and refuses a malformed one', () => {
     const { state, ai } = runResync();
-    const item = (name: string, rarity = 'Common') => ({ name, rarity });
-    const inventory = { weapons: [item('Halberd'), item('Longsword', 'Rare')], relics: [item('Whetstone'), null, item('Vital Charm')], weapon: 1, belt: [null, item('Map')], bag: [item('Iron Plate', 'Legendary')] };
+    const item = (name: string, grade: unknown = 1) => ({ name, grade });
+    const inventory = { weapons: [item('Halberd'), item('Longsword', 2)], relics: [item('Whetstone'), null, item('Vital Charm')], weapon: 1, belt: [null, item('Map')], bag: [item('Iron Plate', 3)] };
     const stock = (inv: unknown) => ({ ...state, duel: { ...state.duel, fighters: state.duel.fighters.map((f, i) => (i === 0 ? { ...f, inventory: inv } : f)) } }) as MatchState;
     const stocked = stock(inventory);
     expect(parseNetMessage(resync(stocked, ai))).toEqual(resync(stocked, ai));
     // Upgrades bought (docs/plans/delver-xp.md): a rank per Upgrade, each 0 or more; and XP got back by destroying.
     const upgraded = stock({ ...inventory, upgrades: [0, 1, 5, 0], salvage: 24 });
     expect(parseNetMessage(resync(upgraded, ai))).toEqual(resync(upgraded, ai));
+    // No Weapon at all: slot 0 is the one named.
+    const bare = stock({ ...inventory, weapons: [], weapon: 0 });
+    expect(parseNetMessage(resync(bare, ai))).toEqual(resync(bare, ai));
     // An equipped Throwable (docs/plans/throwables.md, Stage 5), and one carried in the bag; the wielded Weapon in the secondary slot, the main empty.
-    const thrown = stock({ ...inventory, weapons: [null, item('Longsword')], bag: [...inventory.bag, item('Fuma Shuriken')], throwable: item('Throwing Spear', 'Rare') });
+    const thrown = stock({ ...inventory, weapons: [null, item('Longsword')], bag: [...inventory.bag, item('Fuma Shuriken')], throwable: item('Throwing Spear', 2) });
     expect(parseNetMessage(resync(thrown, ai))).toEqual(resync(thrown, ai));
     for (const bad of [
       { ...inventory, throwable: 'Throwing Spear' },
-      { ...inventory, throwable: item('Throwing Spear', 'Mythic') },
+      { ...inventory, throwable: item('Throwing Spear', 1000) },
       { ...inventory, upgrades: [-1] },
       { ...inventory, upgrades: [1.5] },
       { ...inventory, upgrades: 'x' },
       { ...inventory, upgrades: [null] },
       { ...inventory, salvage: -1 },
-      { ...inventory, weapons: [item('Halberd'), item('Longsword', 'Mythic')] },
+      { ...inventory, weapons: [item('Halberd'), item('Longsword', 0)] },
       { ...inventory, weapons: ['Halberd', 'Longsword'] },
       { ...inventory, weapons: [item('Halberd'), null] },
       { ...inventory, weapons: [null, item('Halberd')], weapon: 0 },
+      { ...inventory, weapons: [], weapon: 1 },
       { ...inventory, relics: [item('Whetstone'), 'Iron Plate'] },
       { ...inventory, relics: [item('Whetstone'), { name: 'Iron Plate' }] },
       { ...inventory, bag: [item('Whetstone'), null] },
@@ -748,15 +1016,29 @@ describe('Peer message validation: a Gauntlet Run (docs/plans/delver.md)', () =>
       expect(parseNetMessage(resync(stock(bad), ai)), JSON.stringify(bad)).toBeNull();
   });
 
-  it('accepts an Intent that wields, places, uses a Consumable, buys an Upgrade, combines or chooses a Troop, refuses malformed ones, and the protocol is 55', () => {
-    expect(PROTOCOL_VERSION).toBe(56);
+  it('takes any whole Grade from 1 to MAX_WIRE_GRADE (999), an Item\'s and an enchantment\'s, and refuses 0, 1000 and 2.5 (docs/plans/item-grades.md, Stage 2)', () => {
+    const { state, ai } = runResync();
+    const stock = (inv: unknown) => ({ ...state, duel: { ...state.duel, fighters: state.duel.fighters.map((f, i) => (i === 0 ? { ...f, inventory: inv } : f)) } }) as MatchState;
+    const withGrade = (grade: unknown) => stock({ weapons: [{ name: 'Halberd', grade }], relics: [{ name: 'Whetstone', grade }], weapon: 0, belt: [], bag: [{ name: 'Halberd', grade: 7, enchants: [{ name: 'Iron Plate', grade }] }] });
+    expect(MAX_WIRE_GRADE).toBe(999);
+    for (const g of [1, 2, 3, 4, 7, 50, 998, 999]) expect(parseNetMessage(resync(withGrade(g), ai)), String(g)).toEqual(resync(withGrade(g), ai));
+    for (const g of [0, 1000, 2.5, -1, '3', null]) expect(parseNetMessage(resync(withGrade(g), ai)), String(g)).toBeNull();
+  });
+
+  it('accepts an Intent that wields, places, uses a Consumable, buys an Upgrade, combines or chooses a Troop, refuses malformed ones, and the protocol is 111', () => {
+    expect(PROTOCOL_VERSION).toBe(113);
     const bag = { kind: 'bag', slot: 0 };
-    for (const extra of [{ wield: 1 }, { wield: 0 }, { place: { from: bag, to: { kind: 'relic', slot: 2 } } }, { place: { from: { kind: 'weapon', slot: 1 }, to: 'drop' } }, { place: { from: bag, to: 'destroy' } }, { place: { from: { kind: 'throwable', slot: 0 }, to: { kind: 'belt', slot: 1 } } }, { troop: 2 }, { troop: -1 }, { soldier: 7 }, { soldier: -1 }, { use: { kind: 'belt', slot: 1 } }, { use: bag }, { buy: 0 }, { buy: 6 }, { combine: { a: bag, b: { kind: 'relic', slot: 1 } } }, { wield: 0, place: { from: bag, to: bag }, use: { kind: 'belt', slot: 0 } }]) {
+    for (const extra of [{ wield: 1 }, { wield: 0 }, { wield: 1, wieldFor: 2 }, { buy: 0, buyFor: 2 }, { use: { ...bag, of: 2 } }, { place: { from: { ...bag, of: 2 }, to: bag } }, { place: { from: bag, to: { ...bag, of: 4 } } }, { place: { from: bag, to: { kind: 'relic', slot: 2 } } }, { place: { from: { kind: 'weapon', slot: 1 }, to: 'drop' } }, { place: { from: bag, to: 'destroy' } }, { place: { from: { kind: 'throwable', slot: 0 }, to: { kind: 'belt', slot: 1 } } }, { troop: 2 }, { troop: -1 }, { soldier: 7 }, { soldier: -1 }, { use: { kind: 'belt', slot: 1 } }, { use: bag }, { buy: 0 }, { buy: 6 }, { combine: { a: bag, b: { kind: 'relic', slot: 1 } } }, { combine: { a: bag, b: { kind: 'relic', slot: 1 }, missed: true } }, { combine: { a: bag, b: { kind: 'weapon', slot: 0 }, special: 'b' } }, { wield: 0, place: { from: bag, to: bag }, use: { kind: 'belt', slot: 0 } }]) {
       const m = intents([{ ...IDLE_INTENT, ...extra }]);
       expect(parseNetMessage(m), JSON.stringify(extra)).toEqual(m);
     }
     for (const bad of [
       { wield: 'sword' },
+      { wield: 0, wieldFor: -1 },
+      { buy: 0, buyFor: 'ally' },
+      { use: { ...bag, of: -1 } },
+      { place: { from: { ...bag, of: 1.5 }, to: bag } },
+      { combine: { a: { ...bag, of: 2 }, b: { kind: 'bag', slot: 1 } } },
       { wield: null },
       { wield: -1 },
       { wield: 1.5 },
@@ -771,6 +1053,8 @@ describe('Peer message validation: a Gauntlet Run (docs/plans/delver.md)', () =>
       { place: { from: bag, to: { kind: 'bag', slot: Number.NaN } } },
       { place: true },
       { combine: { a: bag } },
+      { combine: { a: bag, b: bag, missed: 1 } },
+      { combine: { a: bag, b: bag, special: 'Flurry' } },
       { combine: { a: bag, b: { kind: 'drop', slot: 0 } } },
       { place: [] },
       { troop: 1.5 },
@@ -820,7 +1104,7 @@ describe("Peer message validation: a Run's Players, Inventories, pickups and Mod
   /** `s` with these pickups lying, on the Run and its Duel's mirror alike. */
   const withPickups = (s: MatchState, pickups: unknown[]) => ({ ...s, delver: { ...s.delver, pickups }, duel: { ...s.duel, delver: { ...s.duel.delver, pickups } } });
   const at = { x: 0, y: 0, z: 0 };
-  const pickup = (id: number, more: object) => ({ id, kind: 'relic', item: { name: 'Whetstone', rarity: 'Common' }, at, taken: false, owner: null, ...more });
+  const pickup = (id: number, more: object) => ({ id, kind: 'relic', item: { name: 'Whetstone', grade: 1 }, at, taken: false, owner: null, ...more });
 
   it('accepts the Run as it is', () => {
     expect(state.config.players).toEqual([0, 2]);
@@ -842,15 +1126,18 @@ describe("Peer message validation: a Run's Players, Inventories, pickups and Mod
     refused(withPickups(state, [pickup(0, { warband: -1 })]), 'a drop of no Warband');
     refused(withPickups(state, [pickup(0, { warband: 3, by: 0 })]), 'a drop of a Warband and a Player at once');
     refused(withPickups(state, [pickup(0, { warband: 3, group: 0 })]), 'a pedestal a Warband dropped');
-    // A Throwable lying (docs/plans/throwables.md, Stage 5), of any Rarity; never an unknown kind.
-    ok(withPickups(state, [pickup(0, { kind: 'throwable', item: { name: 'Throwing Spear', rarity: 'Legendary' } })]), 'a Throwable');
+    // A Throwable lying (docs/plans/throwables.md, Stage 5), of any Grade; never an unknown kind.
+    ok(withPickups(state, [pickup(0, { kind: 'throwable', item: { name: 'Throwing Spear', grade: 3 } })]), 'a Throwable');
     refused(withPickups(state, [pickup(0, { kind: 'boomerang' })]), 'an unknown kind');
   });
 
-  it('refuses an inventory on a Fighter that is not a Player of the Run, and in Duels', () => {
+  it("refuses an inventory on a Fighter outside the Run's party, and in Duels", () => {
     const inventory = state.duel.fighters[0]!.inventory!;
     expect(inventory).toBeDefined();
-    refused(withFighters(state, (f, k) => (k === 1 ? { ...f, inventory } : f)), 'an AI ally');
+    // An AI ally holds one (docs/plans/ally-inventory.md); a Companion's names its own nature, a gift its cost.
+    const ally = (more: object) => withFighters(state, (f, k) => (k === 1 ? { ...f, inventory: { ...inventory, ...more } } : f));
+    for (const more of [{}, { born: { maxHp: 100, mods: storedMods(NO_MODS) } }, { gifted: 40 }]) expect(parseNetMessage(resync(ally(more))), JSON.stringify(more)).toEqual(resync(ally(more)));
+    for (const more of [{ born: { maxHp: 0, mods: storedMods(NO_MODS) } }, { born: { maxHp: 100 } }, { born: true }, { gifted: -1 }, { gifted: 'all' }]) refused(ally(more), JSON.stringify(more));
     refused(withFighters(state, (f, k) => (k === 4 ? { ...f, inventory } : f)), 'a Pool slot');
     expect(parseNetMessage(resync(withFighters(matchState(), (f, k) => (k === 0 ? { ...f, inventory } : f)))), 'a Duels Fighter').toBeNull();
   });
@@ -892,6 +1179,33 @@ describe('Peer message validation: the AI memory of an answered Whirlwind (docs/
     for (const bad of bads) {
       expect(parseNetMessage(resync(matchState(), [null, { ...good, whirlReads: bad }])), JSON.stringify(bad)).toBeNull();
     }
+  });
+});
+
+describe('Peer message validation: the AI memory of the Specials (docs/plans/specials.md, Stage 5)', () => {
+  function memory(): Record<string, unknown> {
+    const ai = createAiController(tuning, 'Skilled');
+    let m = createMatch(tuning, { bestOf: 1, teams: [0, 1], seed: 3 });
+    for (let t = 0; t < 40; t++) m = stepMatch(m, [IDLE_INTENT, ai.intent(m.duel, 1)], tuning);
+    return JSON.parse(JSON.stringify(ai.save!()));
+  }
+  const accepted = (m: unknown) => parseNetMessage(resync(matchState(), [null, m])) !== null;
+
+  it('accepts its rest, its reads and the Special it sees on a Fighter, and refuses malformed ones', () => {
+    const good = memory();
+    expect('specialReads' in good).toBe(false);
+    // It is resting: it began partly rested.
+    expect(good.special).toEqual({ rest: expect.any(Number) });
+    const read = { fighter: 0, name: 'Aegis', read: true };
+    for (const specialReads of [[], [read], [read, { ...read, fighter: 1, read: false }]]) expect(accepted({ ...good, specialReads })).toBe(true);
+    for (const bad of [[read, read], [{ ...read, name: 5 }], [{ ...read, read: 1 }], [{ ...read, fighter: -1 }], [null], read, null]) expect(accepted({ ...good, specialReads: bad }), JSON.stringify(bad)).toBe(false);
+    expect(accepted({ ...good, special: { rest: 90, press: 100 } })).toBe(true);
+    expect(accepted({ ...good, special: { rest: 90, leap: { heading: { x: 0, z: 1 }, holdUntil: 100 } } })).toBe(true);
+    for (const bad of [{ rest: 1.5 }, {}, { rest: 5, press: 'x' }, { rest: 5, leap: {} }, { rest: 5, leap: { heading: { x: 0, z: 1 }, holdUntil: 1.5 } }, { rest: 5, leap: { heading: { x: 0 }, holdUntil: 1 } }, 5, null]) expect(accepted({ ...good, special: bad }), JSON.stringify(bad)).toBe(false);
+    const seen = good.seen as { fighters: Record<string, unknown>[] }[];
+    const sees = (special: unknown) => ({ ...good, seen: seen.map((o) => ({ ...o, fighters: o.fighters.map((f) => ({ ...f, special })) })) });
+    for (const special of [{ name: 'Aegis' }, { name: 'Aegis', fading: true }]) expect(accepted(sees(special))).toBe(true);
+    for (const bad of [{ name: 5 }, {}, { name: 'Aegis', fading: false }, null]) expect(accepted(sees(bad)), JSON.stringify(bad)).toBe(false);
   });
 });
 
@@ -938,7 +1252,7 @@ describe('Peer message validation: Quirks (docs/plans/enemy-behaviours.md, Stage
 });
 
 describe('Peer message validation: a Delver Troop in a Duel (docs/plans/enemy-behaviours.md, Stage 0)', () => {
-  const uruk = { prefab: 'Uruk', variant: 'Uruk (Beginner)' };
+  const uruk = { prefab: 'Ork Smasher', variant: 'Ork Smasher (Skilled)' };
   const withTroop = (troop: unknown) => ({
     type: 'hello',
     protocol: 1,
@@ -954,7 +1268,7 @@ describe('Peer message validation: a Delver Troop in a Duel (docs/plans/enemy-be
 
   it("a hello's Lineup carries an AI's Troop ref: a Prefab and a Variant name and an optional whole tier (Tuning Data judges the names)", () => {
     for (const troop of [uruk, { ...uruk, tier: 1 }, { prefab: 'Goblin', variant: 'Anything' }]) expect(parseNetMessage(withTroop(troop))).toEqual(withTroop(troop));
-    for (const troop of [null, 'Uruk', { prefab: 'Uruk' }, { ...uruk, variant: '' }, { ...uruk, tier: 0 }, { ...uruk, tier: 1.5 }, { ...uruk, tier: 10 }, { ...uruk, quirks: [] }, { ...uruk, prefab: 'x'.repeat(65) }])
+    for (const troop of [null, 'Ork Smasher', { prefab: 'Ork Smasher' }, { ...uruk, variant: '' }, { ...uruk, tier: 0 }, { ...uruk, tier: 1.5 }, { ...uruk, tier: 10 }, { ...uruk, quirks: [] }, { ...uruk, prefab: 'x'.repeat(65) }])
       expect(parseNetMessage(withTroop(troop)), JSON.stringify(troop)).toBeNull();
   });
 
@@ -971,6 +1285,17 @@ describe('Peer message validation: a Delver Troop in a Duel (docs/plans/enemy-be
       expect(parseNetMessage(resync(state(bad))), JSON.stringify(bad)).toBeNull();
     // Only a Duel fields one.
     expect(parseNetMessage(resync({ ...good, config: { ...good.config, format: 'Gauntlet' } }))).toBeNull();
+  });
+
+  it('a resync carries an unarmed Troop and its Fighter with no Weapon, and refuses either marked with anything but true', () => {
+    const troop = { body: 'brawler', maxHp: 70, unarmed: true as const };
+    const good = JSON.parse(JSON.stringify(createMatch(tuning, { bestOf: 3, distance: 1.3, seed: 3, troops: [null, troop] }))) as MatchState;
+    expect(good.duel.fighters.map((f) => f.noWeapon)).toEqual([undefined, true]);
+    expect(parseNetMessage(resync(good))).toEqual(resync(good));
+    for (const bad of [false, 1, null]) {
+      expect(parseNetMessage(resync({ ...good, config: { ...good.config, troops: [null, { ...troop, unarmed: bad }] } } as unknown as MatchState))).toBeNull();
+      expect(parseNetMessage(resync({ ...good, duel: { ...good.duel, fighters: good.duel.fighters.map((f, i) => (i === 1 ? { ...f, noWeapon: bad } : f)) } } as unknown as MatchState))).toBeNull();
+    }
   });
 });
 
@@ -1043,5 +1368,18 @@ describe("Peer message validation: a Duel's Throwables (docs/plans/throwables.md
 describe("Peer message validation: a hello's Match options never name Throwables", () => {
   it('refuses throwables in hello.match (the Lineup carries them)', () => {
     expect(parseNetMessage({ type: 'hello', protocol: 1, tuningHash: 'abcd1234', match: { bestOf: 3, throwables: ['Throwing Spear', null] } })).toBeNull();
+  });
+
+  it('a resync carries a Troop with no Throwable and its Fighter, and refuses either marked with anything but true, or with a Throwable too', () => {
+    const troop = { body: 'goblin', maxHp: 70, noThrowable: true as const };
+    const good = JSON.parse(JSON.stringify(createMatch(tuning, { bestOf: 3, distance: 1.3, seed: 3, troops: [null, troop] }))) as MatchState;
+    expect(good.duel.fighters.map((f) => f.noThrowable)).toEqual([undefined, true]);
+    expect(parseNetMessage(resync(good))).toEqual(resync(good));
+    const marked = (over: object) => ({ ...good, duel: { ...good.duel, fighters: good.duel.fighters.map((f, i) => (i === 1 ? { ...f, ...over } : f)) } }) as unknown as MatchState;
+    for (const bad of [false, 1, null]) {
+      expect(parseNetMessage(resync({ ...good, config: { ...good.config, troops: [null, { ...troop, noThrowable: bad }] } } as unknown as MatchState))).toBeNull();
+      expect(parseNetMessage(resync(marked({ noThrowable: bad })))).toBeNull();
+    }
+    expect(parseNetMessage(resync(marked({ throwable: 'Throwing Spear' })))).toBeNull();
   });
 });

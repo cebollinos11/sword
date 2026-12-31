@@ -41,5 +41,89 @@
     "friendlyFire": true,
     "bounces": 3,
     "look": "fuma"
+  },
+  "Grappling Hook": {
+    "count": 1,
+    "delveKills": 4,
+    "speed": 22,
+    "gravity": 9.8,
+    "loft": 3,
+    "homingCone": 15,
+    "homingRange": 15,
+    "homingTurn": 20,
+    "radius": 0.1,
+    "maxTicks": 90,
+    "damage": 5,
+    "blockImpact": 0.4,
+    "motion": "ThrowHook",
+    "onHit": "hook",
+    "shieldOnly": false,
+    "pierces": false,
+    "friendlyFire": false,
+    "look": "hook",
+    "tether": {
+      "reach": 15,
+      "walkFactor": 0.35,
+      "haulSpeed": 12,
+      "gap": 0.15,
+      "chargeSeconds": 1
+    }
+  },
+  "Fireworks Cannon": {
+    "count": 1,
+    "delveKills": 6,
+    "speed": 20,
+    "gravity": 0,
+    "loft": 0,
+    "homingCone": 0,
+    "homingRange": 0,
+    "homingTurn": 0,
+    "radius": 0.12,
+    "maxTicks": 90,
+    "damage": 40,
+    "blockImpact": 1,
+    "motion": "ThrowCannon",
+    "onHit": "knockdown",
+    "knockdownSlide": 2.5,
+    "knockdownSlideTicks": 24,
+    "shieldOnly": true,
+    "pierces": false,
+    "friendlyFire": true,
+    "look": "rocket",
+    "blast": {
+      "radius": 2.5,
+      "damage": 18
+    },
+    "kickback": {
+      "distance": 1.6,
+      "ticks": 20
+    }
+  },
+  "Explosive Ace": {
+    "count": 1,
+    "delveKills": 3,
+    "speed": 9,
+    "gravity": 0,
+    "loft": 0,
+    "homingCone": 70,
+    "homingRange": 20,
+    "homingTurn": 150,
+    "radius": 0.06,
+    "maxTicks": 180,
+    "damage": 5,
+    "blockImpact": 0.3,
+    "motion": "Throw",
+    "onHit": "knockdown",
+    "knockdownSlide": 2,
+    "knockdownSlideTicks": 24,
+    "shieldOnly": false,
+    "pierces": false,
+    "friendlyFire": false,
+    "look": "card",
+    "blast": {
+      "radius": 2,
+      "damage": 20,
+      "fuse": 150
+    }
   }
 }

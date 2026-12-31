@@ -12,6 +12,15 @@ export const DEFEND_LEVEL = 1.0;
 /** A Thrust reaches this much (m) further than a swing. */
 export const THRUST_REACH = 0.15;
 
+/** ...and, with a Weapon that lunges (`WeaponTuning.lunge`), by this share of its lunge besides: how far that has carried it as the point arrives. */
+export const LUNGE_SHARE = 0.7;
+
+/** In a poke's reach, with a Weapon that lunges, the chance it picks an Attack that does not: the lunge's Recovery is long, and it is not needed to get there. */
+export const LUNGE_POKE = 0.75;
+
+/** Winding up a lunge it walks in no nearer than this far (m) inside its lunge's reach: the lunge does the rest. */
+export const LUNGE_KEEP = 0.4;
+
 /** From this far (m) beyond its reach it may step in and swing into an Attack, holding the Wind-up while it closes. */
 export const SWING_IN = 0.7;
 
@@ -24,7 +33,7 @@ export const HOVER_MARGIN = 0.25;
 /** Disengaging, it backs off to this far (m) beyond the longer reach. */
 export const DISENGAGE_MARGIN = 1.0;
 
-/** A Chamber is pressed this many Ticks into the incoming Release (1 = its first Tick). */
+/** A Chamber meant to Disarm (`disarmRate`) is pressed this many Ticks into the incoming Release (1 = its first Tick); any other just after `chamber.disarmSeconds` of it. */
 export const CHAMBER_AT = 2;
 
 /** It aims (pitch) at this height (m) up a standing Fighter: the chest. */

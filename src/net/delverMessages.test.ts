@@ -33,9 +33,12 @@ function delverResync(ticks: number): { state: MatchState; ai: unknown[] } {
   return JSON.parse(JSON.stringify({ state: m, ai: ais.map((a) => a?.save?.() ?? null) })) as { state: MatchState; ai: unknown[] };
 }
 
+/** Doors shut, opening into the Hall, and left open by the party. */
+const DOORS = [{ ticks: 0, way: 1 }, { ticks: -5, way: -1 }, { ticks: 120, way: 1, party: true }];
+
 describe('Peer message validation: a Delver Run', () => {
-  it('is protocol 56', () => {
-    expect(PROTOCOL_VERSION).toBe(56);
+  it('is protocol 111', () => {
+    expect(PROTOCOL_VERSION).toBe(113);
   });
 
   it("accepts a Run's start message, and refuses one on a dev start Floor, with no human outside a Run, or a Run on a hand-made Arena", () => {
@@ -74,8 +77,8 @@ describe('Peer message validation: a Delver Run', () => {
     const run = state.delver!;
     const at = { x: 1, y: 0, z: 2 };
     const pickups = [
-      { id: 0, owner: null, kind: 'weapon', item: { name: 'Halberd', rarity: 'Common' }, at, taken: false, by: 0 },
-      { id: 1, owner: null, kind: 'relic', item: { name: 'Whetstone', rarity: 'Common' }, at, taken: true },
+      { id: 0, owner: null, kind: 'weapon', item: { name: 'Halberd', grade: 1 }, at, taken: false, by: 0 },
+      { id: 1, owner: null, kind: 'relic', item: { name: 'Whetstone', grade: 1 }, at, taken: true },
     ];
     const second = floorArenaName(runSeed(RUN), 2);
     const withRun = (patch: object, duel: object = {}): MatchState => ({ ...state, delver: { ...run, ...patch }, duel: { ...state.duel, delver: { ...state.duel.delver!, ...duel } } }) as MatchState;
@@ -83,6 +86,7 @@ describe('Peer message validation: a Delver Run', () => {
       withRun({ phase: 'Descending', stairsTicks: 30 }, { phase: 'Descending' }),
       { ...withRun({ floor: 2 }, { floor: 2 }), arena: second, duel: { ...withRun({ floor: 2 }, { floor: 2 }).duel, arena: second } } as MatchState,
       withRun({ restUsed: [{ revived: true, healed: [0, 1] }, { revived: false, healed: [] }, { revived: false, healed: [1] }] }),
+      withRun({ doors: DOORS }, { doors: DOORS }), // docs/plans/doors.md
       withRun({ pickups }, { pickups }), // Stage 4: the Duel's mirror must carry the Run's pickups.
     ]) {
       const message = resync(m, ai);
@@ -93,10 +97,26 @@ describe('Peer message validation: a Delver Run', () => {
     expect(takeOverFighter(state, 1).delver!.away).toEqual([1]);
   });
 
+  it('carries a potion part-drunk for a fractional wound, on the belt and on the floor, at any Grade, and refuses a broken `hp` (docs/plans/potion-tiers.md)', () => {
+    const { state, ai } = delverResync(10);
+    const wounded: MatchState = { ...state, duel: { ...state.duel, fighters: state.duel.fighters.map((f, i) => (i === 0 ? { ...f, hp: f.maxHp - 37.63 } : f)) } };
+    const drunk = stepMatch(wounded, wounded.duel.fighters.map((_, i) => (i === 0 ? { ...IDLE_INTENT, use: { kind: 'belt' as const, slot: 0 } } : IDLE_INTENT)), tuning);
+    expect(drunk.duel.fighters[0]!.inventory!.belt).toEqual([{ name: 'Health Potion', grade: 1, hp: 62 }]);
+    const held = JSON.parse(JSON.stringify(resync(drunk, ai))) as unknown;
+    expect(parseNetMessage(held)).toEqual(held);
+    const lying = (item: object) => {
+      const pickups = [{ id: 0, owner: null, kind: 'consumable', item, at: { x: 1, y: 0, z: 2 }, taken: false }];
+      return resync({ ...state, delver: { ...state.delver!, pickups }, duel: { ...state.duel, delver: { ...state.duel.delver!, pickups } } }, ai);
+    };
+    for (const item of [{ name: 'Health Potion', grade: 1, hp: 62 }, { name: 'Health Potion', grade: 3 }, { name: 'Throwing Spear', grade: 2, ammo: 1 }]) expect(parseNetMessage(lying(item))).toEqual(lying(item));
+    for (const hp of [0, -1, 1.5, '9', 1e9]) expect(parseNetMessage(lying({ name: 'Health Potion', grade: 1, hp })), String(hp)).toBeNull();
+    for (const ammo of [0, -1, 1.5, '1', 1e9]) expect(parseNetMessage(lying({ name: 'Throwing Spear', grade: 2, ammo })), String(ammo)).toBeNull();
+  });
+
   it('refuses a Delver state with a Run, a Hall, a Duel that does not mirror the Run, or a malformed progress', () => {
     const { state, ai } = delverResync(10);
     const run = state.delver!;
-    const pickup = { id: 0, owner: 0, kind: 'relic', item: { name: 'Whetstone', rarity: 'Common' }, at: { x: 1, y: 0, z: 2 }, taken: false };
+    const pickup = { id: 0, owner: 0, kind: 'relic', item: { name: 'Whetstone', grade: 1 }, at: { x: 1, y: 0, z: 2 }, taken: false };
     const progress = (patch: object) => ({ ...state, delver: { ...run, ...patch } });
     const duel = (patch: object) => ({ ...state, duel: { ...state.duel, ...patch } });
     const broken: unknown[] = [
@@ -118,6 +138,9 @@ describe('Peer message validation: a Delver Run', () => {
       { ...state, arena: floorArenaName(runSeed(RUN) + 1, 1) },
       duel({ arena: floorArenaName(runSeed(RUN), 2) }),
       // The progress itself.
+      // Its Doors: none, half a Tick, or not the Duel's.
+      ...[[], [0], [{ ticks: 0.5, way: 1 }], [{ ticks: 5, way: 0 }], [{ ticks: 5 }], [{ ticks: 5, way: 1, party: false }], [{ ticks: 0, way: 1, party: true }]].map((doors) => ({ ...progress({ doors }), duel: { ...state.duel, delver: { ...state.duel.delver, doors } } })),
+      progress({ doors: DOORS }),
       progress({ floor: 0 }),
       progress({ floor: run.floors + 1 }),
       progress({ floors: 0 }),
@@ -143,8 +166,7 @@ describe('Peer message validation: a Delver Run', () => {
       progress({ pickups: [{ ...pickup, owner: 3 }] }),
       progress({ pickups: [{ ...pickup, kind: 'gold' }] }),
       progress({ pickups: [{ ...pickup, item: 'Whetstone' }] }),
-      progress({ pickups: [{ ...pickup, item: { name: 'Whetstone', rarity: 'Mythic' } }] }),
-      progress({ pickups: [{ ...pickup, kind: 'consumable', item: { name: 'Health Potion', rarity: 'Rare' } }] }),
+      progress({ pickups: [{ ...pickup, item: { name: 'Whetstone', grade: 4 } }] }),
       progress({ pickups: Array.from({ length: 300 }, (_, id) => ({ ...pickup, id })) }),
       progress({ startTick: 'then' }),
       progress({ startTick: -1 }),
@@ -178,8 +200,8 @@ describe('Peer message validation: a Delver Run', () => {
     expect(run.wiped).toEqual([]);
     const at = { x: 1, y: 0, z: 2 };
     const pickups = [
-      { id: 0, owner: 0, kind: 'relic', item: { name: 'Whetstone', rarity: 'Common' }, at, taken: false },
-      { id: 1, owner: 1, kind: 'relic', item: { name: 'Whetstone', rarity: 'Common' }, at, taken: true },
+      { id: 0, owner: 0, kind: 'relic', item: { name: 'Whetstone', grade: 1 }, at, taken: false },
+      { id: 1, owner: 1, kind: 'relic', item: { name: 'Whetstone', grade: 1 }, at, taken: true },
     ];
     const lay = (wiped: unknown, mirror: unknown = pickups, own: unknown = pickups): MatchState =>
       ({ ...state, delver: { ...run, wiped, pickups: own }, duel: { ...state.duel, delver: { ...state.duel.delver!, pickups: mirror } } }) as unknown as MatchState;
@@ -218,14 +240,31 @@ describe('Peer message validation: a Delver Run', () => {
       const pickups = [weapon(item)];
       return { ...state, delver: { ...run, pickups }, duel: { ...state.duel, delver: { ...state.duel.delver!, pickups } } } as unknown as MatchState;
     };
-    const whetstone = { name: 'Whetstone', rarity: 'Rare' };
-    for (const good of [lay({ name: 'Halberd', rarity: 'Common', enchants: [whetstone] }), lay({ name: 'Halberd', rarity: 'Legendary', enchants: [whetstone, whetstone, whetstone] })]) {
+    const whetstone = { name: 'Whetstone', grade: 2 };
+    for (const good of [lay({ name: 'Halberd', grade: 1, enchants: [whetstone] }), lay({ name: 'Halberd', grade: 3, enchants: [whetstone, whetstone, whetstone] }), lay({ name: 'Halberd', grade: 7, enchants: Array.from({ length: 7 }, () => ({ name: 'Whetstone', grade: 50 })) })]) {
       const message = resync(good, ai);
       expect(parseNetMessage(message)).toEqual(message);
     }
-    for (const enchants of [[], [whetstone, whetstone], 'Whetstone', [{ name: 'Whetstone', rarity: 'Mythic' }], [{ ...whetstone, enchants: [whetstone] }]]) {
-      expect(parseNetMessage(resync(lay({ name: 'Halberd', rarity: 'Common', enchants }), ai)), JSON.stringify(enchants)).toBeNull();
+    for (const enchants of [[], [whetstone, whetstone], 'Whetstone', [{ name: 'Whetstone', grade: 1000 }], [{ ...whetstone, enchants: [whetstone] }]]) {
+      expect(parseNetMessage(resync(lay({ name: 'Halberd', grade: 1, enchants }), ai)), JSON.stringify(enchants)).toBeNull();
     }
+  });
+
+  it('carries a socket raise\'s and a two-Weapon overflow\'s events, and the Relics overflowed to the floor as shared pickups (docs/plans/item-grades.md, Stage 3)', () => {
+    const { state, ai } = delverResync(10);
+    const run = state.delver!;
+    const at = { x: 1, y: 0, z: 2 };
+    const whetstone = { name: 'Whetstone', grade: 2 };
+    const events = [
+      { type: 'ItemCombined', fighter: 0, item: { name: 'Halberd', grade: 2, enchants: [whetstone] }, result: { name: 'Halberd', grade: 2, enchants: [{ name: 'Whetstone', grade: 3 }] }, enchant: whetstone, socket: 0, at },
+      { type: 'ItemCombined', fighter: 0, item: { name: 'Halberd', grade: 2, enchants: [whetstone] }, result: null, enchant: whetstone, socket: 0, at },
+      { type: 'ItemCombined', fighter: 0, item: { name: 'Halberd', grade: 3 }, result: { name: 'Halberd', grade: 4 }, bagged: [whetstone], dropped: [whetstone], at },
+      { type: 'ItemDropped', fighter: 0, kind: 'relic', item: whetstone, at },
+    ];
+    const pickups = [{ id: 0, owner: null, by: 0, kind: 'relic', item: whetstone, at, taken: false }];
+    const lay = { ...state, delver: { ...run, pickups }, duel: { ...state.duel, events, delver: { ...state.duel.delver!, pickups } } } as unknown as MatchState;
+    const message = resync(lay, ai);
+    expect(parseNetMessage(message)).toEqual(message);
   });
 
   it("carries a Delver Run's Reveal and beaten count, and refuses malformed ones", () => {
@@ -280,7 +319,7 @@ describe('Peer message validation: a Delver Run', () => {
 
   it('carries the Keys (docs/plans/keys.md): a Key pickup, an AI ally\'s key bag and the unlock, and refuses a malformed one', () => {
     const { state, ai } = delverResync(10);
-    const key = (name: string, rarity = 'Common') => ({ id: state.delver!.pickups.length, owner: null, kind: 'key', item: { name, rarity }, at: { x: 1, y: 0, z: 1 }, taken: false });
+    const key = (name: string, grade = 1) => ({ id: state.delver!.pickups.length, owner: null, kind: 'key', item: { name, grade }, at: { x: 1, y: 0, z: 1 }, taken: false });
     const withRun = (patch: object, mirror: object = patch, fighter: object = {}) =>
       ({
         ...state,
@@ -288,17 +327,17 @@ describe('Peer message validation: a Delver Run', () => {
         duel: { ...state.duel, delver: { ...state.duel.delver!, ...mirror }, fighters: state.duel.fighters.map((f, i) => (i === 2 ? { ...f, ...fighter } : f)) },
       }) as MatchState;
     const lying = [...state.delver!.pickups, key('Exit Key')];
-    for (const ok of [withRun({ pickups: lying }), withRun({ unlocked: true }), withRun({}, {}, { keyBag: [{ name: 'Exit Key', rarity: 'Common' }] })]) {
+    for (const ok of [withRun({ pickups: lying }), withRun({ unlocked: true }), withRun({}, {}, { keyBag: [{ name: 'Exit Key', grade: 1 }] })]) {
       const message = resync(ok, ai);
       expect(parseNetMessage(message)).toEqual(message);
     }
     for (const [name, bad] of [
-      ['a Rare Key', withRun({ pickups: [...state.delver!.pickups, key('Exit Key', 'Rare')] })],
+      ['a Rare Key', withRun({ pickups: [...state.delver!.pickups, key('Exit Key', 2)] })],
       ['a Key of no name', withRun({ pickups: [...state.delver!.pickups, key('Gate Key')] })],
       ['an unlock of false', withRun({ unlocked: false })],
       ['an unlock the mirror lacks', withRun({ unlocked: true }, {})],
       ['an empty key bag', withRun({}, {}, { keyBag: [] })],
-      ['a Relic in a key bag', withRun({}, {}, { keyBag: [{ name: 'Whetstone', rarity: 'Common' }] })],
+      ['a Relic in a key bag', withRun({}, {}, { keyBag: [{ name: 'Whetstone', grade: 1 }] })],
     ] as const) {
       expect(parseNetMessage(resync(bad, ai)), name).toBeNull();
     }
@@ -454,7 +493,7 @@ describe('a Floor Crowd\'s Troops and ranks', () => {
   });
 
   describe("a Delver Run's traitors (Stage 8a)", () => {
-    const short: TuningData = { ...loadTuningData(), delver: { ...loadTuningData().delver, traitor: { minDistance: 20, respawnSeconds: 0.5, respawnStep: 0.5, respawnMax: 1, lockSeconds: 0.5 } } };
+    const short: TuningData = { ...loadTuningData(), delver: { ...loadTuningData().delver, traitor: { minDistance: 20, respawnSeconds: 0.5, respawnStep: 0.5, respawnMax: 1, lockSeconds: 0.5, startRage: [45] } } };
     const traitorLineup: Lineup = [
       { team: 0, pilot: { kind: 'Player', player: 0 } },
       { team: 0, pilot: { kind: 'Player', player: 1 } },

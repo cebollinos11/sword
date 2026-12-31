@@ -24,6 +24,14 @@ describe('a refused message says which field was wrong', () => {
     expect(whyInvalid(() => readNetMessage({ type: 'refuse', reason: 'Tired', tuningHash: 'ab' }))).toBe('refuse.reason must be one of "TuningDataMismatch", "ProtocolMismatch", got "Tired"');
   });
 
+  it('checks what each Player does on its inventory screen', () => {
+    const doing = (activities: unknown) => ({ ...intents([IDLE_INTENT]), activities });
+    expect(parseNetMessage(doing([{ player: 1, activity: 'Moving' }, { player: 2, activity: 'Items' }]))).not.toBeNull();
+    expect(whyInvalid(() => readNetMessage(doing([{ player: 1, activity: 'Dancing' }])))).toMatch(/^intents\.activities\[0\]\.activity must be one of/);
+    expect(parseNetMessage(doing([{ player: 9, activity: 'Items' }]))).toBeNull();
+    expect(parseNetMessage(doing([{ player: 1, activity: 'Items' }, { player: 1, activity: 'Moving' }]))).toBeNull();
+  });
+
   it('deep in a resync', () => {
     const state = matchState();
     (state.duel.fighters[1]!.gait.left as { y: unknown }).y = null;

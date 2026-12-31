@@ -8,14 +8,14 @@
  */
 import { sizedTuning, type HitZone, type TuningData } from '../tuning';
 import { soldierHeight, type Battlefield } from './battlefield';
-import { rewardKill } from './combat';
+import { flightDamage, rewardKill } from './combat';
 import { soldierSize, troopOf, type CrowdState } from './crowd';
-import { kindOf, type DaggerSweep } from './dagger';
+import { kindOf, sweptLines, type DaggerSweep } from './dagger';
 import { troopMods } from './delver/troops';
 import type { Emit } from './events';
 import { modsOf } from './mods';
 import type { FighterState } from './state';
-import { alertWarband, warbandUnaware } from './warband';
+import { alertWarband, warbandStands, warbandUnaware } from './warband';
 import type { Vec3 } from './vec';
 
 /** Above this share of a Soldier's height the path meets its head; below `LEGS_SHARE`, its legs; between, its torso. */
@@ -98,6 +98,8 @@ export interface SoldierContact {
   readonly point: Vec3;
   /** The height of the ground the Soldier stands on. */
   readonly ground: number;
+  /** Present for one caught in an explosion (`src/sim/blast.ts`), not struck: the way it is blown. */
+  readonly blown?: Vec3;
 }
 
 /**
@@ -114,12 +116,12 @@ export function findSoldierContacts(sweeps: readonly DaggerSweep[], crowd: Crowd
     const d = sweep.dagger;
     const kind = kindOf(d, tuning);
     const pad = kind.radius;
-    const reach = widest + pad;
-    const { from: a, to: b } = sweep;
-    const x0 = Math.min(a.x, b.x) - reach;
-    const x1 = Math.max(a.x, b.x) + reach;
-    const z0 = Math.min(a.z, b.z) - reach;
-    const z1 = Math.max(a.z, b.z) + reach;
+    const reach = widest + pad + (kind.arc ? Math.hypot(kind.arc.width / 2, kind.arc.bow) : 0);
+    const lines = sweptLines(sweep);
+    const x0 = Math.min(sweep.from.x, sweep.to.x) - reach;
+    const x1 = Math.max(sweep.from.x, sweep.to.x) + reach;
+    const z0 = Math.min(sweep.from.z, sweep.to.z) - reach;
+    const z1 = Math.max(sweep.from.z, sweep.to.z) + reach;
     const found: SoldierContact[] = [];
     for (let i = 0; i < crowd.x.length; i++) {
       const x = crowd.x[i]!;
@@ -127,8 +129,17 @@ export function findSoldierContacts(sweeps: readonly DaggerSweep[], crowd: Crowd
       if (x < x0 || x > x1 || z < z0 || z > z1 || !strikable(crowd, i)) continue;
       if ((crowd.team[i] === d.team && !kind.friendlyFire) || d.cut?.includes(i)) continue;
       const c = soldierCylinder(crowd, i, field, tuning);
-      const s = enterCylinder(a, b, c, pad);
+      // The first of a wave's lines to reach it (of several at once, the one nearest its thrower's left).
+      let s = -1;
+      let line = lines[0]!;
+      for (const l of lines) {
+        const enters = enterCylinder(l.from, l.to, c, pad);
+        if (enters < 0 || (s >= 0 && enters >= s)) continue;
+        s = enters;
+        line = l;
+      }
       if (s < 0) continue;
+      const { from: a, to: b } = line;
       const point = { x: a.x + (b.x - a.x) * s, y: a.y + (b.y - a.y) * s, z: a.z + (b.z - a.z) * s };
       found.push({ sweep: k, soldier: i, s, zone: cylinderZone(c, point.y), point, ground: c.y });
     }
@@ -181,10 +192,12 @@ export function resolveSoldierHits(
     const kind = kindOf(d, tuning);
     const thrower = fighters[d.owner]!;
     const i = c.soldier;
-    if (kind.pierces) cut.set(c.sweep, [...(cut.get(c.sweep) ?? []), i]);
+    if (c.blown) {
+      // (Its rocket is spent already.)
+    } else if (kind.pierces) cut.set(c.sweep, [...(cut.get(c.sweep) ?? []), i]);
     else spent.add(c.sweep);
     const taken = troopMods(tuning, troopOf(tuning.battle, crowd, i)).damageTaken;
-    const damage = kind.damage * tuning.hitZones[c.zone].multiplier * modsOf(thrower).daggerDamage * taken;
+    const damage = (c.blown ? (kind.blast?.damage ?? 0) * modsOf(thrower).daggerDamage : flightDamage(d.kind, c.zone, thrower, tuning)) * taken;
     const before = hp[i]!;
     hp[i] = Math.max(0, before - damage);
     const killed = before > 0 && hp[i] === 0;
@@ -196,13 +209,14 @@ export function resolveSoldierHits(
       zone: c.zone,
       point: c.point,
       damage,
-      travel: d.velocity,
+      travel: c.blown ?? d.velocity,
       ground: c.ground,
       ...(killed ? { killed: true as const } : {}),
+      ...(c.blown && { splash: true as const }),
     });
     // A Floor's unaware Warband hears it: it chases the thrower (as when one of its promoted Soldiers is hurt).
     const q = crowd.squad[i] ?? -1;
-    if (warbands && warbandUnaware({ ...crowd, warbands }, tuning.battle, q)) warbands = alertWarband(warbands, q, d.owner, tick);
+    if (warbands && (warbandUnaware({ ...crowd, warbands }, tuning.battle, q) || warbandStands({ warbands }, q, tick))) warbands = alertWarband(warbands, q, d.owner, tick);
     if (!killed) continue;
     alive[i] = 0;
     target[i] = -1;

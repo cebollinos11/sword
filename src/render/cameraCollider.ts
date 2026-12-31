@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import type { ArenaGeometry } from '../tuning';
+import type { ArenaGeometry, WallSegment } from '../tuning';
+import { wallCrossing } from '../sim';
 import { DECK_SLAB, MIN_WALL_HEIGHT } from './mapModel';
 /**
  * How far off what it hit the camera stops (m), measured square to the face it hit, against an Arena's geometry: clear of a Wall drawn 0.6 m
@@ -48,6 +49,8 @@ export class CameraCollider {
   private readonly margin: number;
   /** Whether the eye lets out eased (off: it goes straight to where it may, as the camera check wants). */
   easing = true;
+  /** The Doors standing shut now (docs/plans/doors.md): they stop the camera too. */
+  doors: readonly WallSegment[] = [];
   /** The share of the way out the eye stood last frame, and when (s); null: none yet. */
   private last: { share: number; at: number } | null = null;
   /** The clock (s) the easing reads. */
@@ -178,9 +181,20 @@ export class CameraCollider {
     return this.tris.subarray(tri * 12, tri * 12 + 9);
   }
 
+  /** `hit`, or where a → b first crosses a shut Door before it. */
+  private doorHit(a: THREE.Vector3Like, b: THREE.Vector3Like, hit: Hit | null): Hit | null {
+    for (const w of this.doors) {
+      const cross = wallCrossing(a, b, { walls: [w] });
+      if (!cross || cross.t <= NEAR_START || (hit && hit.t <= cross.t)) continue;
+      const [ex, ez] = [w.b.x - w.a.x, w.b.z - w.a.z];
+      hit = { t: cross.t, cos: Math.abs((b.x - a.x) * -ez + (b.z - a.z) * ex) / ((Math.hypot(ex, ez) * Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z)) || 1) };
+    }
+    return hit;
+  }
+
   /** How far along a → b (a share, 0 to 1) the camera may stand: short of the first solid by the margin, or 1. */
   private share(a: THREE.Vector3Like, b: THREE.Vector3Like): number {
-    const h = this.hit(a, b, scratchHit);
+    const h = this.doorHit(a, b, this.hit(a, b, scratchHit));
     if (!h) return 1;
     const len = Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z);
     // Back off along the ray far enough to stand the margin off the face it hit (further at a glancing angle, within reason).

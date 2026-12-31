@@ -1,18 +1,19 @@
 /**
- * How the Throwing Spear and the Fuma Shuriken look (docs/plans/throwables.md, Stage 2), beside the dagger's (daggerView.ts): their
- * meshes, built from primitives, and where each sits in the off (left) hand through a Throw's Wind-up, in flight, stuck in a Wall or the
+ * How the Throwables look (docs/plans/throwables.md, Stage 2): their low-poly models, and where the Throwing Spear and the Fuma Shuriken
+ * (the dagger's places are in daggerView.ts) each sit in the off (left) hand through a Throw's Wind-up, in flight, stuck in a Wall or the
  * floor and embedded in a body. Pure functions of the Simulation's state and the drawn poses; render-only (ADR 0001).
  */
 import * as THREE from 'three';
 import { TICK_SECONDS, type SkeletonPose, type Vec3 } from '../sim';
 import type { ThrowableLook } from '../tuning';
+import { blade, merged, plain, pointingForward, turned } from './lowPoly';
+import { IRON, LEATHER, WOOD } from './weaponModels';
 
 /** Spear dimensions (m) along its length, from its centre of mass (where the Simulation's point is and the hand grips it): its tip ahead, its butt behind. */
 export const SPEAR_TIP = 0.72;
 export const SPEAR_BUTT = 0.88;
-/** The iron head's length, back from the tip, and its socket's. */
+/** The steel head's length, back from the tip. */
 const SPEAR_HEAD = 0.2;
-const SPEAR_SOCKET = 0.06;
 
 /** The Fuma's reach (m): its blade tips from the centre of its ring (the Simulation's `radius`, the star's reach). */
 export const FUMA_REACH = 0.7;
@@ -38,72 +39,209 @@ export function fumaWindUpSpin(ticks: number, alpha = 0): number {
   return t < FUMA_SPIN_UP_SECONDS ? (w * t * t) / (2 * FUMA_SPIN_UP_SECONDS) : w * (t - FUMA_SPIN_UP_SECONDS / 2);
 }
 
-/** The materials and geometry every Throwable mesh shares. */
-export interface ThrowableParts {
-  readonly steel: THREE.Material;
-  readonly iron: THREE.Material;
-  readonly wood: THREE.Material;
-  readonly shaft: THREE.BufferGeometry;
-  readonly head: THREE.BufferGeometry;
-  readonly socket: THREE.BufferGeometry;
-  readonly ring: THREE.BufferGeometry;
-  readonly blade: THREE.BufferGeometry;
+/** A dagger's dimensions (m): its blade from the origin to its tip, its handle behind. */
+export const DAGGER_BLADE = 0.22;
+export const DAGGER_HANDLE = 0.1;
+
+/** A Throwable's model, pointing along +z: its steel, and everything else on it, each face with its own colour. */
+interface ThrowableModel {
+  readonly steel: THREE.BufferGeometry;
+  readonly fittings: THREE.BufferGeometry;
 }
 
-export function throwableParts(steel: THREE.Material, wood: THREE.Material): ThrowableParts {
+/** The Throwing Knife: a flat leaf of a blade, broadest near its shoulders, on a bound handle with an iron end; its tip at z = DAGGER_BLADE, the origin where they meet. */
+function daggerModel(): ThrowableModel {
   return {
-    steel,
-    wood,
-    iron: new THREE.MeshLambertMaterial({ color: 0x55575c, flatShading: true }),
-    // Cylinders and cones stand along +y; the meshes are turned onto +z.
-    shaft: new THREE.CylinderGeometry(0.014, 0.017, SPEAR_TIP - SPEAR_HEAD + SPEAR_BUTT, 6),
-    head: new THREE.ConeGeometry(0.03, SPEAR_HEAD, 4),
-    socket: new THREE.CylinderGeometry(0.02, 0.018, SPEAR_SOCKET, 6),
-    ring: new THREE.TorusGeometry(FUMA_RING, 0.032, 5, 14),
-    // A blade: a four-sided cone, flattened into a leaf, from the ring out to the tip.
-    blade: new THREE.ConeGeometry(0.15, FUMA_REACH - FUMA_RING + 0.04, 4),
+    steel: pointingForward(blade([[-0.005, -0.016, 0.016, 0.022], [0.045, -0.034, 0.034, 0.022], [0.12, -0.028, 0.028, 0.021], [DAGGER_BLADE, 0, 0, 0]], 'double')),
+    fittings: pointingForward(merged(turned([[-DAGGER_HANDLE + 0.02, 0.016], [0.002, 0.019]], 5, LEATHER), turned([[-DAGGER_HANDLE, 0.016], [-DAGGER_HANDLE + 0.016, 0.028], [-DAGGER_HANDLE + 0.034, 0.016]], 5, IRON))),
   };
 }
 
-/** A Spear mesh pointing along +z: its tip at z = SPEAR_TIP, its butt at z = -SPEAR_BUTT, its centre of mass at the origin. */
-export function spearMesh(p: ThrowableParts): THREE.Group {
-  const g = new THREE.Group();
-  const along = (mesh: THREE.Mesh, from: number, to: number): THREE.Mesh => {
-    mesh.rotation.x = Math.PI / 2;
-    mesh.position.z = (from + to) / 2;
-    g.add(mesh);
-    return mesh;
+/** The Throwing Spear: a long leaf head on an iron socket; its tip at z = SPEAR_TIP, its butt at z = -SPEAR_BUTT, its centre of mass at the origin. */
+function spearModel(): ThrowableModel {
+  const neck = SPEAR_TIP - SPEAR_HEAD;
+  return {
+    steel: pointingForward(blade([[neck, -0.018, 0.018, 0.03], [neck + 0.05, -0.052, 0.052, 0.034], [neck + 0.11, -0.042, 0.042, 0.03], [SPEAR_TIP, 0, 0, 0]], 'double')),
+    fittings: pointingForward(
+      merged(
+        turned([[-SPEAR_BUTT + 0.085, 0.0205], [0, 0.0235], [neck - 0.05, 0.0205]], 6, WOOD),
+        turned([[neck - 0.1, 0.025], [neck - 0.075, 0.034], [neck + 0.015, 0.02]], 6, IRON),
+        turned([[-0.09, 0.0265], [0.09, 0.0265]], 6, LEATHER),
+        turned([[-SPEAR_BUTT, 0.006], [-SPEAR_BUTT + 0.09, 0.029]], 6, IRON),
+      ),
+    ),
   };
-  along(new THREE.Mesh(p.shaft, p.wood), -SPEAR_BUTT, SPEAR_TIP - SPEAR_HEAD);
-  along(new THREE.Mesh(p.head, p.steel), SPEAR_TIP - SPEAR_HEAD, SPEAR_TIP).scale.set(1, 1, 0.45);
-  along(new THREE.Mesh(p.socket, p.iron), SPEAR_TIP - SPEAR_HEAD - SPEAR_SOCKET, SPEAR_TIP - SPEAR_HEAD + 0.01);
-  return g;
 }
+
+/** The Fuma: four broad hooked blades round an iron ring at the origin, one pointing along +z, lying flat in the x-z plane, each swept back from the spin. */
+function fumaModel(): ThrowableModel {
+  // Its point `FUMA_REACH` from the middle, back from the spin.
+  const back = -0.13;
+  const tip = Math.sqrt(FUMA_REACH ** 2 - back ** 2);
+  const blades = [0, 1, 2, 3].map((k) =>
+    pointingForward(blade([[FUMA_RING, -0.1, 0.1, 0.046], [0.25, -0.135, 0.12, 0.046], [0.48, -0.17, 0.045, 0.038], [tip, back, back, 0]], 'double')).rotateY((k * Math.PI) / 2),
+  );
+  return { steel: merged(...blades), fittings: plain(new THREE.TorusGeometry(FUMA_RING, 0.045, 4, 8).rotateX(Math.PI / 2), IRON) };
+}
+
+/** The Grappling Hook (m): the crown of its three claws ahead of its middle, the ring the rope is tied to behind. */
+const HOOK_TIP = 0.24;
+export const HOOK_RING = 0.17;
+
+/** The Grappling Hook: three claws curling back from the end of an iron shank, a ring and a whipping of rope behind. */
+function hookModel(): ThrowableModel {
+  const r = 0.085;
+  const z = HOOK_TIP - r - 0.016;
+  const claws = [0, 1, 2].flatMap((k) => {
+    const turn = (g: THREE.BufferGeometry) => g.rotateZ((k * 2 * Math.PI) / 3);
+    return [
+      turn(plain(new THREE.TorusGeometry(r, 0.016, 4, 6, Math.PI).rotateX(Math.PI / 2).translate(r, 0, z), 0xffffff)),
+      turn(plain(new THREE.ConeGeometry(0.026, 0.08, 4).rotateX(-Math.PI / 2).translate(2 * r, 0, z - 0.035), 0xffffff)),
+    ];
+  });
+  return {
+    steel: merged(...claws),
+    fittings: merged(
+      pointingForward(merged(turned([[-HOOK_RING + 0.05, 0.02], [z, 0.022], [z + 0.03, 0.03]], 6, IRON), turned([[-HOOK_RING + 0.05, 0.03], [-HOOK_RING + 0.1, 0.03]], 6, LEATHER))),
+      plain(new THREE.TorusGeometry(0.035, 0.011, 4, 8).translate(0, 0, -HOOK_RING + 0.02), IRON),
+    ),
+  };
+}
+
+/** How fast (turns per second) a hook is whirled at its thrower's side, on how much rope (m). Render-only. */
+const HOOK_WHIRL_TURNS = 2.2;
+const HOOK_WHIRL_ROPE = 0.42;
 
 /**
- * A Fuma mesh lying flat in its x-z plane around its ring at the origin, one blade pointing along +z: four leaf blades swept a little
- * back from the spin (a pinwheel's), each flattened, so it reads as a star seen from above and as a thin blade edge on.
+ * A hook whirled on a short rope from the left hand of `pose`, `ticks` (and `alpha` of one more) into the Wind-up, in the upright plane its thrower faces along (`facing`):
+ * where it is, and which way it points (out along the rope). It gathers way as a Fuma does.
  */
-export function fumaMesh(p: ThrowableParts): THREE.Group {
+export function whirledHook(pose: SkeletonPose, facing: number, ticks: number, alpha = 0): { centre: Vec3; way: Vec3 } {
+  const { leftHand: h } = pose.joints;
+  const a = -Math.PI / 2 - (fumaWindUpSpin(ticks, alpha) * HOOK_WHIRL_TURNS) / FUMA_TURNS_PER_SECOND;
+  // From hanging straight down, back, up and over.
+  const [along, up] = [Math.cos(a), Math.sin(a)];
+  const way = { x: Math.sin(facing) * along, y: up, z: Math.cos(facing) * along };
+  const reach = HOOK_WHIRL_ROPE;
+  return { centre: { x: h.x + way.x * reach, y: h.y + way.y * reach, z: h.z + way.z * reach }, way };
+}
+
+/** What a rocket and its cannon are painted: red lacquer, gold, and the black of a bore. */
+const LACQUER = 0xc4161c;
+const DARK_LACQUER = 0x8a0e14;
+const GILT = 0xf0b030;
+const BORE = 0x18100c;
+
+/** The Fireworks Cannon's rocket: a fat paper tube banded red and gold, with a gold nose and a long bamboo stick behind; its middle at the origin. */
+function rocketModel(): ThrowableModel {
+  return {
+    steel: pointingForward(turned([[-0.2, 0.045], [-0.165, 0.045]], 8, 0xffffff)),
+    fittings: pointingForward(
+      merged(
+        turned([[-0.17, 0.066], [-0.08, 0.066], [-0.04, 0.066], [0.06, 0.066], [0.1, 0.066], [0.15, 0.066]], 8, (_, y) => ((y > -0.08 && y < -0.04) || (y > 0.06 && y < 0.1) ? GILT : LACQUER)),
+        turned([[0.15, 0.084], [0.3, 0.006]], 8, GILT),
+        turned([[-0.62, 0.01], [0.05, 0.012, 0.072]], 5, WOOD),
+      ),
+    ),
+  };
+}
+
+/** The Fireworks Cannon (m): its muzzle ahead of the hand on its grip and its breech behind, its bore this high over the hand. */
+export const CANNON_MUZZLE = 0.46;
+const CANNON_BREECH = 0.66;
+export const CANNON_LIFT = 0.1;
+const CANNON_RADIUS = 0.1;
+/** Where its fuse burns, in the mesh's own frame. */
+export const CANNON_FUSE: Vec3 = { x: 0, y: CANNON_LIFT + CANNON_RADIUS + 0.09, z: -0.4 };
+
+/** The cannon: a red lacquered tube with gold bands, a flared gold muzzle and breech, a grip under it, and a fuse standing out of its top. */
+function cannonModel(): ThrowableModel {
+  const r = CANNON_RADIUS;
+  const band = (y: number, w: number) => turned([[y - w, r + 0.004], [y - w * 0.6, r + 0.018], [y + w * 0.6, r + 0.018], [y + w, r + 0.004]], 10, GILT);
+  const tube = pointingForward(
+    merged(
+      turned([[-CANNON_BREECH + 0.08, r], [-0.3, r], [-0.05, r], [CANNON_MUZZLE - 0.1, r]], 10, (_, y) => (y > -0.3 && y < -0.05 ? DARK_LACQUER : LACQUER)),
+      turned([[CANNON_MUZZLE - 0.12, r + 0.006], [CANNON_MUZZLE - 0.05, r + 0.02], [CANNON_MUZZLE, r + 0.045]], 10, GILT),
+      turned([[CANNON_MUZZLE, r + 0.012], [CANNON_MUZZLE + 0.003, r + 0.012]], 10, BORE),
+      turned([[-CANNON_BREECH, 0.05], [-CANNON_BREECH + 0.03, r + 0.02], [-CANNON_BREECH + 0.1, r + 0.02], [-CANNON_BREECH + 0.12, r]], 10, GILT),
+      band(-0.3, 0.03),
+      band(-0.05, 0.03),
+      band(0.2, 0.02),
+    ),
+  ).translate(0, CANNON_LIFT, 0);
+  return {
+    steel: turned([[-0.05, 0.02], [CANNON_LIFT - r + 0.01, 0.024]], 6, 0xffffff),
+    fittings: merged(
+      tube,
+      turned([[-0.07, 0.03], [0.02, 0.03]], 6, LEATHER),
+      turned([[CANNON_LIFT + r - 0.01, 0.026], [CANNON_LIFT + r + 0.025, 0.018]], 6, GILT).translate(0, 0, CANNON_FUSE.z),
+      turned([[CANNON_LIFT + r + 0.02, 0.008], [CANNON_FUSE.y, 0.006]], 4, 0xd8c8a0).translate(0, 0, CANNON_FUSE.z),
+    ),
+  };
+}
+
+let cannon: ThrowableModel | null = null;
+
+/** A Fireworks Cannon's mesh, its muzzle toward +z and its grip at the origin, and the rocket showing in its muzzle. */
+export function cannonMesh(materials: ThrowableMaterials): { mesh: THREE.Group; loaded: THREE.Group } {
+  cannon ??= cannonModel();
+  const mesh = new THREE.Group();
+  const loaded = throwableMesh('rocket', materials);
+  loaded.position.set(0, CANNON_LIFT, CANNON_MUZZLE - 0.18);
+  mesh.add(new THREE.Mesh(cannon.steel, materials.steel), new THREE.Mesh(cannon.fittings, materials.fittings), loaded);
+  return { mesh, loaded };
+}
+
+/** How long (s) after a Throw begins the cannon has grown into the hand, and between when and when it swings down from upright onto the shoulder. */
+const CANNON_DRAWN = 0.18;
+const CANNON_SHOULDER = [0.15, 0.6] as const;
+/** From when (s) its fuse burns. */
+export const CANNON_LIT = 0.5;
+/** Its recoil: how far (radians) its muzzle is thrown up, and how fast (a second) it settles. Over the last this much (s) of the Throw it is put away. */
+const CANNON_KICK = 0.75;
+const CANNON_SETTLE = 5;
+const CANNON_AWAY = 0.3;
+
+/**
+ * How a cannon is held `seconds` into its Throw, `fired` seconds after it went off (negative before) and `left` before the Throw ends, aimed up by `pitch`: how far up
+ * (radians) its muzzle points, and at what size it is drawn (it grows into the hand as it is swung up, and is gone by the end).
+ */
+export function cannonHold(seconds: number, fired: number, left: number, pitch: number): { pitch: number; scale: number } {
+  const ease = (u: number): number => ((c) => c * c * (3 - 2 * c))(Math.max(0, Math.min(1, u)));
+  const [from, to] = CANNON_SHOULDER;
+  const down = ease((seconds - from) / (to - from));
+  // Thrown up at once, then sinking back.
+  const kick = fired > 0 ? CANNON_KICK * Math.min(1, fired / 0.05) * Math.exp(-CANNON_SETTLE * fired) : 0;
+  return { pitch: 1.3 + (pitch - 1.3) * down + kick, scale: Math.max(0.01, ease(seconds / CANNON_DRAWN) * ease(left / CANNON_AWAY)) };
+}
+
+/** The looks modelled here (a card's: `cards.ts`). */
+export type ModelledLook = Exclude<ThrowableLook, 'card'>;
+
+const BUILD: Readonly<Record<ModelledLook, () => ThrowableModel>> = { dagger: daggerModel, spear: spearModel, fuma: fumaModel, hook: hookModel, rocket: rocketModel };
+
+/** Each Throwable's model, built once and shared by every mesh of it (nobody frees them). */
+const built = new Map<ModelledLook, ThrowableModel>();
+
+/** The model of a Throwable that looks like `look`. */
+export function throwableModel(look: ModelledLook): ThrowableModel {
+  let m = built.get(look);
+  if (!m) built.set(look, (m = BUILD[look]()));
+  return m;
+}
+
+/** What every Throwable's mesh is drawn with. */
+export interface ThrowableMaterials {
+  readonly steel: THREE.Material;
+  /** Reads its geometry's colours. */
+  readonly fittings: THREE.Material;
+}
+
+/** A Throwable's mesh pointing along +z, as its model has it. */
+export function throwableMesh(look: ModelledLook, { steel, fittings }: ThrowableMaterials): THREE.Group {
+  const m = throwableModel(look);
   const g = new THREE.Group();
-  const ring = new THREE.Mesh(p.ring, p.iron);
-  ring.rotation.x = Math.PI / 2;
-  g.add(ring);
-  const length = FUMA_REACH - FUMA_RING + 0.04;
-  for (let k = 0; k < 4; k++) {
-    const arm = new THREE.Group();
-    arm.rotation.y = (k * Math.PI) / 2;
-    const blade = new THREE.Mesh(p.blade, p.steel);
-    // The cone's point along +z, flat in the plane, swept back a little.
-    blade.rotation.set(Math.PI / 2, 0, 0);
-    blade.scale.set(1, 1, 0.16);
-    blade.position.set(-0.036, 0, FUMA_RING - 0.04 + length / 2);
-    const sweep = new THREE.Group();
-    sweep.rotation.y = -0.18;
-    sweep.add(blade);
-    arm.add(sweep);
-    g.add(arm);
-  }
+  g.add(new THREE.Mesh(m.steel, steel), new THREE.Mesh(m.fittings, fittings));
   return g;
 }
 
@@ -234,12 +372,15 @@ export function orientAlong(mesh: THREE.Object3D, direction: Vec3): void {
   mesh.quaternion.setFromUnitVectors(FORWARD, d.normalize());
 }
 
-/** How deep (m) a stuck Throwable is driven into the Wall or floor at its `DaggerStuck` point, along its flight. */
-export const STUCK_DEPTH: Readonly<Record<Exclude<ThrowableLook, 'dagger'>, number>> = { spear: SPEAR_HEAD * 0.8, fuma: (FUMA_REACH - FUMA_RING) * 0.55 };
+/** What sticks where it strikes, but for a dagger (daggerView.ts): a rocket blows up. */
+type StickingLook = Exclude<ModelledLook, 'dagger' | 'rocket'>;
 
-/** Where a stuck Spear's or Fuma's centre sits, its leading point `STUCK_DEPTH` into the surface at `point` along `direction` (unit). */
-export function stuckCentre(look: 'spear' | 'fuma', point: Vec3, direction: Vec3): Vec3 {
-  const back = (look === 'spear' ? SPEAR_TIP : FUMA_REACH) - STUCK_DEPTH[look];
+/** How deep (m) a stuck Throwable is driven into the Wall or floor at its `DaggerStuck` point, along its flight. */
+export const STUCK_DEPTH: Readonly<Record<StickingLook, number>> = { spear: SPEAR_HEAD * 0.8, fuma: (FUMA_REACH - FUMA_RING) * 0.55, hook: 0.08 };
+
+/** Where a stuck Spear's, Fuma's or hook's centre sits, its leading point `STUCK_DEPTH` into the surface at `point` along `direction` (unit). */
+export function stuckCentre(look: StickingLook, point: Vec3, direction: Vec3): Vec3 {
+  const back = (look === 'spear' ? SPEAR_TIP : look === 'hook' ? HOOK_TIP : FUMA_REACH) - STUCK_DEPTH[look];
   return { x: point.x - direction.x * back, y: point.y - direction.y * back, z: point.z - direction.z * back };
 }
 

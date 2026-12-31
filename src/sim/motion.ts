@@ -7,7 +7,7 @@
  * a channel no key sets stays at the rest pose. A channel a key links to the
  * guard ("idle") takes the guard's value there.
  */
-import { guardKey, weaponByName, weaponMotion, type BodyTarget, type Ease, type FootPlant, type HandTarget, type HipTarget, type Motion, type OffHandTarget, type PoseKey, type SkeletonTuning, type TorsoTarget, type TuningData, type WeaponTempo } from '../tuning';
+import { guardKey, weaponByName, weaponMotion, type BodyTarget, type Ease, type FootPlant, type HandTarget, type HipTarget, type KickFootTarget, type Motion, type OffHandTarget, type PoseKey, type SkeletonTuning, type TorsoTarget, type TuningData, type WeaponTempo } from '../tuning';
 import { secondsToTicks, TICK_RATE } from './constants';
 import type { MotionPlayback } from './state';
 import { authoredSeconds, motionTempo, unshiftedTick } from './tempo';
@@ -21,10 +21,12 @@ export interface PoseTargets {
   readonly torso: TorsoTarget;
   /** The pelvis, and its turn where a Motion sets one (see `HipTarget`). */
   readonly hip: HipTarget;
+  /** How far (degrees) the pelvis turns with the shoulders, + toward the right (see `PoseKey.hipTurn`); absent means not at all. */
+  readonly hipTurn?: number;
   readonly leftFoot: FootPlant;
   readonly rightFoot: FootPlant;
   /** The right ankle (Fighter-local, y up) while the Motion owns that foot (a Kick); absent when the Gait has it. */
-  readonly kickFoot?: Vec3;
+  readonly kickFoot?: KickFootTarget;
   /** The whole body tilted back and lowered (lying down); absent means upright. */
   readonly body?: BodyTarget;
 }
@@ -62,6 +64,9 @@ export function ease(kind: Ease, u: number): number {
 
 const num = (a: number, b: number, t: number) => a + (b - a) * t;
 
+/** The flex (degrees, `KickFootTarget.flex`) of a foot standing flat on the floor in the guard. */
+const PLANTED_FLEX = 98;
+
 const LERP: { readonly [C in keyof PoseTargets]-?: (a: Value<C>, b: Value<C>, t: number) => Value<C> } = {
   rightHand: (a: HandTarget, b: HandTarget, t: number): HandTarget => ({
     position: lerp(a.position, b.position, t),
@@ -76,14 +81,20 @@ const LERP: { readonly [C in keyof PoseTargets]-?: (a: Value<C>, b: Value<C>, t:
     const at = lerp(a, b, t);
     return a.twist === undefined && b.twist === undefined ? at : { ...at, twist: num(a.twist ?? 0, b.twist ?? 0, t) };
   },
+  hipTurn: num,
   leftFoot: (a: FootPlant, b: FootPlant, t: number): FootPlant => ({ x: num(a.x, b.x, t), z: num(a.z, b.z, t) }),
   rightFoot: (a: FootPlant, b: FootPlant, t: number): FootPlant => ({ x: num(a.x, b.x, t), z: num(a.z, b.z, t) }),
-  kickFoot: (a: Vec3, b: Vec3, t: number): Vec3 => lerp(a, b, t),
+  kickFoot: (a: KickFootTarget, b: KickFootTarget, t: number): KickFootTarget => {
+    const at = lerp(a, b, t);
+    // Beside a flexed foot, one with no flex of its own is a planted one: flat on the floor.
+    return a.flex === undefined && b.flex === undefined ? at : { ...at, flex: num(a.flex ?? PLANTED_FLEX, b.flex ?? PLANTED_FLEX, t) };
+  },
   body: (a: BodyTarget, b: BodyTarget, t: number): BodyTarget => ({
     tilt: num(a.tilt, b.tilt, t),
     drop: num(a.drop, b.drop, t),
     ...((a.pivot !== undefined || b.pivot !== undefined) && { pivot: num(a.pivot ?? 0, b.pivot ?? 0, t) }),
     ...((a.roll !== undefined || b.roll !== undefined) && { roll: num(a.roll ?? 0, b.roll ?? 0, t) }),
+    ...((a.side !== undefined || b.side !== undefined) && { side: num(a.side ?? 0, b.side ?? 0, t) }),
   }),
 };
 
@@ -129,7 +140,7 @@ function sampleChannel<C extends keyof PoseTargets>(
       const value = lerpFn(prev, v, t);
       if (k.path !== 'arc' || !HANDS.includes(channel)) return value;
       const [a, b] = [prev, v] as unknown as [{ position: Vec3 }, { position: Vec3 }];
-      return { ...value, position: arcLerp(a.position, b.position, chest(skeleton), t) };
+      return { ...(value as object), position: arcLerp(a.position, b.position, chest(skeleton), t) } as PoseTargets[C];
     }
     prev = v;
     prevTime = k.time;
@@ -155,22 +166,27 @@ export function sampleMotion(motion: Motion, time: number, skeleton: SkeletonTun
     hip: sampleChannel(k, 'hip', time, rest.hip, guard, skeleton),
     leftFoot: sampleChannel(k, 'leftFoot', time, rest.leftFoot, guard, skeleton),
     rightFoot: sampleChannel(k, 'rightFoot', time, rest.rightFoot, guard, skeleton),
-    ...optionalChannels(sampleChannel(k, 'kickFoot', time, undefined, guard, skeleton), sampleChannel(k, 'body', time, undefined, guard, skeleton)),
+    ...optionalChannels(
+      sampleChannel(k, 'kickFoot', time, undefined, guard, skeleton),
+      sampleChannel(k, 'body', time, undefined, guard, skeleton),
+      sampleChannel(k, 'hipTurn', time, undefined, guard, skeleton),
+    ),
   };
 }
 
 /** The optional channels as an object holding only those that are set, so a Motion without them yields the same targets as before. */
-function optionalChannels(kickFoot: Vec3 | undefined, body: BodyTarget | undefined): Pick<PoseTargets, 'kickFoot' | 'body'> {
-  return { ...(kickFoot && { kickFoot }), ...(body && { body }) };
+function optionalChannels(kickFoot: KickFootTarget | undefined, body: BodyTarget | undefined, hipTurn: number | undefined): Pick<PoseTargets, 'kickFoot' | 'body' | 'hipTurn'> {
+  return { ...(kickFoot && { kickFoot }), ...(body && { body }), ...(hipTurn !== undefined && { hipTurn }) };
 }
 
 /** The ankle of a planted right foot at `foot`: what `kickFoot` holds when the Motion lets the foot stand. */
 const plantedAnkle = (foot: FootPlant, ankleHeight: number): Vec3 => ({ x: foot.x, y: ankleHeight, z: foot.z });
 
-/** The value of `channel` in `targets`, or what an unset one stands for (the planted right ankle for `kickFoot`, upright for `body`). */
+/** The value of `channel` in `targets`, or what an unset one stands for (the planted right ankle for `kickFoot`, upright for `body`, no turn for `hipTurn`). */
 export function channelValue<C extends keyof PoseTargets>(targets: PoseTargets, channel: C, s: SkeletonTuning): Value<C> {
   const v = targets[channel];
   if (v !== undefined) return v as Value<C>;
+  if (channel === 'hipTurn') return 0 as Value<C>;
   return (channel === 'kickFoot' ? plantedAnkle(targets.rightFoot, s.ankleHeight) : NO_BODY) as Value<C>;
 }
 
@@ -191,7 +207,7 @@ export function motionTargets(tuning: TuningData, weapon: string, name: string, 
 export function scaleTargets(targets: PoseTargets, height: number, thick: number): PoseTargets {
   const at = (v: Vec3): Vec3 => vec3(v.x * thick, v.y * height, v.z * height);
   const foot = (f: FootPlant): FootPlant => ({ x: f.x * thick, z: f.z * height });
-  const { kickFoot, body } = targets;
+  const { kickFoot, body, hipTurn } = targets;
   return {
     rightHand: { ...targets.rightHand, position: at(targets.rightHand.position) },
     leftHand: { ...targets.leftHand, position: at(targets.leftHand.position) },
@@ -199,7 +215,8 @@ export function scaleTargets(targets: PoseTargets, height: number, thick: number
     hip: { ...targets.hip, ...at(targets.hip) },
     leftFoot: foot(targets.leftFoot),
     rightFoot: foot(targets.rightFoot),
-    ...(kickFoot && { kickFoot: at(kickFoot) }),
+    ...(hipTurn !== undefined && { hipTurn }),
+    ...(kickFoot && { kickFoot: { ...kickFoot, ...at(kickFoot) } }),
     ...(body && { body: { ...body, drop: body.drop * height, ...(body.pivot !== undefined && { pivot: body.pivot * height }) } }),
   };
 }
@@ -223,6 +240,7 @@ export function lerpTargets(a: PoseTargets, b: PoseTargets, t: number, ankleHeig
       ? LERP.kickFoot(a.kickFoot ?? plantedAnkle(a.rightFoot, ankleHeight), b.kickFoot ?? plantedAnkle(b.rightFoot, ankleHeight), t)
       : undefined;
   const body = a.body || b.body ? LERP.body(a.body ?? NO_BODY, b.body ?? NO_BODY, t) : undefined;
+  const hipTurn = a.hipTurn === undefined && b.hipTurn === undefined ? undefined : num(a.hipTurn ?? 0, b.hipTurn ?? 0, t);
   return {
     rightHand: LERP.rightHand(a.rightHand, b.rightHand, t),
     leftHand: LERP.leftHand(a.leftHand, b.leftHand, t),
@@ -230,7 +248,7 @@ export function lerpTargets(a: PoseTargets, b: PoseTargets, t: number, ankleHeig
     hip: LERP.hip(a.hip, b.hip, t),
     leftFoot: LERP.leftFoot(a.leftFoot, b.leftFoot, t),
     rightFoot: LERP.rightFoot(a.rightFoot, b.rightFoot, t),
-    ...optionalChannels(kickFoot, body),
+    ...optionalChannels(kickFoot, body, hipTurn),
   };
 }
 
@@ -261,8 +279,24 @@ const sampledPlaybacks = new WeakMap<MotionPlayback, { readonly tuning: TuningDa
 function samplePlayback(tuning: TuningData, weapon: string, playback: MotionPlayback): PoseTargets {
   const targets = holdUpperBody(proppedTargets(tuning, weapon, playback), playback.hold);
   const blend = playback.blend;
-  if (!blend) return targets;
-  return lerpTargets(blend.from, targets, ease('easeInOut', blend.tick / (blend.ticks ?? motionBlendTicks(tuning))), tuning.skeleton.ankleHeight);
+  const blended = blend ? lerpTargets(blend.from, targets, ease('easeInOut', blend.tick / (blend.ticks ?? motionBlendTicks(tuning))), tuning.skeleton.ankleHeight) : targets;
+  return playback.wheel ? wheeled(tuning, weapon, blended, playback.wheel) : blended;
+}
+
+/** How long (Ticks of the Cartwheel Motion) the hips and feet of a Cartwheel take to come in under another Motion, and to go out again. */
+const WHEEL_FADE = 5;
+
+/**
+ * `targets` turned by the Cartwheel `wheel`: its body, hips and feet, under the torso and hands of `targets`. The turn is kept within half
+ * a turn either way, so a blend out of this pose takes the short way round instead of unwinding the Cartwheel. Its hips and feet come in over
+ * the first WHEEL_FADE Ticks of the Cartwheel Motion and go out over its last, so the legs leave a Wind-up's stance, and land in the swing's, smoothly.
+ */
+function wheeled(tuning: TuningData, weapon: string, targets: PoseTargets, wheel: NonNullable<MotionPlayback['wheel']>): PoseTargets {
+  const { body, hip, leftFoot, rightFoot } = motionTargets(tuning, weapon, wheel.name, wheel.tick);
+  const side = body?.side ?? 0;
+  const end = secondsToTicks(weaponMotion(tuning, weapon, wheel.name)!.duration);
+  const share = Math.max(0, Math.min(1, wheel.tick / WHEEL_FADE, (end - wheel.tick) / WHEEL_FADE));
+  return { ...lerpTargets(targets, { ...targets, hip, hipTurn: 0, leftFoot, rightFoot }, share, tuning.skeleton.ankleHeight), ...(body && { body: { ...body, side: side - 360 * Math.round(side / 360) } }) };
 }
 
 /** The suffix of a Motion's Wall variant: the pose it takes propped up by a Wall behind it (`MotionPlayback.wall`). */
@@ -298,18 +332,21 @@ export function followMotion(
   const ticks = freshTicks ?? (carriesOn ? prev.blend!.ticks : undefined);
   if (tick >= (ticks ?? motionBlendTicks(tuning))) return playback;
   const from = carriesOn ? prev.blend!.from : playbackTargets(tuning, weapon, prev);
-  // A Weapon whose hands the steps carry in Idle remembers how much `from` was carried, to fade it out with the blend.
+  // A Weapon whose hands the steps carry remembers how much `from` was carried, to fade it out with the blend.
   const carry = carriesOn ? (prev.blend!.carry ?? 0) : weaponByName(tuning, weapon).walkCarry ? carryShare(prev, tuning) : 0;
   return { ...playback, blend: { from, tick, ...(ticks !== undefined && { ticks }), ...(carry > 0 && { carry }) } };
 }
 
+/** The Block Motions (`blockMotionName`), a dual Weapon's mirrored one among them. */
+const BLOCK_MOTION = /^Block(Overhead|Left|Right|Thrust)/;
+
 /**
- * How much (0..1) a playback's hands are carried by the Gait's steps (for a Weapon with a `walkCarry`): fully in Idle, not at all in any
- * other Motion, and across a Motion Blend from the pose it blends from to its own, eased as the blend is (`playbackTargets`), so the
+ * How much (0..1) a playback's hands are carried by the Gait's steps (for a Weapon with a `walkCarry`): fully in Idle, by
+ * `block.walkCarry` in a Block, not at all in any other Motion, and across a Motion Blend from the pose it blends from to its own, eased as the blend is (`playbackTargets`), so the
  * hands never jump as the carry starts or stops.
  */
 export function carryShare(playback: MotionPlayback, tuning: TuningData): number {
-  const own = playback.name === 'Idle' ? 1 : 0;
+  const own = playback.name === 'Idle' ? 1 : BLOCK_MOTION.test(playback.name) ? tuning.block.walkCarry : 0;
   const blend = playback.blend;
   if (!blend) return own;
   const t = ease('easeInOut', Math.min(1, blend.tick / (blend.ticks ?? motionBlendTicks(tuning))));

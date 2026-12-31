@@ -117,7 +117,9 @@ describe('clutter and lava (Stage 7d)', () => {
           ...clutter.webs.map((w) => ({ x: w.hub.x, z: w.hub.z, pad: 0 })),
         ];
         items += points.length;
-        for (const p of points) for (const r of rects) expect(inside(r, p.x, p.z, p.pad), `seed ${seed} Floor ${n}: (${p.x.toFixed(2)}, ${p.z.toFixed(2)}) by lava`).toBe(false);
+        // A disc may stand off a corner of the lava's box, so by its true distance.
+        const near = (r: Rect, x: number, z: number) => Math.hypot(Math.max(r.x0 - x, 0, x - r.x1), Math.max(r.z0 - z, 0, z - r.z1));
+        for (const p of points) for (const r of rects) expect(p.pad > 0 ? near(r, p.x, p.z) < p.pad : inside(r, p.x, p.z), `seed ${seed} Floor ${n}: (${p.x.toFixed(2)}, ${p.z.toFixed(2)}) by lava`).toBe(false);
       }
     }
     // The scan met lava (else it proves nothing).

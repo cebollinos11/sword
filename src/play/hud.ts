@@ -3,22 +3,27 @@ import { companionSlot, poiseLeft, poiseOf, slotSizes, descendTicks, fireAt, gat
 import { arenaTuning, floorOf, floorTroops } from '../sim/delver';
 import { BOSS } from '../sim/warband';
 import { isBossFloor, tierOf } from '../sim/delver/troops';
-import { RARITIES, throwableTuning, type DelverTuning, type ThrowableLook, type TuningData } from '../tuning';
+import { throwableTuning, type DelverTuning, type ThrowableLook, type TuningData } from '../tuning';
 import type { Lineup } from '../controllers';
 import type { Ping } from '../net';
 import { fighterColours } from '../render/fighterView';
 import { Minimap } from '../render/minimap';
 import { pickupLabels, type PickupView } from '../render/pickupView';
-import { rarityClass } from '../render/rarityColours';
+import { setGrade } from './gradeLook';
 import { delverMapStatus, viewReveal } from './floorMap';
 import { FloorMapView } from './floorMapView';
-import { itemIcon, upgradeIcon, weaponIcon } from './icons';
-import { BELT_KEY_LABELS, pickupInfoLines } from './inventoryView';
+import { iconSpan } from './dom';
+import { itemIcon, specialIcon, upgradeIcon, weaponIcon } from './icons';
+import { ammoWords, BELT_KEY_LABELS, itemLabel, itemSpecial, hpLeftWords, pickupInfoLines, TRAIT_LINE } from './inventoryView';
 import { daggerCapacity, playerName, type RunBuild } from './runBuilds';
-import { statsText } from './statsText';
+import { disarmedLine, showLine } from './disarmedLine';
+import { ChargeRing } from './chargeRing';
+import { RageBar } from './rageBar';
+import { runTime, statsText } from './statsText';
+import { BattlePanel, battleSites, battleStatusLine } from './battleHud';
 import { ensurePlayStyles } from './styles';
 
-export { statsText } from './statsText';
+export { runTime, statsText } from './statsText';
 
 /** What the HUD needs to know about whose eyes it shows the Match through. */
 export interface HudView {
@@ -60,6 +65,30 @@ export interface RunResult {
   readonly players?: readonly PlayerResult[];
   /** A Delver Run's traitors (docs/plans/delver.md, Stage 8a): each one's name, deaths and Player kills, a table under the Players'; absent or empty: none shown. */
   readonly traitors?: readonly TraitorResult[];
+}
+
+/** What the results screen shows, whatever the Match: its verdict and its rows, then a Run's tables and builds (`runResultsView`, `battleResultRows`). */
+export interface ResultsView {
+  readonly victory: boolean;
+  readonly rows: readonly (readonly [string, string])[];
+  readonly tables?: readonly ResultTable[];
+  readonly builds?: readonly RunBuild[];
+}
+
+/** A Run's end on the results screen: Floors reached, Warbands and Bosses beaten, the Run time and the Run seed (to replay or share), each Player's stats and build. */
+export function runResultsView(r: RunResult): ResultsView {
+  return {
+    victory: r.victory,
+    rows: [
+      ['Floors reached', `${r.reached} / ${r.floors}`],
+      ['Warbands beaten', String(r.warbands)],
+      ...(r.bosses === undefined || r.bossTotal === undefined ? [] : [['Bosses', `${r.bosses} / ${r.bossTotal}`] as const]),
+      ['Run time', runTime(r.seconds)],
+      ['Run seed', String(r.seed)],
+    ],
+    tables: resultTables(r),
+    ...(r.builds && { builds: r.builds }),
+  };
 }
 
 /** One Player's line in a Delver Run's results table. */
@@ -129,12 +158,6 @@ export function traitorWatchLine(match: MatchState, me: number): string | null {
   return seconds > 0 ? `Taking over a Soldier in ${seconds} s` : 'Looking for a Soldier out of sight…';
 }
 
-/** m:ss. */
-export function runTime(seconds: number): string {
-  const s = Math.max(0, Math.floor(seconds));
-  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
-}
-
 /**
  * The HP a bar shows: rounded up, so a Fighter still standing never reads 0. Rounded to a millionth first, so a max HP
  * scaled by depth (100 × 1.1 = 110.00000000000001) reads 110, not 111.
@@ -156,11 +179,11 @@ export function delverScore(delver: DelverTuning, floor: number, floors: number,
 
 /**
  * Player Fighter `me`'s XP balance in a Delver Run (docs/plans/delver-xp.md): the party's XP (`RunState.xp`) less what it spent on Upgrades (`xpSpent`).
- * Undefined outside a Run and for a Fighter with no inventory (a traitor's), which earns and spends nothing.
+ * Undefined outside a Run, for a Fighter with no inventory (a traitor's) and for an AI ally, which earns and spends nothing.
  */
 export function xpBalance(match: MatchState, tuning: Pick<TuningData, 'upgrades'>, me: number): number | undefined {
   const inv = match.duel.fighters[me]?.inventory;
-  return match.delver && inv ? Math.max(0, match.delver.xp - xpSpent(tuning, inv)) : undefined;
+  return match.delver && inv && runPlayers(match.config).includes(me) ? Math.max(0, match.delver.xp - xpSpent(tuning, inv)) : undefined;
 }
 
 /**
@@ -232,8 +255,8 @@ export function floorFade(match: MatchState, tuning: TuningData): number {
   return Math.max(0, 1 - match.duel.tick / ticks);
 }
 
-/** A Fighter's short HUD label: "You", the other human Player by name, an AI by difficulty, or an AI fighting as a Delver Troop by its Variant ("Uruk (Beginner)"). */
-function label(lineup: Lineup | null, fighter: number, me: number, names: readonly string[] | null | undefined): string {
+/** A Fighter's short HUD label: "You", the other human Player by name, an AI by difficulty, or an AI fighting as a Delver Troop by its Variant ("Ork (Skilled)"). */
+export function fighterLabel(lineup: Lineup | null, fighter: number, me: number, names: readonly string[] | null | undefined): string {
   if (fighter === me) return 'You';
   const slot = lineup?.[fighter];
   const pilot = slot?.pilot;
@@ -259,10 +282,11 @@ export function hudTeam(match: MatchState, me: number): number {
  * The Fighters with an HP bar for Fighter `me`, `me` first, then in Fighter order; none Benched: the Teams' slots, a Run's Companion
  * (docs/plans/prisoner.md) while its slot holds it, and a Delver traitor's own slot while it holds a Soldier (its Soldier's HP, its Throwables under it).
  * `tagged` (an online Delver Run): the party's other present Players have none, their name tags' line shows their HP; a party member (not a
- * traitor) still sees the AI allies' bars, as they carry no tag.
+ * traitor) still sees the AI allies' bars, as they carry no tag. In a Battle, `me` alone, whether it stands or has fallen: the other Players carry tags.
  */
 export function hudBarFighters(match: MatchState, me: number, tagged = false): number[] {
   const { teams } = match.config;
+  if (match.config.format === 'Battle') return match.duel.fighters[me] ? [me] : [];
   const fighters = match.duel.fighters;
   const companion = match.delver ? companionSlot(match.config) : -1;
   const withCompanion = companion >= 0 && fighters[companion]?.team === 0 && !fighters[companion]!.benched;
@@ -275,7 +299,7 @@ export function hudBarFighters(match: MatchState, me: number, tagged = false): n
 
 const css = (colour: number): string => `#${colour.toString(16).padStart(6, '0')}`;
 
-/** The look of a Throwable of `kind` (absent: Throwing Daggers); an unknown kind is drawn as a dagger. */
+/** The look of a Throwable of `kind` (absent: Throwing Knives); an unknown kind is drawn as a dagger. */
 export function throwableLook(tuning: Pick<TuningData, 'dagger' | 'throwables'>, kind: string | undefined): ThrowableLook {
   return kind === undefined || !(kind in tuning.throwables) ? 'dagger' : throwableTuning(tuning, kind).look;
 }
@@ -290,17 +314,19 @@ export function killDots(tuning: Pick<TuningData, 'dagger' | 'throwables'>, kind
   return need > 1 ? need : 0;
 }
 
-/** One item worn on the belt, as the HUD's belt bar shows it: its quick-use key ('' for a slot with none), name, Rarity and icon. */
+/** One item worn on the belt, as the HUD's belt bar shows it: its quick-use key ('' for a slot with none), name, Grade and icon. */
 export interface BeltItem {
   readonly key: string;
   readonly name: string;
-  readonly rarity: Item['rarity'];
+  readonly grade: Item['grade'];
   readonly icon: string;
+  /** A part-drunk potion's HP left (docs/plans/potion-tiers.md); absent while full. */
+  readonly hp?: number;
 }
 
 /**
  * The items on Fighter `me`'s belt, in slot order (empty slots and slots past the belt's size left out), each with the key that uses it
- * (`BELT_KEY_LABELS`, the Local Controller's `BELT_KEYS`). Empty outside a Run (no inventory). Pure, render only.
+ * (`BELT_KEY_LABELS`, the Local Controller's `BELT_KEYS`). Empty for a Fighter with no inventory. Pure, render only.
  */
 export function beltItems(match: MatchState, tuning: TuningData, me: number): BeltItem[] {
   const inv = match.duel.fighters[me]?.inventory;
@@ -308,7 +334,7 @@ export function beltItems(match: MatchState, tuning: TuningData, me: number): Be
   const size = slotSizes(tuning, inv).belt;
   const out: BeltItem[] = [];
   inv.belt.slice(0, size).forEach((it, k) => {
-    if (it) out.push({ key: BELT_KEY_LABELS[k] ?? '', name: itemName(it), rarity: it.rarity, icon: itemIcon(tuning, it.name) });
+    if (it) out.push({ key: BELT_KEY_LABELS[k] ?? '', name: itemName(it), grade: it.grade, icon: itemIcon(tuning, it.name), ...(it.hp === undefined ? {} : { hp: it.hp }) });
   });
   return out;
 }
@@ -337,20 +363,23 @@ export function poiseGauge(f: Pick<FighterState, 'mods' | 'poise'> | undefined, 
 /** Whether Fighter `me`'s armour broke among `events` (the last Tick's): the HUD's pips flash. */
 export const poiseBroke = (events: readonly SimEvent[], me: number): boolean => events.some((e) => e.type === 'Poise' && e.fighter === me && e.broken);
 
-/** The class of one HUD pip of a Throwable drawn as `look`: a dagger's blade, a Spear's long shaft, a Fuma's star. */
+/** The class of one HUD pip of a Throwable drawn as `look`: a dagger's blade, a Spear's long shaft, a Fuma's star, a hook's claws, a firework rocket. */
 export const throwablePipClass = (look: ThrowableLook): string => (look === 'dagger' ? 'hud-dagger' : `hud-dagger ${look}`);
+
+/** How long (ms) the HP bar takes to fill after a takeover. */
+const REFILL_MS = 700;
 
 /**
  * The in-match HUD: an HP bar per Fighter, the round score and a centre dot
- * crosshair (purely visual), nothing else (story 19): no Duel counter, and deliberately no Direction indicator
+ * crosshair (purely visual; a cross while a Throw is wound up or held, a ring filling round it while a move is held until it is ready: `ChargeRing`), nothing else (story 19): no Duel counter, and deliberately no Direction indicator
  * (Directions are read from poses). Your team stands on the left (you first),
  * the enemy team on the right, each bar in its Fighter's colour with a short
  * label, filled to its own max HP; the score reads your team's Duels first (in a
  * Run, the Floor and its tier). A Benched Fighter has no bar. A short transient banner
  * announces Duels (or Floors) and the Match result; a Run ends on a results screen.
- * In a Run the screen fades to black between Floors.
+ * In a Run the screen fades to black between Floors. In a Battle, the armies stand where the score does (`BattlePanel`), the Player's status
+ * under their HP bar, and the corner minimap and the big map show the Battlefield. It is the one HUD of every Format.
  */
-
 export class Hud {
   readonly root = document.createElement('div');
   private readonly top = document.createElement('div');
@@ -366,11 +395,12 @@ export class Hud {
   private fps = 0;
   private readonly banner = document.createElement('div');
   private readonly crosshair = document.createElement('div');
+  private readonly charge = new ChargeRing();
   private readonly menu = document.createElement('button');
   private readonly results = document.createElement('div');
   /** A Run's pickup labels (one element per pickup seen, reused). */
   private readonly pickupLayer = document.createElement('div');
-  /** The pickup labels, pooled: each one's box, name and info lines, and what it last showed (`kind|name|rarity`), to redraw only on change. */
+  /** The pickup labels, pooled: each one's box, name and info lines, and what it last showed (`kind|name|grade`), to redraw only on change. */
   private pickupTags: { readonly tag: HTMLElement; readonly name: HTMLElement; readonly info: HTMLElement; key: string }[] = [];
   /** The Floor map screen (`M`, or the map button on touch) and that button. */
   readonly map = new FloorMapView();
@@ -381,14 +411,21 @@ export class Hud {
   private readonly descentBody = document.createElement('div');
   private readonly descentFill = document.createElement('div');
   private descentKey = '';
-  /** A Delver Run's minimap (revealed Halls only), drawn in a corner; hidden outside a Delver Run. */
-  private readonly delverMap = document.createElement('div');
+  /** The minimap in a corner: a Delver Run's (revealed Halls only) or a Battle's; hidden in a Match of Duels. */
+  private readonly cornerMap = document.createElement('div');
   /** Under the Floor line: why the Stairs do not count while the local Fighter stands in them (`stairsHint`); hidden otherwise. */
   private readonly stairs = document.createElement('div');
+  /** Over the middle of the screen: the local Fighter's Weapon is lost (`disarmedLine`); hidden otherwise. */
+  private readonly disarmed = document.createElement('div');
   /** The bottom left: the items worn on the belt, each with its quick-use key (`beltItems`); hidden when the belt is empty. */
   private readonly belt = document.createElement('div');
   private beltKey = '';
-  private minimap: Minimap | null = null;
+  private readonly minimap = new Minimap();
+  private readonly battle = new BattlePanel();
+  /** A Battle: the Player's status under their HP bar (`battleStatusLine`); null outside one. */
+  private statusLine: HTMLElement | null = null;
+  /** When (performance.now) the Player's HP bar began filling after a takeover (`refill`); NaN when it is not. */
+  private refillAt = Number.NaN;
   private bars: { fighter: number; box: HTMLElement; fill: HTMLElement; value: HTMLElement }[] = [];
   /** The local Player's dagger icons (one per dagger the Fighter starts a Duel with, its `mods.daggers` counted; rebuilt when that changes) and Slow tag; empty/null until built. */
   private daggerIcons: HTMLElement[] = [];
@@ -404,6 +441,8 @@ export class Hud {
   private poiseFill: HTMLElement | null = null;
   /** The Duel Tick of the last break flashed, so a frame that steps no Tick does not flash it again. */
   private poiseFlashTick = -1;
+  /** The local Player's Rage and Special, at the bottom centre. */
+  private readonly rage = new RageBar();
   /** What the bars were built for; they are rebuilt when it changes. */
   private built = '';
   /** The Tuning Data the Match is played with (`HudView.tuning`), for the labels; null: the HUD's own. */
@@ -433,8 +472,8 @@ export class Hud {
     this.mapButton.id = 'hud-map-button';
     this.mapButton.className = 'hud-map';
     this.mapButton.textContent = '🗺';
-    this.mapButton.title = 'Floor map (M)';
-    this.mapButton.setAttribute('aria-label', 'Floor map');
+    this.mapButton.title = 'Map (M)';
+    this.mapButton.setAttribute('aria-label', 'Map');
     this.mapButton.hidden = true;
     this.mapButton.addEventListener('click', onMap);
     this.map.onClose = onMap;
@@ -443,7 +482,9 @@ export class Hud {
     this.hint.hidden = true;
     this.stairs.className = 'hud-stairs';
     this.stairs.hidden = true;
-    centre.append(this.score, this.hint, this.stairs);
+    this.disarmed.className = 'hud-disarmed';
+    this.disarmed.hidden = true;
+    centre.append(this.score, this.battle.root, this.hint, this.stairs);
     this.sides.forEach((side, i) => (side.className = `hud-team hud-side-${i}`));
     this.top.append(this.sides[0]!, centre, this.sides[1]!);
     this.banner.className = 'hud-banner';
@@ -451,6 +492,12 @@ export class Hud {
     this.devLine.className = 'hud-dev';
     this.devLine.hidden = true;
     this.crosshair.className = 'hud-crosshair';
+    // A cross of four arms around the centre, shown in place of the dot while a Throw is wound up or held (`aiming`).
+    for (const arm of ['l', 'r', 'u', 'd']) {
+      const i = document.createElement('i');
+      i.className = arm;
+      this.crosshair.append(i);
+    }
     const bars = [document.createElement('div'), document.createElement('div')];
     bars.forEach((bar, i) => (bar.className = `hud-letterbox hud-letterbox-${i}`));
     this.results.className = 'hud-results';
@@ -464,19 +511,21 @@ export class Hud {
     this.descentFill.className = 'hud-descent-fill';
     track.append(this.descentFill);
     this.descent.append(this.descentBody, track);
-    this.delverMap.className = 'hud-delver-map';
-    this.delverMap.hidden = true;
+    this.cornerMap.className = 'hud-minimap';
+    this.cornerMap.hidden = true;
+    this.cornerMap.append(this.minimap.canvas);
     this.belt.className = 'hud-belt';
     this.belt.hidden = true;
     // The fade between Floors goes over the letterbox, the HP bars and the crosshair (the next Floor's
     // banner, the menu button and the results screen stay over it).
-    this.root.append(this.pickupLayer, ...bars, this.top, this.delverMap, this.belt, this.stats, this.devLine, this.crosshair, this.map.el, this.fade, this.descent, this.banner, this.menu, this.mapButton, this.results);
+    this.root.append(this.pickupLayer, ...bars, this.top, this.cornerMap, this.belt, this.rage.root, this.stats, this.devLine, this.disarmed, this.crosshair, this.charge.root, this.map.el, this.fade, this.descent, this.banner, this.menu, this.mapButton, this.results);
     this.root.hidden = true;
     container.append(this.root);
   }
 
   show(): void {
     this.built = '';
+    this.refillAt = Number.NaN;
     this.results.hidden = true;
     this.root.hidden = false;
   }
@@ -491,7 +540,7 @@ export class Hud {
     if (this.map.open) this.onMap();
   }
 
-  /** Show the Floor map, or hide it; it shows only in a Run. Returns whether it is open. */
+  /** Show the big map (a Run's Floor, a Battle's field), or hide it. Returns whether it is open. */
   setMapOpen(open: boolean): boolean {
     this.map.setOpen(open);
     return this.map.open;
@@ -504,10 +553,10 @@ export class Hud {
   }
 
   /**
-   * The results screen at a Run's end: Victory or Defeat, Floors reached, Warbands and Bosses beaten, the Run time and the Run seed (to replay or
-   * share). `note`: what comes next, online (the host's Restart or the Lobby), under it.
+   * The results screen at a Run's or a Battle's end: Victory or Defeat, then `r`'s rows, tables and builds. `note`: what comes next (the host's
+   * Restart or the Lobby), under it.
    */
-  showResults(r: RunResult, note?: string): void {
+  showResults(r: ResultsView, note?: string): void {
     const line = (k: string, v: string) => {
       const row = document.createElement('div');
       row.className = 'hud-results-row';
@@ -521,8 +570,8 @@ export class Hud {
     const title = document.createElement('div');
     title.className = `hud-results-title ${r.victory ? 'victory' : 'defeat'}`;
     title.textContent = r.victory ? 'Victory' : 'Defeat';
-    this.results.replaceChildren(title, line('Floors reached', `${r.reached} / ${r.floors}`), line('Warbands beaten', String(r.warbands)), ...(r.bosses === undefined || r.bossTotal === undefined ? [] : [line('Bosses', `${r.bosses} / ${r.bossTotal}`)]), line('Run time', runTime(r.seconds)), line('Run seed', String(r.seed)));
-    for (const t of resultTables(r)) this.results.append(tableEl(t));
+    this.results.replaceChildren(title, ...r.rows.map(([k, v]) => line(k, v)));
+    for (const t of r.tables ?? []) this.results.append(tableEl(t));
     if (r.builds?.length) this.results.append(...this.buildRows(r.builds));
     if (note) {
       const next = document.createElement('p');
@@ -539,9 +588,10 @@ export class Hud {
   private buildRows(builds: readonly RunBuild[]): HTMLElement[] {
     const tuning = this.matchTuning ?? this.tuning;
     const item = (svg: string, it: Item, small = false) => {
-      const { rarity } = it;
+      const { grade } = it;
       const el = document.createElement('span');
-      el.className = `hud-build-item${small ? ' carried' : ''} ${rarityClass(rarity)}`.trim();
+      el.className = `hud-build-item${small ? ' carried' : ''}`;
+      setGrade(el, grade);
       const icon = document.createElement('i');
       icon.innerHTML = svg;
       el.append(icon, itemName(it));
@@ -556,7 +606,7 @@ export class Hud {
       who.textContent = builds.length > 1 ? b.name : 'Build';
       const row = document.createElement('div');
       row.className = 'hud-build-row';
-      row.append(item(weaponIcon(b.weapon.name), b.weapon), ...(b.throwable ? [relic(b.throwable)] : []), ...b.equipped.map((n) => relic(n)));
+      row.append(...(b.weapon ? [item(weaponIcon(b.weapon.name), b.weapon)] : []), ...(b.throwable ? [relic(b.throwable)] : []), ...b.equipped.map((n) => relic(n)));
       box.append(who, row);
       if (b.carried.length) {
         const carried = document.createElement('div');
@@ -589,6 +639,18 @@ export class Hud {
     });
   }
 
+  /** The Player took over a Soldier in a Battle: fill the HP bar from empty, glowing, so the fresh HP shows. */
+  refill(): void {
+    this.refillAt = performance.now();
+  }
+
+  /** The share of the Player's HP the bar shows while it refills (`refill`), 1 once it has. */
+  private refilled(): number {
+    const t = (performance.now() - this.refillAt) / REFILL_MS;
+    if (t >= 1) this.refillAt = Number.NaN;
+    return Number.isNaN(this.refillAt) ? 1 : 1 - (1 - Math.max(0, t)) ** 3;
+  }
+
   /** Letterbox the view and hide the bars and crosshair (the Final Blow Shot), or show them again. */
   cinematic(on: boolean): void {
     this.root.classList.toggle('hud-cinematic', on);
@@ -615,17 +677,19 @@ export class Hud {
     // Who is Benched changes the bars and labels.
     const benched = match.duel.fighters.map((f) => Boolean(f.benched));
     const kind = throwableLook(this.matchTuning ?? this.tuning, match.duel.fighters[me]?.throwable);
-    const dots = killDots(this.matchTuning ?? this.tuning, match.duel.fighters[me]?.throwable, Boolean(match.delver));
+    const dots = match.duel.fighters[me]?.noThrowable ? 0 : killDots(this.matchTuning ?? this.tuning, match.duel.fighters[me]?.throwable, Boolean(match.delver));
     const tagged = Boolean(view.tagged);
     const key = JSON.stringify([teams, me, view.lineup, view.names, benched, tagged, match.delver?.away, daggerCapacity(this.matchTuning ?? this.tuning, match.duel.fighters[me]), kind, dots, poiseGauge(match.duel.fighters[me], 0, this.matchTuning ?? this.tuning)?.max ?? 0]);
     if (key !== this.built) this.build(match, me, myTeam, view.lineup, view.names, key, tagged);
 
     for (const bar of this.bars) {
       const f = match.duel.fighters[bar.fighter];
-      const hp = Math.max(0, f?.hp ?? 0);
+      const refilling = bar.fighter === me && !Number.isNaN(this.refillAt);
+      const hp = f && inDuel(f) ? Math.max(0, f.hp) * (refilling ? this.refilled() : 1) : 0;
       const max = f?.maxHp ?? this.tuning.fighter.maxHp;
       bar.fill.style.width = `${Math.min(100, (100 * hp) / max)}%`;
       bar.value.textContent = hpText(hp);
+      bar.fill.parentElement!.classList.toggle('refill', refilling);
       bar.box.classList.toggle('fallen', Boolean(f?.death));
     }
     const mine = match.duel.fighters[me];
@@ -643,17 +707,25 @@ export class Hud {
     this.killRow?.classList.toggle('visible', held < this.daggerIcons.length);
     this.killIcons.forEach((dot, i) => dot.classList.toggle('lit', i < (mine?.throwKills ?? 0)));
     this.slowTag?.classList.toggle('visible', Boolean(mine?.slow));
+    this.crosshair.classList.toggle('aiming', (mine?.action.kind === 'Throw' || mine?.action.kind === 'Cast') && mine.action.phase === 'Wind-up');
+    this.charge.update(mine, this.matchTuning ?? this.tuning);
     this.updatePoise(match, me);
+    this.rage.update(mine, this.matchTuning ?? this.tuning, match.duel.tick);
     const tuning = this.matchTuning ?? this.tuning;
+    const battle = match.config.format === 'Battle';
+    this.battle.update(battle ? match : null, tuning.battle, myTeam);
+    if (this.statusLine) this.statusLine.textContent = battleStatusLine(match.duel, me, tuning.battle);
+    this.score.hidden = battle;
     this.score.textContent = match.delver ? delverScore(tuning.delver, match.delver.floor, match.delver.floors, xpBalance(match, tuning, me)) : `${match.score[myTeam] ?? 0} – ${match.score[1 - myTeam] ?? 0}`;
     this.hint.hidden = match.status.status === 'Over' || !canSpendXp(match, tuning, me);
-    this.mapButton.hidden = !match.delver;
+    this.mapButton.hidden = !match.delver && !battle;
     const hint = match.delver ? stairsHint(tuning, match, me) : null;
     this.stairs.hidden = hint === null;
     if (hint !== null && this.stairs.textContent !== hint) this.stairs.textContent = hint;
+    showLine(this.disarmed, disarmedLine(match, me));
     this.map.setMe(me);
     this.map.update(match, tuning);
-    this.updateDelverMap(match, me, tuning);
+    this.updateCornerMap(match, me, tuning);
     this.updateBelt(match, me, tuning);
     this.updatePickups(match, view);
     const fade = floorFade(match, tuning);
@@ -709,13 +781,14 @@ export class Hud {
   private updateBelt(match: MatchState, me: number, tuning: TuningData): void {
     const items = match.status.status === 'Over' ? [] : beltItems(match, tuning, me);
     this.belt.hidden = items.length === 0;
-    const key = items.map((b) => `${b.key}|${b.name}|${b.rarity}`).join('\n');
+    const key = items.map((b) => `${b.key}|${b.name}|${b.grade}|${b.hp ?? ''}`).join('\n');
     if (key === this.beltKey) return;
     this.beltKey = key;
     this.belt.replaceChildren(
       ...items.map((b) => {
         const slot = document.createElement('div');
-        slot.className = `hud-belt-slot ${rarityClass(b.rarity)}`.trim();
+        slot.className = 'hud-belt-slot';
+        setGrade(slot, b.grade);
         slot.title = b.key ? `${b.name} (${b.key})` : b.name;
         const icon = document.createElement('i');
         icon.innerHTML = b.icon;
@@ -726,22 +799,26 @@ export class Hud {
           k.textContent = b.key;
           slot.append(k);
         }
+        // A part-drunk potion's HP left; a full one shows none.
+        if (b.hp !== undefined) {
+          const left = document.createElement('span');
+          left.className = 'hud-belt-hp';
+          left.textContent = String(b.hp);
+          slot.append(left);
+        }
         return slot;
       }),
     );
   }
 
-  /** A Delver Run's minimap in its corner (drawn from the Reveal). */
-  private updateDelverMap(match: MatchState, me: number, tuning: TuningData): void {
-    const run = match.delver;
-    this.delverMap.hidden = !run || match.status.status === 'Over';
-    if (!run || this.delverMap.hidden) return;
+  /** The minimap in its corner: a Battle's field, or a Delver Run's Floor (drawn from the Reveal). */
+  private updateCornerMap(match: MatchState, me: number, tuning: TuningData): void {
+    const battle = match.config.format === 'Battle';
+    this.cornerMap.hidden = !(match.delver || battle) || match.status.status === 'Over';
+    if (this.cornerMap.hidden) return;
+    if (battle) return this.minimap.drawBattle(tuning.battle, match.duel, me, battleSites(tuning.battle, match.arena));
     const plan = floorOf(tuning, match.duel.arena)?.plan;
     if (!plan) return;
-    if (!this.minimap) {
-      this.minimap = new Minimap(tuning.battle, 150);
-      this.delverMap.append(this.minimap.canvas);
-    }
     this.minimap.drawDelver(plan, viewReveal(match, plan, me), match.duel.fighters, me, delverMapStatus(match, plan));
   }
 
@@ -766,20 +843,28 @@ export class Hud {
       const at = mark && view.project!(mark.at);
       tag.hidden = !at;
       if (!mark || !at) return;
-      const key = `${mark.kind}|${mark.text}|${mark.rarity}|${(mark.enchants ?? []).map((e) => `${e.name}:${e.rarity}`).join(',')}`;
+      const key = `${mark.kind}|${mark.text}|${mark.grade}|${(mark.enchants ?? []).map((e) => `${e.name}:${e.grade}`).join(',')}|${mark.special ?? ''}|${mark.hp ?? ''}|${mark.ammo ?? ''}`;
       if (slot.key !== key) {
         slot.key = key;
-        slot.name.textContent = itemName({ name: mark.text, enchants: mark.enchants });
+        slot.name.textContent = itemLabel(mark.text, mark.grade, mark.enchants?.length ?? 0);
+        const special = itemSpecial(tuning, mark.kind, mark.text, mark.special);
         slot.info.replaceChildren(
-          ...pickupInfoLines(tuning, mark.kind, mark.text, mark.rarity, mark.enchants).map((line) => {
+          ...[...pickupInfoLines(tuning, mark.kind, mark.text, mark.grade, mark.enchants, mark.special), ...(mark.hp === undefined ? [] : [hpLeftWords(tuning, { name: mark.text, grade: mark.grade, hp: mark.hp })]), ...(mark.ammo === undefined ? [] : [ammoWords(tuning, mark.text, mark.ammo)])].map((line, i) => {
             const el = document.createElement('div');
             el.textContent = line;
+            // A Weapon's special move: its icon before the words.
+            if (special !== undefined && i === TRAIT_LINE) {
+              const words = document.createElement('span');
+              words.textContent = line;
+              el.className = 'special-line';
+              el.replaceChildren(iconSpan('special-icon', specialIcon(special)), words);
+            }
             return el;
           }),
         );
       }
       tag.classList.toggle('relic', mark.kind === 'relic');
-      for (const r of RARITIES) if (r !== 'Common') tag.classList.toggle(rarityClass(r), r === mark.rarity);
+      setGrade(tag, mark.grade);
       tag.style.transform = `translate(${at.x.toFixed(1)}px, ${at.y.toFixed(1)}px) translate(-50%, -100%)`;
     });
   }
@@ -873,13 +958,14 @@ export class Hud {
     this.poiseRow = null;
     this.poisePips = [];
     this.poiseFill = null;
+    this.statusLine = null;
     this.bars = order.map((fighter) => {
       const box = document.createElement('div');
       box.className = 'hud-fighter';
       if (fighter === me) box.classList.add('hud-you');
       const name = document.createElement('div');
       name.className = 'hud-label';
-      name.textContent = fighter === companion ? companionLabel(match, this.matchTuning ?? this.tuning) : label(lineup, fighter, me, names);
+      name.textContent = fighter === companion ? companionLabel(match, this.matchTuning ?? this.tuning) : fighterLabel(lineup, fighter, me, names);
       const bar = document.createElement('div');
       bar.className = 'hud-bar';
       const fill = document.createElement('div');
@@ -892,9 +978,14 @@ export class Hud {
       if (fighter === me) {
         const mine = match.duel.fighters[me];
         const t = this.matchTuning ?? this.tuning;
-        box.append(this.buildDaggers(daggerCapacity(t, mine), throwableLook(t, mine?.throwable), killDots(t, mine?.throwable, Boolean(match.delver))));
+        box.append(this.buildDaggers(daggerCapacity(t, mine), throwableLook(t, mine?.throwable), mine?.noThrowable ? 0 : killDots(t, mine?.throwable, Boolean(match.delver))));
         const poise = poiseGauge(mine, 0, t);
         if (poise) box.append(this.buildPoise(poise.max));
+        if (match.config.format === 'Battle') {
+          this.statusLine = document.createElement('div');
+          this.statusLine.className = 'hud-status';
+          box.append(this.statusLine);
+        }
       }
       return { fighter, box, fill, value };
     });

@@ -164,9 +164,9 @@ describe('Sheathe and Draw', () => {
     }
   });
 
-  it('Attack or Block pressed while Sheathed starts a Draw, not an Attack or Block', () => {
+  it('Block pressed while Sheathed starts a Draw, not a Block, with attack held or not', () => {
     const sheathed = toggle(fresh()).end;
-    for (const intent of [{ attack: true }, { block: true }] satisfies Partial<Intent>[]) {
+    for (const intent of [{ block: true }, { attack: true, block: true }] satisfies Partial<Intent>[]) {
       const s = tick(sheathed, intent);
       expect(kind(s), JSON.stringify(intent)).toBe('Draw');
       expect(s.events.some((e) => e.type === 'AttackPhase')).toBe(false);

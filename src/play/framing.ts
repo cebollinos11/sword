@@ -5,7 +5,7 @@
 import { companionSlot, inDuel, type MatchState, type SimState } from '../sim';
 import type { TuningData } from '../tuning';
 import type { Lineup } from '../controllers';
-import type { CameraTarget } from '../render/thirdPersonCamera';
+import { followHeight, type CameraTarget } from '../render/thirdPersonCamera';
 import { companionBody, floorBodies, floorBodyOf } from './floorBodies';
 
 /**
@@ -31,11 +31,11 @@ export function fightCentre(a: SimState, b: SimState, alpha: number, team?: numb
   return { x: mean('x'), y: mean('y'), z: mean('z') };
 }
 
-/** Where Fighter `fighter` stands between two Ticks: on the ground plane, and the height of its feet. */
+/** Where a camera follows Fighter `fighter` between two Ticks: on the ground plane, and the height of its feet (`followHeight`). */
 export function lerpPosition(a: SimState, b: SimState, fighter: number, alpha: number): CameraTarget {
   const f = b.fighters[fighter];
   const g = a.fighters[fighter] ?? f;
   if (!f || !g) return { x: 0, z: 0 };
   const l = (u: number, v: number) => u + (v - u) * alpha;
-  return { x: l(g.position.x, f.position.x), y: l(g.y, f.y), z: l(g.position.z, f.position.z) };
+  return { x: l(g.position.x, f.position.x), y: l(a.fighters[fighter] ? followHeight(a.fighters, fighter) : followHeight(b.fighters, fighter), followHeight(b.fighters, fighter)), z: l(g.position.z, f.position.z) };
 }

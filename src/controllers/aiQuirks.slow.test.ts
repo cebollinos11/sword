@@ -15,7 +15,7 @@ const repo = loadTuningData();
 const endless: TuningData = immortal(repo);
 const SEEDS = Array.from({ length: 16 }, (_, i) => i + 1);
 
-/** Fighter 0's Jumps over every seed: those with an Attack in the air (jumping Attacks) and those without (hops). */
+/** Fighter 0's Jumps over every seed: those with an Attack in the air (jumping Attacks) and those without (hops). A Cartwheel is neither. */
 function jumps(tier: string, quirks: readonly string[], pincer: boolean, seconds: number, seeds = SEEDS): { leaps: number; hops: number } {
   let leaps = 0;
   let hops = 0;
@@ -34,7 +34,7 @@ function jumps(tier: string, quirks: readonly string[], pincer: boolean, seconds
       const was = s.fighters[0]!;
       s = step(s, controllerIntents(s, ais), endless);
       const f = s.fighters[0]!;
-      if (f.air?.jumped && !was.air) [up, swung] = [true, false];
+      if (f.air?.jumped && !f.air.wheel && !was.air) [up, swung] = [true, false];
       if (up && f.action.kind === 'Attack') swung = true;
       if (up && !f.air) {
         up = false;
@@ -53,7 +53,11 @@ describe('Hopper, against the same AI without it', () => {
   // 2026-12-16 (it had made 21 and 9 there), while over 128 it made 37 and 14 (Beginner 114 and 26, Expert 29 and 8).
   const many = Array.from({ length: 128 }, (_, i) => i + 1);
   const leaps = Object.fromEntries(tiers.map((t) => [t, [jumps(t, [], false, 60, many).leaps, jumps(t, ['Hopper'], false, 60, many).leaps]]));
-  const hops = Object.fromEntries(tiers.map((t) => [t, [jumps(t, [], true, 30).hops, jumps(t, ['Hopper'], true, 30).hops]]));
+  // Hops 1 v 2 over 64 seeds: over 16, an Expert's counts are small enough to land either way (2026-12-21, once it no longer saw an Attack
+  // from behind it: 22 without, 20 with over 1 to 16; 56 and 87 over 1 to 64).
+  // An Expert's over 256: by 2026-12-22, erring more often (`mistakeRate` 0.12), it made 15 and 22 over 1 to 64, 58 and 99 over 1 to 256.
+  const hopSeeds = (tier: string) => Array.from({ length: tier === 'Expert' ? 256 : 64 }, (_, i) => i + 1);
+  const hops = Object.fromEntries(tiers.map((t) => [t, [jumps(t, [], true, 30, hopSeeds(t)).hops, jumps(t, ['Hopper'], true, 30, hopSeeds(t)).hops]]));
 
   it('jumping Attacks, 1 v 1: at least twice as many at Beginner and Skilled, and no fewer at Expert', () => {
     console.log('Hopper leaps [without, with]', JSON.stringify(leaps));

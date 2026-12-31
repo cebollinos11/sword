@@ -1,4 +1,4 @@
-import type { TuningData } from '../../tuning';
+import type { ArenaGeometry, TuningData } from '../../tuning';
 import type { Emit } from '../events';
 import type { Intent } from '../intent';
 import type { Action, FighterState, MotionPlayback } from '../state';
@@ -10,9 +10,13 @@ export interface ActionContext {
   /** The Tick being produced (`SimState.tick` after this step): what an Action that must remember when it began records. */
   readonly tick: number;
   readonly tuning: TuningData;
+  /** The ground the Fighter is over, its shut Doors as Walls. */
+  readonly arena: ArenaGeometry;
   readonly emit: Emit;
   /** Whether an enemy stands behind the Fighter, close enough for a Rear Stab (`rearEnemy`); only worked out when its Intent asks for one. */
   readonly rearEnemy?: boolean;
+  /** Every Fighter as last Tick left it (the Fighter itself among them). */
+  readonly others: readonly FighterState[];
 }
 
 /** The result of one Tick of an Action: the (possibly new) Action and its Motion playhead. */

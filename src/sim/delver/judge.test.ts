@@ -7,7 +7,7 @@ import { groundOf } from '../battlefield';
 import { deadly, surfaceHeight } from '../ground';
 import { floorNear } from '../levels';
 import { navMesh, SHORTCUT_RISE, type JumpLink } from '../nav';
-import { flatRooms, fullFloors, noSetPieces, plainHalls } from './flat.testdata';
+import { flatRooms, fullFloors, noSetPieces, plainHalls, rarePits } from './flat.testdata';
 import { withFixtureRoom } from './rooms.testdata';
 import { ARM_WIDE, BRIDGE_MIN, onlySetPiece, setPieceOf, type DelverRoom, type DelverLava, type DelverSpiral, type DelverUphill, type SetPieceKind } from './plan';
 import { holeId, lavaId, stepId } from './source';
@@ -621,7 +621,7 @@ describe('the judge on Floors with shaped and pillared Halls (Stage 7b)', () => 
     const pillared = f.plan.halls.filter((h) => h.pillars.length > 0 && h.layout !== 'cover');
     const covered = f.plan.halls.filter((h) => h.layout === 'cover');
     const shaped = f.plan.halls.filter((h) => h.shape !== 'rect').length;
-    expect(describeFloor(f)).toContain(`, ${shaped} shaped Halls (${count('L')} L, ${count('T')} T, ${count('cross')} cross, ${count('ring')} ring), ${pillared.reduce((n, h) => n + h.pillars.length, 0)} pillars in ${pillared.length} Halls (${pillared.filter((h) => h.layout === 'colonnade').length} colonnades, ${pillared.filter((h) => h.layout === 'grid').length} grids, ${pillared.filter((h) => h.pillarShape === 'octagon').length} octagonal, ${pillared.filter((h) => h.pillarShape === 'diamond').length} diamond), ${covered.reduce((n, h) => n + h.pillars.length, 0)} cover pieces in ${covered.length} Halls`);
+    expect(describeFloor(f)).toContain(`, ${shaped} shaped Halls (${count('L')} L, ${count('T')} T, ${count('cross')} cross, ${count('ring')} ring, ${count('octagon')} octagon, ${count('round')} round, ${count('cavern')} cavern), ${pillared.reduce((n, h) => n + h.pillars.length, 0)} pillars in ${pillared.length} Halls (${pillared.filter((h) => h.layout === 'colonnade').length} colonnades, ${pillared.filter((h) => h.layout === 'grid').length} grids, ${pillared.filter((h) => h.pillarShape === 'octagon').length} octagonal, ${pillared.filter((h) => h.pillarShape === 'diamond').length} diamond), ${covered.reduce((n, h) => n + h.pillars.length, 0)} cover pieces in ${covered.length} Halls`);
   }, 120_000);
 
   it('sight: a post hidden from every spawn only by a pillar passes, and is refused with that pillar\'s Block removed (hand-built on a found Floor)', () => {
@@ -787,7 +787,7 @@ describe('the judge on Floors with vertical features and wrapped galleries (Stag
     const { b, k, h, f } = featureHalls('pit')[0]!;
     if (f.kind !== 'pit') throw new Error('pit');
     const g = b.plan.halls.find((x) => x.gallery)!.gallery!;
-    expect(featureReasons(withHall(b.plan, k, { gallery: g }))).toContain(`features: ${h.id}'s pit is not on a one-cell rect Hall without a gallery`);
+    expect(featureReasons(withHall(b.plan, k, { gallery: g }))).toContain(`features: ${h.id}'s pit is not on a rect Hall without a gallery`);
     expect(featureReasons(withHall(b.plan, k, { feature: { ...f, pit: { ...f.pit, x0: f.pit.x0 + 2 } } }))).toContain(`features: ${h.id}'s pit is not its rect less 4 m`);
     const d = featureHalls('dais')[0]!;
     if (d.f.kind !== 'dais') throw new Error('dais');
@@ -905,7 +905,7 @@ describe('the judge on Floors with vertical features and wrapped galleries (Stag
 
 describe('the judge on Floors with lava (Stage 7d)', () => {
   // The data as shipped (lava on, the tiers' own Hall counts), with Stage 7f's set pieces off (`noSetPieces`): these Floors were found on 7d's data.
-  const shipped = noSetPieces(loadTuningData());
+  const shipped = noSetPieces(rarePits(loadTuningData()));
   const size = shipped.battle.field.size;
   const planOf = (seed: number, floor: number, attempt = 0) =>
     planFloor(floorTuningOf(shipped.delver, floor), seed, floor, attempt, isBossFloor(shipped.delver, floor), tierOf(shipped.delver, floor));

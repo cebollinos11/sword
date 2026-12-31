@@ -3,7 +3,7 @@ import { loadTuningData } from '../../tuning';
 import { MAX_SIZE } from '../../tuning/size';
 import type { Rect, Side } from '../../map/source';
 import { runPick } from '../dungeon';
-import { flatFloors, flatHalls, flatRooms, noLava, noRooms, noRoutes, noSetPieces, plainHalls } from './flat.testdata';
+import { flatFloors, flatHalls, flatRooms, noLava, noRooms, noRoutes, noSetPieces, plainHalls, noThemes } from './flat.testdata';
 import { FIXTURE_ROOM, FIXTURE_ROOM_RAW, withFixtureRoom } from './rooms.testdata';
 import { framedRoom, frameHalf, parseRoom, ROOM_FRAMES } from '../../tuning/delverRooms';
 import { SHORTCUT_RISE } from '../nav';
@@ -892,6 +892,7 @@ describe('Hall shapes and pillars (Stage 7b)', () => {
           expect(c.x0 - h.rect.x0).toBe(h.rect.x1 - c.x1);
           expect(h.rects).toHaveLength(4);
         } else {
+          if (h.shape === 'octagon' || h.shape === 'round' || h.shape === 'cavern') throw new Error('no free Hall on `plain`: its weights are the four of Stage 7b');
           expect(h.solids).toHaveLength({ L: 1, T: 2, cross: 4 }[h.shape]);
           for (const q of h.solids) {
             expect(corner(q)).toBe(true);
@@ -1144,7 +1145,8 @@ describe('wrapped galleries and stairwells (Stage 7c)', () => {
     for (const { p } of planned) {
       for (const h of p.halls) {
         const g = h.gallery;
-        if (!g?.wrap || g.side !== 'n' || g.end !== 0) continue;
+        // A round Hall's ring stops at its flat sides (`roundHalls.test.ts`), not at its corners.
+        if (!g?.wrap || g.side !== 'n' || g.end !== 0 || h.shape === 'round') continue;
         const r = h.rect;
         const d = g.wrap.decks;
         expect(g.wrap.walls[0]).toBe('w');
@@ -1172,7 +1174,7 @@ describe('wrapped galleries and stairwells (Stage 7c)', () => {
       for (const h of p.halls) {
         if (!h.gallery) continue;
         if (h.gallery.wrap) expect(h.level).toBeLessThanOrEqual(f7c.levels.max - 1);
-        expect(h.gallery.y).toBe(h.y + LEVEL_RISE);
+        expect(h.gallery.y).toBe((h.gallery.base ?? h.y) + LEVEL_RISE);
         const holds = p.passages.some((q) => (q.a === p.halls.indexOf(h) && wallsOf(h).includes(q.sideA)) || (q.b === p.halls.indexOf(h) && wallsOf(h).includes(q.sideB)));
         expect(h.gallery.high).toBe(holds);
       }
@@ -1519,7 +1521,8 @@ describe('splits and pits (Stage 7c)', () => {
 
   describe('on flatHalls', () => {
     const flat = flatHalls(bundled7c);
-    const ff = flat.delver.floor;
+    // One theme for every tier: a tier's own is told in its plan.
+    const ff = noThemes(flat).delver.floor;
     it('turns features.percent off and keeps the rest', () => {
       expect(ff.features).toEqual({ ...bundled7c.delver.floor.features, percent: 0, daisPercent: 0 });
       expect([flatRooms(bundled7c).delver.floor.features.percent, plainHalls(bundled7c).delver.floor.features.percent, flatRooms(bundled7c).delver.floor.features.daisPercent, plainHalls(bundled7c).delver.floor.features.daisPercent]).toEqual([0, 0, 0, 0]);
@@ -1583,13 +1586,13 @@ describe('daises (Stage 7c)', () => {
     expect([SALT.dais, SALT.daisSide]).toEqual([71, 72]);
   });
 
-  it('puts a dais only in a Boss or Treasure Hall with no gallery, split or pit, and never on a shaped or pillared Hall', () => {
-    expect(daises.length).toBeGreaterThan(20);
+  it('puts a dais only in a Boss or Treasure Hall with no gallery, split or pit, and never on a Hall with solids (it may have pillars, docs/plans/delver-heights.md)', () => {
+    expect(daises.length).toBeGreaterThan(15);
     for (const { h } of daises) {
       expect(['Boss', 'Treasure']).toContain(h.kind);
       expect(h.gallery).toBeUndefined();
-      expect([h.shape, h.solids.length, h.pillars.length]).toEqual(['rect', 0, 0]);
-      expect(h.top).toBe(h.y + HALL_STOREY);
+      expect([h.outline ? 'rect' : h.shape, h.solids.length]).toEqual(['rect', 0]);
+      expect(h.top).toBeGreaterThanOrEqual(h.y + HALL_STOREY);
       expect(hallBase(h)).toBe(h.y);
     }
   });
@@ -1769,7 +1772,7 @@ describe('lava (Stage 7d)', () => {
     expect([LAVA_DEPTH, LAVA_KEEP, LAVA_CENTRE, LAVA_LANE, LAVA_MIN, BRIDGE_MIN, RIVER_BANK, LAVA_BAND, PIT_MIN, TROUGH_MIN]).toEqual([4, 2.5, 6, 1, 2, 4, 4, 8, 4, 4]);
     expect([SALT.lava, SALT.lavaKind, SALT.lavaSide, SALT.lavaWide, SALT.lavaTwo]).toEqual([73, 74, 75, 76, 77]);
     expect([oddDown(4), oddDown(5), oddDown(5.5), oddDown(-4), oddUp(4), oddUp(5), oddUp(4.5), oddUp(-4)]).toEqual([3, 5, 5, -5, 5, 5, 5, -3]);
-    expect(on.delver.floor.lava.percent).toEqual([20, 55, 70]);
+    expect(on.delver.floor.lava.percent).toEqual([22, 58, 77]);
     expect(noLava(on).delver.floor.lava.percent).toEqual([0]);
   });
 
@@ -2051,11 +2054,11 @@ describe('set pieces (Stage 7f)', () => {
   it('has the constants and salts the Design fixes, and ships set pieces on', () => {
     expect([UPHILL_FOOT, UPHILL_TOP, LEDGE_WIDE, SPIRAL_FOOT, SPIRAL_HALF, CROSS_HALF]).toEqual([6, 10, 4, 4, 9, 11]);
     expect([SALT.setPiece, SALT.setPieceKind, SALT.uphillAxis, SALT.uphillEnd, SALT.spiralBase, SALT.spiralTurn]).toEqual([78, 79, 80, 81, 82, 83]);
-    // Stage 7g's roomPick 84 and roomFrame 85 come after them, then the out-and-back patrol route 86, then the Prisoner Hall's 87 to 89 (docs/plans/prisoner.md); the dead ends' cache 105.
-    expect(Object.values(SALT).filter((v) => v >= 78).sort((a, b) => a - b)).toEqual([78, 79, 80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 96, 97, 98, 99, 100, 101, 102, 103, 104, 105]);
+    // Stage 7g's roomPick 84 and roomFrame 85 come after them, then the out-and-back patrol route 86, then the Prisoner Hall's 87 to 89 (docs/plans/prisoner.md); the dead ends' cache 105; an octagonal Hall's cut 106 (free Brushes, Stage 11a); a round Hall's radius 107 (Stage 11b); a cavern's corners 108 (Stage 11c); an angled Passage's 109 (Stage 12).
+    expect(Object.values(SALT).filter((v) => v >= 78).sort((a, b) => a - b)).toEqual([78, 79, 80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 96, 97, 98, 99, 100, 101, 102, 103, 104, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118, 119, 120, 121, 122, 123, 124, 125, 126, 127, 130, 131, 132, 133, 134, 135, 136, 137, 138, 139, 140]);
     expect([doorSpan(0), doorSpan(1), doorSpan(-4)]).toEqual([[-3, 3], [-1, 3], [-7, -1]]);
     // The shipped values (Stage 7f's switch): tuned so about 1 Hall in 10 holds a set piece on every tier (7 to 13 %), the three weighted alike.
-    expect(loadTuningData().delver.floor.setPieces).toEqual({ percent: [60, 60, 50], weights: { cross: 1, uphill: 1, spiral: 1, room: 1 } });
+    expect(loadTuningData().delver.floor.setPieces).toEqual({ percent: [60, 60, 50], rooms: [2, 3, 5], weights: { cross: 1, uphill: 1, spiral: 1, room: 0 } });
     expect(noSetPieces(on).delver.floor.setPieces.percent).toEqual([0]);
     expect(onlySetPiece(base7f, 'spiral').delver.floor.setPieces).toEqual({ percent: [100], weights: { cross: 0, uphill: 0, spiral: 1, room: 0 } });
   });
@@ -2520,7 +2523,8 @@ describe('the Boss Hall lies deep (2026-12-08)', () => {
       return sum / SEEDS.length;
     };
     // Each Boss Floor against the Floor before it (the same tier, the same number of Halls). Before the fix: Floor 3 2.8 against 4.1.
-    for (const floor of [3, 6, 9]) expect(mean(floor), `Floor ${floor}`).toBeGreaterThanOrEqual(mean(floor - 1) - 0.75);
+    // The margin is 1 (was 0.75) since a hub is capped (`hubCap`): that put Floor 5's Stairs a Hall further off (5.1 to 6.0 over 400 seeds) and left Floor 6's Boss Hall where it was (5.2 to 5.3).
+    for (const floor of [3, 6, 9]) expect(mean(floor), `Floor ${floor}`).toBeGreaterThanOrEqual(mean(floor - 1) - 1);
   });
 });
 

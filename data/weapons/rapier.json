@@ -1,0 +1,60 @@
+{
+  "name": "Rapier",
+  "grip": "oneHanded",
+  "length": 1.05,
+  "damage": 22,
+  "speed": 18,
+  "gripLength": 0.12,
+  "head": 1.05,
+  "shaftDamage": 1,
+  "cuts": false,
+  "blockImpact": {
+    "dealt": 0.7,
+    "taken": 1.2,
+    "breakAt": 2,
+    "breakSlide": 0.6,
+    "breakSlideTicks": 16
+  },
+  "tempo": {
+    "windUp": 1,
+    "release": 1,
+    "recovery": 1
+  },
+  "lunge": {
+    "distance": 1.2,
+    "ticks": 14
+  },
+  "riposte": {
+    "seconds": 0.5,
+    "windUp": 0.5
+  },
+  "sheathe": {
+    "slot": "hip",
+    "offset": {
+      "x": -0.2,
+      "y": 0.02,
+      "z": 0.14
+    },
+    "rotation": {
+      "x": 130,
+      "y": 10,
+      "z": 0
+    }
+  },
+  "attacks": [
+    "Overhead",
+    "Thrust"
+  ],
+  "special": "Fleche",
+  "look": "rapier",
+  "walkCarry": {
+    "bob": 1,
+    "swing": 0.05,
+    "tilt": 5
+  },
+  "loot": {
+    "effects": {
+      "windUp": 0.93
+    }
+  }
+}

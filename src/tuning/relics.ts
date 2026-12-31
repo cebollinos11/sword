@@ -8,15 +8,18 @@
 import { array, nonEmptyString, record, TuningDataError } from './validate';
 
 /** Effects that multiply a number (written as the factor: 1.1 is +10%, 0.9 is -10%; above 0). */
-export const RELIC_MULTIPLIERS = ['damage', 'heavyDamage', 'damageTaken', 'blockImpactTaken', 'knockdownTaken', 'daggerDamage', 'kickDamage', 'kickPush', 'walkSpeed', 'windUp'] as const;
+export const RELIC_MULTIPLIERS = ['damage', 'heavyDamage', 'damageTaken', 'blockImpactTaken', 'knockdownTaken', 'daggerDamage', 'kickDamage', 'kickPush', 'walkSpeed', 'windUp', 'rageGain', 'specialPower'] as const;
 /** Effects that add to a number. */
-export const RELIC_ADDITIONS = ['maxHp', 'daggers', 'healOnKill', 'healOnClear', 'poise'] as const;
-/** The multipliers that are good below 1 (a share of the damage taken, a shorter Wind-up): scaling them pulls the factor further below 1. Every other multiplier is good above 1. */
+export const RELIC_ADDITIONS = ['maxHp', 'daggers', 'healOnKill', 'poise'] as const;
+/**
+ * The multipliers that are good below 1 (a share of the damage taken, a shorter Wind-up): scaling them by Grade pulls the factor further below 1,
+ * geometrically (`f^m`, `scaleEffects`), so it never reaches 0. Every other multiplier is good above 1.
+ */
 export const RELIC_GOOD_LOW = ['damageTaken', 'blockImpactTaken', 'knockdownTaken', 'windUp'] as const;
 /**
  * The chances: multipliers that are a probability, not a factor on a number. `knockdownTaken` is the chance a blow that would knock its holder
- * down does so (Buckler Rim's; 1 without one, so always): at most 1 in the data, multiplied together when stacked (two Commons at 0.5 are 0.25),
- * and, scaled by Rarity, floored at 0 (never knocked down), which a Legendary may reach.
+ * down does so (Buckler Rim's; 1 without one, so always): at most 1 in the data, multiplied together when stacked (two Grade 1s at 0.5 are 0.25),
+ * and, scaled by Grade, a good-below-1 multiplier (`f^m`): it falls toward 0 but never reaches it, so no Grade makes its holder immune.
  */
 export const RELIC_CHANCES = ['knockdownTaken'] as const;
 /**
@@ -27,11 +30,28 @@ export const PACE_MODS = ['walkSpeed', 'windUp'] as const;
 /**
  * The sparse Mods: the Mods a Fighter's stored Mods leave out while they change nothing (`StoredMods`, `src/sim/mods.ts`), so a Mods record made
  * before they existed stores, hashes and travels as it did. The pace Mods, `kickPush` (how far its Kicks push, Steel Boots') and `knockdownTaken`
- * (the chance it is knocked down, Buckler Rim's), left out at 1, and `poise` (Poise points, the Iron Pauldron's and the armoured Quirks'), left out at 0.
+ * (the chance it is knocked down, Buckler Rim's) and `rageGain` (how fast it earns Rage, the Wreath of Wrath's) and `specialPower` (how much its Specials do and how long they last, the Special Power Upgrade's), left out at 1, and `poise` (Poise points, the Iron Pauldron's and the armoured Quirks'), left out at 0.
  */
-export const SPARSE_MODS = [...PACE_MODS, 'kickPush', 'knockdownTaken', 'poise'] as const;
+export const SPARSE_MODS = [...PACE_MODS, 'kickPush', 'knockdownTaken', 'rageGain', 'specialPower', 'poise'] as const;
 /** The additions that are whole counts (rounded after scaling); the other additions are shares. */
 export const RELIC_COUNTS = ['daggers', 'healOnKill', 'poise'] as const;
+/**
+ * How far scaling by Grade (`scaleEffects`, `src/sim/mods.ts`) may take an effect, for those that stop making sense unbounded (docs/plans/item-grades.md,
+ * Stage 2): `windUp` no shorter than half (a Wind-up stays one the AI and a player can read), at most 10 more
+ * Throwables (`daggers`) and 10 Poise points (`poise`, so armour still breaks), and `walkSpeed` at most 2 times (a walk that fast skips through walls).
+ * Scaling never takes a value past its limit, but never moves one already past it in the data either. A `knee` is a soft limit instead (Stage 6):
+ * past it (or past the data's own value, if higher) a value keeps rising, but only by the logarithm of what it would have gained, `knee + ln(1 + s - knee)`,
+ * so it never stops and never runs away: `kickPush` past 3 times (Steel Boots: 3.69 at Grade 5, 5.25 at Grade 20, 9.2 at Grade 999). Grades 1 to 3
+ * of every effect in the data stay inside them. The others grow without bound: damage factors and max HP, a damage-taken share (geometric, above 0),
+ * `knockdownTaken` (geometric, above 0), `healOnKill`, `rageGain` (the meter itself is capped, `rage.max`), `specialPower`.
+ */
+export const SCALED_LIMITS: Readonly<Partial<Record<RelicEffect, { readonly min?: number; readonly max?: number; readonly knee?: number }>>> = {
+  windUp: { min: 0.5 },
+  daggers: { max: 10 },
+  poise: { max: 10 },
+  kickPush: { knee: 3 },
+  walkSpeed: { max: 2 },
+};
 /** The whole vocabulary. */
 export const RELIC_EFFECTS = [...RELIC_MULTIPLIERS, ...RELIC_ADDITIONS] as const;
 export type RelicEffect = (typeof RELIC_EFFECTS)[number];
@@ -59,9 +79,8 @@ export interface RelicTuning {
 /** How each addition is read, for the errors. */
 const ADDITION_RULES: Readonly<Record<(typeof RELIC_ADDITIONS)[number], string>> = {
   maxHp: 'a share of max HP above 0 (0.2 is +20%)',
-  daggers: 'a whole number of Throwing Daggers, at least 1',
+  daggers: 'a whole number of Throwing Knives, at least 1',
   healOnKill: 'a whole number of HP, at least 1',
-  healOnClear: 'a share of max HP above 0 and at most 1',
   poise: 'a whole number of Hits its armour soaks before it Staggers, at least 1',
 };
 
@@ -72,7 +91,7 @@ function effectValue(effect: RelicEffect, v: unknown, where: string): number {
     if (v <= 0 || v > 1) throw bad('a chance above 0 and at most 1');
   } else if ((RELIC_MULTIPLIERS as readonly string[]).includes(effect)) {
     if (v <= 0) throw bad('a factor above 0');
-  } else if (v <= 0 || ((RELIC_COUNTS as readonly string[]).includes(effect) && !Number.isInteger(v)) || (effect === 'healOnClear' && v > 1)) {
+  } else if (v <= 0 || ((RELIC_COUNTS as readonly string[]).includes(effect) && !Number.isInteger(v))) {
     throw bad(ADDITION_RULES[effect as keyof typeof ADDITION_RULES]);
   }
   return v;

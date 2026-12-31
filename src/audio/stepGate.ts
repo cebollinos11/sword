@@ -94,6 +94,10 @@ export class StepGate implements SoundPlayer {
     return n % every === 0;
   }
 
+  stopCharge(fighter: number): void {
+    this.inner.stopCharge?.(fighter);
+  }
+
   setSpeed(speed: number): void {
     this.inner.setSpeed?.(speed);
   }

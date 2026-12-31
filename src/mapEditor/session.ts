@@ -40,7 +40,7 @@ import { GENERATED_BATTLE_MAPS } from '../render/battleModels';
 import { compileMap, list, mapFileText, MapCompileError, type CompileWarning } from '../map/compile';
 import { LAVA_DEPTH } from '../sim/delver/dims';
 import { brushesTwin, inMirrorOrder, objectivesTwin, propsTwin, turnBrush, turnObjective, turnPoint, turnProp } from '../map/mirror';
-import { brushPolygon, DOOR_WIDTH, isFreeRamp, rampSlices, rectStrip, withStrip, stripFault, type FreeRamp, enclosureTop, isFree, OUTLINE_KINDS, outlineFault, parseMapSource, withOutline, type OutlineBrush, MAP_SOURCE_VERSION, MAX_PROPS, RAIL, segmentBounds, segmentCorners, VERTEX_STEP, withCorners, type BattleSky, type Brush, type BrushKind, type GroundPoint, type MapLook, type MapSource, type PropKind, type Rect, type Side, type SourceLobby, type SourceObjective, type SourceProp } from '../map/source';
+import { brushPolygon, DOOR_WIDTH, enclosureEdges, SIDES, type EnclosureBrush, isFreeRamp, rampSlices, rectStrip, withStrip, stripFault, type FreeRamp, enclosureTop, isFree, OUTLINE_KINDS, outlineFault, parseMapSource, withOutline, type OutlineBrush, MAP_SOURCE_VERSION, MAX_PROPS, RAIL, segmentBounds, segmentCorners, VERTEX_STEP, withCorners, type BattleSky, type Brush, type BrushKind, type GroundPoint, type MapLook, type MapSource, type PropKind, type Rect, type Side, type SourceLobby, type SourceObjective, type SourceProp } from '../map/source';
 
 /** The most undo steps kept. */
 const UNDO_DEPTH = 200;
@@ -190,7 +190,7 @@ const legs = (b: SegmentBrush): [GroundPoint, GroundPoint][] => {
 };
 
 /** How far (m) the point (x, z) lies from the segment a-b. */
-function segmentDistance(a: GroundPoint, b: GroundPoint, x: number, z: number): number {
+export function segmentDistance(a: GroundPoint, b: GroundPoint, x: number, z: number): number {
   const dx = b.x - a.x;
   const dz = b.z - a.z;
   const len2 = dx * dx + dz * dz;
@@ -259,7 +259,7 @@ export function octagonCorners(from: GroundPoint, to: GroundPoint, step: number)
 
 /** What the Polygon, Octagon and Circle tools lay: a Brush of one of the outline kinds, or a lava pool (a Hole and lava under it, as the Lava tool's). */
 export type OutlineLays = OutlineBrush['kind'] | 'lava';
-export const OUTLINE_LAYS: readonly OutlineLays[] = ['floor', 'deck', 'hazard', 'hole', 'platform', 'lava'];
+export const OUTLINE_LAYS: readonly OutlineLays[] = ['floor', 'deck', 'hazard', 'hole', 'platform', 'enclosure', 'lava'];
 
 /** A side turned a quarter clockwise as the top view draws the field (north up, east on the left): north to west, west to south… */
 export const TURN_SIDE: Readonly<Record<Side, Side>> = { n: 'w', w: 's', s: 'e', e: 'n' };
@@ -845,7 +845,7 @@ export class MapEditorSession {
   }
 
   /**
-   * Free Brushes, Stages 1 and 2: turn the Rail or Wall, or the Floor, Deck, Hazard or Hole, `id` by `degrees` (a whole number of 15°)
+   * Free Brushes, Stages 1 and 2: turn the Rail or Wall, or the Floor, Deck, Hazard, Hole, Platform or Enclosure (its doorways with their edges), `id` by `degrees` (a whole number of 15°)
    * clockwise as the top view draws it (anticlockwise: negative), about the middle of its bounds, each corner snapped to the vertex step: a
    * rectangle becomes an outline. Its twin turns with it. Throws TuningDataError, changing nothing, where two corners come together or the
    * parser refuses the result.
@@ -853,7 +853,7 @@ export class MapEditorSession {
   turnFree(id: string, degrees: number): void {
     this.unlocked(id);
     const b = this.current.brushes[this.indexOf(id)]!;
-    if (!isSegment(b) && !OUTLINE_KINDS.includes(b.kind) && b.kind !== 'ramp') throw new TuningDataError(`${id} is a ${b.kind}: only a Rail, Wall, Floor, Deck, Hazard, Hole, Platform or Ramp turns by any angle (a ${b.kind} turns by quarters)`);
+    if (!isSegment(b) && !OUTLINE_KINDS.includes(b.kind) && b.kind !== 'ramp') throw new TuningDataError(`${id} is a ${b.kind}: only a Rail, Wall, Floor, Deck, Hazard, Hole, Platform, Enclosure or Ramp turns by any angle (a ${b.kind} turns by quarters)`);
     const [c, s] = turnBy(degrees);
     if (b.kind === 'ramp') {
       // Stage 4: a Ramp turns as a strip (a rect one becomes a strip of one slice), which has no rails: take them off first, not unseen.
@@ -955,7 +955,8 @@ export class MapEditorSession {
   /**
    * Free Brushes, Stage 2: a new free Brush through `corners` (the Polygon, Octagon and Circle tools'), each snapped to the vertex step, at the
    * level being edited: a Floor, Deck, Hazard (lava) or Hole, a Platform (Stage 3: its top the level over the one edited, as the Platform
-   * tool's, a level added on a map of one), or (`lava`) a lava pool, a Hole and the lava `LAVA_DEPTH` under it on one outline (the level
+   * tool's, a level added on a map of one), an Enclosure (Stage 9: a doorway in each side that faces along an axis, a level added over the top
+   * one), or (`lava`) a lava pool, a Hole and the lava `LAVA_DEPTH` under it on one outline (the level
    * under added when the source has not got it). Painted last and selected (the Hole of a pool); one undo step. Throws
    * TuningDataError, changing nothing, where the corners make no convex outline.
    */
@@ -977,8 +978,10 @@ export class MapEditorSession {
     const id = this.freshId(lays);
     let levels = this.current.levels;
     if (lays === 'platform' && levels.length === 1) levels = [...levels, levels[0]! + levelStep(levels)];
-    const base = lays === 'platform' ? { kind: lays, id, rect: shape, top: this.rise(levels).hi } : lays === 'hazard' ? { kind: lays, id, rect: shape, y, hazard: 'lava' } : { kind: lays, id, rect: shape, y };
-    const brush = withOutline(base as OutlineBrush, snapped);
+    if (lays === 'enclosure' && enclosureTop({ y }, levels) === null) levels = [...levels, levels[levels.length - 1]! + levelStep(levels)];
+    const base = lays === 'enclosure' ? { kind: lays, id, rect: shape, y, doors: {} } : lays === 'platform' ? { kind: lays, id, rect: shape, top: this.rise(levels).hi } : lays === 'hazard' ? { kind: lays, id, rect: shape, y, hazard: 'lava' } : { kind: lays, id, rect: shape, y };
+    let brush = withOutline(base as OutlineBrush, snapped);
+    if (brush.kind === 'enclosure') brush = withSideDoors(brush);
     this.apply({ ...this.current, levels, brushes: [...this.current.brushes, ...this.withNewTwin(brush, this.current.brushes)] });
     this.select(id);
     return brush;
@@ -1477,6 +1480,12 @@ function nearest(levels: readonly number[], y: number): number {
   let best = levels[0]!;
   for (const l of levels) if (Math.abs(l - y) < Math.abs(best - y)) best = l;
   return best;
+}
+
+/** A free Enclosure with a new one's doorway in each edge that faces along an axis (as wide as the edge allows). */
+function withSideDoors(b: EnclosureBrush): EnclosureBrush {
+  const doors = enclosureEdges(b).filter((e) => (SIDES as readonly string[]).includes(e.key));
+  return { ...b, doors: Object.fromEntries(doors.map((e) => [e.key, Math.min(DOOR_WIDTH, Math.hypot(e.b.x - e.a.x, e.b.z - e.a.z))])) };
 }
 
 /** `b` moved by (dx, dz). */

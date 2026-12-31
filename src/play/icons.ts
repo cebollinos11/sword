@@ -1,13 +1,13 @@
 /**
  * The icons of the Run's screens (inventory, HUD, pickups): one per Relic and Consumable icon id (data/relics.json, data/consumables.json),
- * per Weapon of the roster, per Throwable look and per Upgrade. Each is 64x64 pixel art in one shared palette (`iconArt.ts`), served
+ * per Weapon of the roster, per Special (data/specials.json), per Throwable look and per Upgrade. Each is 64x64 pixel art in one shared palette (`iconArt.ts`), served
  * as an inline SVG string, a path per palette colour: no image files, no fetch. The DOM sets one as `innerHTML`; a three.js sprite
- * takes `iconTexture`, drawn straight from the pixels. Render-only (ADR 0001). A new Relic icon id, Weapon or Upgrade in the Tuning
+ * takes `iconTexture`, drawn straight from the pixels. Render-only (ADR 0001). A new Relic icon id, Weapon, Special or Upgrade in the Tuning
  * Data needs a drawing in `iconArt.ts`: the test names the missing one.
  */
 import * as THREE from 'three';
-import type { ThrowableLook } from '../tuning';
-import { GENERIC_RELIC_ART, GENERIC_UPGRADE_ART, GENERIC_WEAPON_ART, ICON_SIZE, KEY_ART, PALETTE, RELIC_ART, THROWABLE_ART, UPGRADE_ART, WEAPON_ART } from './iconArt';
+import { THROWING_KNIVES, type ThrowableLook } from '../tuning';
+import { GENERIC_RELIC_ART, GENERIC_SPECIAL_ART, GENERIC_UPGRADE_ART, GENERIC_WEAPON_ART, ICON_SIZE, KEY_ART, PALETTE, RELIC_ART, SPECIAL_ART, THROWABLE_ART, UPGRADE_ART, WEAPON_ART } from './iconArt';
 
 /** The pixels behind each SVG this module has served, for `iconTexture`. */
 const pixelsOf = new Map<string, Uint8Array>();
@@ -80,6 +80,11 @@ export function weaponIcon(name: string): string {
   return iconOf(Object.hasOwn(WEAPON_ART, name) ? WEAPON_ART[name]! : GENERIC_WEAPON_ART);
 }
 
+/** The SVG of a Special (data/specials.json), by name; an unknown name gets the generic Special icon. */
+export function specialIcon(name: string): string {
+  return iconOf(Object.hasOwn(SPECIAL_ART, name) ? SPECIAL_ART[name]! : GENERIC_SPECIAL_ART);
+}
+
 /** The SVG of a Throwable, by its look (Tuning Data `throwables.<kind>.look`). */
 export const throwableIcon = (look: ThrowableLook): string => iconOf(THROWABLE_ART[look]);
 
@@ -101,6 +106,7 @@ export function itemIcon(
   if (Object.hasOwn(KEY_ART, name)) return iconOf(KEY_ART[name]!);
   // A Weapon carried in the bag.
   if (tuning.weapons && Object.hasOwn(tuning.weapons, name)) return weaponIcon(name);
+  if (name === THROWING_KNIVES) return throwableIcon('dagger');
   const thrown = tuning.throwables && Object.hasOwn(tuning.throwables, name) ? tuning.throwables[name] : undefined;
   return thrown ? throwableIcon(thrown.look) : relicIcon(itemIconId(tuning, name));
 }

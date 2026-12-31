@@ -1,0 +1,36 @@
+{
+  "Playing Card": {
+    "speed": 18,
+    "gravity": 9.8,
+    "loft": 4,
+    "homingCone": 12,
+    "homingRange": 12,
+    "homingTurn": 60,
+    "radius": 0.04,
+    "maxTicks": 90,
+    "damage": 20,
+    "blockImpact": 0.3,
+    "onHit": "slow",
+    "slow": { "factor": 0.6, "ticks": 90 },
+    "perVictim": 1,
+    "shieldOnly": false,
+    "pierces": false,
+    "friendlyFire": false,
+    "look": "card"
+  },
+  "Crescent": {
+    "speed": 11,
+    "gravity": 0,
+    "loft": 0,
+    "radius": 0.04,
+    "maxTicks": 240,
+    "damage": 60,
+    "blockImpact": 0.8,
+    "onHit": "stagger",
+    "shieldOnly": true,
+    "pierces": true,
+    "friendlyFire": false,
+    "look": "crescent",
+    "arc": { "width": 2.4, "bow": 0.45, "tilt": 5, "high": 1.52, "low": 0.38, "staggerPace": 2 }
+  }
+}

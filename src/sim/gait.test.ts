@@ -333,12 +333,13 @@ function segmentDistance(p: Vec3, a: Vec3, b: Vec3): number {
 describe('Gait and Hit Zones', () => {
   it('a leg hit lands where the stepping leg is drawn, not where the Motion alone would put it', () => {
     // Repo swings never reach below the hips, so pitch the Thrust 45° down to reach the shins.
-    const thrust = tuning.motions.Thrust!;
+    const own = tuning.motionOverrides['Arming Sword']!;
+    const thrust = own.Thrust!;
     const low = {
       ...thrust,
       poseKeys: thrust.poseKeys.map((k) => (k.rightHand ? { ...k, rightHand: { ...k.rightHand, rotation: { ...k.rightHand.rotation, x: 45 } } } : k)),
     };
-    const lowThrust = { ...tuning, motions: { ...tuning.motions, Thrust: low } };
+    const lowThrust = { ...tuning, motionOverrides: { ...tuning.motionOverrides, 'Arming Sword': { ...own, Thrust: low } } };
     // Fighter 1 walks into the Thrust and is hit on the leg it is stepping with.
     const run = runDuel(lowThrust, { distance: 2, a: [...wait(2), ...attack('Thrust')], b: walk(60, { x: 0, z: -0.5 }), ticks: 60 });
     const hit = run.events.find((e): e is HitEvent & { tick: number } => e.type === 'Hit')!;
@@ -617,6 +618,15 @@ describe('Gait: a Sheathed run', () => {
     expect(ahead(pose.joints.head)).toBeGreaterThan(0.3);
     expect(ahead(pose.joints.leftHand)).toBeLessThan(ahead(pose.joints.pelvis) - 0.1);
     expect(ahead(pose.joints.rightHand)).toBeLessThan(ahead(pose.joints.pelvis) - 0.1);
+    // Each elbow is the high point of its trailing arm (above the shoulder-to-hand line): the forearm folds down from it, not up.
+    for (let tick = 30; tick <= 60; tick++) {
+      const { joints } = fighterPose(f(tick), tuning);
+      for (const side of ['left', 'right'] as const) {
+        const [a, e, h] = [joints[`${side}Shoulder`], joints[`${side}Elbow`], joints[`${side}Hand`]];
+        const t = (e.z - a.z) / (h.z - a.z);
+        expect(e.y - (a.y + (h.y - a.y) * t), `${side} elbow, Tick ${tick}`).toBeGreaterThan(-1e-6);
+      }
+    }
     // Stopping hands back to the Sheathed Idle, whose playhead carries on.
     expect(f(61).motion.name).toBe(SHEATHED_IDLE_MOTION);
     expect(f(61).motion.tick).toBe(f(60).motion.tick + 1);

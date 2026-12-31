@@ -39,8 +39,12 @@ export interface Sighting {
   readonly airStart: number | null;
   /** Its Weapon is in its slot (on its hip or back, for anyone to see). */
   readonly sheathed: boolean;
-  /** The Throwable it carries (anyone can see a Spear or a Fuma on it), when it is not the Throwing Daggers. */
+  /** It has no Weapon at all (`weaponless`): its hands and its slots are empty for anyone to see. Absent when it has one. */
+  readonly noWeapon?: true;
+  /** The Throwable it carries (anyone can see a Spear or a Fuma on it), when it is not the Throwing Knives. */
   readonly throwable?: string;
+  /** The Special it has switched on (a Primed Blade, or an effect running), by name, as its glow shows anyone; `fading` in an effect's last second, which flickers. Absent without one. */
+  readonly special?: { readonly name: string; readonly fading?: true };
 }
 
 /** An enemy throw the AI means to Block (`react`) or let be, rolled once per throw. */
@@ -54,6 +58,8 @@ export interface ThrowPlan {
    * thrower (1 its right as it faces the thrower, -1 its left). Absent when it Blocks.
    */
   readonly side?: 1 | -1;
+  /** The side it would rather Cartwheel to, off the Throwable's path (`cartwheelRate`; as `side`). Absent when it does not, or once it has, or has let the moment go. */
+  readonly wheel?: 1 | -1;
 }
 
 /** What the AI saw of every Fighter on one Tick (its own Fighter included, unused). */
@@ -133,6 +139,10 @@ export interface AttackPlan {
   readonly spinUntil?: number;
   /** Pressed from its own shield Block or while lowering it (`shield.lowerSeconds`): it holds attack until the Attack starts (`pendingSwing`). */
   readonly lowering?: true;
+  /** It charges its wave with this swing (`ai/wave.ts`), to send it this high: for a low one it crouches through the Wind-up. */
+  readonly wave?: 'high' | 'low';
+  /** A leg sweep (`legSweepRate`): it swings this Left or Right at its target's legs (`aim`). */
+  readonly sweep?: true;
 }
 
 /** Its tactics (`Tactic.mode`); the resync validator reads the list too. */
@@ -160,6 +170,11 @@ export interface Strafe {
   readonly pause: number;
   /** It rolled to hop to reposition (`jumpStep`): the next hop it finds a reason and a safe way for, it takes (once). */
   readonly hop: boolean;
+  /**
+   * Whether it keeps every enemy near it in front of it (`keepInView`): it steps out of a pincer (`pincerOf`, `unpinch`). Rolled the
+   * first time it is in one while circling this side (null until then), so a lone enemy costs no roll.
+   */
+  readonly view: boolean | null;
 }
 
 /**
@@ -261,8 +276,32 @@ export interface AiMemory {
   readonly shaken: number;
   /** Whether it answers each enemy Whirlwind phase it sees (`whirlwindRead`), one entry per spinner, in Fighter order; absent while empty, so a memory that never met one is as it was. */
   readonly whirlReads?: readonly WhirlRead[];
+  /** Whether it answers each enemy Special it sees in use (`specialRead`), one entry per Fighter using one, in Fighter order; absent while empty, so a memory that never met one is as it was. */
+  readonly specialReads?: readonly SpecialRead[];
+  /** Its rest from its own Special (`ai/special.ts`); absent while it uses none, so a memory without one is as it was. */
+  readonly special?: SpecialPlan;
   /** Whether it answers the Kick it sees coming (`defendRate`, only below 1); absent while none, so a memory without one is as it was. */
   readonly kickRead?: KickRead;
+  /** Whether it braces for the Kick coming at it (`kickBrace`); absent while none, so a memory without one is as it was. */
+  readonly kickBrace?: KickBrace;
+  /** Whether it Stomps the enemy it sees lying down (`stompRate`); absent while none, so a memory without one is as it was. */
+  readonly stomp?: StompRoll;
+  /** The Cartwheel Attack it is about (`cartwheelAttackRate`); absent while none, so a memory without one is as it was. */
+  readonly wheelPlan?: WheelPlan;
+}
+
+/**
+ * A Cartwheel Attack it means: it turns to `face`, its shoulder to its target, by Tick `until`, Cartwheels to `side` (1 its right, -1 its
+ * left), and swings in `direction` in the flight. `releaseAt`, set as it takes off, is the Tick it lets the swing go.
+ */
+export interface WheelPlan {
+  readonly side: 1 | -1;
+  readonly face: number;
+  readonly direction: Direction;
+  readonly until: number;
+  readonly releaseAt?: number;
+  /** It rolled not to wait for its team's turns (`cartwheelSolo`). */
+  readonly solo?: true;
 }
 
 /** The `defendRate` roll for the Kick of `kicker` it sees coming: `defend` is whether it answers it (stands still). */
@@ -271,12 +310,40 @@ export interface KickRead {
   readonly defend: boolean;
 }
 
+/** The `kickBrace` roll for the Kick of `kicker` coming at it: `brace` is whether it stops moving for it. */
+export interface KickBrace {
+  readonly kicker: number;
+  readonly brace: boolean;
+}
+
+/** The `stompRate` roll for one Knockdown of `fighter`, which lies until Tick `until`: `go` is whether it Stomps it. */
+export interface StompRoll {
+  readonly fighter: number;
+  readonly until: number;
+  readonly go: boolean;
+}
+
 /** The roll for one phase of one enemy Whirlwind: `since` (the Tick the phase began, as seen) identifies it; `read` is whether it answers. */
 export interface WhirlRead {
   readonly fighter: number;
   readonly phase: 'Wind-up' | 'Spin';
   readonly since: number;
   readonly read: boolean;
+}
+
+/** The roll for one use of a Special (`name`) by one enemy: `read` is whether it answers it. */
+export interface SpecialRead {
+  readonly fighter: number;
+  readonly name: string;
+  readonly read: boolean;
+}
+
+/** Its rest from its own Special: it uses it no sooner than Tick `rest`. Having pressed for a cast or a hold, it keeps the button down until Tick `press`. */
+export interface SpecialPlan {
+  readonly rest: number;
+  readonly press?: number;
+  /** The Jump it is in to come down with a shock (`leapSlam`), absent on the ground: it flies along `heading`, Jump held until Tick `holdUntil`. */
+  readonly leap?: { readonly heading: Vec2; readonly holdUntil: number };
 }
 
 /** The enemy it fights (`fighter`), kept whatever the others do until Tick `until` (-1: only while none is much nearer). */
@@ -290,7 +357,8 @@ export interface Focus {
 }
 
 /** A difficulty preset with every optional part filled in. */
-export type Skill = Required<AiDifficulty>;
+/** Its difficulty's settings, every optional one filled in, and how far it sees when a Quirk says (`AiQuirk.sight`; absent: `ai.sight`). */
+export type Skill = Required<AiDifficulty> & { readonly sight?: number };
 
 /** An ally (a teammate standing) as the AI sees it this Tick. */
 export interface Ally {
@@ -320,6 +388,15 @@ export interface Turn {
 }
 
 /** An enemy as the AI sees it this Tick. */
+/**
+ * A pincer it is in (`keepInView`, `pincerOf`): its `target` and the other enemies near it, at least one of them seen wide of the line to
+ * its target. Worked out each Tick, never carried between Ticks.
+ */
+export interface Pinch {
+  readonly target: Sighting;
+  readonly others: readonly Sighting[];
+}
+
 export interface Enemy {
   readonly o: Sighting;
   readonly i: number;

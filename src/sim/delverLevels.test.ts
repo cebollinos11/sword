@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { descendTicks } from './delverRun';
 import { loadTuningData, type TuningData } from '../tuning';
-import { everyFloorRests } from './delver/flat.testdata';
+import { everyFloorRests, noStairsGuard } from './delver/flat.testdata';
 import { arenaOf } from './arena';
 import { groundOf, soldierHeight } from './battlefield';
 import { stepCrowd, type CrowdFighter, type CrowdState } from './crowd';
@@ -26,7 +26,7 @@ import { secondsToTicks } from './constants';
  * sloped Passages. Each case searches the Run seeds in a fixed order for a Floor that has what it needs and fails loudly when none of the first
  * `SEARCH` has.
  */
-const base = everyFloorRests(loadTuningData());
+const base = noStairsGuard(everyFloorRests(loadTuningData()));
 /** A short Run with every guard post filled: its Warbands stand on the Floor's levels. */
 const full: TuningData = { ...base, delver: { ...base.delver, tiers: 1, floorsPerTier: 3, postFill: 100, patrolFill: 100 } };
 /** The same with no Soldiers, for the cases about the party alone. */
@@ -64,7 +64,7 @@ const towardRamp = (g: DelverGallery): number => {
 };
 /** A Hall with a gallery whose Deck holds a guard's post: the Hall and the post's index. */
 const deckPost = (plan: FloorPlan): { hall: DelverHall; post: number } | undefined => {
-  const post = plan.markers.posts.findIndex((p) => plan.halls[p.hall]!.gallery?.y === p.y);
+  const post = plan.markers.posts.findIndex((p) => !p.extra && plan.halls[p.hall]!.gallery?.y === p.y);
   return post < 0 ? undefined : { hall: plan.halls[plan.markers.posts[post]!.hall]!, post };
 };
 
@@ -214,7 +214,7 @@ describe('Warbands on levelled Floors', { timeout: 120_000 }, () => {
   };
   const anchorY = (s: Scene, c: CrowdState, q: number): number => soldierHeight(s.field, c.squads.surface[q]!, c.squads.x[q]!, c.squads.z[q]!);
 
-  it('sees a Player standing on its Hall\'s gallery Deck above it, and not one 4 m up', () => {
+  it('sees a Player standing on its Hall\'s gallery Deck above it, one 4 m up too, and none beyond its sight straight up', () => {
     // A Warband on the floor of a Hall with a gallery, whose Deck's centre is within reach of its sight.
     let hit: { arena: string; q: number; at: { x: number; z: number }; hall: DelverHall } | undefined;
     for (let n = 1; n <= SEARCH && !hit; n++) {
@@ -239,8 +239,9 @@ describe('Warbands on levelled Floors', { timeout: 120_000 }, () => {
     const watch = (y: number) => run(s, s.crowd, brainTicks(s.t.battle) * 3, () => [{ x: hit!.at.x, z: hit!.at.z, y, team: 0, slot: 0 }]);
     expect(s.crowd.warbands!.mode[hit.q]).not.toBe(CHASE);
     expect(watch(g.y).warbands!.mode[hit.q]).toBe(CHASE);
-    // 4 m over the Hall's floor (2 m over the Deck, falling too little in the Ticks watched to matter): out of the 2.5 m reach.
-    expect(watch(hit.hall.y + 4).warbands!.mode[hit.q]).not.toBe(CHASE);
+    // 4 m over the Hall's floor (2 m over the Deck), it is seen as well; higher than `sight` reaches, it is not.
+    expect(watch(hit.hall.y + 4).warbands!.mode[hit.q]).toBe(CHASE);
+    expect(watch(hit.hall.y + s.t.delver.sight + 3).warbands!.mode[hit.q]).not.toBe(CHASE);
   });
 
   it('walks home on a Hall that is not at level 0: a Warband walked off returns to its post', () => {

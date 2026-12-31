@@ -30,7 +30,7 @@ export interface Intent {
   readonly move: Vec2;
   /** The Direction an Attack (or Block) started on this Tick uses. Changing it while a Wind-up is held is a Feint. */
   readonly direction: Direction;
-  /** Attack button held. Pressing starts an Attack; holding holds the Wind-up; letting go Releases. */
+  /** Attack button held. Pressing starts an Attack (while Sheathed, a Punch); holding holds the Wind-up; letting go Releases. */
   readonly attack: boolean;
   /** Block button held. Pressing (from Idle, or during a Wind-up as a Feint) raises a Block in `direction`; letting go drops it. */
   readonly block: boolean;
@@ -70,6 +70,11 @@ export interface Intent {
    */
   readonly back?: boolean;
   /**
+   * Left or right alone held as Jump was pressed this Tick (absent = not): sent with `jump`. A Fighter that could start a Cartwheel (Idle or
+   * winding up an Attack, standing on the ground, not crouched past half) does one, to the side `move` leans to from its facing, instead of the Jump; any other Jumps as usual.
+   */
+  readonly cartwheel?: boolean;
+  /**
    * Crouch held this Tick (absent = standing). The Fighter's `crouch` amount moves toward 1 while it is held and back to 0 when let go, at
    * `fighter.crouchSpeed`. It is not an Action: a Fighter can crouch while Attacking, Blocking or in the air, and Attack or Block while crouched.
    */
@@ -86,11 +91,13 @@ export interface Intent {
    */
   readonly kick?: boolean;
   /**
-   * Whirlwind button held this Tick (absent = not held; it is not in `IDLE_INTENT`). A held value, like `attack`: pressing it on an Idle Fighter
-   * with a drawn Weapon that can Whirlwind starts the coiled Wind-up, holding it carries the Wind-up on (armed after `whirlwind.armSeconds`),
-   * and letting go armed Spins, letting go sooner cancels. `direction` picks the side it coils to (Left or Right).
+   * Special button held this Tick (absent = not held; it is not in `IDLE_INTENT`). A held value, like `attack`; what it does is up to the Special the
+   * Fighter has (`specialOf`). The Whirlwind: pressing it Idle with the Weapon drawn starts the coiled Wind-up, holding it carries the Wind-up on
+   * (armed after `whirlwind.armSeconds`), and letting go armed Spins, letting go sooner cancels; `direction` picks the side it coils to (Left or
+   * Right). The Primed Blade: each press switches it on or off. The Crescent Wave: held, it winds up and holds a Right Attack, and letting go armed
+   * (after its `chargeSeconds`) sends the wave; letting go sooner cancels.
    */
-  readonly whirlwind?: boolean;
+  readonly special?: boolean;
   /**
    * Throw pressed this Tick (absent = not pressed). An Idle Fighter with a dagger left, on the ground or in a Jump, starts a Throw: the dagger
    * leaves the off hand in Release. It can still walk and turn while throwing but is committed otherwise. Held down, it does not repeat.
@@ -102,7 +109,8 @@ export interface Intent {
    */
   readonly throwHeld?: boolean;
   /**
-   * Where the Player looks (absent = nowhere in particular): sent by a Player's Controller while a Throw is pressed, held or under way. A Throw
+   * Where the Player looks (absent = nowhere in particular): sent by a Player's Controller while a Throw or a Crescent Wave's charge is pressed, held
+   * or under way; the wave is aimed as a Throw is. A Throw
    * keeps the latest one and throws at what it meets (`sightTarget`); a Throw with none (an AI's) flies along the Fighter's facing and pitch.
    */
   readonly sight?: Sight;
@@ -117,9 +125,14 @@ export interface Intent {
    */
   readonly wield?: number;
   /**
+   * The AI ally (a Fighter index) this Tick's `wield` is for, in place of the Player's own Fighter (absent; docs/plans/ally-inventory.md): it takes the
+   * Weapon in that slot of its own in hand. Refused for any Fighter that is no `managedAllies`.
+   */
+  readonly wieldFor?: number;
+  /**
    * Move an inventory item (absent = nothing): from a slot to another (swapped with what it holds), or out to be dropped (a shared pickup at the Fighter's
    * feet) or destroyed (for `upgrades.xp.destroy` XP). Acted on after `wield`, with the same conditions, except that a move inside the bag (or from it to
-   * destroy) is never refused for the Fighter being busy; refused when an item would not fit its slot or no Weapon would be left to wield (`placeItem`).
+   * destroy) is never refused for the Fighter being busy; refused when an item would not fit its slot (`placeItem`).
    */
   readonly place?: InventoryPlace;
   /**
@@ -134,13 +147,16 @@ export interface Intent {
    * (`canChangeInventory`) and stands at one of the Floor's fires; refused when the Upgrade is maxed or the Player's XP does not cover it (`buyUpgrade`).
    */
   readonly buy?: number;
+  /** The AI ally (a Fighter index) whose rank this Tick's `buy` raises, in place of the Player's own (absent), for the Player's own XP: either of them may stand at the fire. */
+  readonly buyFor?: number;
   /**
-   * Combine the two identical Items in these slots into one a Rarity higher (absent = nothing): the same name and Rarity, a Weapon, Relic or Throwable,
-   * below Legendary, not both Weapon slots, and a Weapon slot's only while the other Weapon slot holds a Weapon (a failure that loses the Weapon in hand
-   * wields that one). Acted on in a Run while Exploring, after `wield` and `place` and before `buy`, by a Player's Fighter
-   * that may change its inventory (`canChangeInventory`); it fails, losing both, by `dungeon.loot.rarity.combineFail` (`combineRefusal`, `combineItems`).
-   * A Weapon and a Relic instead enchant the Weapon with the Relic (docs/plans/delver.md, "Enchanting Weapons"; `isEnchant`), up to `enchantCap`
-   * of its Rarity, failing by `enchantFail`, the Weapon from a Weapon slot on the same terms.
+   * Combine the two Items of the same name in these slots, at any Grades, into one at the higher Grade + 1 (absent = nothing; docs/plans/item-grades.md):
+   * a Weapon, Relic or Throwable, equipped or not (a failure that loses the Weapon in hand wields the other Weapon slot's, or leaves the Fighter its fists). Acted on in a Run while Exploring, after `wield` and `place` and before `buy`, by a Player's Fighter that may change
+   * its inventory (`canChangeInventory`, `combineRefusal`, `combineItems`); it loses both when the Player `missed` a hammer strike in the forge
+   * (docs/plans/item-grades.md, "Hammer strikes"). A Weapon and a Relic instead enchant the Weapon with the Relic (docs/plans/delver.md, "Enchanting
+   * Weapons"; `isEnchant`), up to `enchantCap` of its Grade; or, when the Weapon holds a Relic of
+   * that name, raise it in its socket (`raisedSocket`), a miss losing the whole Weapon. Two enchanted Weapons' Relics that do not fit overflow to the
+   * bag, then the floor (docs/plans/item-grades.md, Stage 3).
    */
   readonly combine?: InventoryCombine;
   /**
@@ -162,10 +178,12 @@ export interface Intent {
 /** The slots of an inventory (`Inventory`): the Weapon slots, the Relic slots, the Throwable slot (one, slot 0), the belt and the bag. */
 export type SlotArea = 'weapon' | 'relic' | 'throwable' | 'belt' | 'bag';
 
-/** A slot of the Player's inventory, by area and index. */
+/** A slot of an inventory, by area and index: the Player's own, or an AI ally's (`of`). */
 export interface InventoryRef {
   readonly kind: SlotArea;
   readonly slot: number;
+  /** Whose slot, a Fighter index: an AI ally's the Player manages (docs/plans/ally-inventory.md; Intent `place` and `use` only). Absent: the Player's own. */
+  readonly of?: number;
 }
 
 /** Where an item placed goes: a slot, or out of the inventory (`drop`: to the floor; `destroy`: gone, for XP). */
@@ -181,6 +199,10 @@ export interface InventoryPlace {
 export interface InventoryCombine {
   readonly a: InventoryRef;
   readonly b: InventoryRef;
+  /** The Player missed a hammer strike (judged on its own screen, `ForgeShow`): what was staked is lost. Absent: every strike landed. */
+  readonly missed?: boolean;
+  /** Two Weapons of different Specials (`specialChoice`): the slot whose Special the Weapon made keeps. Absent: the main one's. */
+  readonly special?: 'a' | 'b';
 }
 
 export const IDLE_INTENT: Intent = Object.freeze({

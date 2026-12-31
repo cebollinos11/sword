@@ -1,4 +1,5 @@
 import { BATTLE_HUD_CSS } from './battleHud';
+import { CHARGE_RING_CSS } from './chargeRing';
 import { TROOP_CHOICE_CSS } from './troopChoice';
 import { PLAYER_TAGS_CSS } from './playerTags';
 import { DAMAGE_NUMBERS_CSS } from './damageNumbers';
@@ -7,24 +8,23 @@ import { FLOOR_MAP_CSS } from './floorMapView';
 import { INVENTORY_CSS } from './inventoryScreen';
 import { MENU_CSS } from './menuStyles';
 import { PIXEL_CSS } from './pixelTheme';
-import { rarityCss } from '../render/rarityColours';
+import { GRADE_CSS } from './gradeLook';
 import { cursor, CURSOR_CSS } from './cursors';
 
 const CSS = `
 .hud, .menu { position: fixed; inset: 0; color: #fff; }
 .hud { pointer-events: none; }
 .hud[hidden], .menu[hidden] { display: none; }
-.hud-delver-map { position: absolute; right: 0.6rem; top: 3rem; overflow: hidden; border: calc(var(--px) * 2) solid #000; box-shadow: 0 0 0 var(--px) #c09c64; pointer-events: none; }
-.hud-delver-map[hidden] { display: none; }
-@media (max-width: 640px) { .hud-delver-map canvas { width: 100px !important; height: 100px !important; } }
+.hud-minimap { position: absolute; right: 0.6rem; top: 3rem; overflow: hidden; border: calc(var(--px) * 2) solid #000; box-shadow: 0 0 0 var(--px) #c09c64; pointer-events: none; }
+.hud-minimap[hidden] { display: none; }
+@media (max-width: 640px) { .hud-minimap canvas { width: 100px !important; height: 100px !important; } }
 .hud-belt { position: absolute; left: max(0.6rem, env(safe-area-inset-left)); bottom: max(0.8rem, env(safe-area-inset-bottom)); display: flex; gap: 0.35rem; pointer-events: none; }
 .hud-belt[hidden] { display: none; }
 .hud-belt-slot { position: relative; width: 2.6rem; height: 2.6rem; box-sizing: border-box; display: flex; align-items: center; justify-content: center; background: rgba(0, 0, 0, 0.5); border: calc(var(--px) * 2) solid #000; box-shadow: 0 0 0 var(--px) #c09c64; }
-.hud-belt-slot.rarity-rare { box-shadow: 0 0 0 var(--px) var(--rarity-rare); }
-.hud-belt-slot.rarity-legendary { box-shadow: 0 0 0 var(--px) var(--rarity-legendary); }
 .hud-belt-slot i { display: block; width: 2rem; height: 2rem; }
 .hud-belt-slot i svg { width: 100%; height: 100%; }
 .hud-belt-key { position: absolute; left: 0.1rem; top: -0.1rem; font-size: 0.95rem; line-height: 1; color: #fff; text-shadow: var(--px) var(--px) 0 #000, calc(var(--px) * -1) calc(var(--px) * -1) 0 #000; }
+.hud-belt-hp { position: absolute; right: 0.1rem; bottom: -0.1rem; font-size: 0.95rem; line-height: 1; color: #fff; text-shadow: var(--px) var(--px) 0 #000, calc(var(--px) * -1) calc(var(--px) * -1) 0 #000; }
 .hud-cinematic .hud-belt { display: none; }
 .hud-stats { position: absolute; top: 0.3rem; right: 0.5rem; font-size: 0.85rem; opacity: 0.7; text-shadow: var(--px) var(--px) 0 #000; font-variant-numeric: tabular-nums; }
 .hud-dev { position: absolute; top: 1.5rem; right: 0.5rem; font-size: 0.8rem; opacity: 0.8; text-shadow: var(--px) var(--px) 0 #000; font-variant-numeric: tabular-nums; white-space: pre; text-align: right; }
@@ -50,6 +50,9 @@ const CSS = `
 .hud-dagger { width: 0.3rem; height: 0.75rem; background: #e8ecf0; box-shadow: inset calc(var(--px) * -1) 0 0 #9aa4ae; clip-path: polygon(50% 0, 100% 70%, 100% 100%, 0 100%, 0 70%); }
 .hud-dagger.spear { width: 0.22rem; height: 0.8rem; background: linear-gradient(#e8ecf0 0 28%, #8a5a35 28%); box-shadow: none; clip-path: polygon(50% 0, 100% 22%, 75% 28%, 75% 100%, 25% 100%, 25% 28%, 0 22%); }
 .hud-dagger.fuma { width: 0.75rem; height: 0.75rem; clip-path: polygon(50% 0, 60% 40%, 100% 50%, 60% 60%, 50% 100%, 40% 60%, 0 50%, 40% 40%); }
+.hud-dagger.hook { width: 0.65rem; height: 0.8rem; clip-path: polygon(40% 100%, 40% 35%, 15% 45%, 15% 65%, 0 50%, 10% 25%, 40% 5%, 60% 5%, 90% 25%, 100% 50%, 85% 65%, 85% 45%, 60% 35%, 60% 100%); }
+.hud-dagger.rocket { width: 0.5rem; height: 0.85rem; background: linear-gradient(#ffc83c 0 30%, #e0323a 30% 45%, #ffc83c 45% 52%, #e0323a 52% 72%, #a8784a 72%); box-shadow: none; clip-path: polygon(50% 0, 100% 30%, 85% 30%, 85% 72%, 60% 72%, 60% 100%, 40% 100%, 40% 72%, 15% 72%, 15% 30%, 0 30%); }
+.hud-dagger.card { width: 0.55rem; height: 0.8rem; background: radial-gradient(circle at 50% 50%, #d01424 0 32%, #fffaf0 34%); box-shadow: none; clip-path: none; }
 .hud-dagger.spent { opacity: 0.2; }
 .hud-dagger.gained { animation: hud-gained 0.3s steps(3, end); }
 @keyframes hud-gained { 0% { transform: scale(1.8); filter: brightness(2); } 100% { transform: scale(1); filter: none; } }
@@ -68,11 +71,57 @@ const CSS = `
 .hud-poise-fill { display: block; height: 100%; width: 0%; background: #a8c8ec; }
 .hud-poise.broken .hud-poise-pip { animation: hud-poise-broken 0.45s steps(3, end); }
 @keyframes hud-poise-broken { 0% { background: #ff5a4a; transform: scale(1.6); } 100% { background: #a8c8ec; transform: scale(1); } }
+/* Rage (docs/plans/rage.md): at the bottom centre, the Special and its key over the bar. --rage (0 to 1) heats it: the fill brightens from a dull red, gold once the Special is ready, white-hot when full. */
+.hud-rage { --rage: 0; --w: min(17rem, 48vw); position: absolute; left: 50%; bottom: max(0.8rem, env(safe-area-inset-bottom)); width: var(--w); margin-left: calc(var(--w) / -2); pointer-events: none; }
+.hud-rage[hidden], .hud-cinematic .hud-rage { display: none; }
+.hud-rage-fire { position: absolute; left: 0; bottom: 0.9rem; width: 100%; height: 3.2rem; image-rendering: pixelated; }
+.hud-rage-special { position: relative; display: flex; align-items: center; justify-content: center; gap: 0.45rem; margin-bottom: calc(var(--px) * 4); font-size: 1.17rem; line-height: 1.2; font-weight: 700; color: #a79fb3;
+  text-shadow: var(--px) var(--px) 0 #000, calc(var(--px) * -1) 0 0 #000, var(--px) 0 0 #000, 0 calc(var(--px) * -1) 0 #000, 0 var(--px) 0 #000; }
+.hud-rage-special kbd { padding: 0 0.4rem; font: inherit; text-shadow: none; color: #a79fb3; background: #0d0a14; box-shadow: 0 0 0 var(--px) currentColor, 0 calc(var(--px) * 3) 0 var(--px) #000; }
+.hud-rage-special kbd.held { transform: translateY(calc(var(--px) * 2)); box-shadow: 0 0 0 var(--px) currentColor, 0 var(--px) 0 var(--px) #000; }
+.hud-rage-times { color: #fff6d6; }
+.hud-rage-times:empty { display: none; }
+.hud-rage-track { position: relative; height: 0.9rem; background: #0d0a14; box-shadow: 0 0 0 var(--px) #000, 0 0 0 calc(var(--px) * 2) #f3e6c8; }
+.hud-rage-fill { position: absolute; inset: 0 auto 0 0; width: 0%; background: linear-gradient(#ffffff59 0 25%, transparent 25% 75%, #00000059 75%) #c8362c; filter: brightness(calc(0.6 + 1.1 * var(--rage))); }
+/* The Special's icon: faded until there is Rage for it. */
+.hud-rage-icon { width: 2.4rem; height: 2.4rem; margin: -0.3rem 0; filter: grayscale(0.7) brightness(0.65); }
+.hud-rage:is(.ready, .on, .running) .hud-rage-icon { filter: none; }
+/* The time an effect has left (docs/plans/specials.md), over the Rage there is. */
+.hud-rage-left { position: absolute; inset: 0 auto 38% 0; background: linear-gradient(#ffffff8c 0 30%, transparent 30%) var(--effect); box-shadow: 0 var(--px) 0 #000; }
+.hud-rage-left[hidden] { display: none; }
+.hud-rage-change, .hud-rage-missing { position: absolute; top: 0; bottom: 0; opacity: 0; }
+.hud-rage-missing { background: repeating-linear-gradient(135deg, #ff4a3a 0 calc(var(--px) * 3), #5a0f12 calc(var(--px) * 3) calc(var(--px) * 6)); }
+.hud-rage-notch { position: absolute; top: calc(var(--px) * -2); bottom: calc(var(--px) * -2); width: calc(var(--px) * 2); margin-left: calc(var(--px) * -1); background: #f3e6c8; box-shadow: 0 0 0 var(--px) #000; }
+.hud-rage-burst { position: absolute; inset: 0; opacity: 0; box-shadow: 0 0 0 calc(var(--px) * 2) #ffd56a, 0 0 1rem #ffb52e; }
+.hud-rage.ready .hud-rage-special, .hud-rage.ready kbd { color: #ffd56a; }
+.hud-rage.ready kbd:not(.held) { animation: hud-rage-key 0.9s steps(2, end) infinite; }
+.hud-rage.ready .hud-rage-fill { background-color: #ffa31f; filter: none; }
+.hud-rage.ready .hud-rage-track { box-shadow: 0 0 0 var(--px) #000, 0 0 0 calc(var(--px) * 2) #ffd56a, 0 0 calc(1.1rem * var(--rage)) calc(var(--px) * 2) #ff8a1f; }
+.hud-rage.full .hud-rage-fill { background-color: #ffe08a; animation: hud-rage-full 0.5s steps(3, end) infinite alternate; }
+.hud-rage.full .hud-rage-special, .hud-rage.full kbd { color: #fff6d6; }
+.hud-rage.on .hud-rage-special, .hud-rage.on kbd { color: var(--on, #8fe8ff); }
+.hud-rage.on kbd:not(.held) { animation: none; }
+.hud-rage.on .hud-rage-notch { background: var(--on, #8fe8ff); }
+.hud-rage.denied .hud-rage-special, .hud-rage.denied kbd { color: #ff6a58; }
+.hud-rage.running .hud-rage-special, .hud-rage.running kbd { color: var(--effect); }
+.hud-rage.running .hud-rage-track { box-shadow: 0 0 0 var(--px) #000, 0 0 0 calc(var(--px) * 2) var(--effect), 0 0 0.8rem var(--effect); }
+.hud-rage.running .hud-rage-notch { visibility: hidden; }
+.hud-rage.running kbd:not(.held) { animation: none; }
+.hud-rage.ending .hud-rage-left { animation: hud-rage-ending 0.17s steps(2, end) infinite; }
+@keyframes hud-rage-ending { 50% { opacity: 0.35; } }
+@keyframes hud-rage-key { 50% { transform: translateY(calc(var(--px) * -2)); } }
+@keyframes hud-rage-full { to { filter: brightness(1.25); } }
+@media (prefers-reduced-motion: reduce) { .hud-rage kbd, .hud-rage-fill, .hud-rage-left { animation: none !important; } }
+/* On a touch screen it stands over the menu buttons, and there is no key. */
+@media (pointer: coarse) { .hud-rage { bottom: calc(max(0.8rem, env(safe-area-inset-bottom)) + 3rem); } .hud-rage-special kbd { display: none; } }
 .hud-centre { text-align: center; text-shadow: var(--px) var(--px) 0 #000; min-width: 7rem; }
 .hud-hint { margin-top: 0.2rem; font-size: 1.1rem; color: var(--gold-2, #ffd56a); }
 .hud-hint[hidden] { display: none; }
 .hud-score { font-family: var(--font-display); font-size: clamp(0.9rem, 3.4vw, 1.4rem); white-space: nowrap; font-weight: 700; font-variant-numeric: tabular-nums; }
 .hud-stairs { font-size: clamp(0.75rem, 2.6vw, 0.95rem); white-space: nowrap; margin-top: 0.2rem; color: #ffd27a; }
+/* The Player's Weapon is lost (docs/plans/disarm.md): over the banner, clear of the touch controls. */
+.hud-disarmed { position: absolute; top: 23%; left: 0; right: 0; padding: 0 0.6rem; text-align: center; font-size: clamp(1rem, 4.2vw, 1.3rem); color: #ffd76a; text-shadow: var(--px) var(--px) 0 #000; }
+.hud-disarmed[hidden] { display: none; }
 /* A phone: the Floor line (with its XP) wraps under itself rather than running off the screen. */
 @media (max-width: 640px) { .hud-centre { flex: 1 1 0; min-width: 0; } .hud-score { white-space: normal; } }
 .hud-banner { position: absolute; top: 30%; left: 0; right: 0; text-align: center; font-family: var(--font-display); font-size: 1.8rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase;
@@ -115,14 +164,23 @@ const CSS = `
 .hud-menu { pointer-events: auto; position: absolute; left: 50%; bottom: max(0.8rem, env(safe-area-inset-bottom)); transform: translateX(-50%);
   width: 2.4rem; height: 2.4rem; font-size: 1.4rem; color: #fff; background: var(--panel-2); border: calc(var(--px) * 2) solid #000; box-shadow: inset var(--px) var(--px) 0 var(--line-2); ${cursor('click')} opacity: 0.85; }
 .hud-menu:hover { opacity: 1; }
-@media (pointer: fine) { .hud-menu { top: 0.6rem; bottom: auto; left: auto; right: 0.6rem; transform: none; width: 2rem; height: 2rem; font-size: 1.23rem; } .hud-stats, .hud-dev { right: 3rem; } }
+@media (pointer: fine) { .hud-menu { top: 0.6rem; bottom: auto; left: auto; right: 0.6rem; transform: none; width: 2rem; height: 2rem; font-size: 1.23rem; } .hud-stats, .hud-dev { right: 3rem; } /* The enemies' bars keep clear of the button and the counter. */ .hud-side-1 { margin-top: 1rem; padding-right: 2.4rem; box-sizing: border-box; } }
 .hud-crosshair { position: absolute; top: 50%; left: 50%; width: var(--px); height: var(--px); margin: calc(var(--px) * -0.5) 0 0 calc(var(--px) * -0.5); background: #fff; box-shadow: 0 0 0 var(--px) #000; }
+.hud-crosshair i { display: none; position: absolute; background: #fff; box-shadow: 0 0 0 var(--px) #000; --gap: calc(var(--px) * 3); --arm: calc(var(--px) * 5); }
+.hud-crosshair.aiming { background: transparent; box-shadow: none; }
+.hud-crosshair.aiming i { display: block; }
+.hud-crosshair .l, .hud-crosshair .r { top: 0; height: 100%; width: var(--arm); }
+.hud-crosshair .u, .hud-crosshair .d { left: 0; width: 100%; height: var(--arm); }
+.hud-crosshair .l { right: calc(100% + var(--gap)); }
+.hud-crosshair .r { left: calc(100% + var(--gap)); }
+.hud-crosshair .u { bottom: calc(100% + var(--gap)); }
+.hud-crosshair .d { top: calc(100% + var(--gap)); }
 .hud-letterbox { position: absolute; left: 0; right: 0; height: 11vh; background: #000; transform: scaleY(0); transition: transform 350ms steps(4, end); }
 .hud-letterbox-0 { top: 0; transform-origin: top; }
 .hud-letterbox-1 { bottom: 0; transform-origin: bottom; }
 .hud-cinematic .hud-letterbox { transform: scaleY(1); }
-.hud-top, .hud-crosshair { transition: opacity 250ms steps(4, end); }
-.hud-cinematic .hud-top, .hud-cinematic .hud-crosshair { opacity: 0; }
+.hud-top, .hud-crosshair, .hud-disarmed { transition: opacity 250ms steps(4, end); }
+.hud-cinematic .hud-top, .hud-cinematic .hud-crosshair, .hud-cinematic .hud-disarmed { opacity: 0; }
 .hud-fade { position: absolute; inset: 0; background: #000; opacity: 0; }
 .hud-doors { position: absolute; inset: 0; overflow: hidden; transition: opacity 250ms steps(4, end); }
 .hud-cinematic .hud-doors { opacity: 0; }
@@ -132,6 +190,7 @@ const CSS = `
 .hud-pickup { opacity: 1; border-color: #9fd0ffcc; }
 .hud-pickup.relic { border-color: #ffb0f0cc; }
 .hud-pickup { text-align: center; }
+.hud-pickup .special-line { margin: 0.15rem 0; text-align: left; }
 .hud-pickup-info { margin-top: 0.1rem; font-size: 0.85rem; line-height: 1.2; color: #e8e0cc; white-space: normal; width: max-content; max-width: 16rem; }
 .touch { position: fixed; inset: 0; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
   color: #fff; --pad: clamp(84px, 24vmin, 132px); --edge: max(18px, env(safe-area-inset-right));
@@ -167,17 +226,6 @@ const CSS = `
 }
 `;
 
-/** The Rarity colours as tokens and classes, built from `rarityColours.ts` so the 3D marks and the screens share one source (after the rules they override). */
-const RARITY_CSS = `
-:root { --rarity-rare: ${rarityCss('Rare')}; --rarity-legendary: ${rarityCss('Legendary')}; }
-.rarity-rare { color: var(--rarity-rare); }
-.rarity-legendary { color: var(--rarity-legendary); }
-.inv-slot.rarity-rare { border-color: var(--rarity-rare); }
-.inv-slot.rarity-legendary { border-color: var(--rarity-legendary); }
-.hud-pickup.rarity-rare { border-color: var(--rarity-rare); }
-.hud-pickup.rarity-legendary { border-color: var(--rarity-legendary); }
-`;
-
 let injected = false;
 
 /** Add the HUD and menu styles to the page once. */
@@ -185,6 +233,6 @@ export function ensurePlayStyles(): void {
   if (injected) return;
   injected = true;
   const style = document.createElement('style');
-  style.textContent = PIXEL_CSS + CURSOR_CSS + CSS + MENU_CSS + FLOOR_MAP_CSS + INVENTORY_CSS + BATTLE_HUD_CSS + TROOP_CHOICE_CSS + PLAYER_TAGS_CSS + DAMAGE_NUMBERS_CSS + SPOTTED_MARKS_CSS + RARITY_CSS;
+  style.textContent = PIXEL_CSS + CURSOR_CSS + CSS + MENU_CSS + FLOOR_MAP_CSS + INVENTORY_CSS + BATTLE_HUD_CSS + CHARGE_RING_CSS + TROOP_CHOICE_CSS + PLAYER_TAGS_CSS + DAMAGE_NUMBERS_CSS + SPOTTED_MARKS_CSS + GRADE_CSS;
   document.head.append(style);
 }

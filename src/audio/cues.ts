@@ -6,10 +6,11 @@
  * Most sounds come from a Tick's events; a Duel starting and the Match
  * ending come from the Match's own events.
  */
+import { arenaTheme, pitLook, type PitLook } from '../render/themeLook';
 import type { UiCue } from './ui';
 import { clamp } from '../math';
-import { CHASE, TICK_SECONDS, whirlwindTimings, type CrowdState, type DaggerState, type DeathCause, type Direction, type FighterState, type MatchEvent, type SimEvent, type SimState, type StepPace, type Vec3 } from '../sim';
-import { spinUpChargeTicks, throwableTuning, weaponByName, whirlTurns, type HitZone, type TroopTuning, type TuningData } from '../tuning';
+import { CHASE, fuseOf, lostWeaponAt, sinceBeat, TICK_SECONDS, whirlwindTimings, type CrowdState, type DaggerState, type DeathCause, type Direction, type FighterState, type MatchEvent, type SimEvent, type SimState, type StepPace, type Vec3 } from '../sim';
+import { projectileTuning, spinUpChargeTicks, throwableTuning, weaponByName, whirlTurns, type EffectFlags, type HitZone, type ProjectileLook, type ThrowableLook, type TroopTuning, type TuningData } from '../tuning';
 import { CHEST } from './spatial';
 
 /**
@@ -19,6 +20,8 @@ import { CHEST } from './spatial';
  */
 export interface Voiced {
   readonly body?: string;
+  /** The Crowd Soldier the speaker is, also when it speaks as the Fighter it is promoted into: `SimAudio` fills it in, so it is one speaker either way. */
+  readonly soldier?: number;
 }
 
 /**
@@ -50,6 +53,8 @@ export interface BlockCue extends Placed {
   readonly weight: number;
   /** The attacker's Weapon is a flail: its chain rattles too. Absent for every other Weapon. */
   readonly chain?: true;
+  /** The defender's Weapon bears a shield, which took the blow. Absent for a Block with a blade or shaft. */
+  readonly shield?: true;
 }
 
 /**
@@ -62,9 +67,89 @@ export interface WhirlCue extends Placed {
   readonly charge: number;
 }
 
-/** A Whirlwind's hold became armed (letting go now Spins): a bright shimmer of steel. */
+/** A Whirlwind's hold began (its Wind-up): the Fighter starts to charge it. `SimAudio` cuts it off if the hold ends without a Spin. */
+export interface WhirlwindChargeCue extends Placed {
+  readonly sound: 'WhirlwindCharge';
+  readonly fighter: number;
+}
+
+/** A Whirlwind's hold became armed (letting go now Spins), or a Primed Blade was switched on: a bright shimmer of steel. */
 export interface WhirlwindArmedCue extends Placed {
   readonly sound: 'WhirlwindArmed';
+  readonly fighter: number;
+}
+
+/** A Fighter's Rage came to pay for its Special (`charges` times over): a flame catching and a rising ring. Only its own Player hears it. */
+export interface RageReadyCue {
+  readonly sound: 'RageReady';
+  readonly fighter: number;
+  readonly charges: number;
+}
+
+/** What a running effect is about, of its flags the one heard: each starts with a sound of its own. */
+export type EffectSound = 'ward' | 'fire' | 'drain' | 'quick';
+const effectSound = ({ invulnerable, unblockable, lifeSteal }: EffectFlags): EffectSound => (invulnerable ? 'ward' : unblockable ? 'fire' : lifeSteal !== undefined ? 'drain' : 'quick');
+
+/** A Fighter's timed effect began (`on`: `of` says how it sounds) or is over: a dying fall. */
+export interface EffectCue extends Placed {
+  readonly sound: 'Effect';
+  readonly fighter: number;
+  readonly on: boolean;
+  readonly of: EffectSound;
+}
+
+/** A blow broke on an invulnerable Fighter: a golden bell, and no cry. */
+export interface AbsorbCue extends Placed {
+  readonly sound: 'Absorb';
+  readonly defender: number;
+}
+
+/**
+ * A wave (a Special of kind `wave`): armed in a Weapon (`lit`), humming there while it is held (`hum`, every `HUM_TICKS`), let go by a swing (`sent`),
+ * singing as it flies (`fly`, every `WAVE_SONG_TICKS`), cutting someone (`cut`), and breaking on a Wall or a shield (`broken`).
+ */
+export interface WaveCue extends Placed {
+  readonly sound: 'Wave';
+  readonly of: 'lit' | 'hum' | 'sent' | 'fly' | 'cut' | 'broken';
+  /** A side of it shorn off, the rest flying on: smaller. */
+  readonly small?: true;
+}
+
+/** A Hit healed its Fighter (an effect's `lifeSteal`): a wet pull inwards and a heartbeat. */
+export interface DrainCue extends Placed {
+  readonly sound: 'Drain';
+  readonly fighter: number;
+}
+
+/** A cast began to wind up: the ground groaning under its wielder (`of` its shock), cards fanned out in the hand (its shots), or a blade drawn back (`dash`), which then tears through the air as its wielder runs (`dashed`). Or a hold with a tell did (`hook`): steel drawn back, rising to a ping. */
+export interface CastCue extends Placed {
+  readonly sound: 'Cast';
+  readonly fighter: number;
+  readonly of: 'shock' | 'shots' | 'hook' | 'dash' | 'dashed';
+}
+
+/** A cast shook the ground: a deep boom, and stone breaking. */
+export interface QuakeCue extends Placed {
+  readonly sound: 'Quake';
+  readonly fighter: number;
+  /** A thrown body coming down: the same, much smaller. Absent for a cast's. */
+  readonly small?: true;
+}
+
+/** A hold caught someone (`by` its hands: a slap of cloth and a grunt of weight; its Weapon: the hook biting), or heaves it away. */
+export interface GrabCue extends Placed {
+  readonly sound: 'Grab';
+  readonly fighter: number;
+  readonly by: 'hands' | 'weapon';
+}
+export interface HeaveCue extends Placed {
+  readonly sound: 'Heave';
+  readonly fighter: number;
+}
+
+/** A press for a Special the Fighter lacks the Rage for: a dull, dead knock. Only its own Player hears it (`onMatchTick`). */
+export interface RageDeniedCue {
+  readonly sound: 'RageDenied';
   readonly fighter: number;
 }
 
@@ -88,14 +173,15 @@ export interface WhirlwindTurnCue extends Placed {
 
 /**
  * Something wounded a Fighter. `strength` is 0..1, from the damage dealt. `by` is what landed: a blade's
- * cutting Head, a flail's spiked ball (its Head), the shaft behind it, a Kick, a Throwing Dagger, a Throwing Spear or a Fuma Shuriken.
+ * cutting Head, a flail's spiked ball or a hammer's head (its Head), wood (a halberd's or hammer's haft behind the Head, or any of a
+ * quarterstaff), any other shaft, a Kick (or a Punch), a Throwing Knife, a Throwing Spear or a Fuma Shuriken.
  */
 export interface HitCue extends Placed, Voiced {
   readonly sound: 'Hit';
   readonly defender: number;
   readonly zone: HitZone;
   readonly strength: number;
-  readonly by: 'Edge' | 'Ball' | 'Shaft' | 'Kick' | 'Dagger' | 'Spear' | 'Fuma';
+  readonly by: 'Edge' | 'Ball' | 'Hammer' | 'Wood' | 'Shaft' | 'Kick' | 'Dagger' | 'Spear' | 'Fuma';
 }
 
 /** An Attack was Chambered: a ringing clash, the counter's blade sliding along the other's. */
@@ -110,7 +196,7 @@ export interface FeintCue extends Placed {
   readonly fighter: number;
 }
 
-/** A Kick entered Release: the leg snaps out. */
+/** A Kick or a Punch entered Release: the leg or fist snaps out. */
 export interface KickCue extends Placed {
   readonly sound: 'Kick';
   readonly fighter: number;
@@ -179,19 +265,45 @@ export interface LandCue extends Placed {
   readonly surface: Surface;
 }
 
-/** A Fighter fell (its Death): its death cry, and a hiss of Lava or a splash of Water (with no cry recorded, a deep, final blow). */
+/** What a pit drawn as `look` is heard as in place of lava, if anything. */
+const pitHeard = (look: PitLook): Pick<DeathCue, 'pit'> => (look === 'spikes' || look === 'water' ? { pit: look } : {});
+
+/** A Fighter fell (its Death): its death cry, and a hiss of Lava (or the bite of a pit's spikes, or black water closing) or a splash of Water (with no cry recorded, a deep, final blow). */
 export interface DeathCue extends Placed, Voiced {
   readonly sound: 'Death';
   readonly fighter: number;
   readonly cause: DeathCause;
+  /** Present where the lava is drawn as a pit of spikes, or as freezing black water (`themeLook.ts`): that is heard in its place. */
+  readonly pit?: 'spikes' | 'water';
 }
 
-/** A Throw entered Release: the dagger whooshes out of the hand; a Spear (`look`) with a heavier, lower whoosh, a Fuma with a whirl. */
+/** The looks of what is thrown that sound unlike a dagger. (A wave has cues of its own: `WaveCue`.) */
+export type FlungLook = Exclude<ProjectileLook, 'dagger' | 'crescent'>;
+
+/**
+ * A Fireworks Cannon's: its fuse spitting (every `FUSE_TICKS` of the Wind-up), its rocket fizzing and whistling through the air (every `FUSE_TICKS` of its flight, both read
+ * from the state alone, as a Whirr is), and its shell going off, a boom and then a long crackle.
+ */
+export interface FireworkCue extends Placed {
+  readonly sound: 'Firework';
+  readonly of: 'fuse' | 'fly' | 'burst';
+}
+
+/** A card stuck somewhere beats out its countdown (`sinceBeat`, read from the state alone): a beep, quicker and higher as it runs out. */
+export interface CountdownCue extends Placed {
+  readonly sound: 'Countdown';
+  /** How much of its countdown is gone (0 to 1). */
+  readonly gone: number;
+}
+
+/** A Throw entered Release: the dagger whooshes out of the hand; a Spear (`look`) with a heavier, lower whoosh, a Fuma with a whirl, a hook as a Spear, a rocket with the thump of its cannon. */
 export interface ThrowCue extends Placed {
   readonly sound: 'Throw';
   readonly fighter: number;
+  /** Present for a cast's shots: how many left the hand at once. */
+  readonly shots?: number;
   /** The Throwable's look; absent for a dagger. */
-  readonly look?: 'spear' | 'fuma';
+  readonly look?: FlungLook;
 }
 
 /**
@@ -217,19 +329,27 @@ export interface SheatheCue extends Placed {
   readonly weight: number;
 }
 
-/** A Draw reached its swap: steel sliding out of its slot, brighter than a Sheathe, ending in a ring. */
+/** A Draw reached its swap (or a Disarmed Fighter has its Weapon back): steel sliding out of its slot, brighter than a Sheathe, ending in a ring. */
 export interface DrawCue extends Placed {
   readonly sound: 'Draw';
   readonly fighter: number;
   readonly weight: number;
 }
 
-/** A thrown dagger was Blocked by rule: a light clink; a Spear or a Fuma (`look`) on a shield, a heavier clang. */
+/** A body dragged along the floor on a hook's rope: a short scrape, every `DRAG_TICKS` of it. */
+export interface DragCue extends Placed {
+  readonly sound: 'Drag';
+  readonly fighter: number;
+}
+
+/** A thrown dagger was Blocked by rule: a light clink; a Spear or a Fuma (`look`) on a shield, a heavier clang; a card, a slap of paper. */
 export interface ClinkCue extends Placed {
   readonly sound: 'Clink';
   readonly defender: number;
+  /** The defender's Weapon bears a shield, which took it. Absent for a Block with a blade or shaft. */
+  readonly shield?: true;
   /** The Throwable's look; absent for a dagger. */
-  readonly look?: 'spear' | 'fuma';
+  readonly look?: FlungLook;
 }
 
 /**
@@ -249,20 +369,43 @@ export interface RicochetCue extends Placed {
   readonly defender: number;
 }
 
-/** A Blocked dagger landed on the floor at `point`: a light clatter of steel. Render-only (the Simulation has dropped it), so the Renderer sends it. */
+/**
+ * A Blocked dagger landed on the floor at `point`: a light clatter of steel. Render-only (the Simulation has dropped it), so the Renderer sends it.
+ * Or, with a `weight`, a Weapon struck from the hand landed there (read from the state, `soundCues`).
+ */
 export interface ClatterCue extends Placed {
   readonly sound: 'Clatter';
   readonly point: Vec3;
   readonly surface: Surface;
+  /** A whole Weapon's clatter, longer and fuller: its weight (0 light … 1 heavy), as for a Swing. Absent for a dagger. */
+  readonly weight?: number;
 }
 
-/** A thrown dagger stuck in a Wall or the floor at `point`: a short thunk; a Spear's (`look`) deeper and heavier, a Fuma's ringing. */
+/** A Weapon was struck from its Fighter's hand (Disarmed): a ringing clang of steel sent flying. `weight` is the Weapon's (0 light … 1 heavy), as for a Swing. */
+export interface DisarmCue extends Placed {
+  readonly sound: 'Disarm';
+  readonly fighter: number;
+  readonly weight: number;
+}
+
+/** How long a Bind grinds when no Tuning Data is given to say. */
+const BIND_SECONDS = 0.45;
+
+/** Two blades locked in a Bind: steel grinding on steel, rising as one is wrenched round the other, for `seconds`. */
+export interface BindCue extends Placed {
+  readonly sound: 'Bind';
+  readonly fighter: number;
+  readonly weight: number;
+  readonly seconds: number;
+}
+
+/** A thrown dagger stuck in a Wall or the floor at `point`: a short thunk; a Spear's (`look`) deeper and heavier, a Fuma's ringing, a card's a mere tick. */
 export interface ThunkCue extends Placed {
   readonly sound: 'Thunk';
   readonly point: Vec3;
   readonly surface: Surface;
   /** The Throwable's look; absent for a dagger. */
-  readonly look?: 'spear' | 'fuma';
+  readonly look?: FlungLook;
 }
 
 /** A blade stopped by an Arena Wall: a dull knock with a short ring. `strength` is 0..1, from the Blade Speed. */
@@ -326,6 +469,15 @@ export interface ForgeStrikeCue {
   readonly power: number;
 }
 
+/**
+ * The forge's round of strikes starting over because a ring was let by (`ForgeShow`, from the view, not the Simulation): two light taps calling the new
+ * round, and with `lost` (strikes already landed are to be struck again) the hot metal quenched first, its note sinking.
+ */
+export interface ForgeRestartCue {
+  readonly sound: 'ForgeRestart';
+  readonly lost: boolean;
+}
+
 /** A Fighter was healed (a fire's Rest, a Health Potion, a beaten Boss): a soft rising chime and a warm shimmer, heard from where it stands. */
 export interface HealCue extends Placed {
   readonly sound: 'Heal';
@@ -360,11 +512,49 @@ export interface SpottedCue extends Placed, Voiced {
   readonly soldier: number;
 }
 
+/** A Fighter began winding up a Throw of a Fuma Shuriken: it calls out. */
+export interface FumaCryCue extends Placed, Voiced {
+  readonly sound: 'FumaCry';
+  readonly fighter: number;
+}
+
+/** A Fighter took up an item: one in every `audio.voices.pickupEvery` of its takes is spoken of (`SimAudio` drops the rest). */
+export interface PickUpCue extends Placed, Voiced {
+  readonly sound: 'PickUp';
+  readonly fighter: number;
+}
+
+/** A Prisoner stepped out of its cage as the Companion, Fighter `fighter`: it speaks. */
+export interface PrisonerFreedCue extends Placed, Voiced {
+  readonly sound: 'PrisonerFreed';
+  readonly fighter: number;
+}
+
+/** A Door of a Delver Floor creaks open, or falls shut. */
+export interface DoorCue extends Placed {
+  readonly sound: 'Door';
+  readonly opens: boolean;
+}
+
 export type SoundCue =
+  | DoorCue
+  | FireworkCue
+  | CountdownCue
   | SwingCue
   | BlockCue
   | WhirlCue
+  | CastCue
+  | QuakeCue
+  | WaveCue
+  | GrabCue
+  | HeaveCue
+  | WhirlwindChargeCue
   | WhirlwindArmedCue
+  | RageDeniedCue
+  | EffectCue
+  | AbsorbCue
+  | DrainCue
+  | RageReadyCue
   | WhirlwindCryCue
   | WhirlwindTurnCue
   | HitCue
@@ -382,10 +572,12 @@ export type SoundCue =
   | WhirrCue
   | SheatheCue
   | DrawCue
-  | ClinkCue
+  | DragCue | ClinkCue
   | RicochetCue
   | FumaStrikeCue
   | ClatterCue
+  | DisarmCue
+  | BindCue
   | ThunkCue
   | WallStrikeCue
   | SplatterCue
@@ -395,11 +587,15 @@ export type SoundCue =
   | TakeoverCue
   | ForgeCue
   | ForgeStrikeCue
+  | ForgeRestartCue
   | HealCue
   | ReviveCue
   | CrowdBlowCue
   | CrowdFallCue
   | SpottedCue
+  | FumaCryCue
+  | PickUpCue
+  | PrisonerFreedCue
   | UiCue;
 
 /** Damage at which a Hit sound plays at full strength (about a head hit with repo Tuning Data). */
@@ -453,15 +649,35 @@ export function soundCues(events: readonly SimEvent[], now?: SimState, tuning?: 
   const cues: SoundCue[] = [];
   const surface = arenaSurface(now?.arena);
   const fighter = (i: number) => now?.fighters[i];
-  /** Whether Fighter `i` wields a Weapon drawn as a flail (known only with the Tuning Data). */
-  const flail = (i: number): boolean => {
+  /** Fighter `i`'s Weapon (known only with the Tuning Data). */
+  const weapon = (i: number) => {
     const f = fighter(i);
-    return !!f && !!tuning && weaponByName(tuning, f.weapon).look === 'flail';
+    return f && tuning ? weaponByName(tuning, f.weapon) : undefined;
   };
-  /** A Throwable's look as a cue tags it: absent for a dagger (and for any kind without the Tuning Data to tell). */
-  const looked = (kind: string | undefined): { look?: 'spear' | 'fuma' } => {
-    const look = kind !== undefined && tuning && kind in tuning.throwables ? throwableTuning(tuning, kind).look : 'dagger';
-    return look === 'dagger' ? {} : { look };
+  /** Whether Fighter `i` wields a Weapon drawn as a flail. */
+  const flail = (i: number): boolean => weapon(i)?.look === 'flail';
+  /** Tags a Block by Fighter `i` that its shield took. */
+  const shielded = (i: number): { shield?: true } => (weapon(i)?.shield ? { shield: true } : {});
+  /** What of Fighter `i`'s Weapon landed: its Head, or the shaft behind it. */
+  const landed = (i: number, head: boolean): HitCue['by'] => {
+    const look = weapon(i)?.look;
+    if (look === 'staff') return 'Wood';
+    if (head) return look === 'flail' ? 'Ball' : look === 'hammer' ? 'Hammer' : 'Edge';
+    return look === 'hammer' || look === 'polearm' ? 'Wood' : 'Shaft';
+  };
+  /** The look of what was thrown as a cue tags it: absent for a dagger and a wave (and for any kind without the Tuning Data to tell). */
+  const looked = (kind: string | undefined): { look?: FlungLook } => {
+    const look = kind !== undefined && tuning && (kind in tuning.throwables || kind in tuning.projectiles) ? projectileTuning(tuning, kind).look : 'dagger';
+    return look === 'dagger' || look === 'crescent' ? {} : { look };
+  };
+  /** Whether what flew is a wave. */
+  const waves = (kind: string | undefined): boolean => kind !== undefined && tuning !== undefined && projectileTuning(tuning, kind).arc !== undefined;
+  /** What of a thrown kind landed: a rocket as heavily as a hammer, its explosion a dull blow. */
+  const flungBy = (e: { readonly kind?: string; readonly splash?: true }): HitCue['by'] => {
+    const { look } = looked(e.kind);
+    if (e.splash) return 'Kick';
+    if (look === 'rocket') return 'Hammer';
+    return look === 'spear' ? 'Spear' : look === 'fuma' ? 'Fuma' : waves(e.kind) ? 'Edge' : 'Dagger';
   };
   /** Where a Fighter's sounds come from: its chest. */
   const body = (i: number): Vec3 | undefined => {
@@ -487,6 +703,7 @@ export function soundCues(events: readonly SimEvent[], now?: SimState, tuning?: 
           weight: weaponWeight(fighter(e.attacker)),
           at: e.point,
           ...(flail(e.attacker) ? { chain: true as const } : {}),
+          ...shielded(e.defender),
         });
         // A Block Break puts the defender on the floor.
         if (e.broken) cues.push({ sound: 'Knockdown', fighter: e.defender, at: body(e.defender) });
@@ -501,7 +718,11 @@ export function soundCues(events: readonly SimEvent[], now?: SimState, tuning?: 
         });
         break;
       case 'Hit':
-        cues.push({ sound: 'Hit', defender: e.defender, zone: e.zone, strength: hitStrength(e.damage), by: e.head ? (flail(e.attacker) ? 'Ball' : 'Edge') : 'Shaft', at: e.point });
+        if (e.absorbed) {
+          cues.push({ sound: 'Absorb', defender: e.defender, at: e.point });
+          break;
+        }
+        cues.push({ sound: 'Hit', defender: e.defender, zone: e.zone, strength: hitStrength(e.damage), by: landed(e.attacker, e.head), at: e.point });
         // A Heavy Blow puts the defender on the floor, unless its armour soaked it (Poise).
         if (e.heavy && !soaked(events, e.defender)) cues.push({ sound: 'Knockdown', fighter: e.defender, at: body(e.defender) });
         break;
@@ -516,42 +737,128 @@ export function soundCues(events: readonly SimEvent[], now?: SimState, tuning?: 
         cues.push({ sound: 'Feint', fighter: e.fighter, at: body(e.fighter) });
         break;
       case 'KickPhase':
+      case 'PunchPhase':
         if (e.phase === 'Release') cues.push({ sound: 'Kick', fighter: e.fighter, at: body(e.fighter) });
         break;
       case 'KnockdownPhase':
         if (e.phase === 'Down') cues.push({ sound: 'BodyFall', fighter: e.fighter, surface, at: body(e.fighter) });
         break;
       case 'Death':
-        cues.push({ sound: 'Death', fighter: e.fighter, cause: e.cause, at: body(e.fighter) });
+        cues.push({ sound: 'Death', fighter: e.fighter, cause: e.cause, ...(e.cause === 'Lava' && now?.arena !== undefined && tuning ? pitHeard(pitLook(arenaTheme(tuning, now.arena))) : {}), at: body(e.fighter) });
+        break;
+      case 'PunchLanded':
+        if (e.absorbed) {
+          cues.push({ sound: 'Absorb', defender: e.defender, at: e.point });
+          break;
+        }
+        cues.push({ sound: 'Hit', defender: e.defender, zone: e.zone, strength: hitStrength(e.damage), by: 'Kick', at: e.point });
         break;
       case 'KickLanded':
+        if (e.absorbed) cues.push({ sound: 'Absorb', defender: e.defender, at: e.point });
         cues.push({ sound: 'Hit', defender: e.defender, zone: e.zone, strength: hitStrength(e.damage), by: 'Kick', at: e.point });
         if (e.outcome === 'Knockdown') cues.push({ sound: 'Knockdown', fighter: e.defender, at: body(e.defender) });
         break;
       case 'ChainKnockdown':
+        if (e.absorbed) {
+          cues.push({ sound: 'Absorb', defender: e.fighter, at: e.point });
+          break;
+        }
         cues.push({ sound: 'Hit', defender: e.fighter, zone: 'torso', strength: hitStrength(e.damage), by: 'Kick', at: e.point });
         cues.push({ sound: 'Knockdown', fighter: e.fighter, at: body(e.fighter) });
         break;
+      case 'ShockHit':
+        if (e.absorbed) {
+          cues.push({ sound: 'Absorb', defender: e.defender, at: body(e.defender) });
+          break;
+        }
+        cues.push({ sound: 'Hit', defender: e.defender, zone: 'legs', strength: hitStrength(e.damage), by: 'Kick', at: body(e.defender) });
+        cues.push({ sound: 'Knockdown', fighter: e.defender, at: body(e.defender) });
+        break;
+      case 'Shockwave':
+        cues.push({ sound: 'Quake', fighter: e.fighter, at: e.from });
+        break;
+      case 'Slam':
+        if (e.absorbed) {
+          cues.push({ sound: 'Absorb', defender: e.defender, at: e.point });
+          break;
+        }
+        // (One that fell out of the Arena lands on nothing: its Death sounds.)
+        if (e.damage <= 0) break;
+        cues.push({ sound: 'Hit', defender: e.defender, zone: 'torso', strength: hitStrength(e.damage), by: 'Kick', at: e.point });
+        cues.push({ sound: 'Quake', fighter: e.defender, small: true, at: e.point });
+        break;
+      case 'WallSlam':
+        if (e.absorbed || e.damage <= 0) {
+          cues.push(e.absorbed ? { sound: 'Absorb', defender: e.defender, at: e.point } : { sound: 'Knockdown', fighter: e.defender, at: e.point });
+          break;
+        }
+        cues.push({ sound: 'Hit', defender: e.defender, zone: 'torso', strength: hitStrength(e.damage), by: 'Kick', at: e.point });
+        cues.push({ sound: 'Quake', fighter: e.defender, small: true, at: e.point });
+        break;
+      case 'HoldPhase':
+        if (e.phase === 'Wind-up') {
+          const special = tuning?.specials.specials[e.name];
+          if (special?.kind === 'hold' && special.chargeSeconds !== undefined) cues.push({ sound: 'Cast', fighter: e.fighter, of: 'hook', at: body(e.fighter) });
+        }
+        // The arms (or the Weapon) snatching through the air, whether they catch or not.
+        if (e.phase === 'Release') cues.push({ sound: 'Kick', fighter: e.fighter, at: body(e.fighter) });
+        else if (e.phase === 'Throw') cues.push({ sound: 'Heave', fighter: e.fighter, at: body(e.fighter) });
+        break;
+      case 'Grab': {
+        const special = tuning?.specials.specials[e.name];
+        cues.push({ sound: 'Grab', fighter: e.fighter, by: special?.kind === 'hold' ? special.by : 'hands', at: e.point });
+        break;
+      }
+      case 'CastPhase': {
+        const special = tuning?.specials.specials[e.name];
+        if (e.phase === 'Wind-up' && special?.kind === 'cast') cues.push({ sound: 'Cast', fighter: e.fighter, of: special.dash ? 'dash' : special.shock ? 'shock' : 'shots', at: body(e.fighter) });
+        if (e.phase === 'Release' && special?.kind === 'cast' && special.dash) cues.push({ sound: 'Cast', fighter: e.fighter, of: 'dashed', at: body(e.fighter) });
+        break;
+      }
       case 'DaggerThrown':
-        cues.push({ sound: 'Throw', fighter: e.thrower, ...looked(e.kind), at: body(e.thrower) });
+        cues.push({ sound: 'Throw', fighter: e.thrower, ...(e.shots !== undefined && { shots: e.shots }), ...looked(e.kind), at: body(e.thrower) });
         break;
       case 'DaggerHit': {
+        if (e.absorbed) {
+          cues.push({ sound: 'Absorb', defender: e.defender, at: e.point });
+          break;
+        }
         const { look } = looked(e.kind);
-        cues.push({ sound: 'Hit', defender: e.defender, zone: e.zone, strength: hitStrength(e.damage), by: look === 'spear' ? 'Spear' : look === 'fuma' ? 'Fuma' : 'Dagger', at: e.point });
-        // A Spear knocks its victim down: a new Knockdown thuds (not one already lying, nor the dead, whose fall is their Death).
+        cues.push({ sound: 'Hit', defender: e.defender, zone: e.zone, strength: hitStrength(e.damage), by: flungBy(e), at: e.point });
+        if (waves(e.kind)) cues.push({ sound: 'Wave', of: 'cut', at: e.point });
+        // A Spear, a hook or an explosion knocks its victim down: a new Knockdown thuds (not one already lying, nor the dead, whose fall is their Death).
         const victim = fighter(e.defender);
         const fresh = !victim || (!victim.death && victim.action.kind === 'Knockdown' && victim.action.phase === 'Falling' && victim.action.ticks === 0);
-        if (look === 'spear' && fresh) cues.push({ sound: 'Knockdown', fighter: e.defender, at: body(e.defender) });
+        if ((look === 'spear' || look === 'hook' || look === 'rocket' || e.splash) && fresh) cues.push({ sound: 'Knockdown', fighter: e.defender, at: body(e.defender) });
         break;
       }
       case 'SoldierHit': {
         // A Soldier in the Crowd has no Fighter to voice its pain.
-        const { look } = looked(e.kind);
-        cues.push({ sound: 'Hit', defender: -1, zone: e.zone, strength: hitStrength(e.damage), by: look === 'spear' ? 'Spear' : look === 'fuma' ? 'Fuma' : 'Dagger', at: e.point });
+        cues.push({ sound: 'Hit', defender: -1, zone: e.zone, strength: hitStrength(e.damage), by: flungBy(e), at: e.point });
+        if (waves(e.kind)) cues.push({ sound: 'Wave', of: 'cut', at: e.point });
         break;
       }
+      case 'WaveCharge':
+        if (e.phase === 'Charging') cues.push({ sound: 'WhirlwindCharge', fighter: e.fighter, at: body(e.fighter) });
+        else if (e.phase === 'Armed') cues.push({ sound: 'Wave', of: 'lit', at: body(e.fighter) });
+        break;
+      case 'WaveSent':
+        cues.push({ sound: 'Wave', of: 'sent', at: body(e.fighter) });
+        break;
+      case 'WaveBroken':
+        cues.push({ sound: 'Wave', of: 'broken', ...(!e.ended && { small: true as const }), at: e.point });
+        break;
       case 'DaggerBlocked':
-        cues.push({ sound: 'Clink', defender: e.defender, ...looked(e.kind), at: e.point }, { sound: 'Ricochet', defender: e.defender, at: e.point });
+        if (waves(e.kind)) {
+          cues.push({ sound: 'Clink', defender: e.defender, ...shielded(e.defender), at: e.point }, { sound: 'Wave', of: 'broken', at: e.point });
+          break;
+        }
+        cues.push({ sound: 'Clink', defender: e.defender, ...looked(e.kind), ...shielded(e.defender), at: e.point });
+        // (A rocket goes off on the shield, and a card flutters off: nothing whirrs away.)
+        if (looked(e.kind).look !== 'rocket' && looked(e.kind).look !== 'card') cues.push({ sound: 'Ricochet', defender: e.defender, at: e.point });
+        break;
+      case 'Blast':
+        cues.push({ sound: 'Firework', of: 'burst', at: e.point });
         break;
       case 'DaggerStuck':
       case 'DaggerBounced': {
@@ -586,11 +893,40 @@ export function soundCues(events: readonly SimEvent[], now?: SimState, tuning?: 
       case 'Drawn':
         cues.push({ sound: 'Draw', fighter: e.fighter, weight: weaponWeight(fighter(e.fighter)), at: body(e.fighter) });
         break;
+      case 'Disarmed':
+        cues.push({ sound: 'Disarm', fighter: e.fighter, weight: weaponWeight(fighter(e.fighter)), at: e.point });
+        break;
+      case 'Bind': {
+        cues.push({ sound: 'Bind', fighter: e.fighter, weight: weaponWeight(fighter(e.caught)), seconds: tuning ? tuning.disarm.bind.lockSeconds + tuning.disarm.bind.wrenchSeconds : BIND_SECONDS, at: e.point });
+        break;
+      }
+      case 'WeaponRecovered':
+        cues.push({ sound: 'Draw', fighter: e.fighter, weight: weaponWeight(fighter(e.fighter)), at: body(e.fighter) });
+        break;
+      case 'Effect': {
+        const special = tuning?.specials.specials[e.name];
+        cues.push({ sound: 'Effect', fighter: e.fighter, on: e.on, of: special?.kind === 'effect' ? effectSound(special) : 'quick', at: body(e.fighter) });
+        break;
+      }
+      case 'LifeSteal':
+        cues.push({ sound: 'Drain', fighter: e.fighter, at: body(e.fighter) });
+        break;
+      case 'Primed':
+        // Switched on, the same shimmer of steel as an armed Whirlwind; off, nothing.
+        if (e.on) cues.push({ sound: 'WhirlwindArmed', fighter: e.fighter, at: body(e.fighter) });
+        break;
       case 'WhirlwindArmed':
         cues.push({ sound: 'WhirlwindArmed', fighter: e.fighter, at: body(e.fighter) });
         break;
+      case 'RageReady':
+        cues.push({ sound: 'RageReady', fighter: e.fighter, charges: e.charges });
+        break;
+      case 'RageDenied':
+        cues.push({ sound: 'RageDenied', fighter: e.fighter });
+        break;
       case 'WhirlwindPhase':
-        if (e.phase === 'Spin') cues.push({ sound: 'WhirlwindCry', fighter: e.fighter, at: body(e.fighter) });
+        if (e.phase === 'Wind-up') cues.push({ sound: 'WhirlwindCharge', fighter: e.fighter, at: body(e.fighter) });
+        else if (e.phase === 'Spin') cues.push({ sound: 'WhirlwindCry', fighter: e.fighter, at: body(e.fighter) });
         break;
       case 'DuelEnd':
         cues.push({ sound: 'DuelEnd', winner: e.winner });
@@ -603,10 +939,34 @@ export function soundCues(events: readonly SimEvent[], now?: SimState, tuning?: 
     cues.push(...kept);
   }
   // (A state made up for the ears alone may carry no flights.)
-  if (now && tuning) for (const d of now.daggers ?? []) if (whirrs(d, tuning)) cues.push({ sound: 'Whirr', at: d.position });
+  if (now && tuning) for (const d of now.daggers ?? []) {
+    if (whirrs(d, tuning)) cues.push({ sound: 'Whirr', at: d.position });
+    if (looked(d.kind).look === 'rocket' && d.ticks % FUSE_TICKS === 1) cues.push({ sound: 'Firework', of: 'fly', at: d.position });
+  }
+  if (now && tuning) for (const l of now.lodged ?? []) {
+    const fuse = fuseOf(l.dagger.kind, tuning);
+    if (fuse === undefined) continue;
+    const left = l.since + fuse - now.tick;
+    if (left > 0 && sinceBeat(left) === 0) cues.push({ sound: 'Countdown', gone: 1 - left / fuse, at: l.dagger.position });
+  }
+  // A wave's hum in the Weapon and its song in the air, from the state alone as the whirr is.
+  if (now && tuning) {
+    for (const d of now.daggers ?? []) if (d.wave && d.ticks % WAVE_SONG_TICKS === 1) cues.push({ sound: 'Wave', of: 'fly', at: d.position });
+    if (now.tick % HUM_TICKS === 0) now.fighters.forEach((f, i) => f.action.kind === 'Attack' && f.action.wave && f.action.phase === 'Wind-up' && !f.death && cues.push({ sound: 'Wave', of: 'hum', at: body(i) }));
+  }
+  // A Lost Weapon comes down: read from the state alone, `disarm.flightSeconds` after it was struck away, so a Rollback, a scrub or a replay hears the same.
+  if (now && tuning) for (const f of now.fighters) {
+    if (f.lost && lostWeaponAt(f.lost, now.tick, tuning).landed && !lostWeaponAt(f.lost, now.tick - 1, tuning).landed) {
+      cues.push({ sound: 'Clatter', point: f.lost.at, surface, weight: weaponWeight(f), at: f.lost.at });
+    }
+  }
   if (now && tuning) now.fighters.forEach((f, i) => {
-    const spinUp = windingFuma(f, now.tick, tuning);
+    if (winding(f, tuning) === 'fuma' && f.action.kind === 'Throw' && f.action.startTick === now.tick) cues.push({ sound: 'FumaCry', fighter: i, at: body(i) });
+    if (winding(f, tuning) === 'rocket' && f.action.kind === 'Throw' && now.tick - f.action.startTick >= FUSE_FROM && (now.tick - f.action.startTick) % FUSE_TICKS === 0) cues.push({ sound: 'Firework', of: 'fuse', at: body(i) });
+    const spinUp = whirling(f, now.tick, tuning);
     if (spinUp !== undefined) cues.push({ sound: 'Whirr', spinUp, at: body(i) });
+    // A body dragged along on a hook's rope scrapes: from the state alone, too.
+    if (f.hookedBy !== undefined && !f.death && now.tick % DRAG_TICKS === 0) cues.push({ sound: 'Drag', fighter: i, at: body(i) });
   });
   if (now && tuning) now.fighters.forEach((_, i) => {
     const charge = whirled(now, i, tuning);
@@ -624,8 +984,16 @@ export function soundCues(events: readonly SimEvent[], now?: SimState, tuning?: 
   return cues;
 }
 
+/** A Weapon with a wave on hums every this many Ticks, each hum running into the next; a wave in flight sings every this many. */
+export const HUM_TICKS = 24;
+export const WAVE_SONG_TICKS = 8;
+
 /** A Fuma in flight whirrs once every this many Ticks of its flight (its first on the Tick after it leaves the hand). */
 export const WHIRR_TICKS = 6;
+
+/** A fuse, or a rocket in flight, fizzes once every this many Ticks, each fizz running into the next; a fuse from this many into the Wind-up. */
+export const FUSE_TICKS = 6;
+export const FUSE_FROM = 30;
 
 /** Whether thrown `d` whirrs on this Tick: a Fuma, every `WHIRR_TICKS` of its flight. */
 function whirrs(d: DaggerState, tuning: TuningData): boolean {
@@ -635,14 +1003,23 @@ function whirrs(d: DaggerState, tuning: TuningData): boolean {
 /** How long (s) a Fuma in the hand takes to spin up to its flight's spin (as the Renderer draws it, `FUMA_SPIN_UP_SECONDS`). */
 const FUMA_SPIN_UP_SECONDS = 0.35;
 
+/** A body dragged on a hook's rope scrapes once every this many Ticks, each scrape running into the next. */
+export const DRAG_TICKS = 10;
+
+/** The look of what Fighter `f` winds up to Throw; undefined if it does not, or the Throwing Knives. */
+function winding(f: FighterState, tuning: TuningData): ThrowableLook | undefined {
+  const a = f.action;
+  return !f.death && a.kind === 'Throw' && a.phase === 'Wind-up' && f.throwable !== undefined && f.throwable in tuning.throwables ? throwableTuning(tuning, f.throwable).look : undefined;
+}
+
 /**
- * Whether Fighter `f`, winding up a Throw of a Fuma, whirrs on Tick `tick` (every `WHIRR_TICKS` of its Wind-up, from the first after it starts),
+ * Whether Fighter `f`, winding up a Throw of a Fuma, or whirling a hook on its rope, whirrs on Tick `tick` (every `WHIRR_TICKS` of its Wind-up, from the first after it starts),
  * and if so how far it has spun up (0..1). Read from the state alone, as the flight's whirr is.
  */
-function windingFuma(f: FighterState, tick: number, tuning: TuningData): number | undefined {
+function whirling(f: FighterState, tick: number, tuning: TuningData): number | undefined {
   const a = f.action;
-  if (f.death || a.kind !== 'Throw' || a.phase !== 'Wind-up' || f.throwable === undefined || !(f.throwable in tuning.throwables)) return undefined;
-  if (throwableTuning(tuning, f.throwable).look !== 'fuma') return undefined;
+  const look = winding(f, tuning);
+  if (a.kind !== 'Throw' || (look !== 'fuma' && look !== 'hook')) return undefined;
   const ticks = tick - a.startTick;
   if (ticks <= 0 || ticks % WHIRR_TICKS !== 0) return undefined;
   return Math.min(1, (ticks * TICK_SECONDS) / FUMA_SPIN_UP_SECONDS);
@@ -669,7 +1046,7 @@ function whirled(now: SimState, i: number, tuning: TuningData): number | undefin
 
 /**
  * The sounds of a Match's own events in one Match Tick: a Duel starting, the Match won, an item combined (where its Player stands), a Fighter healed
- * (`Rested`, or a Health Potion's `ItemUsed`) or revived (`Revived`), heard from where it stands in `fighters` (at the ears when it is not known).
+ * (`Rested`, or a Health Potion's `ItemUsed`) or revived (`Revived`), one taking up an item (`ItemTaken`), a Prisoner freed (`PrisonerFreed`), a Door opening or shutting (`DoorMoved`), heard from where it stands in `fighters` (at the ears when it is not known).
  */
 export function matchCues(events: readonly MatchEvent[], fighters: readonly Pick<FighterState, 'position' | 'y'>[] = []): SoundCue[] {
   const cues: SoundCue[] = [];
@@ -677,8 +1054,11 @@ export function matchCues(events: readonly MatchEvent[], fighters: readonly Pick
     if (e.type === 'DuelStart') cues.push({ sound: 'DuelStart', duelNumber: e.duelNumber });
     else if (e.type === 'MatchEnd') cues.push({ sound: 'MatchEnd', winner: e.winner });
     else if (e.type === 'ItemCombined') cues.push({ sound: 'Forge', failed: e.result === null, at: e.at });
-    else if (e.type === 'Rested' || (e.type === 'ItemUsed' && e.effect === 'healFull')) cues.push({ sound: 'Heal', fighter: e.fighter, ...whereStands(fighters[e.fighter]) });
+    else if (e.type === 'Rested' || (e.type === 'ItemUsed' && e.effect === 'heal')) cues.push({ sound: 'Heal', fighter: e.fighter, ...whereStands(fighters[e.fighter]) });
     else if (e.type === 'Revived') cues.push({ sound: 'Revive', fighter: e.fighter, ...whereStands(fighters[e.fighter]) });
+    else if (e.type === 'ItemTaken') cues.push({ sound: 'PickUp', fighter: e.fighter, ...whereStands(fighters[e.fighter]) });
+    else if (e.type === 'DoorMoved') cues.push({ sound: 'Door', opens: e.opens, at: e.at });
+    else if (e.type === 'PrisonerFreed') cues.push({ sound: 'PrisonerFreed', fighter: e.fighter, ...whereStands(fighters[e.fighter]) });
   }
   return cues;
 }

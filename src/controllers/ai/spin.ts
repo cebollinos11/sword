@@ -5,8 +5,8 @@
 import { type Action, type Direction, type FighterState, type Intent, mirrorDirection, type SimState, TICK_SECONDS, type Vec2 } from '../../sim';
 import { attackDirection, hasShield, type Size, spinUpChargeTicks, weaponByName } from '../../tuning';
 import type { AttackPlan, DefencePlan, Sighting, TeamView } from './types';
-import { CHAMBER_AT, SWING_IN, THRUST_REACH, ZERO } from './constants';
-import { type AiContext, aimedAt, chance, defenceless, guardOf, swingReach, unit } from './context';
+import { CHAMBER_AT, SWING_IN, ZERO } from './constants';
+import { type AiContext, aimedAt, chance, defenceless, guardOf, swingReach, unit, thrustReach } from './context';
 import { openingLeft, ownTimings, seenTimings } from './sight';
 import { safeMove } from './safety';
 import { allyInLine, teamRoll } from './team';
@@ -101,7 +101,7 @@ export function spinUnder(ctx: AiContext, state: SimState, self: FighterState, a
   if (self.motion.tick < mine.windUpEnd || flat > ballBand(ctx, self, own.direction).hi) return null;
   // Played as one of a team, it lets no spin go with an ally in its swing line.
   const toward = unit({ x: seen.position.x - self.position.x, z: seen.position.z - self.position.z });
-  if (team !== null && teamRoll(ctx) && allyInLine(ctx, self, team, toward, swingReach(ctx, self), own.direction)) return null;
+  if (team !== null && teamRoll(ctx) && allyInLine(ctx, self, team, toward, flat, swingReach(ctx, self), own.direction)) return null;
   ctx.memory.defencePlan = { attacker, attackStart: seen.attackStart!, kind: 'Outpace', direction: mirrorDirection(atk.direction), pressAt: -1 };
   return base;
 }
@@ -110,9 +110,9 @@ export function spinUnder(ctx: AiContext, state: SimState, self: FighterState, a
  * Reading the spin of `seen`'s Attack (a Weapon with a Spin-up): once the charge it sees reaches `ai.spinThreat` of full in
  * the Wind-up, it rolls once (`spinRespect`) to read it. Read, rather than stand and Block a Heavy Blow, it hits first if its
  * own Wind-up Releases before the spin could land (Outpace), Chambers a Wind-up still rising to its held pose (a spin Feinted
- * into a new Direction) if its Weapon can answer it, and otherwise steps out of the spinner's reach (Back).
+ * into a new Direction, or one full from its first Tick) if its Weapon can answer it, `press` Ticks into its Release, and otherwise steps out of the spinner's reach (Back).
  */
-export function readSpin(ctx: AiContext, state: SimState, self: FighterState, seen: Sighting, flat: number, meets: Direction, team: TeamView | null): void {
+export function readSpin(ctx: AiContext, state: SimState, self: FighterState, seen: Sighting, flat: number, meets: Direction, team: TeamView | null, press: () => number = () => CHAMBER_AT): void {
   const plan = ctx.memory.defencePlan!;
   const atk = seen.action as Extract<Action, { kind: 'Attack' }>;
   if (plan.spinRead !== undefined || ctx.skill.spinRespect <= 0 || atk.phase !== 'Wind-up') return;
@@ -128,11 +128,11 @@ export function readSpin(ctx: AiContext, state: SimState, self: FighterState, se
     if (kind !== 'Outpace') ctx.memory.attackPlan = null;
   };
   const toward = unit({ x: seen.position.x - self.position.x, z: seen.position.z - self.position.z });
-  const swings = team === null || !teamRoll(ctx) || !allyInLine(ctx, self, team, toward, swingReach(ctx, self), 'Left');
+  const swings = team === null || !teamRoll(ctx) || !allyInLine(ctx, self, team, toward, flat, swingReach(ctx, self), 'Left');
   const theirs = seenTimings(ctx, seen, atk.direction, atk.rear);
   const theirRelease = Math.max(0, theirs.windUpEnd - seen.motionTick - ctx.reactionTicks);
   const own = self.action;
-  if (swings && own.kind === 'Attack' && own.phase === 'Wind-up' && flat <= swingReach(ctx, self) + (own.direction === 'Thrust' ? THRUST_REACH : 0)) {
+  if (swings && own.kind === 'Attack' && own.phase === 'Wind-up' && flat <= swingReach(ctx, self) + (own.direction === 'Thrust' ? thrustReach(ctx, self) : 0)) {
     // The spin lands no sooner than its Release's way to contact, and its walk into reach.
     const walk = Math.max(0, flat - ballBand(ctx, seen, atk.direction).hi) / (ctx.tuning.fighter.walkSpeed * TICK_SECONDS);
     const lands = theirRelease + Math.ceil((theirs.releaseEnd - theirs.windUpEnd) / 2) + walk;
@@ -142,8 +142,8 @@ export function readSpin(ctx: AiContext, state: SimState, self: FighterState, se
   }
   const canChamber = attackDirection(weaponByName(ctx.tuning, self.weapon), meets) === meets;
   if (seen.motionTick < theirs.windUpEnd && own.kind === 'Idle' && !self.air && !self.sheathed && swings && canChamber) {
-    const pressAt = state.tick - ctx.reactionTicks + theirs.windUpEnd + CHAMBER_AT - 1 - seen.motionTick;
-    if (pressAt > state.tick) return read('Chamber', pressAt);
+    const release = state.tick - ctx.reactionTicks + theirs.windUpEnd - 1 - seen.motionTick;
+    if (release + CHAMBER_AT > state.tick) return read('Chamber', Math.max(state.tick + 1, release + press()));
   }
   read('Back');
 }
