@@ -31,64 +31,64 @@
   "prefabsPerFloor": 8,
   "rarityMix": { "common": 2, "uncommon": 3, "rare": 3 },
   "troops": [
-    { "name": "Goblin", "tint": "#c23b22", "body": "goblin", "weapon": "Arming Sword", "size": [0.7, 0.7], "rarity": "common", "style": "Tricky", "quirks": ["Dumb", "NoThrow", "Dabbler"], "variants": [
+    { "name": "Goblin", "tint": "#c23b22", "body": "goblin", "weapon": "Arming Sword", "size": [0.7, 0.7], "rarity": "common", "windUp": 1.5, "style": "Tricky", "quirks": ["Dumb", "NoThrow", "Dabbler"], "variants": [
       { "difficulty": "Beginner", "hp": 25 }
     ] },
-    { "name": "Goblin Halberdier", "tint": "#2f6fd0", "body": "goblin", "weapon": "Halberd", "size": [0.7, 0.7], "rarity": "common", "style": "Tricky", "quirks": ["Dumb", "NoThrow", "Dabbler"], "engageReach": 2.2, "mods": { "damage": 0.45 }, "variants": [
+    { "name": "Goblin Halberdier", "tint": "#2f6fd0", "body": "goblin", "weapon": "Halberd", "size": [0.7, 0.7], "rarity": "common", "windUp": 1.5, "style": "Tricky", "quirks": ["Dumb", "NoThrow", "Dabbler"], "engageReach": 2.2, "mods": { "damage": 0.45 }, "variants": [
       { "difficulty": "Beginner", "hp": 25 }
     ] },
-    { "name": "Goblin Knifer", "tint": "#8a3fc0", "body": "goblin", "weapon": "Dagger", "size": [0.7, 0.7], "rarity": "common", "style": "Tricky", "quirks": ["Dumb", "NoThrow", "Dabbler"], "mods": { "damage": 0.45 }, "variants": [
+    { "name": "Goblin Knifer", "tint": "#8a3fc0", "body": "goblin", "weapon": "Dagger", "size": [0.7, 0.7], "rarity": "common", "windUp": 1.5, "style": "Tricky", "quirks": ["Dumb", "NoThrow", "Dabbler"], "mods": { "damage": 0.45 }, "variants": [
       { "difficulty": "Beginner", "hp": 22 }
     ] },
-    { "name": "Old Bones", "tint": "#8a5a34", "body": "bones", "weapon": "Arming Sword", "size": [1, 0.8], "rarity": "common", "theme": "castle", "style": "Aggressive", "quirks": ["Dumb", "NoThrow", "Dabbler"], "variants": [
+    { "name": "Old Bones", "tint": "#8a5a34", "body": "bones", "weapon": "Arming Sword", "size": [1, 0.8], "rarity": "common", "windUp": 1.5, "theme": "castle", "style": "Aggressive", "quirks": ["Dumb", "NoThrow", "Dabbler"], "variants": [
       { "difficulty": "Beginner", "hp": 30 }
     ] },
-    { "name": "Old Bones Guard", "tint": "#2f8f88", "body": "bones", "weapon": "Sword and Shield", "size": [1, 0.8], "rarity": "common", "theme": "castle", "style": "Defensive", "quirks": ["NoThrow", "Dabbler"], "variants": [
+    { "name": "Old Bones Guard", "tint": "#2f8f88", "body": "bones", "weapon": "Sword and Shield", "size": [1, 0.8], "rarity": "common", "windUp": 1.5, "theme": "castle", "style": "Defensive", "quirks": ["NoThrow", "Dabbler"], "variants": [
       { "difficulty": "Beginner", "hp": 30 }
     ] },
-    { "name": "Sultan's Guard", "tint": "#12a89a", "body": "guard", "weapon": "Halberd", "size": [1.15, 1.15], "rarity": "common", "theme": "palace", "style": "Defensive", "quirks": ["Slow", "NoThrow", "Dabbler"], "engageReach": 2.2, "mods": { "damage": 0.5 }, "variants": [
+    { "name": "Sultan's Guard", "tint": "#12a89a", "body": "guard", "weapon": "Halberd", "size": [1.15, 1.15], "rarity": "common", "windUp": 1.5, "theme": "palace", "style": "Defensive", "quirks": ["Slow", "NoThrow", "Dabbler"], "engageReach": 2.2, "mods": { "damage": 0.5 }, "variants": [
       { "difficulty": "Beginner", "hp": 38 }
     ] },
-    { "name": "Keep Warden", "tint": "#7fc4e8", "body": "warden", "weapon": "Quarterstaff", "rarity": "common", "theme": "frostkeep", "style": "Defensive", "quirks": ["NoThrow", "Dabbler"], "variants": [
+    { "name": "Keep Warden", "tint": "#7fc4e8", "body": "warden", "weapon": "Quarterstaff", "rarity": "common", "windUp": 1.5, "theme": "frostkeep", "style": "Defensive", "quirks": ["NoThrow", "Dabbler"], "variants": [
       { "difficulty": "Beginner", "hp": 35 }
     ] },
-    { "name": "Sellsword", "tint": "#6f8f2a", "body": "female", "weapon": "Arming Sword", "rarity": "uncommon", "throwable": "Throwing Knives", "style": "Balanced", "variants": [
+    { "name": "Sellsword", "tint": "#6f8f2a", "body": "female", "weapon": "Arming Sword", "rarity": "uncommon", "windUp": 1.25, "throwable": "Throwing Knives", "style": "Balanced", "variants": [
       { "difficulty": "Skilled", "hp": 50 }
     ] },
-    { "name": "Mercenary", "tint": "#8a2350", "body": "female", "weapon": "Longsword", "rarity": "uncommon", "throwable": "Throwing Knives", "style": "Balanced", "variants": [
+    { "name": "Mercenary", "tint": "#8a2350", "body": "female", "weapon": "Longsword", "rarity": "uncommon", "windUp": 1.25, "throwable": "Throwing Knives", "style": "Balanced", "variants": [
       { "difficulty": "Skilled", "hp": 50 }
     ] },
-    { "name": "Ork Smasher", "tint": "#a01818", "body": "uruk", "weapon": "Sledge Hammer", "size": [1.05, 1.15], "rarity": "uncommon", "style": "Reckless", "quirks": ["Slow", "NoThrow"], "mods": { "damage": 0.53 }, "variants": [
+    { "name": "Ork Smasher", "tint": "#a01818", "body": "uruk", "weapon": "Sledge Hammer", "size": [1.05, 1.15], "rarity": "uncommon", "windUp": 1.25, "style": "Reckless", "quirks": ["Slow", "NoThrow"], "mods": { "damage": 0.53 }, "variants": [
       { "difficulty": "Skilled", "hp": 75 }
     ] },
-    { "name": "Ork", "tint": "#5f3a8c", "body": "uruk", "weapon": "Halberd", "size": [1.05, 1.15], "rarity": "uncommon", "style": "Aggressive", "quirks": ["NoThrow"], "engageReach": 2.2, "mods": { "damage": 0.46 }, "variants": [
+    { "name": "Ork", "tint": "#5f3a8c", "body": "uruk", "weapon": "Halberd", "size": [1.05, 1.15], "rarity": "uncommon", "windUp": 1.25, "style": "Aggressive", "quirks": ["NoThrow"], "engageReach": 2.2, "mods": { "damage": 0.46 }, "variants": [
       { "difficulty": "Skilled", "hp": 70 }
     ] },
-    { "name": "Crusader", "tint": "#f0ece0", "body": "templar", "weapon": "Sword and Shield", "size": [1, 1.1], "rarity": "uncommon", "theme": "castle", "style": "Defensive", "quirks": ["Armored", "NoThrow"], "variants": [
+    { "name": "Crusader", "tint": "#f0ece0", "body": "templar", "weapon": "Sword and Shield", "size": [1, 1.1], "rarity": "uncommon", "windUp": 1.25, "theme": "castle", "style": "Defensive", "quirks": ["Armored", "NoThrow"], "variants": [
       { "difficulty": "Skilled", "hp": 60 }
     ] },
-    { "name": "Flagellant", "tint": "#7d1420", "body": "templar", "weapon": "Flail", "size": [1, 0.9], "rarity": "uncommon", "theme": "castle", "style": "Aggressive", "quirks": ["NoThrow"], "mods": { "damage": 0.47 }, "variants": [
+    { "name": "Flagellant", "tint": "#7d1420", "body": "templar", "weapon": "Flail", "size": [1, 0.9], "rarity": "uncommon", "windUp": 1.25, "theme": "castle", "style": "Aggressive", "quirks": ["NoThrow"], "mods": { "damage": 0.47 }, "variants": [
       { "difficulty": "Skilled", "hp": 60 }
     ] },
-    { "name": "Acolyte", "tint": "#d0661a", "body": "monk", "weapon": "Quarterstaff", "size": [0.95, 1], "rarity": "uncommon", "style": "Defensive", "quirks": ["Hopper", "NoThrow"], "variants": [
+    { "name": "Acolyte", "tint": "#d0661a", "body": "monk", "weapon": "Quarterstaff", "size": [0.95, 1], "rarity": "uncommon", "windUp": 1.25, "style": "Defensive", "quirks": ["Hopper", "NoThrow"], "variants": [
       { "difficulty": "Skilled", "hp": 55 }
     ] },
-    { "name": "Cutthroat", "tint": "#8ad01f", "body": "snake", "weapon": "Dagger", "size": [1, 0.85], "rarity": "uncommon", "throwable": "Fuma Shuriken", "style": "Skirmisher", "mods": { "damage": 0.45 }, "variants": [
+    { "name": "Cutthroat", "tint": "#8ad01f", "body": "snake", "weapon": "Dagger", "size": [1, 0.85], "rarity": "uncommon", "windUp": 1.25, "throwable": "Fuma Shuriken", "style": "Skirmisher", "mods": { "damage": 0.45 }, "variants": [
       { "difficulty": "Skilled", "hp": 42, "relics": ["Throwable Bandolier"] }
     ] },
-    { "name": "Halberdier", "tint": "#2558c8", "body": "asturian", "weapon": "Halberd", "size": [1.1, 1.1], "rarity": "uncommon", "throwable": "Throwing Spear", "style": "Balanced", "engageReach": 2.2, "mods": { "damage": 0.46 }, "variants": [
+    { "name": "Halberdier", "tint": "#2558c8", "body": "asturian", "weapon": "Halberd", "size": [1.1, 1.1], "rarity": "uncommon", "windUp": 1.25, "throwable": "Throwing Spear", "style": "Balanced", "engageReach": 2.2, "mods": { "damage": 0.46 }, "variants": [
       { "difficulty": "Skilled", "hp": 60, "relics": ["Throwable Bandolier"] }
     ] },
-    { "name": "Ranger", "tint": "#2c7a3c", "body": "ranger", "weapon": "Twin Swords", "size": [1.05, 0.9], "rarity": "uncommon", "throwable": "Throwing Knives", "style": "Skirmisher", "quirks": ["Watchful"], "variants": [
+    { "name": "Ranger", "tint": "#2c7a3c", "body": "ranger", "weapon": "Twin Swords", "size": [1.05, 0.9], "rarity": "uncommon", "windUp": 1.25, "throwable": "Throwing Knives", "style": "Skirmisher", "quirks": ["Watchful"], "variants": [
       { "difficulty": "Skilled", "hp": 50 }
     ] },
     { "name": "Pugilist", "tint": "#e02a30", "body": "brawler", "unarmed": true, "size": [1.1, 1.15], "rarity": "uncommon", "style": "Aggressive", "quirks": ["Armored", "NoThrow"], "mods": { "damage": 0.4 }, "variants": [
       { "difficulty": "Skilled", "hp": 70, "relics": ["Steel Boots"] }
     ] },
-    { "name": "Palace Dancer", "tint": "#e8489c", "body": "dancer", "weapon": "Twin Swords", "size": [1, 0.9], "rarity": "uncommon", "theme": "palace", "throwable": "Throwing Knives", "style": "Showoff", "quirks": ["Quick"], "mods": { "damage": 0.4 }, "variants": [
+    { "name": "Palace Dancer", "tint": "#e8489c", "body": "dancer", "weapon": "Twin Swords", "size": [1, 0.9], "rarity": "uncommon", "windUp": 1.25, "theme": "palace", "throwable": "Throwing Knives", "style": "Showoff", "quirks": ["Quick"], "mods": { "damage": 0.4 }, "variants": [
       { "difficulty": "Skilled", "hp": 42 }
     ] },
-    { "name": "Gaoler", "tint": "#33373f", "body": "gaoler", "weapon": "Sledge Hammer", "size": [1.15, 1.2], "rarity": "uncommon", "theme": "frostkeep", "style": "Aggressive", "quirks": ["Slow", "Armored", "NoThrow"], "mods": { "damage": 0.53 }, "variants": [
+    { "name": "Gaoler", "tint": "#33373f", "body": "gaoler", "weapon": "Sledge Hammer", "size": [1.15, 1.2], "rarity": "uncommon", "windUp": 1.25, "theme": "frostkeep", "style": "Aggressive", "quirks": ["Slow", "Armored", "NoThrow"], "mods": { "damage": 0.53 }, "variants": [
       { "difficulty": "Skilled", "hp": 75 }
     ] },
     { "name": "Cinder", "tint": "#ff5a1a", "body": "cinder", "weapon": "Sledge Hammer", "special": "Hellfire", "size": [1.15, 1.1], "rarity": "rare", "minTier": 2, "style": "Reckless", "quirks": ["Armored", "NoThrow", "Eager"], "mods": { "damage": 0.65 }, "variants": [

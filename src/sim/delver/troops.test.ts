@@ -314,8 +314,8 @@ describe('resolveTroop: a Delver Troop fought in a Duel (docs/plans/enemy-behavi
     expect(t.prefab).toBe(uruk);
     expect(t.troop).toBe(floorTroops(delver).troops[floorTroops(delver).plain[uruk]![t.variant]!]);
     expect(t).toMatchObject({ body: 'uruk', weapon: 'Sledge Hammer', difficulty: 'Skilled', style: 'Reckless', quirks: ['Slow', 'NoThrow'], relics: [], tier: DUEL_TROOP_TIER });
-    // Its own damage 0.53, then the Slow Quirk's walk and Wind-up.
-    expect(t.mods).toEqual({ ...NO_MODS, damage: 0.53, walkSpeed: 0.7, windUp: 1.35 });
+    // Its own damage 0.53 and Wind-up (1.25, an uncommon's), then the Slow Quirk's walk and Wind-up.
+    expect(t.mods).toEqual({ ...NO_MODS, damage: 0.53, walkSpeed: 0.7, windUp: 1.25 * 1.35 });
     expect(t.maxHp).toBe(v.hp * delver.tierHp[DUEL_TROOP_TIER - 1]!);
     expect(t.size).toEqual({ height: 1.05, thick: 1.15 });
   });

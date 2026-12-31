@@ -53,6 +53,14 @@ The user asked for Troops that go with the Floors' themes, sure to be met on eac
 - **Equal odds beyond that**: about half of a Floor's commons and a third of its uncommons are themed.
 - `PROTOCOL_VERSION` 104. No Floor plan moved.
 
+### A Wind-up per Troop (2026-12-31)
+Players found Blocks too hard to make in time: most Attacks leave 330 to 500 ms from the first Tick of the Wind-up. The user asked for longer Wind-ups on the easier Troops only.
+
+- **`windUp`** on a Prefab, and on a Variant to replace it: how many times as long its Attack Wind-ups last (absent: 1). It becomes the Troop's `windUp` Mod, so it multiplies with its Weapon's Tempo and its Quirks (Slow 1.35, Quick 0.85). Release and Recovery are unchanged. A Variant's own `mods` do not drop it.
+- **Commons 1.5, uncommons 1.25**, rares and Bosses none. With their Quirks: Sultan's Guard 2.03, Ork Smasher and Gaoler 1.69, Palace Dancer 1.06.
+- **Not the Pugilist**: a Punch's Wind-up is its own, no Mod stretches it and no Block stops it. The parser refuses `windUp` on an unarmed Prefab.
+- Only a promoted Fighter winds up; the Crowd's blows are as they were.
+
 ### A tint per Troop (2026-12-30)
 The user asked for it: a Prefab now has one skill, so a tint by skill said little. Each Troop has a colour of its own, to be known and remembered by.
 
