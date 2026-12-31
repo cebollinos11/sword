@@ -30,6 +30,11 @@
   "traitor": { "minDistance": 20, "respawnSeconds": 8, "respawnStep": 4, "respawnMax": 30, "lockSeconds": 4, "startRage": [45, 75, 90] },
   "prefabsPerFloor": 8,
   "rarityMix": { "common": 2, "uncommon": 3, "rare": 3 },
+  "giants": [
+    { "percent": 60, "troops": ["Bone Giant", "Ogre"] },
+    { "percent": 70, "troops": ["Ogre", "Croc Giant", "Iron Giant"] },
+    { "percent": 75, "troops": ["Croc Giant", "Iron Giant", "Frost Giant"] }
+  ],
   "troops": [
     { "name": "Goblin", "tint": "#c23b22", "body": "goblin", "weapon": "Arming Sword", "size": [0.7, 0.7], "rarity": "common", "windUp": 1.5, "style": "Tricky", "quirks": ["Dumb", "NoThrow", "Dabbler"], "variants": [
       { "difficulty": "Beginner", "hp": 25 }
@@ -41,7 +46,8 @@
       { "difficulty": "Beginner", "hp": 22 }
     ] },
     { "name": "Old Bones", "tint": "#8a5a34", "body": "bones", "weapon": "Arming Sword", "size": [1, 0.8], "rarity": "common", "windUp": 1.5, "theme": "castle", "style": "Aggressive", "quirks": ["Dumb", "NoThrow", "Dabbler"], "variants": [
-      { "difficulty": "Beginner", "hp": 30 }
+      { "difficulty": "Beginner", "hp": 30 },
+      { "name": "Bone Giant", "giant": true, "tint": "#d9c9a0", "size": [2, 1.8], "difficulty": "Skilled", "style": "Aggressive", "hp": 260, "windUp": 1.5, "mods": { "damage": 0.8 }, "engageReach": 2.4, "quirks": ["Giant", "NoThrow", "Juggernaut", "Watchful", "Eager"] }
     ] },
     { "name": "Old Bones Guard", "tint": "#2f8f88", "body": "bones", "weapon": "Sword and Shield", "size": [1, 0.8], "rarity": "common", "windUp": 1.5, "theme": "castle", "style": "Defensive", "quirks": ["NoThrow", "Dabbler"], "variants": [
       { "difficulty": "Beginner", "hp": 30 }
@@ -59,7 +65,8 @@
       { "difficulty": "Skilled", "hp": 50 }
     ] },
     { "name": "Ork Smasher", "tint": "#a01818", "body": "uruk", "weapon": "Sledge Hammer", "size": [1.05, 1.15], "rarity": "uncommon", "windUp": 1.25, "style": "Reckless", "quirks": ["Slow", "NoThrow"], "mods": { "damage": 0.53 }, "variants": [
-      { "difficulty": "Skilled", "hp": 75 }
+      { "difficulty": "Skilled", "hp": 75 },
+      { "name": "Ogre", "giant": true, "tint": "#5a0f0f", "size": [2, 2.2], "difficulty": "Skilled", "style": "Reckless", "hp": 300, "windUp": 1.6, "mods": { "damage": 0.8 }, "engageReach": 2.4, "quirks": ["Giant", "NoThrow", "Juggernaut", "Watchful", "Eager"] }
     ] },
     { "name": "Ork", "tint": "#5f3a8c", "body": "uruk", "weapon": "Halberd", "size": [1.05, 1.15], "rarity": "uncommon", "windUp": 1.25, "style": "Aggressive", "quirks": ["NoThrow"], "engageReach": 2.2, "mods": { "damage": 0.46 }, "variants": [
       { "difficulty": "Skilled", "hp": 70 }
@@ -101,13 +108,16 @@
       { "difficulty": "Expert", "hp": 80 }
     ] },
     { "name": "Snowman", "tint": "#d62828", "body": "snowman", "weapon": "Sledge Hammer", "special": "Royal Flush", "size": [1.25, 1.4], "rarity": "rare", "minTier": 2, "style": "Reckless", "quirks": ["Slow", "Armored", "NoThrow", "Eager"], "mods": { "damage": 0.95 }, "variants": [
-      { "difficulty": "Expert", "hp": 130 }
+      { "difficulty": "Expert", "hp": 130 },
+      { "name": "Frost Giant", "giant": true, "tint": "#3f7fb0", "special": "Earthshaker", "size": [3, 3], "difficulty": "Skilled", "style": "Reckless", "hp": 260, "windUp": 1.7, "mods": { "damage": 0.85, "walkSpeed": 1.2 }, "engageReach": 2.4, "quirks": ["Giant", "NoThrow", "Juggernaut", "Watchful", "Eager"] }
     ] },
     { "name": "Croc", "tint": "#a89a30", "body": "croc", "weapon": "Halberd", "special": "Whirlwind", "size": [1.2, 1.2], "rarity": "rare", "minTier": 2, "style": "Aggressive", "quirks": ["Armored", "NoThrow", "Eager"], "engageReach": 2.4, "mods": { "damage": 0.85 }, "variants": [
-      { "difficulty": "Expert", "hp": 120 }
+      { "difficulty": "Expert", "hp": 120 },
+      { "name": "Croc Giant", "giant": true, "tint": "#4f6b2a", "size": [2, 2], "difficulty": "Skilled", "style": "Aggressive", "hp": 220, "windUp": 1.6, "mods": { "damage": 0.75 }, "engageReach": 2.4, "quirks": ["Giant", "NoThrow", "Juggernaut", "Watchful", "Eager"] }
     ] },
     { "name": "Tin Man", "tint": "#c8824a", "body": "tinman", "weapon": "Halberd", "special": "Earthshaker", "size": [1.2, 1.3], "rarity": "rare", "minTier": 2, "style": "Defensive", "quirks": ["Slow", "Armored", "NoThrow", "Eager"], "engageReach": 2.4, "mods": { "damage": 1.2 }, "variants": [
-      { "difficulty": "Expert", "hp": 130 }
+      { "difficulty": "Expert", "hp": 130 },
+      { "name": "Iron Giant", "giant": true, "tint": "#6b6f78", "size": [3, 3], "difficulty": "Skilled", "style": "Balanced", "hp": 240, "windUp": 1.8, "mods": { "damage": 0.95, "walkSpeed": 1.2 }, "engageReach": 2.4, "quirks": ["Giant", "NoThrow", "Juggernaut", "Watchful", "Eager"] }
     ] },
     { "name": "Hamster", "tint": "#141418", "body": "hamster", "weapon": "Longsword", "special": "Flurry", "size": [0.7, 0.8], "rarity": "rare", "throwable": "Fuma Shuriken", "style": "Showoff", "quirks": ["Quick", "Hopper", "Thrower", "Eager"], "mods": { "damage": 0.4 }, "variants": [
       { "difficulty": "Expert", "hp": 50 }

@@ -2,7 +2,8 @@
  * Warbands (docs/plans/delver.md, Stage 3): the Squads of a Delver Run's Floor, which guard a post or patrol a loop, chase a party Fighter they
  * see and return home. This file holds their state and modes; they are deployed by `deployWarbands` (`sim/delver/warbands.ts`).
  */
-import type { BattleTuning, DelverTuning, WallSegment } from '../tuning';
+import { MAX_DOOR_SIZE, type BattleTuning, type DelverTuning, type WallSegment } from '../tuning';
+import type { Rect } from '../map/source';
 import { doorBetween } from './delver/doors';
 import type { DelverHoldTuning } from '../tuning/delver';
 import { groundOf, soldierHeight } from './battlefield';
@@ -214,6 +215,7 @@ export function warbandBrain(homes: WarbandHomes, rules: DelverTuning, doors: re
  *    It keeps its Fighter while it sees it, takes the nearest it sees if it loses it, and RETURNS after `forgetSeconds` unseen, once its walk from
  *    home passes the Leash, or when no one is left to chase. A patrol's home is its nearest point by walking.
  *    A guard whose post takes ground (`delver.floor.posts.hold`) CHASES from it: it stands there first, then fights on a short leash (`keepGround`).
+ *    A giant's never leaves its Hall (`giantRooms`): it halts, watching, while its Fighter is out of it, and forgets it like any other.
  *  - RETURN is deaf: it walks home and, within `arrive` of it, GUARDS (a guard, or a broken patrol) or PATROLS again.
  * Pure. The result carries `lead` (the one field each anchor follows, derived from the state again each Tick); a Soldier that cannot walk to its
  * place descends it. While a Warband's Soldiers lag, its lead is the field to its anchor (its point, on its Walk Surface), so a Soldier cut off
@@ -266,7 +268,8 @@ export function stepWarbands(crowd: CrowdState, tick: number, battle: BattleTuni
   /** The home field and Walk Surface at (px, pz) on the floor at height py (a home's own `y`). */
   const fieldAt = (px: number, pz: number, py: number) => ({ dest: walkField(battle, map, px, pz, py), on: groundOf(battle, field, px, pz, py) });
 
-  const step: WarbandStep = { crowd, tick, battle, map, fighters, homes, rules, doors, x, z, surface, aim, speed, shape, living, fall, mode, leg, chased, seen, near, party, partyOf, homeOf, guardGoal, fieldAt, editPlace };
+  const rooms = giantRooms(crowd, homes);
+  const step: WarbandStep = { crowd, tick, battle, map, fighters, homes, rules, doors, rooms, x, z, surface, aim, speed, shape, living, fall, mode, leg, chased, seen, near, party, partyOf, homeOf, guardGoal, fieldAt, editPlace };
 
   // The sense discs, every Tick: an unaware Warband spots a party Fighter that has stayed within `sense` of its Soldiers for `senseSeconds`.
   senseDiscs(step);
@@ -297,7 +300,7 @@ export function stepWarbands(crowd: CrowdState, tick: number, battle: BattleTuni
     }
     if (mode[q] === CHASE && !stands(q)) {
       const f = partyOf(chased[q]!);
-      if (f) return walkField(battle, map, f.x, f.z, f.y ?? 0);
+      if (f && inRoom(rooms.get(q), f.x, f.z)) return walkField(battle, map, f.x, f.z, f.y ?? 0);
     }
     const home = mode[q] === GUARD ? guardGoal(q) : homeOf(q);
     return fieldAt(home.x, home.z, home.y).dest;
@@ -305,6 +308,11 @@ export function stepWarbands(crowd: CrowdState, tick: number, battle: BattleTuni
 
   // An anchor drops off a ledge only where the field it walks by leads down.
   walkAnchors(battle, map, old.team, x, z, heading, surface, aim, speed, goalOf);
+  // A giant's stays in its Hall, whichever way round its quarry's field leads.
+  rooms.forEach((room, q) => {
+    if (inRoom(room, x[q]!, z[q]!) || !inRoom(room, old.x[q]!, old.z[q]!)) return;
+    [x[q], z[q], surface[q], speed[q]] = [old.x[q]!, old.z[q]!, old.surface[q]!, 0];
+  });
 
   // The field each anchor follows, derived from the state again every Tick: the home field while it stands (null once wiped), found only for a Squad asked.
   const kept: (DestinationFields | null | undefined)[] = new Array(m);
@@ -340,6 +348,23 @@ export function stepWarbands(crowd: CrowdState, tick: number, battle: BattleTuni
   return { squads, squad: crowd.squad, place, spawned: [], narrow: squadNarrows(battle, map, squads), lead, warbands: { ...w, mode, leg, chased, seen, near } };
 }
 
+/**
+ * The Hall each guard Warband with a living giant (`isGiant`) keeps to, by Warband (docs/plans/delver-giants.md): a giant fits through no doorway, and the
+ * Crowd and its fields know only the standard body. Any other Warband has none. Derived from the Crowd, never state.
+ */
+function giantRooms(crowd: CrowdState, homes: WarbandHomes): Map<number, Rect> {
+  const rooms = new Map<number, Rect>();
+  crowd.sizeHeight.forEach((height, i) => {
+    const q = crowd.squad[i]!;
+    const post = q >= 0 ? crowd.warbands!.post[q]! : -1;
+    if (height > MAX_DOOR_SIZE && crowd.alive[i] && post >= 0) rooms.set(q, homes.posts[post]!.hall);
+  });
+  return rooms;
+}
+
+/** Whether (x, z) is in `room` (undefined: a Warband that keeps to none, for which everywhere is). */
+const inRoom = (room: Rect | undefined, x: number, z: number): boolean => room === undefined || (x >= room.x0 && x <= room.x1 && z >= room.z0 && z <= room.z1);
+
 /** What `thinkWarband` reads and writes of one `stepWarbands`: its arguments, the Squads' and Warbands' columns it fills (copies of the old ones), and its lookups. */
 interface WarbandStep {
   readonly crowd: CrowdState;
@@ -351,6 +376,8 @@ interface WarbandStep {
   readonly rules: DelverTuning;
   /** The Doors standing shut (docs/plans/doors.md). */
   readonly doors: readonly WallSegment[];
+  /** The Halls the giants' Warbands never leave (`giantRooms`). */
+  readonly rooms: ReadonlyMap<number, Rect>;
   readonly x: number[];
   readonly z: number[];
   readonly surface: number[];
@@ -701,8 +728,8 @@ function thinkWarband(step: WarbandStep, q: number, members: readonly number[]):
       } else if (mode[q] === CHASE) {
         const f = partyOf(chased[q]!)!;
         const dest = walkField(battle, map, f.x, f.z, f.y ?? 0);
-        if (walkDistance(dest, ax, az, as) <= rules.closeIn) {
-          // Close enough: it halts, facing its quarry, in a line.
+        if (walkDistance(dest, ax, az, as) <= rules.closeIn || !inRoom(step.rooms.get(q), f.x, f.z)) {
+          // Close enough (or gone from the Hall a giant keeps to): it halts, facing its quarry, in a line.
           aim[q] = Math.atan2(f.x - ax, f.z - az);
           shape[q] = LINE;
         } else {

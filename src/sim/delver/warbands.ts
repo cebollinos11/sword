@@ -3,11 +3,12 @@
  * (a Squad of Team 1 Soldiers from a tier's template) deployed on each filled one. Pure, from (Run seed, Floor, party size): every peer deals
  * the same Crowd with nothing sent. The homes the brain walks back to are derived from the plan and cached, never stored in the Simulation.
  */
-import { MAX_SQUAD_PLACES, rarityPrefabs, TROOP_RARITIES, troopRarity, type DelverTuning, type BattleTuning, type TuningData, type WarbandRow } from '../../tuning';
+import { MAX_SQUAD_PLACES, ordinaryVariant, rarityPrefabs, sizedTuning, type Size, TROOP_RARITIES, troopRarity, type DelverTuning, type BattleTuning, type TuningData, type WarbandRow } from '../../tuning';
 import type { WarbandTemplate } from '../../tuning/delver';
 import { groundOf, type Battlefield } from '../battlefield';
 import type { CrowdState } from '../crowd';
 import { inSight } from '../destinations';
+import { blockedAt, deadlyGround, groundBelow, pushOutOfWalls } from '../ground';
 import { trace } from '../levels';
 import { runPick } from '../runPick';
 import { createObjectives } from '../objectives';
@@ -16,10 +17,10 @@ import { COLUMN, DEFEND, placeOffset, SPOKE_POINTS } from '../squad';
 import { BOSS, ELITE, GUARD, PATROL, PLAIN, RETURN, WANDER_SPOTS } from '../warband';
 import type { Rect } from '../../map/source';
 import { LAVA_KEEP, lavaDry, type FloorPlan, type MarkerPoint, type PostGround } from './plan';
-import { floorPrefabs, floorTroops, soldierHp, themedPrefabs, tierOf, troopSize } from './troops';
+import { floorGiant, floorPrefabs, floorTroops, soldierHp, themedPrefabs, tierOf, troopSize } from './troops';
 
 /** `runPick` salts for the Warbands' picks, apart from the Floor generator's (`SALT`). */
-export const WARBAND_SALT = { postOrder: 20, patrolOrder: 21, guardPick: 22, patrolPick: 23, extra: 24, prefab: 25, variant: 26, elitePick: 28, bossGuard: 29, prisonerElite: 30, prisonerGuard: 31, themed: 32, stairsGuard: 33 } as const;
+export const WARBAND_SALT = { postOrder: 20, patrolOrder: 21, guardPick: 22, patrolPick: 23, extra: 24, prefab: 25, variant: 26, elitePick: 28, bossGuard: 29, prisonerElite: 30, prisonerGuard: 31, themed: 32, stairsGuard: 33, giantPost: 34 } as const;
 
 /**
  * The places a Warband's picks are keyed over: place p of Warband q picks as slot `q * PICK_PLACES + p`. It must be at least a Squad's
@@ -33,9 +34,9 @@ export interface WarbandHomes {
   /**
    * Each post: where it stands, its guard facing, and `dry`, the floor of its Hall a guard may wander over (its rect less its solids and
    * `LAVA_KEEP` round its lava; the brain keeps its spots off Walls, pillars and other levels by the fields; a Prisoner Hall's cage is its one solid).
-   * [] for the Boss post: the Boss holds it.
+   * [] for the Boss post: the Boss holds it. `hall` is its Hall's rect: a giant never leaves it.
    */
-  readonly posts: readonly { readonly x: number; readonly y: number; readonly z: number; readonly facing: number; readonly dry: readonly Rect[]; readonly ground?: PostGround }[];
+  readonly posts: readonly { readonly x: number; readonly y: number; readonly z: number; readonly facing: number; readonly dry: readonly Rect[]; readonly hall: Rect; readonly ground?: PostGround }[];
   readonly patrols: readonly (readonly { readonly x: number; readonly y: number; readonly z: number }[])[];
   /** The Entrance spawns: no guard wanders into sight of one. */
   readonly spawns: readonly { readonly x: number; readonly y: number; readonly z: number }[];
@@ -119,14 +120,14 @@ const held = (dry: readonly Rect[], p: MarkerPoint): readonly Rect[] =>
 export function warbandHomes(plan: FloorPlan): WarbandHomes {
   let kept = homes.get(plan);
   if (!kept) {
-    const posts = plan.markers.posts.map((p) => ({ x: p.x, y: p.y, z: p.z, facing: deckFacing(plan, p) ?? guardFacing(plan, p.hall), dry: held(lavaDry(plan.halls[p.hall]!, LAVA_KEEP), p), ...(p.ground ? { ground: p.ground } : {}) }));
+    const posts = plan.markers.posts.map((p) => ({ x: p.x, y: p.y, z: p.z, facing: deckFacing(plan, p) ?? guardFacing(plan, p.hall), dry: held(lavaDry(plan.halls[p.hall]!, LAVA_KEEP), p), hall: plan.halls[p.hall]!.rect, ...(p.ground ? { ground: p.ground } : {}) }));
     for (const pr of plan.markers.prisoners ?? []) {
-      posts.push({ x: pr.post.x, y: pr.post.y, z: pr.post.z, facing: guardFacing(plan, pr.hall), dry: lavaDry(plan.halls[pr.hall]!, LAVA_KEEP) });
+      posts.push({ x: pr.post.x, y: pr.post.y, z: pr.post.z, facing: guardFacing(plan, pr.hall), dry: lavaDry(plan.halls[pr.hall]!, LAVA_KEEP), hall: plan.halls[pr.hall]!.rect });
     }
     const st = plan.halls[plan.stairs];
-    if (st?.kind === 'Stairs') posts.push({ x: st.cx, y: plan.markers.stairs.y, z: st.cz, facing: guardFacing(plan, plan.stairs), dry: lavaDry(st, LAVA_KEEP) });
+    if (st?.kind === 'Stairs') posts.push({ x: st.cx, y: plan.markers.stairs.y, z: st.cz, facing: guardFacing(plan, plan.stairs), dry: lavaDry(st, LAVA_KEEP), hall: st.rect });
     const boss = plan.markers.boss;
-    if (boss) posts.push({ x: boss.x, y: boss.y, z: boss.z, facing: bossFacing(plan, plan.stairs, boss.y), dry: [] });
+    if (boss) posts.push({ x: boss.x, y: boss.y, z: boss.z, facing: bossFacing(plan, plan.stairs, boss.y), dry: [], hall: plan.halls[plan.stairs]!.rect });
     kept = {
       posts,
       patrols: plan.markers.patrols.map((loop) => loop.points.map((p) => ({ x: p.x, y: p.y, z: p.z }))),
@@ -242,6 +243,8 @@ interface Planned {
   readonly skills: readonly PlannedRow[];
   /** The row the party's extras are of: the (first) template's first. */
   readonly extra: PlannedRow;
+  /** The giant that stands here alone in the template's place (docs/plans/delver-giants.md): its Troop. */
+  readonly giant?: number;
 }
 
 /**
@@ -252,6 +255,39 @@ interface PlannedRow {
   readonly row: WarbandRow;
   readonly hpScale: number;
   readonly eliteSet: number;
+}
+
+/** How far (m) round its post a giant must find room, and how much more HP (a share) it has per party Fighter beyond the first, in place of the Soldiers other Warbands gain. */
+const GIANT_ROOM = 3;
+const GIANT_PARTY_HP = 0.5;
+
+/** Whether a body of Size `size` has room at post `p` of a Hall: at it, GIANT_ROOM round it and at its own place in the column there (facing `facing`), on its level, it touches no Wall and no ceiling. */
+function giantFits(tuning: TuningData, field: Battlefield, p: MarkerPoint, facing: number, size: Size): boolean {
+  const own = sizedTuning(tuning, size);
+  const { arena } = field;
+  const d = GIANT_ROOM * Math.SQRT1_2;
+  const place: [number, number] = [0, 0];
+  placeOffset(tuning.battle, COLUMN, 0, facing, place);
+  const around: readonly (readonly [number, number])[] = [place, [0, 0], [GIANT_ROOM, 0], [-GIANT_ROOM, 0], [0, GIANT_ROOM], [0, -GIANT_ROOM], [d, d], [d, -d], [-d, d], [-d, -d]];
+  return around.every(([dx, dz]) => {
+    const [x, z] = [p.x + dx, p.z + dz];
+    const ground = groundBelow(arena, x, z, p.y + tuning.fall.stepUp);
+    if (!ground || Math.abs(ground.y - p.y) > tuning.fall.stepUp || deadlyGround(arena, x, z, ground.y) || blockedAt(arena, x, z, ground.y, own)) return false;
+    const out = pushOutOfWalls({ x, z }, ground.y, arena, own);
+    return Math.hypot(out.x - x, out.z - z) < 1e-6;
+  });
+}
+
+/**
+ * The post (an index into `posts`) the giant the Floor rolls takes (docs/plans/delver-giants.md), or -1: one of a great Hall's filled by a plain guard (`guards`
+ * less `elites`) that fits it, never one on high ground (`ground` 'high': a ledge), the seed picking.
+ */
+function giantPost(tuning: TuningData, plan: FloorPlan, field: Battlefield, guards: readonly number[], elites: ReadonlySet<number>, size: Size, seed: number, floor: number): number {
+  const fit = guards.filter((k) => {
+    const p = plan.markers.posts[k]!;
+    return !elites.has(k) && plan.halls[p.hall]!.great && p.ground !== 'high' && giantFits(tuning, field, p, warbandHomes(plan).posts[k]!.facing, size);
+  });
+  return fit.length === 0 ? -1 : fit[runPick(seed, floor, 0, WARBAND_SALT.giantPost, fit.length)]!;
 }
 
 /** How much of the way (in `SPOKE_POINTS` steps) from an anchor at (x, z) on Walk Surface `on` out to its offset (ox, oz) a Soldier walks clear of every block and with no drop. */
@@ -327,6 +363,10 @@ export function deployWarbands(tuning: TuningData, plan: FloorPlan, field: Battl
   }
   if (delver.postFill > 0) posts.forEach((p, k) => void (p.extra && guards.push(k)));
 
+  // A giant stands alone in the place of a great Hall's plain guard, whose picks it keeps, so no other Warband's move.
+  const giant = floorGiant(delver, seed, floor);
+  const giantAt = giant ? giantPost(tuning, plan, field, guards, elites, troopSize(battle.troops[giant.troop]!), seed, floor) : -1;
+
   const planned: Planned[] = [];
   for (const k of guards) {
     const at = home.posts[k]!;
@@ -339,7 +379,7 @@ export function deployWarbands(tuning: TuningData, plan: FloorPlan, field: Battl
     }
     const encounter = runPick(seed, floor, k, WARBAND_SALT.guardPick, pools.guard.length);
     const template = pools.guard[encounter]!;
-    planned.push({ x: at.x, y: at.y, z: at.z, facing: at.facing, template, encounter, post: k, patrol: -1, leg: 0, rank: PLAIN, skills: rows(template), extra: first(template) });
+    planned.push({ x: at.x, y: at.y, z: at.z, facing: at.facing, template, encounter, post: k, patrol: -1, leg: 0, rank: PLAIN, skills: k === giantAt ? [] : rows(template), extra: first(template), ...(k === giantAt ? { giant: giant!.troop } : {}) });
   }
   for (const k of filled(seed, floor, patrols.length, delver.patrolFill, WARBAND_SALT.patrolOrder)) {
     const encounter = runPick(seed, floor, k, WARBAND_SALT.patrolPick, pools.patrol.length);
@@ -432,23 +472,24 @@ export function deployWarbands(tuning: TuningData, plan: FloorPlan, field: Battl
     const { skill } = row;
     const slot = q * PICK_PLACES + p;
     const prefab = swaps.get(slot) ?? drawn(row, slot);
-    const variants = delver.troops[prefab]!.variants.flatMap((v, k) => (!v.boss && (skill === undefined || v.difficulty === skill) ? [k] : []));
+    const variants = delver.troops[prefab]!.variants.flatMap((v, k) => (ordinaryVariant(v) && (skill === undefined || v.difficulty === skill) ? [k] : []));
     const k = variants[runPick(seed, floor, slot, WARBAND_SALT.variant, variants.length)]!;
     return eliteSet >= 0 ? indices.elite[eliteSet]![prefab]![k]! : indices.plain[prefab]![k]!;
   };
   planned.forEach((w, q) => {
     // The Soldiers' skills in place order, then the party's extras, all of the first row's; the total held to a Squad's size.
-    const boss = w.rank === BOSS ? 1 : 0;
+    const lone = w.giant ?? (w.rank === BOSS ? indices.boss[tier - 1]! : -1);
+    const boss = lone >= 0 ? 1 : 0;
     const skills = w.skills.slice();
     const more = whole + (runPick(seed, floor, q, WARBAND_SALT.extra, 100) < Math.round(100 * (extra - whole)) ? 1 : 0);
-    for (let c = 0; c < more && skills.length + boss < battle.squad.size; c++) skills.push(w.extra);
+    if (w.giant === undefined) for (let c = 0; c < more && skills.length + boss < battle.squad.size; c++) skills.push(w.extra);
 
     const anchorSurface = groundOf(battle, field, w.x, w.z, w.y);
     const count = skills.length + boss;
     for (let p = 0; p < count; p++) {
       const bossSoldier = boss === 1 && p === 0;
       const row = bossSoldier ? undefined : skills[p - boss]!;
-      const t = row ? troopFor(row, q, p) : indices.boss[tier - 1]!;
+      const t = row ? troopFor(row, q, p) : lone;
       const troop = battle.troops[t]!;
       placeOffset(battle, COLUMN, p, w.facing, out);
       // The guard of a post that takes ground, or of the Stairs, stands on it: a place past its edge, over lava or behind a wall moves in toward the post (as `formationSpot`).
@@ -460,7 +501,9 @@ export function deployWarbands(tuning: TuningData, plan: FloorPlan, field: Battl
       surface.push(groundOf(battle, field, px, pz, w.y));
       heading.push(w.facing);
       // Its Troop's HP (a Boss's whole, every other Soldier's scaled by its row's template and its tier), with its Relics' `maxHp` share on top.
-      const life = soldierHp(tuning, troop, bossSoldier, row?.hpScale ?? w.template.hpScale, hpOfTier);
+      const life = w.giant !== undefined
+        ? soldierHp(tuning, troop, false, 1 + GIANT_PARTY_HP * Math.max(0, party - 1), hpOfTier)
+        : soldierHp(tuning, troop, bossSoldier, row?.hpScale ?? w.template.hpScale, hpOfTier);
       hp.push(life);
       // Its Size is its Troop's (its Variant's `size`), whatever its HP.
       const size = troopSize(troop);

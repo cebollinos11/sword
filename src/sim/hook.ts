@@ -12,7 +12,7 @@
  * - **The end** (`resolveHooks`): at the thrower's feet, at a Wall, or on any wounding blow to the thrower, the victim is let go where it is. Whatever ground is there has
  *   it: over a drop it falls, and lava or water under it is its thrower's kill (`thrown`, `resolveSlams`).
  */
-import { sizedTuning, throwableTuning, projectileTuning, type ArenaGeometry, type TetherTuning, type TuningData } from '../tuning';
+import { isGiant, sizedTuning, throwableTuning, projectileTuning, type ArenaGeometry, type TetherTuning, type TuningData } from '../tuning';
 import { IDLE_ACTION, idleMotionFor, ropeOut } from './actions';
 import { secondsToTicks, TICK_SECONDS } from './constants';
 import { inDuel } from './duel';
@@ -40,6 +40,11 @@ export function hookCharge(f: Pick<FighterState, 'action' | 'throwable'>, tuning
 
 /** `out[caught]` becomes `down`, the Fighter as the hook's Hit knocked it down: on the rope of Fighter `by`, unless a blow this very Tick has broken that, or the Hit killed it. */
 export function catchOnHook(out: FighterState[], by: number, caught: number, down: FighterState, point: Vec3, emit: Emit): void {
+  // A giant is too heavy for any rope, and a rope would draw it out under a lintel: the hook only hits it.
+  if (isGiant(down.size)) {
+    out[caught] = down;
+    return;
+  }
   const { slide: _slide, ...lying } = down;
   out[caught] = lying;
   const h = out[by]!;

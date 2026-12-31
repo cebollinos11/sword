@@ -52,7 +52,7 @@
  *    (`stayWaiting`); when it has not, the farthest go back first.
  * Pure.
  */
-import { bubbleSlots, sizedTuning, type BattleTuning, type BubbleSlots, type Size, type TroopTuning, type TuningData } from '../tuning';
+import { bubbleSlots, isGiant, sizedTuning, type BattleTuning, type BubbleSlots, type Size, type TroopTuning, type TuningData } from '../tuning';
 import { ropeOut } from './actions';
 import { arenaOf } from './arena';
 import { battlefieldHeight, battlefieldOf, groundOf, soldierHeight } from './battlefield';
@@ -795,7 +795,8 @@ function slotStep(step: BubbleStep, reach: BubbleReach): SlotStep {
     const c = soldiers();
     const centre = centres[b]!;
     if (!c.alive[s] || c.slot[s]! >= 0 || c.rout?.team === c.team[s] || (c.team[s] === centre.team) !== ally) return false;
-    if (awaySoldier(b, s) > bubble.promote) return false;
+    // A giant (docs/plans/delver-giants.md) is a Fighter from as far as one stays promoted, its impostor being too coarse near by.
+    if (awaySoldier(b, s) > (isGiant(soldierSize(c, s)) ? Math.max(bubble.promote, bubble.demote - 1) : bubble.promote)) return false;
     if (field.heights.walk && Math.abs(soldierHeight(field, c.surface[s]!, c.x[s]!, c.z[s]!) - centre.y) > upTo(s)) return false;
     if (!roomFor(s)) return false;
     return nearestCentre(centres, c.team[s]!, ally, (i) => awaySoldier(i, s)) === b;

@@ -47,10 +47,12 @@ export function warbandLoot(tuning: TuningData, crowd: CrowdState, q: number, se
   const tierNo = tierOf(tuning.delver, floor);
   const tier = tuning.delver.warbands[tierNo - 1]!;
   const carried = rank === BOSS ? (tier.boss && tuning.delver.troops[tier.boss.prefab]?.variants[tier.boss.variant]?.relics[0]) : rank === ELITE ? tier.elite?.[warbands.encounter[q]!]?.relics[0] : undefined;
+  // A giant (docs/plans/delver-giants.md) drops as an elite Warband does, but it carries no Relic.
+  const elite = rank === ELITE || crowd.squad.some((s, i) => s === q && floorTroops(tuning.delver).troops[crowd.troop[i]!]!.giant);
   const { drops, grade } = tuning.dungeon.loot;
   const items: Dropped[] = carried === undefined ? [] : [{ kind: 'relic', item: { name: carried, grade: carriedGrade(grade, tierNo, rank === BOSS) } }];
-  const source = { tier: tierNo, rank: rank === BOSS ? 'Boss' : rank === ELITE ? 'Elite' : 'Fight' } as const;
-  const count = rank === BOSS ? drops.Boss : rank === ELITE ? drops.Elite : drops.Fight;
+  const source = { tier: tierNo, rank: rank === BOSS ? 'Boss' : elite ? 'Elite' : 'Fight' } as const;
+  const count = rank === BOSS ? drops.Boss : elite ? drops.Elite : drops.Fight;
   const wielded = count > 0 ? prizedWeapons(tuning, crowd, q) : [];
   for (let k = 0; k < count; k++) {
     const slot = lootSlot(0, q, k);
@@ -59,11 +61,11 @@ export function warbandLoot(tuning: TuningData, crowd: CrowdState, q: number, se
   return items;
 }
 
-/** The Weapons worth dropping of Warband q's Soldiers, fallen or not, in the Crowd's order: its Boss's alone if it has one, else each rare Soldier's (none of an unarmed one's). */
+/** The Weapons worth dropping of Warband q's Soldiers, fallen or not, in the Crowd's order: its Boss's (or giant's) alone if it has one, else each rare Soldier's (none of an unarmed one's). */
 function prizedWeapons(tuning: TuningData, crowd: CrowdState, q: number): Wielded[] {
   const { troops } = floorTroops(tuning.delver);
   const own = crowd.squad.flatMap((s, i) => (s === q ? [troops[crowd.troop[i]!]!] : []));
-  const boss = own.find((t) => t.boss);
+  const boss = own.find((t) => t.boss || t.giant);
   const prized = boss ? [boss] : own.filter((t) => tuning.delver.troops[t.prefab!]!.rarity === 'rare');
   return prized.flatMap((t) => (t.unarmed ? [] : [{ weapon: t.weapon, ...(t.special ? { special: t.special } : {}) }]));
 }

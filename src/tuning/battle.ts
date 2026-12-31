@@ -269,6 +269,8 @@ export interface TroopTuning {
   readonly special?: string;
   /** A Delver Floor's Boss Troop only. */
   readonly boss?: true;
+  /** A Delver Floor's giant only (docs/plans/delver-giants.md). */
+  readonly giant?: true;
   /** A Delver Floor's Troop only (docs/plans/delver-troops.md): its Prefab (an index into `delver.troops`), whose one look it wears. */
   readonly prefab?: number;
   /** A Delver Floor's Troop only: the Size every Soldier of it is (its Variant's `size`), in place of `height` and `width`. */

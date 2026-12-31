@@ -125,6 +125,14 @@ export function devPrisoner(search: string = location.search, hash: string = loc
 }
 
 /**
+ * Dev mode only (docs/plans/delver-giants.md): `giant=1` plays the game with every Floor rolled for a giant (`onlyGiant`; it still stands only where a
+ * great Hall fits it). Solo only: a peer without it deals other Soldiers. False without `dev=1`.
+ */
+export function devGiant(search: string = location.search, hash: string = location.hash): boolean {
+  return devMode(search, hash) && query(search, hash).get('giant') === '1';
+}
+
+/**
  * Dev mode only (docs/plans/delver.md, Stage 5): `immortal=1` keeps every living Team 0 Fighter of a solo Delver Run at its max HP after each
  * Tick (`playerVsAi`'s `immortal`), so a playtest or a screenshot Run reaches the later Floors, the Boss Floors and the Victory on the shipped
  * Tuning. The Simulation's rules and the Tuning are untouched. False without `dev=1`.
@@ -137,14 +145,14 @@ export function devImmortal(search: string = location.search, hash: string = loc
  * Dev mode only (docs/plans/delver-xp.md, Stage 3): `xp=N` starts a solo Delver Run with N XP earned (`playerVsAi`'s `xp`), and `atFire=1` stands the
  * player's Fighter at the start Floor's first Rest fire (`atFire`; with `delverStart` on an even Floor), so the Upgrades tab can be tried and
  * screenshotted without fighting to a fire. `atCage=1` stands it in front of the start Floor's Prisoner Hall's cage instead (docs/plans/prisoner.md;
- * with `prisoner=1&delverStart=2`, say). A playtest harness: it edits the Run's start state once, offline; the Simulation's rules and the Tuning
+ * with `prisoner=1&delverStart=2`, say), and `atGiant=1` a few metres in front of its giant, when it has one (docs/plans/delver-giants.md; with `giant=1`). A playtest harness: it edits the Run's start state once, offline; the Simulation's rules and the Tuning
  * are untouched. Nothing without `dev=1`.
  */
-export function devRunXp(search: string = location.search, hash: string = location.hash): { xp?: number; atFire?: boolean; atCage?: boolean } {
+export function devRunXp(search: string = location.search, hash: string = location.hash): { xp?: number; atFire?: boolean; atCage?: boolean; atGiant?: boolean } {
   if (!devMode(search, hash)) return {};
   const params = query(search, hash);
   const xp = whole(params, 'xp', 0);
-  return { ...(xp !== null && { xp }), ...(params.get('atFire') === '1' && { atFire: true }), ...(params.get('atCage') === '1' && { atCage: true }) };
+  return { ...(xp !== null && { xp }), ...(params.get('atFire') === '1' && { atFire: true }), ...(params.get('atCage') === '1' && { atCage: true }), ...(params.get('atGiant') === '1' && { atGiant: true }) };
 }
 
 /**
