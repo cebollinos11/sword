@@ -36,12 +36,12 @@ function withoutRarity(t: TuningData): TuningData {
 const tuning = withoutRarity(flatFloors(loadTuningData()));
 const TIMEOUT = 120_000;
 
-/** Prefabs with Quirks of each kind: their Variant's skill, Style and Quirks. */
-const ROSTER: Readonly<Record<string, { skill: string; style: string; quirks: readonly string[] }>> = {
-  Goblin: { skill: 'Beginner', style: 'Tricky', quirks: ['Dumb', 'NoThrow', 'Dabbler'] },
-  Cutthroat: { skill: 'Skilled', style: 'Skirmisher', quirks: [] },
-  Acolyte: { skill: 'Skilled', style: 'Defensive', quirks: ['Hopper', 'NoThrow'] },
-  'Ork Smasher': { skill: 'Skilled', style: 'Reckless', quirks: ['Slow', 'NoThrow'] },
+/** Prefabs with Quirks of each kind: their Variant's skill, Style and Quirks, and their own `windUp` (a common's 1.5, an uncommon's 1.25). */
+const ROSTER: Readonly<Record<string, { skill: string; style: string; quirks: readonly string[]; windUp?: number }>> = {
+  Goblin: { skill: 'Beginner', style: 'Tricky', quirks: ['Dumb', 'NoThrow', 'Dabbler'], windUp: 1.5 },
+  Cutthroat: { skill: 'Skilled', style: 'Skirmisher', quirks: [], windUp: 1.25 },
+  Acolyte: { skill: 'Skilled', style: 'Defensive', quirks: ['Hopper', 'NoThrow'], windUp: 1.25 },
+  'Ork Smasher': { skill: 'Skilled', style: 'Reckless', quirks: ['Slow', 'NoThrow'], windUp: 1.25 },
   Hamster: { skill: 'Expert', style: 'Showoff', quirks: ['Quick', 'Hopper', 'Thrower', 'Eager'] },
   Librarian: { skill: 'Expert', style: 'Chambermaster', quirks: ['NoThrow', 'Eager'] },
   Wraith: { skill: 'Expert', style: 'Pack Hunter', quirks: ['NoThrow', 'Eager'] },
@@ -97,7 +97,7 @@ function soldierOf(variant: string, prefab: number): { s: Scene; i: number } {
 }
 
 describe('the roster pass on a Floor', { timeout: TIMEOUT }, () => {
-  for (const [prefab, { skill: tier, style, quirks: qs }] of Object.entries(ROSTER))
+  for (const [prefab, { skill: tier, style, quirks: qs, windUp }] of Object.entries(ROSTER))
     it(`a promoted ${prefab} (${tier}) plays ${style}${qs.length ? ` + ${qs.join(' + ')}` : ''}, with its Mods`, () => {
       const p = tuning.delver.troops.findIndex((x) => x.name === prefab);
       const variant = `${prefab} (${tier})`;
@@ -112,14 +112,14 @@ describe('the roster pass on a Floor', { timeout: TIMEOUT }, () => {
       const slot = next.fighters.findIndex((f) => f.soldier?.index === i);
       expect(slot).toBeGreaterThan(0);
       const f = next.fighters[slot]!;
-      // Its Mods: its Variant's (the Ork Smasher's damage 0.53) and its Relics', then a Slow or Quick one's walk and Wind-up.
+      // Its Mods: its Variant's (the Ork Smasher's damage 0.53) and its Relics', then a Slow or Quick one's walk and Wind-up (times its own).
       const mods = troopMods(s.t, troop);
       expect(f.mods ?? {}).toEqual(mods === NO_MODS || Object.keys(storedMods(mods)).length === 0 ? {} : storedMods(mods));
-      if (qs.includes('Slow')) expect(f.mods).toMatchObject({ damage: 0.53, ...SLOW });
+      if (qs.includes('Slow')) expect(f.mods).toMatchObject({ damage: 0.53, ...SLOW, windUp: windUp! * SLOW.windUp });
       else if (qs.includes('Quick')) expect(f.mods).toMatchObject(QUICK);
       else {
         expect(f.mods?.walkSpeed).toBeUndefined();
-        expect(f.mods?.windUp).toBeUndefined();
+        expect(f.mods?.windUp).toBe(windUp);
       }
       // Its Pool AI is keyed by (difficulty, Style, Quirks).
       const ai = createPoolAi(tuning);
