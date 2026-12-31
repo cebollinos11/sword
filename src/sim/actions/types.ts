@@ -13,6 +13,8 @@ export interface ActionContext {
   /** The ground the Fighter is over, its shut Doors as Walls. */
   readonly arena: ArenaGeometry;
   readonly emit: Emit;
+  /** Whether an enemy stands behind the Fighter, close enough for a Rear Stab (`rearEnemy`); only worked out when its Intent asks for one. */
+  readonly rearEnemy?: boolean;
   /** Every Fighter as last Tick left it (the Fighter itself among them). */
   readonly others: readonly FighterState[];
 }

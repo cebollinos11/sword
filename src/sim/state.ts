@@ -70,6 +70,13 @@ export interface AttackAction {
    */
   readonly offHand?: true;
   /**
+   * True for a Rear Stab: attack pressed with back held and an enemy behind (`rearEnemy`), driving the blade straight back past the ribs
+   * while the Fighter keeps facing forward. It plays the `RearStab` Motion, its Direction is always Thrust (so a Thrust Block stops it and a
+   * Thrust Chambers it), and it is quick and committed: its Wind-up never holds, and it cannot Feint, Chain or Whiff Chain. Absent for
+   * every other Attack, so their state hashes as it always did.
+   */
+  readonly rear?: true;
+  /**
    * How long its Wind-up lasts, as a share of its usual, for being a Riposte: its Weapon's `riposte.windUp`, kept to its end as `pace` is. Absent for any
    * other Attack, so they hash as they always did.
    */

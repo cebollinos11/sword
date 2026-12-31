@@ -296,6 +296,23 @@ It draws only as it picks a Direction with such a Weapon, and keeps no memory. R
 
 The Styles Aggressive and Tricky double it, Reckless and Showoff triple it. They are plain multipliers with no `min`, so a Beginner Stomps in no Style. The roll is in its memory (`AiMemory.stomp`, protocol 92). Tests: `aiStomp.test.ts`.
 
+## Stabbing back at an enemy behind (`rearStabRate` knob, 2026-12-31)
+
+`rearStabRate` (0..1; Beginner 0, Skilled 0.1, Expert 0.3; 0 on Easy, Normal and Hard, so the golden test holds) is rolled every Tick it is free to Attack with an enemy behind it that a Rear Stab would reach (`stabBack`, `ai/rear.ts`): on its feet and on its level, not guarding against a Thrust nor with a shield toward it, and no teammate in the blade's way. It then presses attack with back held, and the Simulation turns its back onto the enemy; it stands still until the stab is over. No Style gives it to a tier at 0.
+
+The rate is high because the chance is short: in a 1v3 an enemy is behind it for about 15 Ticks at a time, and it is free for only some of them. It draws nothing with no enemy behind it. From behind a raised shield the plan holds the press while the shield comes down (`AttackPlan.rear`, protocol 113). Tests: `aiRearStab.test.ts`.
+
+One side with the knob against one without, both immortal, mixed Weapons, 12 seeds of 40 s: Rear Stabs a minute (landed / made), and damage dealt and taken a minute with it and without:
+
+| | a minute | landed / made | dealt (without) | taken (without) |
+| --- | --- | --- | --- | --- |
+| Skilled 2v2, 0.1 | 0.5 | 2 / 4 | 397 (388) | 456 (461) |
+| Expert 2v2, 0.3 | 1.0 | 2 / 8 | 428 (426) | 453 (420) |
+| Skilled 1v3, 0.1 | 2.4 | 5 / 19 | 140 (91) | 660 (623) |
+| Expert 1v3, 0.3 | 2.9 | 8 / 23 | 120 (102) | 564 (490) |
+
+None hit a teammate. So few seeds do not tell the damage apart from chance: it is there for how they fight, not to make them stronger.
+
 ## Sweeping legs (`legSweepRate` knob, 2026-12-24)
 
 **Changed on 2026-12-25: far fewer sweeps, and only where one suits.** At the rates above an Expert swept with 80% of its Attacks, most of them the punish after a Block, and 8% landed: a side swing takes 29 or 30 Ticks to land and a recoil off a Block lasts 29, so the

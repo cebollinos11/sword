@@ -128,6 +128,16 @@ export interface FighterTuning {
   readonly speedDamage?: SpeedDamageTuning;
   /** How an armoured Fighter's Poise (its `poise` Mod) soaks Hits and comes back (`src/sim/poise.ts`). Absent: no Poise, every Hit Staggers. */
   readonly poise?: PoiseTuning;
+  /** When an Attack pressed with back held is a Rear Stab: where an enemy must stand behind the Fighter. Absent: no Rear Stab. */
+  readonly rearStab?: RearStabTuning;
+}
+
+/** The Rear Stab (data/fighter.json `rearStab`): the room behind a Fighter where an enemy turns an Attack with back held into one. */
+export interface RearStabTuning {
+  /** How far (m) past the Weapon's length the near side of an enemy's body may be from the Fighter's centre. */
+  readonly reach: number;
+  /** How far (degrees) off straight behind the Fighter's facing an enemy may stand. */
+  readonly cone: number;
 }
 
 /** Poise (data/fighter.json `poise`): how armour soaks Hits that would Stagger. */
@@ -850,6 +860,11 @@ export interface AiDifficulty {
    */
   readonly stompRate?: number;
   /**
+   * 0..1: the chance per Tick, free to Attack with an enemy behind it near enough (`fighter.rearStab`), that it stabs back at it (a Rear Stab,
+   * `ai/rear.ts`) rather than turn round. 0 = it never does. A Style only multiplies it, so a tier at 0 never does in any Style.
+   */
+  readonly rearStabRate?: number;
+  /**
    * 0..1: the chance, rolled once per enemy Attack, Kick, throw and Whirlwind phase it would answer, that it defends at all
    * (default 1). On a miss it plans nothing for it and carries on with its own plan. Not a mistake: the mistake roll still runs
    * when it does defend. Only a Quirk sets it (Dumb, 0); a difficulty never does.
@@ -863,7 +878,7 @@ export interface AiDifficulty {
 }
 
 /** The optional AI difficulty parameters (each a chance 0..1), in the order the Editor shows them. */
-export const AI_DIFFICULTY_EXTRAS = ['aggression', 'kickRate', 'throwRate', 'footwork', 'pressure', 'caution', 'punish', 'chainRate', 'preempt', 'jumpAttackRate', 'duckRate', 'chamberRate', 'disarmRate', 'landingPunish', 'jumpEscapeRate', 'lowSwingRead', 'holdBreak', 'whiffCheck', 'punishFits', 'teamwork', 'rhythm', 'reactionJitter', 'humanMistakes', 'idleLife', 'jumpStep', 'pressAhead', 'spinHold', 'spinRespect', 'whirlwindRate', 'primeRate', 'whirlwindRead', 'specialRate', 'specialRead', 'leapSides', 'whirlwindAlone', 'throwStanding', 'kite', 'gangUp', 'closeFootwork', 'rollRate', 'shieldFlank', 'cartwheelRate', 'cartwheelAttackRate', 'cartwheelSolo', 'keepInView', 'kickBrace', 'legSweepRate', 'headKeep', 'stompRate'] as const satisfies readonly (keyof AiDifficulty)[];
+export const AI_DIFFICULTY_EXTRAS = ['aggression', 'kickRate', 'throwRate', 'footwork', 'pressure', 'caution', 'punish', 'chainRate', 'preempt', 'jumpAttackRate', 'duckRate', 'chamberRate', 'disarmRate', 'landingPunish', 'jumpEscapeRate', 'lowSwingRead', 'holdBreak', 'whiffCheck', 'punishFits', 'teamwork', 'rhythm', 'reactionJitter', 'humanMistakes', 'idleLife', 'jumpStep', 'pressAhead', 'spinHold', 'spinRespect', 'whirlwindRate', 'primeRate', 'whirlwindRead', 'specialRate', 'specialRead', 'leapSides', 'whirlwindAlone', 'throwStanding', 'kite', 'gangUp', 'closeFootwork', 'rollRate', 'shieldFlank', 'cartwheelRate', 'cartwheelAttackRate', 'cartwheelSolo', 'keepInView', 'kickBrace', 'legSweepRate', 'headKeep', 'stompRate', 'rearStabRate'] as const satisfies readonly (keyof AiDifficulty)[];
 
 /** The parts of a difficulty preset a Style scales: its chances, never its Reaction Time, mistake rate or `jumpNav` (a Style is how it fights, not how well). */
 export const AI_STYLE_KEYS = ['feintRate', ...AI_DIFFICULTY_EXTRAS] as const satisfies readonly (keyof AiDifficulty)[];
@@ -1669,6 +1684,7 @@ function parseFighter(f: Record<string, unknown>): TuningData['fighter'] {
     ...(f.cleave === undefined ? {} : { cleave: parseCleave(f.cleave) }),
     ...(f.poise === undefined ? {} : { poise: parsePoise(f.poise) }),
     ...(f.speedDamage === undefined ? {} : { speedDamage: parseSpeedDamage(f.speedDamage) }),
+    ...(f.rearStab === undefined ? {} : { rearStab: parseRearStab(f.rearStab) }),
   };
 }
 
@@ -1679,6 +1695,14 @@ function parseSpeedDamage(raw: unknown): SpeedDamageTuning {
   const max = positiveNumber(r, 'max', 'fighter.speedDamage');
   if (min > max) throw new TuningDataError(`fighter.speedDamage.min (${min}) must not exceed max (${max})`);
   return { min, max };
+}
+
+/** The Tuning Data's `fighter.rearStab`, from its raw value. */
+function parseRearStab(raw: unknown): RearStabTuning {
+  const r = record(raw, 'fighter.rearStab');
+  const cone = positiveNumber(r, 'cone', 'fighter.rearStab');
+  if (cone > 180) throw new TuningDataError(`fighter.rearStab.cone must be at most 180 degrees, got ${cone}`);
+  return { reach: finiteNumber(r, 'reach', 'fighter.rearStab'), cone };
 }
 
 /** The Tuning Data's `fighter.cleave`, from its raw value. */

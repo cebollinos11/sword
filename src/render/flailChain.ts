@@ -345,7 +345,7 @@ export function flailBall(input: FlailInput): FlailChain {
 /** The phase boundaries of what `f` swings its Weapon in (`FlailInput.timings`), or undefined while it swings nothing. */
 function swingTimings(f: FighterState, tuning: TuningData): FlailInput['timings'] {
   const a = f.action;
-  if (a.kind === 'Attack') return attackTimings(fighterTuning(tuning, f), f.weapon, a.direction);
+  if (a.kind === 'Attack') return attackTimings(fighterTuning(tuning, f), f.weapon, a.direction, a.rear);
   if (a.kind === 'Cast' && castOf(a, tuning).shock) return castTimings(tuning, f.weapon, castOf(a, tuning));
   if (a.kind !== 'Hold' || a.role !== 'Holder' || holdOf(a, tuning).by !== 'weapon') return undefined;
   const { windUpEnd, releaseEnd, letGo } = holdTimings(tuning, f.weapon, holdOf(a, tuning));

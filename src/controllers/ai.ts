@@ -88,6 +88,8 @@
  *    them; `mistakeRate` makes it lose the chance, or Kick from just out of
  *    reach. One lying in a Knockdown it never Kicks so, but Stomps at
  *    `stompRate` (once per Knockdown, `ai/stomp.ts`), walking up to the body.
+ *  - Rear Stabs: free to Attack with an enemy behind it, near enough and not guarding against a Thrust, it stabs back at
+ *    it (`rearStabRate` per Tick, `ai/rear.ts`; only Skilled and Expert), never through a teammate.
  *  - Throws: an Idle AI with daggers left throws one (at `throwRate`; `mistakeRate` makes it lose the
  *    chance and spoils its aim) at an enemy on its level beyond its reach, within `throwRange`, in line of
  *    sight and last seen walking away (or, at `throwStanding`, not). Kiting (`kite`: rolled as it picks its tactic, with
@@ -220,6 +222,7 @@ import { answerSpecial, shoves } from './ai/specialAnswer';
 import { dodgeWave } from './ai/wave';
 import { answerTo, committedFor, keepsBack, readSpecials, worthFighting } from './ai/specialSeen';
 import { ownHold } from './ai/hold';
+import { stabBack } from './ai/rear';
 import { stompDowned } from './ai/stomp';
 import { answersKick, bracesForKick, defend, dodgeThrow, kicksAt, swingsAt, takesCover } from './ai/defence';
 import { FETCH_STOP, fetchWeapon } from './ai/fetch';
@@ -581,6 +584,8 @@ function inProgress(ctx: AiContext, m: Moment): Intent | null {
     case 'Punch':
       return m.fetch ?? (self.action.phase === 'Recovery' && level && !keepsBack(ctx, target) ? beginSpecial(ctx, m) : null) ?? pressFists(ctx, m);
     case 'Attack':
+      // Its Rear Stab is committed: it stands and lets it go.
+      if (self.action.rear) return base;
       return cartwheelPull(ctx, state, self, target, base, m.mates) ?? pressOn(ctx, state, self, target, dist, toward, base, m.team);
     case 'Cartwheel':
       // One it means to Attack out of: the swing. One off a Throwable's path it flies out.
@@ -615,6 +620,9 @@ function tossFrom(ctx: AiContext, m: Moment, posted = false): Intent | null {
 function fromIdle(ctx: AiContext, m: Moment): Intent {
   const { state, self, target, dist, base, toward, team } = m;
   if (m.fetch) return m.fetch;
+  // An enemy at its back: it stabs back at it rather than turn round.
+  const back = weaponless(self) || ctx.memory.jumpRun ? null : stabBack(ctx, self, m.enemies, m.mates, base);
+  if (back) return back;
   const there = getThere(ctx, m);
   if (there) return there;
 

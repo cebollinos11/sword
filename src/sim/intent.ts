@@ -65,6 +65,11 @@ export interface Intent {
    */
   readonly backflip?: boolean;
   /**
+   * Back held this Tick (S, and not W; absent = not): sent by a Player's Controller. An Attack that starts while it is held, with an enemy
+   * behind the Fighter (`rearEnemy`), is a Rear Stab; with none, it is an ordinary Attack. A held value, like `crouch`. A Skilled or Expert AI sends it too (`ai/rear.ts`).
+   */
+  readonly back?: boolean;
+  /**
    * Left or right alone held as Jump was pressed this Tick (absent = not): sent with `jump`. A Fighter that could start a Cartwheel (Idle or
    * winding up an Attack, standing on the ground, not crouched past half) does one, to the side `move` leans to from its facing, instead of the Jump; any other Jumps as usual.
    */

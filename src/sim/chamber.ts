@@ -58,7 +58,7 @@ function startedAttack(prev: Action, next: Action): boolean {
 function chamberable(f: FighterState, tuning: TuningData): number | null {
   const a = f.action;
   if (a.kind !== 'Attack' || a.phase !== 'Release' || a.landed) return null;
-  const sinceRelease = f.motion.tick - attackTimings(swingTuning(tuning, paceOf(f), windUpOf(f)), f.weapon, a.direction).windUpEnd;
+  const sinceRelease = f.motion.tick - attackTimings(swingTuning(tuning, paceOf(f), windUpOf(f)), f.weapon, a.direction, a.rear).windUpEnd;
   return sinceRelease >= 1 && sinceRelease <= chamberWindowTicks(tuning) ? sinceRelease : null;
 }
 

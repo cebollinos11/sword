@@ -125,7 +125,9 @@ export function bracesForKick(ctx: AiContext, state: SimState, self: FighterStat
  * LINE_WIDE). It errs toward defending: a Left at the ally beside it sweeps through it too. Part of the human feel, so only with
  * `humanMistakes` (Easy, Normal and Hard defend against any Attack in reach, as they did): a swing at its ally it lets be, and keeps its turn.
  */
-export function swingsAt(ctx: AiContext, self: FighterState, o: Sighting, flat: number): boolean {
+export function swingsAt(ctx: AiContext, self: FighterState, seen: Sighting, flat: number): boolean {
+  // A Rear Stab goes out behind its Fighter, so it is judged as if that faced the other way.
+  const o = seen.action.kind === 'Attack' && seen.action.rear ? { ...seen, facing: seen.facing + Math.PI } : seen;
   if (ctx.skill.humanMistakes <= 0 || aimedAt(o, self)) return true;
   if (o.action.kind !== 'Attack') return false;
   const direction = o.action.direction;
@@ -432,7 +434,7 @@ export function takesCover(ctx: AiContext, self: FighterState, enemies: readonly
   if (!swift) return null;
   const { action } = swift.o;
   // (From what it sees of the swing under way; between two, of the last kind it can be sure of.)
-  if (seenTimings(ctx, swift.o, action.kind === 'Attack' ? action.direction : 'Overhead').windUpEnd > ctx.reactionTicks) return null;
+  if (seenTimings(ctx, swift.o, action.kind === 'Attack' ? action.direction : 'Overhead', action.kind === 'Attack' && action.rear).windUpEnd > ctx.reactionTicks) return null;
   ctx.memory.attackPlan = ctx.memory.feintPlan = ctx.memory.defencePlan = null;
   // (A Block in another Direction it lets go of first.)
   return { ...aimAt(swift.o, swift.flat), crouch: true, ...(!(kind === 'Block' && self.action.direction !== 'Overhead') && { block: true, direction: 'Overhead' as const }) };
@@ -476,7 +478,7 @@ function breakHold(ctx: AiContext, state: SimState, self: FighterState, seen: Si
   let plan = ctx.memory.defencePlan!;
   const theirReach = swingReach(ctx, seen) + (atk.direction === 'Thrust' ? thrustReach(ctx, seen) : 0);
   if (atk.phase === 'Release') return plan.holdBreak?.go && flat > theirReach + 0.1 ? base : null;
-  const { windUpEnd } = seenTimings(ctx, seen, atk.direction);
+  const { windUpEnd } = seenTimings(ctx, seen, atk.direction, atk.rear);
   const held = state.tick - ctx.reactionTicks - plan.attackStart - windUpEnd;
   if (atk.phase !== 'Wind-up' || held < HOLD_BREAK_TICKS) return null;
   if (!plan.holdBreak) plan = ctx.memory.defencePlan = { ...plan, holdBreak: { go: chance(ctx, ctx.skill.holdBreak), at: state.tick } };
@@ -542,7 +544,7 @@ function planDefence(ctx: AiContext, state: SimState, self: FighterState, attack
     return plan('Block', pick(ctx, BESIDE[meets]));
   }
   const own = self.action;
-  const theirs = seenTimings(ctx, seen, atk.direction);
+  const theirs = seenTimings(ctx, seen, atk.direction, atk.rear);
   // How many Ticks until their Release, if they let go as soon as they can (as far as their pose shows).
   const theirRelease = atk.phase === 'Wind-up' ? Math.max(0, theirs.windUpEnd - seen.motionTick - ctx.reactionTicks) : 0;
   if (swings && own.kind === 'Attack' && own.phase === 'Wind-up' && flat <= carriedReach(ctx, self, own.direction)) {
@@ -584,7 +586,7 @@ function planDefence(ctx: AiContext, state: SimState, self: FighterState, attack
  */
 function lateShield(ctx: AiContext, state: SimState, seen: Sighting, raise: number): number {
   const atk = seen.action as Extract<Action, { kind: 'Attack' }>;
-  const { windUpEnd, releaseEnd } = seenTimings(ctx, seen, atk.direction);
+  const { windUpEnd, releaseEnd } = seenTimings(ctx, seen, atk.direction, atk.rear);
   const release = atk.phase === 'Wind-up' ? Math.max(0, windUpEnd - seen.motionTick - ctx.reactionTicks) : 0;
   const contact = release + Math.ceil((releaseEnd - windUpEnd) / 3);
   return state.tick + Math.max(1, contact - raise + 1 + Math.floor(random(ctx) * raise));

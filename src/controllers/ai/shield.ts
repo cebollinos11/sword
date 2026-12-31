@@ -99,7 +99,7 @@ export function pendingSwing(ctx: AiContext, self: FighterState, base: Intent): 
     ctx.memory.attackPlan = rest;
     return null;
   }
-  return { ...base, attack: true, direction: plan.direction };
+  return { ...base, attack: true, direction: plan.direction, ...(plan.rear && { back: true }) };
 }
 
 /**

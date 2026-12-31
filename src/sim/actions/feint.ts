@@ -10,7 +10,7 @@
  *
  * An Attack Feint carries the Spin-up's charge into the new Wind-up; a Block Feint drops it.
  *
- * Only Wind-up can be cancelled: Release and Recovery are committed. An Attack Feint compares the Direction the
+ * Only Wind-up can be cancelled: Release and Recovery are committed. A Rear Stab cannot be Feinted at all, and no Feint turns into one. An Attack Feint compares the Direction the
  * Weapon would Attack in (`attackDirectionOf`): with a Flail, Thrust held through an Overhead is no Feint.
  */
 import type { AttackAction } from '../state';
@@ -21,7 +21,7 @@ import type { ActionHandler, ActionUpdate } from './types';
 /** Cancels a Wind-up when the Intent asks for a Feint; null when it doesn't (the Attack carries on). */
 export const feint: (...args: Parameters<ActionHandler<AttackAction>>) => ActionUpdate | null = (f, intent, ctx) => {
   const a = f.action;
-  if (a.phase !== 'Wind-up') return null;
+  if (a.phase !== 'Wind-up' || a.rear) return null;
   const attackIn = attackDirectionOf(f, intent.direction, ctx.tuning);
   const toBlock = intent.block;
   if (!toBlock && !(intent.attack && attackIn !== a.direction)) return null;
@@ -35,5 +35,5 @@ export const feint: (...args: Parameters<ActionHandler<AttackAction>>) => Action
   // An Attack Feint keeps the Spin-up's charge (the ball keeps turning into the new Direction), and its Tick is a Wind-up Tick
   // like any other: one more. A Block Feint drops it with the Attack.
   // A dual Weapon's Feint into an Overhead or Thrust keeps the hand it was winding up with (`attackOffHand`).
-  return startAttack(f, intent, ctx, a.charge === undefined ? undefined : windUpCharge(f, a.charge, ctx.tuning), a.offHand === true);
+  return startAttack(f, { ...intent, back: false }, ctx, a.charge === undefined ? undefined : windUpCharge(f, a.charge, ctx.tuning), a.offHand === true);
 };

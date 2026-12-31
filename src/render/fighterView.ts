@@ -360,7 +360,7 @@ export class FighterView {
       if (this.cut) this.cut.body.root.visible = this.bodyOn && this.inPieces;
       this.model.root.visible = this.bodyOn && !this.inPieces;
       if (cut) cut.pose(pieces!, pose.blade, size);
-      else this.model.rig.pose(p, pose.blade, size, pose.offBlade, (pose as DrawnPose).look);
+      else this.model.rig.pose(p, pose.blade, size, pose.offBlade, (pose as DrawnPose).look, pose.reverse);
     }
     if ((weapon.look === 'staff') !== this.staffLook) {
       this.staffLook = !this.staffLook;
@@ -755,7 +755,7 @@ export function lerpPose(a: SkeletonPose, b: SkeletonPose, t: number): SkeletonP
   const joints = {} as Record<JointName, Vec3>;
   for (const n of JOINT_NAMES) joints[n] = l(a.joints[n], b.joints[n]);
   const blade = (u: BladeTransform, v: BladeTransform): BladeTransform => ({ hilt: l(u.hilt, v.hilt), tip: l(u.tip, v.tip), edge: l(u.edge, v.edge) });
-  return { joints, blade: blade(a.blade, b.blade), ...(a.offBlade && b.offBlade && { offBlade: blade(a.offBlade, b.offBlade) }) };
+  return { joints, blade: blade(a.blade, b.blade), ...(a.offBlade && b.offBlade && { offBlade: blade(a.offBlade, b.offBlade) }), ...((a.reverse || b.reverse) && { reverse: (a.reverse ?? 0) + ((b.reverse ?? 0) - (a.reverse ?? 0)) * t }) };
 }
 
 const sameVec = (a: Vec3, b: Vec3): boolean => a.x === b.x && a.y === b.y && a.z === b.z;

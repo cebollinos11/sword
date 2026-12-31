@@ -40,9 +40,12 @@ export function attackOffHand(f: FighterState, weapon: WeaponTuning, direction: 
   return keep ?? f.lastHand === 'right';
 }
 
-/** The Motion an Attack plays, by its Direction and the hand that swings it. */
-const motionOf = (tuning: TuningData, f: Pick<FighterState, 'weapon'>, a: { readonly direction: Direction; readonly offHand?: boolean }): string =>
-  attackMotionName(a.direction, weaponByName(tuning, f.weapon), a.offHand);
+/** The Motion a Rear Stab plays (`AttackAction.rear`), whatever its Weapon's own Directions; each Weapon has its own (tools/rear-stab-motions/). */
+export const REAR_STAB_MOTION = 'RearStab';
+
+/** The Motion an Attack plays, by its Direction and the hand that swings it; a Rear Stab plays its own. */
+const motionOf = (tuning: TuningData, f: Pick<FighterState, 'weapon'>, a: { readonly direction: Direction; readonly offHand?: boolean; readonly rear?: boolean }): string =>
+  a.rear ? REAR_STAB_MOTION : attackMotionName(a.direction, weaponByName(tuning, f.weapon), a.offHand);
 
 /** Phase boundaries of an Attack, as Motion playhead Ticks. */
 export interface AttackTimings {
@@ -54,10 +57,13 @@ export interface AttackTimings {
   readonly end: number;
 }
 
-/** Phase boundaries of an Attack in `direction` by a Fighter wielding `weapon` (its Motion override, if any, sets them; its Tempo stretches them). */
-export function attackTimings(tuning: TuningData, weapon: string, direction: Direction): AttackTimings {
+/**
+ * Phase boundaries of an Attack in `direction` by a Fighter wielding `weapon` (its Motion override, if any, sets them; its Tempo stretches them),
+ * or of a Rear Stab (`rear`), whose Motion sets them whatever the Direction.
+ */
+export function attackTimings(tuning: TuningData, weapon: string, direction: Direction, rear = false): AttackTimings {
   // Either hand's Motion has the same markers (one is the other's mirror image).
-  const name = attackMotionName(direction, weaponByName(tuning, weapon));
+  const name = rear ? REAR_STAB_MOTION : attackMotionName(direction, weaponByName(tuning, weapon));
   const motion = weaponMotion(tuning, weapon, name);
   if (!motion) throw new Error(`No Motion "${name}" for the ${direction} Attack`);
   const { windUpEnd, releaseEnd } = motion.markers;
@@ -85,8 +91,8 @@ export const attackDirectionOf = (f: FighterState, direction: Direction, tuning:
   attackDirection(weaponByName(tuning, f.weapon), direction);
 
 /** The Ticks a Fighter's `windUp` Mod adds to its Attack's Wind-up in `direction` (`windUpShift`), by its own Tuning Data (`fighterTuning`); 0 without the Mod. */
-export function attackWindUpShift(tuning: TuningData, weapon: string, direction: Direction): number {
-  const name = attackMotionName(direction, weaponByName(tuning, weapon));
+export function attackWindUpShift(tuning: TuningData, weapon: string, direction: Direction, rear = false): number {
+  const name = rear ? REAR_STAB_MOTION : attackMotionName(direction, weaponByName(tuning, weapon));
   const motion = weaponMotion(tuning, weapon, name);
   const tempo = motionTempo(tuning, weapon, name);
   return motion && tempo ? windUpShift(motion, tempo) : 0;
@@ -109,7 +115,9 @@ const nextTimings = (f: FighterState, direction: Direction, ctx: ActionContext):
 export const shieldLowering = (loweredAt: number, tick: number, shield: WeaponShield): boolean => tick <= loweredAt + secondsToTicks(shield.lowerSeconds);
 
 /**
- * Pressing attack starts a Wind-up in the Intent's Direction (as the Weapon has it). Never while Sheathed: that Punches instead (startPunch).
+ * Pressing attack starts a Wind-up in the Intent's Direction (as the Weapon has it). With back held and an enemy behind (`ctx.rearEnemy`) it
+ * is a Rear Stab instead: a Thrust that plays the `RearStab` Motion, from the sword hand, at one speed whatever the Weapon's Tempo, so neither a
+ * Riposte nor at an effect's `pace`. Never while Sheathed: that Punches instead (startPunch).
  * Nor while a shield-bearer lowers its shield after a Block (`shieldLowering`): attack still held then starts the Attack as that ends.
  * A Weapon with a Spin-up starts it at no charge (so does a Chain or Whiff Chain, which start here); `charge` carries an Attack
  * Feint's on, and an effect's `fullSpinUp` starts every one full. Every other Weapon's Attack carries no `charge` at all, so its state is as it always was.
@@ -121,9 +129,10 @@ export const startAttack = (f: FighterState, intent: Intent, ctx: ActionContext,
   const shield = hasShield(ctx.tuning, f.weapon);
   if (shield && f.shieldLoweredAt !== undefined && shieldLowering(f.shieldLoweredAt, ctx.tick, shield)) return null;
   const weapon = weaponByName(ctx.tuning, f.weapon);
-  const direction = asGiven ? intent.direction : attackDirection(weapon, intent.direction);
-  const riposte = !asGiven && f.riposte !== undefined && ctx.tick <= f.riposte ? weapon.riposte?.windUp : undefined;
-  const offHand = attackOffHand(f, weapon, direction, keepHand);
+  const rear = !asGiven && intent.back === true && ctx.rearEnemy === true;
+  const direction = rear ? 'Thrust' : asGiven ? intent.direction : attackDirection(weapon, intent.direction);
+  const riposte = !asGiven && !rear && f.riposte !== undefined && ctx.tick <= f.riposte ? weapon.riposte?.windUp : undefined;
+  const offHand = !rear && attackOffHand(f, weapon, direction, keepHand);
   const effect = effectOn(f, ctx.tuning);
   const action: AttackAction = {
     kind: 'Attack',
@@ -132,7 +141,8 @@ export const startAttack = (f: FighterState, intent: Intent, ctx: ActionContext,
     landed: false,
     ...(weapon.spinUp ? { charge: effect?.fullSpinUp ? fullCharge(f, ctx.tuning) : charge } : {}),
     ...(offHand && { offHand: true as const }),
-    ...(effect?.swingSpeed !== undefined && { pace: effect.swingSpeed }),
+    ...(rear && { rear: true as const }),
+    ...(!rear && effect?.swingSpeed !== undefined && { pace: effect.swingSpeed }),
     ...(riposte !== undefined && { riposte }),
   };
   ctx.emit({ type: 'AttackPhase', fighter: ctx.fighter, direction: action.direction, phase: 'Wind-up' });
@@ -143,11 +153,11 @@ export const startAttack = (f: FighterState, intent: Intent, ctx: ActionContext,
 };
 
 export const updateAttack: ActionHandler<AttackAction> = (as, intent, ctx) => {
-  // An effect's `noRecovery`: with attack held, one swing flows into the next.
-  const flows = effectOn(as, ctx.tuning)?.noRecovery === true;
+  // An effect's `noRecovery`: with attack held, one swing flows into the next (but never out of a Rear Stab, which is committed).
+  const flows = as.action.rear !== true && effectOn(as, ctx.tuning)?.noRecovery === true;
   const f = flows ? { ...as, action: freed(as.action) } : as;
   const a = f.action;
-  const t = attackTimings(ctx.tuning, f.weapon, a.direction);
+  const t = attackTimings(ctx.tuning, f.weapon, a.direction, a.rear);
   const tick = f.motion.tick;
   // The Weapon is lodged in the victim after a Hit: hold the pose, then play out the rest of the swing.
   if (a.lodge) return { action: { ...a, lodge: a.lodge - 1 }, motion: { name: motionOf(ctx.tuning, f, a), tick } };
@@ -156,16 +166,18 @@ export const updateAttack: ActionHandler<AttackAction> = (as, intent, ctx) => {
       // Wind-up always plays to its held pose; it then holds (playhead frozen) while attack is held.
       // A held Wind-up looks and swings exactly like a short one; only a Weapon with a Spin-up gains by it (its charge).
       // The Ticks a `windUp` Mod adds to the Wind-up (its first ones) build no charge, so a Slow Flail let go at once swings as hard as anyone's.
-      const spun = a.charge === undefined || (tick < attackWindUpShift(ctx.tuning, f.weapon, a.direction) && !effectOn(f, ctx.tuning)?.fullSpinUp) ? a : { ...a, charge: windUpCharge(f, a.charge, ctx.tuning) };
+      // A Rear Stab never holds: it Releases as its Wind-up reaches the held pose, however long attack is held.
+      const spun = a.charge === undefined || (tick < attackWindUpShift(ctx.tuning, f.weapon, a.direction, a.rear) && !effectOn(f, ctx.tuning)?.fullSpinUp) ? a : { ...a, charge: windUpCharge(f, a.charge, ctx.tuning) };
       if (tick < t.windUpEnd) return enter(f, spun, 'Wind-up', tick + 1, ctx);
-      if (intent.attack && !flows) return enter(f, spun, 'Wind-up', tick, ctx);
+      if (intent.attack && !flows && !a.rear) return enter(f, spun, 'Wind-up', tick, ctx);
       // The Tick that lets go is Release's first: the charge Released with is the last Wind-up Tick's.
       return enter(f, a, 'Release', tick + 1, ctx);
     }
     case 'Release': {
       if (tick + 1 < t.releaseEnd) return enter(f, a, 'Release', tick + 1, ctx);
       // Attack pressed again during Release, the swing having found nothing yet: queue a Whiff Chain in the Direction held now.
-      const queued = intent.attack && (!a.landed || flows) ? { ...a, whiffChain: attackDirectionOf(f, intent.direction, ctx.tuning) } : a;
+      // A Rear Stab is committed: no Whiff Chain out of it.
+      const queued = intent.attack && !a.rear && (!a.landed || flows) ? { ...a, whiffChain: attackDirectionOf(f, intent.direction, ctx.tuning) } : a;
       return enter(f, queued, 'Recovery', tick + 1, ctx);
     }
     case 'Recovery': {
@@ -196,7 +208,8 @@ function freed(a: AttackAction): AttackAction {
  * An effect's `noRecovery` chains every Attack so, one that landed too.
  */
 function startWhiffChain(f: FighterState, direction: Direction, intent: Intent, ctx: ActionContext): ActionUpdate {
-  const started = startAttack(f, { ...intent, direction }, ctx)!;
+  // A Whiff Chain is always an ordinary Attack, never a Rear Stab.
+  const started = startAttack(f, { ...intent, direction, back: false }, ctx)!;
   // The blend arrives as the Wind-up reaches its held pose (blend Tick 1 shows the Wind-up's Tick 0).
   return { ...started, blendTicks: nextTimings(f, direction, ctx).windUpEnd + 1 };
 }
@@ -212,6 +225,8 @@ function recover(f: FighterState & { readonly action: AttackAction }, t: AttackT
   const { chain, ...unchained } = f.action;
   // While Chained the playback shows the next Attack, so the Recovery's own playhead lives in the Chain.
   const tick = chain?.tick ?? f.motion.tick;
+  // A Rear Stab is committed: it never Chains, so its Recovery plays out whatever is held.
+  if (f.action.rear) return tick + 1 >= t.end ? { action: IDLE_ACTION, motion: IDLE_MOTION } : enter(f, unchained, 'Recovery', tick + 1, ctx);
   if (tick + 1 >= t.end) {
     // A Chain still held goes on showing the next Attack through the Idle Tick, until that Attack starts.
     const motion = chain && intent.attack ? { name: motionOf(ctx.tuning, f, chain), tick: 0 } : IDLE_MOTION;

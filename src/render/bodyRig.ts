@@ -100,13 +100,14 @@ const EDGE_GRIP = 0.35;
 /**
  * How a hand holding the Weapon is turned and placed: the Skeleton's hand joint is where the grip passes, so the fist
  * (not the wrist) goes there, its fingers wrapped round the grip square to the Weapon and its thumb toward the tip.
+ * In a reverse grip (`reverse` 1) the thumb is toward the pommel; halfway there the fist lets go, so the Weapon turns over in it.
  * Null when the hand is not on the Weapon (a Throw's off hand, a sheathed Weapon) or it runs along the forearm.
  */
-function gripFrame(side: 'L' | 'R', elbow: Vec3, hand: Vec3, blade: BladeTransform): { frame: BoneFrame; hold: number } | null {
+function gripFrame(side: 'L' | 'R', elbow: Vec3, hand: Vec3, blade: BladeTransform, reverse = 0): { frame: BoneFrame; hold: number } | null {
   const axis = between(blade.hilt, blade.tip).normalize();
   const fromHilt = between(blade.hilt, hand);
   const offAxis = fromHilt.clone().addScaledVector(axis, -fromHilt.dot(axis)).length();
-  const hold = THREE.MathUtils.clamp((GRIP_REACH - offAxis) / (GRIP_REACH - GRIP_FULL), 0, 1);
+  const hold = THREE.MathUtils.clamp((GRIP_REACH - offAxis) / (GRIP_REACH - GRIP_FULL), 0, 1) * THREE.MathUtils.smoothstep(Math.abs(2 * reverse - 1), 0, 1);
   if (hold === 0) return null;
   const forearm = between(elbow, hand).normalize();
   const fingers = forearm.clone().addScaledVector(axis, -forearm.dot(axis)).addScaledVector(vec(blade.edge), EDGE_GRIP);
@@ -114,7 +115,7 @@ function gripFrame(side: 'L' | 'R', elbow: Vec3, hand: Vec3, blade: BladeTransfo
   fingers.normalize();
   // The models' hands, palm down with arms out (their rest pose), have the thumb along the bone frame's +y on the right
   // and -y on the left (see boneFrames' rest roll), so that axis is turned to point up the Weapon.
-  const rotation = frame(fingers, side === 'R' ? axis : axis.clone().negate());
+  const rotation = frame(fingers, (side === 'R') !== reverse > 0.5 ? axis : axis.clone().negate());
   return { frame: { origin: vec(hand).addScaledVector(fingers, -FIST), rotation }, hold };
 }
 
@@ -124,7 +125,7 @@ function gripFrame(side: 'L' | 'R', elbow: Vec3, hand: Vec3, blade: BladeTransfo
  * straight limb keeps a steady roll; the hands follow the forearms, except one
  * holding `blade`, which grips it.
  */
-export function boneFrames(j: Joints, blade?: BladeTransform, offBlade?: BladeTransform): Record<BodyBone, BoneFrame> {
+export function boneFrames(j: Joints, blade?: BladeTransform, offBlade?: BladeTransform, reverse = 0): Record<BodyBone, BoneFrame> {
   const hipsLeft = between(j.rightHip, j.leftHip);
   const shoulderLeft = between(j.rightShoulder, j.leftShoulder).normalize();
   const spineUp = between(j.pelvis, j.chest).normalize();
@@ -159,7 +160,7 @@ export function boneFrames(j: Joints, blade?: BladeTransform, offBlade?: BladeTr
     frames[`hand_${s}`] = { origin: vec(hand), rotation: forearm.clone() };
     // A dual Weapon's (the Twin Swords') left hand grips its own sword.
     const held = s === 'L' && offBlade ? offBlade : blade;
-    const grip = held && gripFrame(s, elbow, hand, held);
+    const grip = held && gripFrame(s, elbow, hand, held, reverse);
     if (grip) {
       const f = frames[`hand_${s}`];
       f.origin.lerp(grip.frame.origin, grip.hold);
@@ -226,10 +227,11 @@ export class BodyRig {
 
   /**
    * Put every bone where the solved Skeleton's joints are, the hands on `blade` gripping it (the left on `offBlade`, a dual Weapon's off
-   * sword, where there is one), stretched for a body of `size` (default: the standard one), its head turned by `look` (absent: straight ahead).
+   * sword, where there is one), stretched for a body of `size` (default: the standard one), its head turned by `look` (absent: straight ahead), the
+   * Weapon turned over in the hands on it by `reverse` (`SkeletonPose.reverse`).
    */
-  pose(joints: Joints, blade?: BladeTransform, size: Size = { height: 1, thick: 1 }, offBlade?: BladeTransform, look?: HeadTurn): void {
-    const frames = boneFrames(joints, blade, offBlade);
+  pose(joints: Joints, blade?: BladeTransform, size: Size = { height: 1, thick: 1 }, offBlade?: BladeTransform, look?: HeadTurn, reverse = 0): void {
+    const frames = boneFrames(joints, blade, offBlade, reverse);
     if (look) frames.head.rotation.premultiply(headRotation(joints, look, looking));
     this.model.updateMatrixWorld(true);
     for (const { name, bone, turn } of this.bones) {
