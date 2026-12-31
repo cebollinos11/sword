@@ -8,7 +8,7 @@ import { BodyRig } from './bodyRig';
  * The skinned Body models (public/models/<model>.glb), made by art/build_<model>.py (see the body-model-painted skill).
  * A few reuse another's file (`MODEL_FILES`).
  */
-export const BODY_MODELS = ['female', 'monk', 'prince', 'brawler', 'librarian', 'duelist', 'snake', 'wraith', 'asturian', 'templar', 'uruk', 'croc', 'tinman', 'goblin', 'ranger', 'vampiress', 'hamster', 'snowman', 'wizard', 'bones', 'cinder', 'jester', 'seer', 'pirate', 'dancer', 'guard', 'warden', 'gaoler', 'invisible'] as const;
+export const BODY_MODELS = ['female', 'monk', 'prince', 'brawler', 'librarian', 'duelist', 'snake', 'wraith', 'asturian', 'templar', 'uruk', 'croc', 'tinman', 'goblin', 'ranger', 'vampiress', 'hamster', 'snowman', 'wizard', 'bones', 'cinder', 'jester', 'seer', 'pirate', 'dancer', 'guard', 'warden', 'gaoler', 'slickman', 'invisible'] as const;
 
 export type BodyModelName = (typeof BODY_MODELS)[number];
 
@@ -62,6 +62,7 @@ export const BODY_LABELS: Record<BodyModelName, string> = {
   guard: "Sultan's Guard",
   warden: 'Keep Warden',
   gaoler: 'Gaoler',
+  slickman: 'Slickman',
   invisible: 'Invisible Man',
 };
 
