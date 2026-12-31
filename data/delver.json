@@ -82,8 +82,8 @@
     { "name": "Ranger", "tint": "#2c7a3c", "body": "ranger", "weapon": "Twin Swords", "size": [1.05, 0.9], "rarity": "uncommon", "windUp": 1.25, "throwable": "Throwing Knives", "style": "Skirmisher", "quirks": ["Watchful"], "variants": [
       { "difficulty": "Skilled", "hp": 50 }
     ] },
-    { "name": "Pugilist", "tint": "#e02a30", "body": "brawler", "unarmed": true, "size": [1.1, 1.15], "rarity": "uncommon", "style": "Aggressive", "quirks": ["Armored", "NoThrow"], "mods": { "damage": 0.4 }, "variants": [
-      { "difficulty": "Skilled", "hp": 70, "relics": ["Steel Boots"] }
+    { "name": "Pugilist", "tint": "#e02a30", "body": "brawler", "unarmed": true, "size": [1.1, 1.15], "rarity": "rare", "style": "Aggressive", "quirks": ["Armored", "NoThrow", "Eager"], "mods": { "damage": 0.6 }, "variants": [
+      { "difficulty": "Expert", "hp": 90, "relics": ["Steel Boots"] }
     ] },
     { "name": "Palace Dancer", "tint": "#e8489c", "body": "dancer", "weapon": "Twin Swords", "size": [1, 0.9], "rarity": "uncommon", "windUp": 1.25, "theme": "palace", "throwable": "Throwing Knives", "style": "Showoff", "quirks": ["Quick"], "mods": { "damage": 0.4 }, "variants": [
       { "difficulty": "Skilled", "hp": 42 }
