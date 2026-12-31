@@ -24,12 +24,5 @@ export const WAVE_COLOUR = 0xff4fc8;
 /** Venom: a hold's tell (a Hook and Fling's), in the Weapon about to hook. */
 export const HOOK_COLOUR = 0xc6ff2e;
 
-/** Wind and pale gold: a Whirlwind. */
-export const WHIRL_COLOUR = 0xffdf70;
-/** Cold blue: a Primed Blade catching a blade, and wrenching it away. */
-export const PRIMED_COLOUR = 0x5cb8ff;
-/** Amber: a hold by the bare hands (a Suplex). */
-export const SUPLEX_COLOUR = 0xffa63c;
-
 /** The one colour that stands for an effect with these flags. */
 export const effectColour = ({ invulnerable, unblockable, lifeSteal }: EffectFlags): number => (invulnerable ? WARD_COLOUR : unblockable ? FIRE_COLOUR : lifeSteal !== undefined ? DRAIN_COLOUR : QUICK_COLOUR);

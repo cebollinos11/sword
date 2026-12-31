@@ -9,7 +9,6 @@ import { bindPoint, soldierBody, type SimEvent, type SimState, type Vec3 } from 
 import { arenaTuning } from '../sim/delver';
 import { projectileTuning, weaponByName, type TuningData } from '../tuning';
 import { ShapePool, SparkPool } from './burstPool';
-import { SpecialBursts } from './specialBursts';
 import { BladeBlood, floorUnder } from './bladeBlood';
 import { BodyBlood } from './bodyBlood';
 import { BloodEffects, bloodSpurts, spikeSpurts, stumpGush, stumpPulses, stumpSpurts } from './blood';
@@ -460,8 +459,6 @@ export class ImpactEffects {
   /** Every spark, bit and puff, and every flash and ring: two draws, however many (`burstPool.ts`). */
   private readonly sparks = new SparkPool();
   private readonly shapes = new ShapePool();
-  /** The Specials' own bursts, drawn with the same two. */
-  readonly specials: SpecialBursts;
   private readonly blood: BloodEffects;
   /** The blood on each Fighter's Weapon (the Renderer draws it on the Weapon). */
   readonly blades: BladeBlood;
@@ -491,7 +488,6 @@ export class ImpactEffects {
   ) {
     scene.add(this.root);
     this.root.add(this.sparks.mesh, this.shapes.mesh);
-    this.specials = new SpecialBursts(this.root, this.sparks, this.shapes);
     this.fireworks = new FireworkEffects(scene);
     this.blood = new BloodEffects(scene, tuning);
     this.blades = new BladeBlood(tuning);
@@ -515,7 +511,6 @@ export class ImpactEffects {
       this.bodies.onTick(tick, bleeding, tuning);
     }
     for (const b of impactBursts(duel, this.tuning, dry)) this.burst(b);
-    this.specials.onTick(duel, tuning);
     this.strikes.onTick(duel.tick, duel.events, tuning.fighter.hitStop, (attacker, defender) => kickPush(duel, attacker, defender));
     this.sways?.onTick(duel.events, (from, to) => kickPush(duel, from, to));
     this.effects?.onTick(duel);
@@ -538,7 +533,6 @@ export class ImpactEffects {
     this.sought = true;
     this.sparks.clear();
     this.shapes.clear();
-    this.specials.seek();
   }
 
   /** Called when a Hit's blood spray first strikes the floor or a Wall: where, and how strong (0..1). */
@@ -590,7 +584,6 @@ export class ImpactEffects {
     this.blood.update(seconds);
     this.fireworks.update(seconds);
     const dt = Math.min(0.1, Math.max(0, seconds));
-    this.specials.update(dt);
     this.sparks.tick(dt);
     this.shapes.tick(dt);
   }
@@ -598,7 +591,6 @@ export class ImpactEffects {
   dispose(): void {
     this.sparks.dispose();
     this.shapes.dispose();
-    this.specials.dispose();
   }
 
   private burst({ kind, point, strength, ring, push, bloodless }: ImpactBurst): void {
