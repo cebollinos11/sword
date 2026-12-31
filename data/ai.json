@@ -115,6 +115,7 @@
       "whirlwindRead": 0.25,
       "specialRead": 0.25,
       "stompRate": 0,
+      "rearStabRate": 0,
       "rollRate": 0.05
     },
     "Skilled": {
@@ -161,6 +162,7 @@
       "legSweepRate": 0.65,
       "headKeep": 0.75,
       "stompRate": 0.05,
+      "rearStabRate": 0.1,
       "rollRate": 0.5,
       "shieldFlank": 0.7,
       "cartwheelRate": 0.15,
@@ -211,6 +213,7 @@
       "legSweepRate": 0.8,
       "headKeep": 0.9,
       "stompRate": 0.25,
+      "rearStabRate": 0.3,
       "rollRate": 0.9,
       "shieldFlank": 0.9,
       "cartwheelRate": 0.3,

@@ -66,7 +66,7 @@ export interface Intent {
   readonly backflip?: boolean;
   /**
    * Back held this Tick (S, and not W; absent = not): sent by a Player's Controller. An Attack that starts while it is held, with an enemy
-   * behind the Fighter (`rearEnemy`), is a Rear Stab; with none, it is an ordinary Attack. A held value, like `crouch`. The AI never sends it.
+   * behind the Fighter (`rearEnemy`), is a Rear Stab; with none, it is an ordinary Attack. A held value, like `crouch`. A Skilled or Expert AI sends it too (`ai/rear.ts`).
    */
   readonly back?: boolean;
   /**

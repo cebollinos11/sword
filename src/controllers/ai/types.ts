@@ -143,6 +143,8 @@ export interface AttackPlan {
   readonly wave?: 'high' | 'low';
   /** A leg sweep (`legSweepRate`): it swings this Left or Right at its target's legs (`aim`). */
   readonly sweep?: true;
+  /** A Rear Stab pressed from its shield Block (`ai/rear.ts`): it holds back with the attack while the shield comes down. */
+  readonly rear?: true;
 }
 
 /** Its tactics (`Tactic.mode`); the resync validator reads the list too. */
