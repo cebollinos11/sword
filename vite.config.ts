@@ -46,10 +46,12 @@ export default defineConfig({
     // Two tiers. `npm test` runs "fast" (everything but `*.slow.test.ts`); `npm run test:slow` the whole-Battle, soak and
     // Rollback-budget tests that take minutes; `npm run test:all` both. CI runs the fast tier before each deploy and the
     // slow tier nightly. Each slow scenario has its own file so the workers can run them side by side: Vitest
-    // parallelises per file, not per test.
+    // parallelises per file, not per test. "timing" (`*.timing.test.ts`) holds the budgets in ms that other tests' load would
+    // spoil: `test:slow` and `test:all` run it too, one file at a time, once every other project is done (`groupOrder`).
     projects: [
-      { extends: true, test: { name: 'fast', include: ['src/**/*.test.ts'], exclude: [...configDefaults.exclude, 'src/**/*.slow.test.ts'] } },
+      { extends: true, test: { name: 'fast', include: ['src/**/*.test.ts'], exclude: [...configDefaults.exclude, 'src/**/*.slow.test.ts', 'src/**/*.timing.test.ts'] } },
       { extends: true, test: { name: 'slow', include: ['src/**/*.slow.test.ts'] } },
+      { extends: true, test: { name: 'timing', include: ['src/**/*.timing.test.ts'], fileParallelism: false, sequence: { groupOrder: 1 } } },
     ],
   },
 });
