@@ -85,6 +85,12 @@ export function noHold(tuning: TuningData): TuningData {
   return { ...tuning, delver: { ...tuning.delver, floor: { ...tuning.delver.floor, posts } } };
 }
 
+/** `tuning` with the lava pit's old weight, 2, and lava's old chances (docs/plans/delver-big-rooms.md: 3 since the big rooms left it few great halls): each Hall has the lava it had, so the Floors found or pinned before that are unchanged. */
+export function rarePits(tuning: TuningData): TuningData {
+  const { floor } = tuning.delver;
+  return { ...tuning, delver: { ...tuning.delver, floor: { ...floor, lava: { ...floor.lava, percent: [20, 55, 70], weights: { ...floor.lava.weights, pit: 2 } } } } };
+}
+
 /** `tuning` with vast halls as `DELVER_VERSION` 50 had them (docs/plans/delver-big-rooms.md): no gallery and pit at once, no extra Warbands and the old sizes, so a Floor is that version's byte for byte. */
 export function noVastBoth(tuning: TuningData): TuningData {
   const { floor } = tuning.delver;

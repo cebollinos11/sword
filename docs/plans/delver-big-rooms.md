@@ -25,5 +25,8 @@ Asked for after the first build: vast halls had one feature each and no more ene
 
 Without `both` and `posts` (and with the old `half`) a Floor is that of version 50 (`noVastBoth`).
 
+## Lava pits (2026-12-30)
+The great halls held half the lava pits, and most now hold a feature instead: 72 pits in 500 Floors became 35. `lava.weights.pit` is 3 (was 2), for about 50. A pit fits fewer Halls than a trough or a river does, so `lava.percent` is 22, 58 and 77 (was 20, 55 and 70): as many Halls hold lava as before. Only Tuning Data changed, so `DELVER_VERSION` stays 51 (the data is in the hash peers compare); `rarePits` is the old values, for the pins and found Floors from before.
+
 ## Kept
 A great hall's long sides stay level (its Passages there do not slope), and so do all four sides of a vast hall. No Hall over another, no slope over 1 in 2, no jump that is needed.

@@ -3,6 +3,7 @@ import { loadTuningData } from '../tuning';
 import { CELL_KEY, gradeOneItem, companionSlot, IDLE_INTENT, inDuel, runSeed, secondsToTicks, type FighterState, type MatchEvent, type MatchState } from '../sim';
 import { killerOf } from '../sim/events';
 import { delverFloor, floorOf, onlyPrisoner, prisonerWarband } from '../sim/delver';
+import { rarePits } from '../sim/delver/flat.testdata';
 import { controllerIntents } from './controller';
 import { createDelverPilot } from './delverPilot';
 import { gauntlet, gauntletControllers, immortalStep, partyLineup } from './testFixtures';
@@ -15,7 +16,8 @@ import { gauntlet, gauntletControllers, immortalStep, partyLineup } from './test
  * can, so where the Player fell the Companion is measured at the Stairs to the party Fighter it came down with; where the Companion itself fell in
  * lava (a fair death: an enemy Kicks toward it on purpose), it is followed only up to that Floor. Prints each Floor's numbers.
  */
-const tuning = onlyPrisoner(loadTuningData());
+/** With the lava of before (`rarePits`): the Run seed was picked on those Floors, and on others the party may end in lava. */
+const tuning = onlyPrisoner(rarePits(loadTuningData()));
 const LINEUP = partyLineup(['Hard']);
 /** The Run's budget: 60 minutes of play. */
 const RUN_TICKS = secondsToTicks(60 * 60);

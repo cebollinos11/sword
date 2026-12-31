@@ -210,12 +210,12 @@ describe('the roster pass: each changed Prefab against itself in its old Style, 
 
   it('Squire (Defensive, + Hopper at Skilled and Expert), caught 1 v 2: jumps more there, and its Beginner is unchanged', () => {
     // A hop needs a pincer or a blocked walk (Stage 4), so it fights two.
-    // Over eight seeds a Skilled one's are a handful (4 against 4 once a Primed Blade reshuffled them), so over 32.
+    // Over eight seeds a Skilled one's are a handful (4 against 4 once a Primed Blade reshuffled them), so over 64: minutes of fights (190 to 440 s on CI), hence its own timeout.
     const r = both('Squire', 1, 2, undefined, Array.from({ length: 64 }, (_, i) => i + 1));
     log('Squire leaps + hops', r, (c) => `${c.leaps}+${c.hops}`);
     for (const t of ['Skilled', 'Expert'] as const) expect(r[t]![1].leaps + r[t]![1].hops, t).toBeGreaterThan(r[t]![0].leaps + r[t]![0].hops);
     expect(r.Beginner![1]).toEqual(r.Beginner![0]);
-  });
+  }, 900_000);
 });
 
 /**

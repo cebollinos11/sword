@@ -9,12 +9,12 @@ import { checkMap } from '../../mapEditor/checks';
 import { loadTuningData, type TuningData } from '../../tuning';
 import { hashValue } from '../hash';
 import { DAIS_RISE, DIAGONAL_PATH, JUMP_SHORTCUT_CAP } from './dims';
-import { noThemedRooms, everyFloorRests, noFreeVerticals, noRooms, noRoundRest } from './flat.testdata';
+import { noThemedRooms, everyFloorRests, noFreeVerticals, noRooms, noRoundRest, rarePits } from './flat.testdata';
 import { delverFloor, judgeAttempt, onlyDais, onlyGallery, planFloor, type DaisShape, type DelverDais, type FloorPlan } from './index';
 import { floorSource } from './source';
 import { floorTuningOf } from './troops';
 
-const shipped = noThemedRooms(loadTuningData());
+const shipped = noThemedRooms(rarePits(loadTuningData()));
 const plan = (t: TuningData, seed: number, floor: number): FloorPlan => planFloor(floorTuningOf(t.delver, floor), seed, floor, 0, floor % 3 === 0, Math.ceil(floor / 3));
 const SEEDS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
 const FLOORS = [1, 2, 4, 5, 7, 8];

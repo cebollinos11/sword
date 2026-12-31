@@ -8,12 +8,12 @@ import { checkMap } from '../../mapEditor/checks';
 import { loadTuningData, type TuningData } from '../../tuning';
 import { hashValue } from '../hash';
 import { JUMP_SHORTCUT_CAP, LEVEL_RISE } from './dims';
-import { noThemes, everyFloorRests, noRoundRest, noRooms } from './flat.testdata';
+import { noThemes, everyFloorRests, noRoundRest, noRooms, rarePits } from './flat.testdata';
 import { delverFloor, judgeAttempt, onlyDais, onlyGallery, onlyPit, planFloor, type DelverDais, type DelverPit, type FloorPlan } from './index';
 import { floorSource } from './source';
 import { floorTuningOf } from './troops';
 
-const shipped = noThemes(loadTuningData());
+const shipped = noThemes(rarePits(loadTuningData()));
 const plan = (t: TuningData, seed: number, floor: number): FloorPlan => planFloor(floorTuningOf(t.delver, floor), seed, floor, 0, floor % 3 === 0, Math.ceil(floor / 3));
 const SEEDS = [1, 2, 3, 4, 5, 6, 7, 8];
 const FLOORS = [1, 4, 7];
