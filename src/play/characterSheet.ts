@@ -47,7 +47,7 @@ const percent = (f: number): string => `${f >= 1 ? '+' : '-'}${Math.round(Math.a
 
 /**
  * Every source of `inv`'s Mods, in `inventoryMods`'s order: a Companion's by birth, the equipped Relics in slot order, the wielded Weapon's own effects, its enchantments, its
- * Grade damage, the Throwable's Grade damage, then each Upgrade bought (one source per Upgrade, so the sheet names it). A source that changes nothing is left out.
+ * Grade damage, the Throwable's Grade damage and extra ammo, then each Upgrade bought (one source per Upgrade, so the sheet names it). A source that changes nothing is left out.
  * The Weapon's own effects and its Grade damage carry one label, the Weapon's name and Grade ("Longsword +7"), so the sheet shows them as one item.
  * None for a plain inventory (ADR 0042).
  */
@@ -71,6 +71,7 @@ export function modSources(tuning: Pick<TuningData, 'relics' | 'dungeon' | 'weap
         ]
       : []),
     ...(throwable && damage(throwable) !== 1 ? [{ label: labelOf(throwable.name, throwable.grade), of: 'throwable' as const, part: gradePart(throwable.grade), effects: { daggerDamage: damage(throwable) } }] : []),
+    ...(throwable?.ammo ? [{ label: labelOf(throwable.name, throwable.grade), of: 'throwable' as const, part: 'Combined', effects: { daggers: throwable.ammo } }] : []),
     ...tuning.upgrades.upgrades.flatMap((u, k) => {
       const rank = upgradeRank(inv, k);
       if (!u.effect || rank === 0) return [];
@@ -180,7 +181,7 @@ export function characterSheet(fighter: FighterState | undefined, tuning: SheetT
     key: 'daggers',
     label: carried === THROWING_DAGGERS ? 'Daggers' : carried,
     value: `${fighter.daggers} / ${capacity}`,
-    lines: [`${throwName}: carry ${t.count}`, ...sourceLines(sources, 'daggers'), `Holding ${fighter.daggers} of ${capacity}`],
+    lines: [`${throwName}: carry ${t.count}`, ...sourceLines(sources, 'daggers', inv.throwable ? 'throwable' : undefined), `Holding ${fighter.daggers} of ${capacity}`],
   };
 
   const { knockdownDamage, shoveDamage } = tuning.kick;

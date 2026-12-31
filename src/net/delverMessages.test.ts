@@ -38,7 +38,7 @@ const DOORS = [{ ticks: 0, way: 1 }, { ticks: -5, way: -1 }, { ticks: 120, way: 
 
 describe('Peer message validation: a Delver Run', () => {
   it('is protocol 103', () => {
-    expect(PROTOCOL_VERSION).toBe(108);
+    expect(PROTOCOL_VERSION).toBe(109);
   });
 
   it("accepts a Run's start message, and refuses one on a dev start Floor, with no human outside a Run, or a Run on a hand-made Arena", () => {
@@ -108,8 +108,9 @@ describe('Peer message validation: a Delver Run', () => {
       const pickups = [{ id: 0, owner: null, kind: 'consumable', item, at: { x: 1, y: 0, z: 2 }, taken: false }];
       return resync({ ...state, delver: { ...state.delver!, pickups }, duel: { ...state.duel, delver: { ...state.duel.delver!, pickups } } }, ai);
     };
-    for (const item of [{ name: 'Health Potion', grade: 1, hp: 62 }, { name: 'Health Potion', grade: 3 }]) expect(parseNetMessage(lying(item))).toEqual(lying(item));
+    for (const item of [{ name: 'Health Potion', grade: 1, hp: 62 }, { name: 'Health Potion', grade: 3 }, { name: 'Throwing Spear', grade: 2, ammo: 1 }]) expect(parseNetMessage(lying(item))).toEqual(lying(item));
     for (const hp of [0, -1, 1.5, '9', 1e9]) expect(parseNetMessage(lying({ name: 'Health Potion', grade: 1, hp })), String(hp)).toBeNull();
+    for (const ammo of [0, -1, 1.5, '1', 1e9]) expect(parseNetMessage(lying({ name: 'Throwing Spear', grade: 2, ammo })), String(ammo)).toBeNull();
   });
 
   it('refuses a Delver state with a Run, a Hall, a Duel that does not mirror the Run, or a malformed progress', () => {
