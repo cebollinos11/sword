@@ -21,6 +21,7 @@ import { canBeDisarmed, disarmFighter, type DisarmBlow } from './disarm';
 import { inDuel } from './duel';
 import type { Emit, SimEvent } from './events';
 import { toLocal } from './gait';
+import { deadlyGround, groundBelow } from './ground';
 import type { Direction } from './intent';
 import { fighterTuning } from './mods';
 import { followMotion, motionTargets, upperBody, type UpperBody } from './motion';
@@ -51,6 +52,9 @@ const TWO_HANDED_IN = 0.3;
 const TWO_HANDED_NEAR = 0.85;
 /** The circle opens to its full radius over this share of the wrench. */
 const OPENS = 0.3;
+/** Stepping in (`stepIn`), the ground is looked at in this many places, and may rise or fall this much (m) between them. */
+const STEP_CHECKS = 5;
+const MAX_STEP = 0.3;
 /** Following through, the Wrench's point flies on out to this many radii. */
 const FOLLOW_REACH = 1.8;
 
@@ -85,6 +89,28 @@ function circleAt(direction: Direction, tick: number, tuning: TuningData): { rea
   return { right: side * Math.cos(angle) * r, up: Math.sin(angle) * r };
 }
 
+/** How far (m) in front of itself `f`'s blade reaches the crossing in a Bind. */
+const bindReach = (f: FighterState, tuning: TuningData): number => HAND_REACH + Math.sqrt(Math.max(0, (BLADE_SHARE * weaponByName(tuning, f.weapon).length) ** 2 - CROSS_RISE ** 2));
+
+/**
+ * The step in that a Wrench `w` makes over the lock when the guard it catches (`c`) is too short to reach the crossing from where they stand (a Dagger's
+ * at the end of a sword's reach). None in the air, nor over a drop or anything deadly.
+ */
+function stepIn(w: FighterState, c: FighterState, arena: ArenaGeometry, tuning: TuningData): FighterState {
+  const dx = c.position.x - w.position.x;
+  const dz = c.position.z - w.position.z;
+  const d = Math.hypot(dx, dz);
+  const short = d - bindReach(w, tuning) - bindReach(c, tuning);
+  if (w.air || short <= 0) return w;
+  for (let k = 1; k <= STEP_CHECKS; k++) {
+    const along = (short * k) / STEP_CHECKS / d;
+    const [x, z] = [w.position.x + dx * along, w.position.z + dz * along];
+    const ground = groundBelow(arena, x, z, w.y + MAX_STEP);
+    if (!ground || ground.y < w.y - MAX_STEP || deadlyGround(arena, x, z, ground.y)) return w;
+  }
+  return { ...w, slide: startSlide(dx / d, dz / d, short, bindTicks(tuning).lock) };
+}
+
 /** The point the two bound blades cross at (world), as the Wrench `w` holds it on `other`; also while it follows through. */
 export function bindPoint(w: FighterState & { readonly action: BindAction }, other: FighterState, tuning: TuningData): Vec3 {
   const dx = other.position.x - w.position.x;
@@ -92,8 +118,7 @@ export function bindPoint(w: FighterState & { readonly action: BindAction }, oth
   const d = Math.hypot(dx, dz);
   const ahead = d > 1e-6 ? { x: dx / d, z: dz / d } : { x: Math.sin(w.facing), z: Math.cos(w.facing) };
   // Within either blade's own reach, the Wrench's first, so a Dagger touches too.
-  const own = (f: FighterState) => HAND_REACH + Math.sqrt(Math.max(0, (BLADE_SHARE * weaponByName(tuning, f.weapon).length) ** 2 - CROSS_RISE ** 2));
-  const out = Math.min(own(w), Math.max(Math.min(CROSS_REACH, d / 2), d - own(other)));
+  const out = Math.min(bindReach(w, tuning), Math.max(Math.min(CROSS_REACH, d / 2), d - bindReach(other, tuning)));
   const { right, up } = circleAt(w.action.direction, w.motion.tick, tuning);
   const r = tuning.disarm.bind.radius;
   // The right of (x, z) is (-z, x) (`rightOf`).
@@ -207,7 +232,10 @@ export function catchBlade(fighters: readonly FighterState[], c: Catch, tick: nu
   }
   emit({ type: 'Bind', fighter: defender, caught: attacker, point });
   return fighters.map((f, i) => {
-    if (i === defender) return bound(f, 'Wrench', attacker, direction, tuning, c.chamber);
+    if (i === defender) {
+      const wrench = bound(f, 'Wrench', attacker, direction, tuning, c.chamber);
+      return c.guard ? stepIn(wrench, fighters[attacker]!, arena, tuning) : wrench;
+    }
     if (i !== attacker) return f;
     const caught = bound(f, 'Caught', defender, direction, tuning) as Bound;
     if (!swingsOffHand(swung, isDual(tuning, swung.weapon))) return caught;
