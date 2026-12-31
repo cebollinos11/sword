@@ -10,9 +10,10 @@ import { secondsToTicks, TICK_SECONDS } from '../constants';
 import { mirrorDirection, type Direction } from '../intent';
 import { modsOf } from '../mods';
 import { motionTargets, type PoseTargets } from '../motion';
-import { effectOn } from '../special';
+import { effectOn, primesEitherWay } from '../special';
 import type { BlockAction, BlockImpact, FighterState } from '../state';
 import type { Vec3 } from '../vec';
+import { absorbs } from '../wound';
 import { IDLE_ACTION, IDLE_MOTION } from './idleAction';
 import type { ActionHandler, ActionStarter } from './types';
 
@@ -57,6 +58,25 @@ export function blocksAttack(defender: FighterState, attacker: FighterState, dir
   return !effectOn(attacker, tuning)?.unblockable && guardsAgainst(defender, direction, tuning) && roughlyFaces(defender, attacker, tuning);
 }
 
+/** What a Fighter may be doing as its Primed Blade parries by itself: whatever has its Weapon free to meet another. */
+const PARRIES_FROM: readonly FighterState['action']['kind'][] = ['Idle', 'Block', 'Attack'];
+
+/**
+ * Whether `defender`'s Primed Blade, a Player's (`primesEitherWay`), stops a blade of `attacker`'s by itself: an enemy's, from any Direction, that it
+ * roughly faces. Never one that is `unblockable`, nor an invulnerable enemy's, whose Weapon it could not wrench away.
+ */
+export function parries(defender: FighterState, attacker: FighterState, tuning: TuningData): boolean {
+  return (
+    primesEitherWay(defender, tuning) &&
+    !defender.sheathed &&
+    PARRIES_FROM.includes(defender.action.kind) &&
+    defender.team !== attacker.team &&
+    !effectOn(attacker, tuning)?.unblockable &&
+    !absorbs(attacker, tuning) &&
+    roughlyFaces(defender, attacker, tuning)
+  );
+}
+
 /**
  * Whether `f`'s guard covers an Attack in `direction`: a Block (or a Knockdown's guard) in the mirrored Direction (a Right Attack
  * arrives on the defender's left, so it needs a Left Block). A shield-bearer's guard covers every Direction (the Shield Block,
@@ -77,10 +97,11 @@ export function shieldRaised(f: FighterState, tuning: TuningData): boolean {
 
 /**
  * The Direction a Blocked blow in `direction` knocks `defender`'s guard: its guard's, or for a shield, which guards whatever Direction it is
- * held in, the mirror of the blow's (the Block a directional guard would have needed), so the shield is knocked back along the blow that arrived.
+ * held in, the mirror of the blow's (the Block a directional guard would have needed), so the shield is knocked back along the blow that arrived. So
+ * too with no guard up: a Player's Primed Blade that caught the blow by itself (`parries`).
  */
 export function impactDirection(defender: FighterState, direction: Direction, tuning: TuningData): Direction {
-  return hasShield(tuning, defender.weapon) ? mirrorDirection(direction) : guardDirection(defender)!;
+  return (hasShield(tuning, defender.weapon) ? null : guardDirection(defender)) ?? mirrorDirection(direction);
 }
 
 /** The Direction a Fighter guards in: its Block's, or the guard a Knockdown holds; null when it guards nothing. */

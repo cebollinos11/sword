@@ -211,7 +211,7 @@ describe('Tuning Data', () => {
       aiSeconds: 0.5,
       specials: {
         Whirlwind: { name: 'Whirlwind', kind: 'whirlwind', cost: 50, aiRestSeconds: 10 },
-        'Primed Blade': { name: 'Primed Blade', kind: 'primed', cost: 50, aiRestSeconds: 4 },
+        'Primed Blade': { name: 'Primed Blade', kind: 'primed', cost: 40, aiRestSeconds: 4 },
         'Crescent Wave': { name: 'Crescent Wave', kind: 'wave', cost: 50, aiRestSeconds: 10, chargeSeconds: 1, projectile: 'Crescent' },
         Flurry: { name: 'Flurry', kind: 'effect', cost: 50, aiRestSeconds: 22, seconds: 10, swingSpeed: 1.8, noRecovery: true },
         'Life Link': { name: 'Life Link', kind: 'effect', cost: 50, aiRestSeconds: 14, seconds: 16, lifeSteal: 0.5 },

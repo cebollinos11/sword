@@ -1,5 +1,5 @@
 /**
- * The Bind (docs/plans/disarm.md, "The Bind"): how a Weapon is Disarmed. A Primed Blade's Block (`primed.ts`) or an early Chamber
+ * The Bind (docs/plans/disarm.md, "The Bind"): how a Weapon is Disarmed. A Primed Blade (`primed.ts`) or an early Chamber
  * (`bindChambered`) locks the two Weapons together; the Fighter that caught the blade (its role: `Wrench`) sweeps its point round in one circle, dragging the caught blade and the arm that holds it
  * (`Caught`) along, and at the end of the circle the Weapon is torn from the hand (`disarmFighter`). Both are held in the Action `Bind`, whose
  * playhead is its Motion's: `disarm.bind.lockSeconds`, then `wrenchSeconds`, then for the Wrench alone `followSeconds`.
@@ -178,7 +178,7 @@ function bound(f: FighterState, role: BindAction['role'], other: number, directi
   return withPose({ ...rest, action, motion: followMotion(tuning, f.weapon, f.motion, { name, tick: 0, hold }, bindTicks(tuning).lock) }, standard);
 }
 
-/** The blade a Bind catches: `attacker`'s, by Fighter `defender`'s own (its Block's or Attack's `direction`), where they met. */
+/** The blade a Bind catches: `attacker`'s (or, `guard`, the one that Blocked), by Fighter `defender`'s own (its Block's or Attack's `direction`), where they met. */
 export interface Catch {
   readonly attacker: number;
   readonly defender: number;
@@ -188,10 +188,12 @@ export interface Catch {
   readonly point: Vec3;
   /** An early Chamber caught it, rather than a Primed Blade. */
   readonly chamber?: true;
+  /** The blade caught did not swing: it Blocked the Attack of the one that catches it. */
+  readonly guard?: true;
 }
 
 /**
- * Fighters with the blade of `c` caught: locked in a Bind when its wielder is only stopped by it (`Bind` event). One that another blow already sent
+ * Fighters with the blade of `c` caught: locked in a Bind when its wielder is only stopped by it, or Blocked with it (`guard`) (`Bind` event). One that another blow already sent
  * reeling this Tick cannot be held: its Weapon is struck away there and then. The same Fighters when there is nothing to strike away, it is
  * already in a Bind, or it is invulnerable (`absorbs`): its blow is stopped, and no more.
  */
@@ -199,7 +201,7 @@ export function catchBlade(fighters: readonly FighterState[], c: Catch, tick: nu
   const { attacker, defender, swung, direction, point } = c;
   const { action } = fighters[attacker]!;
   if (action.kind === 'Bind' || !canBeDisarmed(fighters[attacker]!) || absorbs(fighters[attacker]!, tuning)) return fighters;
-  if (action.kind !== 'Whirlwind' && !(action.kind === 'Stagger' && (action.cause === 'Blocked' || action.cause === 'Chambered'))) {
+  if (action.kind !== 'Whirlwind' && !(action.kind === 'Stagger' && (action.cause === 'Blocked' || action.cause === 'Chambered')) && !(c.guard && action.kind === 'Block')) {
     const struck = disarmFighter(fighters, attacker, defender, tick, arena, tuning, emit, blowOf(c, point, tuning));
     return fighters.map((f, i) => (i === attacker ? struck : f));
   }

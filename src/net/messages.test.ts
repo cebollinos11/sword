@@ -1019,7 +1019,7 @@ describe('Peer message validation: a Gauntlet Run (docs/plans/delver.md)', () =>
   });
 
   it('accepts an Intent that wields, places, uses a Consumable, buys an Upgrade, combines or chooses a Troop, refuses malformed ones, and the protocol is 111', () => {
-    expect(PROTOCOL_VERSION).toBe(111);
+    expect(PROTOCOL_VERSION).toBe(112);
     const bag = { kind: 'bag', slot: 0 };
     for (const extra of [{ wield: 1 }, { wield: 0 }, { wield: 1, wieldFor: 2 }, { buy: 0, buyFor: 2 }, { use: { ...bag, of: 2 } }, { place: { from: { ...bag, of: 2 }, to: bag } }, { place: { from: bag, to: { ...bag, of: 4 } } }, { place: { from: bag, to: { kind: 'relic', slot: 2 } } }, { place: { from: { kind: 'weapon', slot: 1 }, to: 'drop' } }, { place: { from: bag, to: 'destroy' } }, { place: { from: { kind: 'throwable', slot: 0 }, to: { kind: 'belt', slot: 1 } } }, { troop: 2 }, { troop: -1 }, { soldier: 7 }, { soldier: -1 }, { use: { kind: 'belt', slot: 1 } }, { use: bag }, { buy: 0 }, { buy: 6 }, { combine: { a: bag, b: { kind: 'relic', slot: 1 } } }, { combine: { a: bag, b: { kind: 'relic', slot: 1 }, missed: true } }, { combine: { a: bag, b: { kind: 'weapon', slot: 0 }, special: 'b' } }, { wield: 0, place: { from: bag, to: bag }, use: { kind: 'belt', slot: 0 } }]) {
       const m = intents([{ ...IDLE_INTENT, ...extra }]);

@@ -21,7 +21,7 @@ import { secondsToTicks, TICK_SECONDS } from './constants';
 import { canBeStruck, inDuel } from './duel';
 import { LODGE_TICKS } from './actions/attack';
 import { chamberHolds } from './chamber';
-import { attackSweepLive, blocksAttack, impactDirection, kickSweepLive, knockdown, punchSweepLive, roughlyFaces, stagger, startBlockImpact, whirlwindSweepLive } from './actions';
+import { attackSweepLive, blocksAttack, impactDirection, kickSweepLive, knockdown, parries, punchSweepLive, roughlyFaces, stagger, startBlockImpact, whirlwindSweepLive } from './actions';
 import type { Emit } from './events';
 import { hitZoneCapsules, type HitCapsule } from './hitZones';
 import { IDLE_INTENT, mirrorDirection, type Direction, type Intent } from './intent';
@@ -232,8 +232,10 @@ export function findContacts(prev: readonly FighterState[], next: readonly Fight
       if (j === i || !canBeStruck(defender) || metNow.includes(j)) return;
       const body = bodyOf(defender, tuning);
       const zones: readonly Capsule[] = body.zones;
-      const blocked = blocksAttack(defender, attacker, direction, tuning);
-      const chambered = !blocked && (chamberedBy?.includes(j) ?? false) && chamberHolds(defender, direction);
+      const guarded = blocksAttack(defender, attacker, direction, tuning);
+      const chambered = !guarded && (chamberedBy?.includes(j) ?? false) && chamberHolds(defender, direction);
+      // A Player's Primed Blade meets what nothing else stops, as a Block would.
+      const blocked = guarded || (!chambered && parries(defender, attacker, tuning));
       // A body the whole sweep stays clear of cannot be touched (exact: `apart`); its Weapon, where it counts, is tested below.
       if (!blocked && !chambered && apart(sweepBox, body.box, body.maxRadius)) return;
       // Whichever the sweep reaches first lands: a Blocking (or Chambering) blade stops the Attack where the blades meet, a Blocking shield where it meets the shield.
