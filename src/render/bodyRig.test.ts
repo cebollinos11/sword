@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { createInitialState, duelPlacements, fighterPose, type JointName, type Vec3 } from '../sim';
+import { createInitialState, duelPlacements, fighterPose, motionPose, type JointName, type Vec3 } from '../sim';
 import { loadTuningData } from '../tuning';
-import { BODY_BONES, BodyRig, restJoints, type BodyBone } from './bodyRig';
+import { BODY_BONES, BodyRig, boneFrames, restJoints, type BodyBone } from './bodyRig';
 
 const tuning = loadTuningData();
 const rest = restJoints(tuning.skeleton);
@@ -85,6 +85,15 @@ describe('Body rig', () => {
       expect(start.distanceTo(v(joints[from])), `${name} start`).toBeLessThan(1e-6);
       if (from !== to) expect(end.distanceTo(v(joints[to])), `${name} end`).toBeLessThan(1e-6);
     }
+  });
+
+  it('turns the sword hand over in a reverse grip, its thumb toward the pommel, and leaves the off hand alone', () => {
+    const { joints, blade } = motionPose(tuning, 'Idle', 0, { position: { x: 0, z: 0 }, facing: 0 });
+    const thumb = (reverse: number) => new THREE.Vector3(0, 1, 0).applyQuaternion(boneFrames(joints, blade, undefined, reverse).hand_R.rotation);
+    const axis = new THREE.Vector3(blade.tip.x - blade.hilt.x, blade.tip.y - blade.hilt.y, blade.tip.z - blade.hilt.z).normalize();
+    expect(thumb(0).dot(axis)).toBeCloseTo(1, 6);
+    expect(thumb(1).dot(axis)).toBeCloseTo(-1, 6);
+    expect(boneFrames(joints, blade, undefined, 1).hand_L).toEqual(boneFrames(joints, blade).hand_L);
   });
 
   it('turns the torso with the shoulders, so a twist reaches the model', () => {

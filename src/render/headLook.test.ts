@@ -62,6 +62,14 @@ describe('who a Fighter looks at', () => {
     expect(look({ soldier: { index: 0, since: 0, role: 'Unaware' } }, {})).toBe(-1);
   });
 
+  it('is the enemy behind it while it makes a Rear Stab, over its right shoulder', () => {
+    const rear = (phase: 'Wind-up' | 'Release' | 'Recovery') => ({ facing: duel.fighters[0]!.facing + Math.PI, action: { kind: 'Attack' as const, direction: 'Thrust' as const, phase, landed: false, rear: true as const } });
+    expect(look(rear('Wind-up'), {})).toBe(1);
+    expect(look(rear('Release'), {})).toBe(1);
+    expect(look(rear('Recovery'), {})).toBe(-1);
+    for (const x of [-0.5, 0.5]) expect(turnToward(rest, from(x, 0, -2), true).yaw).toBeCloseTo(-MAX_HEAD_YAW, 9);
+  });
+
   it('is no one while its body carries its head: striking, reeling, spinning or knocked down', () => {
     const doing = (kind: string, phase?: string) => look({ action: { ...duel.fighters[0]!.action, kind, phase, direction: 'Left', cause: 'Hit' } as unknown as FighterState['action'] }, {});
     expect(doing('Attack', 'Wind-up')).toBe(1);

@@ -47,6 +47,8 @@ export interface HandTarget {
   readonly position: Vec3;
   /** Euler degrees: roll (z), then pitch (x), then yaw (y). Zero points the blade forward. */
   readonly rotation: Vec3;
+  /** How far (0..1) the Weapon is turned over in the fist into a reverse grip, its tip out of the little finger's side; absent, 0. It only turns the hand as drawn. */
+  readonly reverse?: number;
 }
 
 /**
@@ -184,6 +186,7 @@ function poseKey(raw: unknown, where: string, duration: number): PoseKey {
     key.rightHand = {
       position: vec3(h.position, `${where}.rightHand.position`),
       rotation: vec3(h.rotation, `${where}.rightHand.rotation`),
+      ...(h.reverse !== undefined && { reverse: finiteNumber(h, 'reverse', `${where}.rightHand`) }),
     };
   }
   if (o.leftHand !== undefined) {

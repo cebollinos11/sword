@@ -71,6 +71,7 @@ const LERP: { readonly [C in keyof PoseTargets]-?: (a: Value<C>, b: Value<C>, t:
   rightHand: (a: HandTarget, b: HandTarget, t: number): HandTarget => ({
     position: lerp(a.position, b.position, t),
     rotation: lerp(a.rotation, b.rotation, t),
+    ...((a.reverse !== undefined || b.reverse !== undefined) && { reverse: num(a.reverse ?? 0, b.reverse ?? 0, t) }),
   }),
   leftHand: (a: OffHandTarget, b: OffHandTarget, t: number): OffHandTarget => {
     const rotation = a.rotation && b.rotation ? lerp(a.rotation, b.rotation, t) : (b.rotation ?? a.rotation);

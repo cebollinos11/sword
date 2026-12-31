@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { motionTargets } from './motion';
 import { swingsAt } from '../controllers/ai/defence';
 import type { AiContext } from '../controllers/ai/context';
 import type { Sighting } from '../controllers/ai/types';
@@ -114,6 +115,13 @@ describe('Rear Stab', () => {
     const { rearStab: _, ...fighter } = tuning.fighter;
     const run = duel(behind(1.3), [...hold(1, STAB), ...wait(5)], wait(1), { ...tuning, fighter });
     expect(actionAt(run, 1).rear).toBeUndefined();
+  });
+
+  it.each([0.7, 0.9, 1.1, 1.3, 1.4])('with an Arming Sword it runs through the torso of an enemy straight behind, %s m off, in a reverse grip', (d) => {
+    const run = duel(behind(d), [...hold(1, STAB), ...wait(60)]);
+    expect(eventsOf(run, 'Hit')).toEqual([expect.objectContaining({ attacker: 0, defender: 1, zone: 'torso' })]);
+    expect(motionTargets(tuning, SWORD, REAR_STAB_MOTION, rear.windUpEnd).rightHand.reverse).toBe(1);
+    expect(motionTargets(tuning, SWORD, REAR_STAB_MOTION, rear.end).rightHand.reverse ?? 0).toBe(0);
   });
 
   it("the Rapier's lunge does not carry it forward, away from the enemy behind", () => {

@@ -71,6 +71,8 @@ export interface SkeletonPose {
   readonly blade: BladeTransform;
   /** A dual Weapon's off sword, in the left hand (`grip: 'dual'`: the Twin Swords); absent for every other Weapon. */
   readonly offBlade?: BladeTransform;
+  /** How far (0..1) the Weapon is turned over in the sword hand into a reverse grip (`HandTarget.reverse`), for drawing the hand; absent, not at all. */
+  readonly reverse?: number;
 }
 
 /** The kicking leg of a solved Skeleton. */
@@ -711,7 +713,8 @@ export function solveSkeleton(targets: PoseTargets, s: SkeletonTuning, weapon: W
     rightToe: place(rightToeX, rightToeY, rightToeZ),
   };
   const blade = placeBlade(joints.rightHand, rightHandX, rightHandY, rightHandZ, bladeX, bladeY, bladeZ, edgeX, edgeY, edgeZ, weapon.length, turned);
-  if (weapon.grip !== 'dual') return { joints, blade };
+  const { reverse } = targets.rightHand;
+  if (weapon.grip !== 'dual') return { joints, blade, ...(reverse && { reverse }) };
   // A dual Weapon's off sword: the off hand's rotation is written for the mirror image, so its axis and edge are the sword hand's
   // for that rotation, mirrored in x; then aimed like the sword's.
   const off = targets.leftHand.rotation ?? rotation;

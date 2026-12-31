@@ -28,6 +28,8 @@ export const MAX_HEAD_PITCH = 20 * DEG;
 export const HEAD_TURN_RATE = 4;
 /** How fast (1/s) it lets go, back in line with the chest, once its body is `committed`. */
 export const HEAD_RELEASE_RATE = 14;
+/** How fast (1/s) it snaps round to look back over its shoulder in a Rear Stab. */
+export const HEAD_GLANCE_RATE = 20;
 /** An enemy within this far (m) and this angle either side of its facing is one it looks at. */
 export const LOOK_RANGE = 12;
 export const LOOK_CONE = 75 * DEG;
@@ -37,23 +39,29 @@ const MAX_TICK_JUMP = 6;
 
 const AHEAD: HeadTurn = { yaw: 0, pitch: 0 };
 
+/** Whether `f` is making a Rear Stab. */
+const rearStabs = (f: FighterState): boolean => f.action.kind === 'Attack' && f.action.rear === true;
+
 /**
  * Whether its body carries its head along, so it looks at no one: fallen or thrown about (a Knockdown, a whole Whirlwind, a flip), reeling
- * (a Stagger), or striking (the Release of an Attack, a Kick, a Punch or a Throw). It looks through a Wind-up and again from the Recovery.
+ * (a Stagger), or striking (the Release of an Attack, a Kick, a Punch or a Throw). It looks through a Wind-up and again from the Recovery;
+ * a Rear Stab looks back at whom it stabs through its Release too, and faces front again in its Recovery.
  */
 export function committed(f: FighterState): boolean {
   const a = f.action;
+  if (rearStabs(f)) return 'phase' in a && a.phase === 'Recovery';
   return firstPersonBlocked(f) || a.kind === 'Stagger' || ('phase' in a && a.phase === 'Release');
 }
 
 /**
- * The enemy Fighter `i` looks at (its index), or -1: the nearest one standing that it faces and no Wall hides. None while it is
+ * The enemy Fighter `i` looks at (its index), or -1: the nearest one standing that it faces (or, making a Rear Stab, has behind it) and no Wall hides. None while it is
  * `committed`, or while its Warband has not spotted the party.
  */
 export function lookTarget(state: Pick<SimState, 'fighters'>, i: number, heads: readonly (Vec3 | undefined)[], arena: ArenaGeometry): number {
   const f = state.fighters[i];
   const eye = heads[i];
   if (!f || !eye || committed(f) || f.soldier?.role === 'Unaware') return -1;
+  const facing = rearStabs(f) ? f.facing + Math.PI : f.facing;
   let best = -1;
   let nearest = LOOK_RANGE;
   state.fighters.forEach((o: FighterState, j) => {
@@ -62,7 +70,7 @@ export function lookTarget(state: Pick<SimState, 'fighters'>, i: number, heads: 
     const dx = o.position.x - f.position.x;
     const dz = o.position.z - f.position.z;
     const far = Math.hypot(dx, dz);
-    if (far >= nearest || far < 1e-6 || angleBetween(Math.atan2(dx, dz), f.facing) > LOOK_CONE || wallHit(eye, head, arena)) return;
+    if (far >= nearest || far < 1e-6 || angleBetween(Math.atan2(dx, dz), facing) > LOOK_CONE || wallHit(eye, head, arena)) return;
     best = j;
     nearest = far;
   });
@@ -83,14 +91,15 @@ function neckAxes(j: Joints): void {
   forward.crossVectors(left, up);
 }
 
-/** The turn that has the head of a body posed as `j` look at `at`, as far as its neck goes. */
-export function turnToward(j: Joints, at: Vec3): HeadTurn {
+/** The turn that has the head of a body posed as `j` look at `at`, as far as its neck goes; `overRight`: always over its right shoulder (a Rear Stab's, the way its body turns). */
+export function turnToward(j: Joints, at: Vec3, overRight = false): HeadTurn {
   neckAxes(j);
   to.set(at.x - j.head.x, at.y - j.head.y, at.z - j.head.z);
   if (to.lengthSq() < 1e-9) return AHEAD;
   to.normalize();
+  const yaw = Math.atan2(to.dot(left), to.dot(forward));
   return {
-    yaw: clamp(Math.atan2(to.dot(left), to.dot(forward)), -MAX_HEAD_YAW, MAX_HEAD_YAW),
+    yaw: clamp(overRight && yaw > 0 ? yaw - 2 * Math.PI : yaw, -MAX_HEAD_YAW, MAX_HEAD_YAW),
     pitch: clamp(Math.asin(clamp(to.dot(up), -1, 1)), -MAX_HEAD_PITCH, MAX_HEAD_PITCH),
   };
 }
@@ -112,9 +121,9 @@ export class HeadLook {
     this.turn = undefined;
   }
 
-  /** The turn to draw this frame, `seconds` of Duel time after the last, at Tick `tick` (fractional), looking at `at` (absent: straight ahead), at `rate`. */
-  step(joints: Joints, at: Vec3 | undefined, seconds: number, tick: number, rate = HEAD_TURN_RATE): HeadTurn {
-    const wanted = at ? turnToward(joints, at) : AHEAD;
+  /** The turn to draw this frame, `seconds` of Duel time after the last, at Tick `tick` (fractional), looking at `at` (absent: straight ahead; `overRight`: see `turnToward`), at `rate`. */
+  step(joints: Joints, at: Vec3 | undefined, seconds: number, tick: number, rate = HEAD_TURN_RATE, overRight = false): HeadTurn {
+    const wanted = at ? turnToward(joints, at, overRight) : AHEAD;
     const jumped = Math.abs(tick - this.tick) > MAX_TICK_JUMP || seconds > MAX_FRAME || seconds < 0;
     this.tick = tick;
     if (!this.turn) this.turn = AHEAD;
@@ -125,6 +134,12 @@ export class HeadLook {
     }
     return this.turn;
   }
+}
+
+/** How fast `f`'s head goes where it looks. */
+function lookRate(f: FighterState): number {
+  if (committed(f)) return HEAD_RELEASE_RATE;
+  return rearStabs(f) ? HEAD_GLANCE_RATE : HEAD_TURN_RATE;
 }
 
 /** Every Fighter's head: the turns to draw this frame, by Fighter, for the `poses` drawn (absent: not drawn). */
@@ -144,7 +159,7 @@ export class HeadLooks {
         return undefined;
       }
       const target = lookTarget(state, i, heads, arena);
-      return (this.looks[i] ??= new HeadLook()).step(pose.joints, target < 0 ? undefined : heads[target], seconds, tick, committed(state.fighters[i]!) ? HEAD_RELEASE_RATE : HEAD_TURN_RATE);
+      return (this.looks[i] ??= new HeadLook()).step(pose.joints, target < 0 ? undefined : heads[target], seconds, tick, lookRate(state.fighters[i]!), rearStabs(state.fighters[i]!));
     });
   }
 }
