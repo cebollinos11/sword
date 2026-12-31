@@ -20,7 +20,7 @@ export interface Mote {
 const CORE = 0.55;
 
 /** The most motes drawn at once, of every Fighter together. */
-const MAX_MOTES = 2400;
+const MAX_MOTES = 1200;
 
 /**
  * Light laid over what is behind it, hiding part of it: added alone it would be lost against a bright sky or floor. Its shaders give their colour already
@@ -28,7 +28,7 @@ const MAX_MOTES = 2400;
  */
 export const LIGHT_OVER = { transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendEquation: THREE.AddEquation } as const;
 
-/** What glows is drawn over the dimming of the world behind it as a Special goes off (`specialBursts.ts`), which comes before this. */
+/** What glows is drawn after everything else see-through, so over it. */
 export const GLOW_ORDER = 10;
 
 /** Every mote in the scene in one draw: camera-facing soft discs, each its own colour, size and strength. */

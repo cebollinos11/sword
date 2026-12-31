@@ -158,6 +158,7 @@ describe('Delver Tuning Data (data/delver.json)', () => {
           "Prince: prince 0.95x0.9 Arming Sword + Aegis, -, Defensive Eager",
           "Duelist: duelist 1x0.95 Longsword + Primed Blade, Explosive Ace, Counter Eager",
           "Librarian: librarian 1x0.9 Quarterstaff + Earthshaker, -, Chambermaster NoThrow Eager",
+          "Slickman: slickman 1.05x0.95 Quarterstaff + Aegis, -, Balanced Quick NoThrow Eager",
           "Dancing Swords: invisible 1x1 Twin Swords + Whirlwind, -, Showoff Watchful NoThrow Eager",
           "Warden: uruk 1.3x1.35 Flail + Earthshaker, Throwing Spear, Aggressive Juggernaut Watchful Eager",
         ],
@@ -197,7 +198,7 @@ describe('Delver Tuning Data (data/delver.json)', () => {
     }
     // Few commons, more uncommons, most of all rares.
     const count = (rarity: string) => bundled.delver.troops.filter((p) => p.rarity === rarity && p.variants.some((v) => !v.boss)).length;
-    expect([count('common'), count('uncommon'), count('rare')]).toEqual([7, 13, 15]);
+    expect([count('common'), count('uncommon'), count('rare')]).toEqual([7, 13, 16]);
   });
 
   it('the bundled Warbands: rares lead only elites in tier 1, some Warbands in tier 2 and most in tier 3', () => {
