@@ -115,11 +115,13 @@ describe('the roster pass on a Floor', { timeout: TIMEOUT }, () => {
       // Its Mods: its Variant's (the Ork Smasher's damage 0.53) and its Relics', then a Slow or Quick one's walk and Wind-up.
       const mods = troopMods(s.t, troop);
       expect(f.mods ?? {}).toEqual(mods === NO_MODS || Object.keys(storedMods(mods)).length === 0 ? {} : storedMods(mods));
-      if (qs.includes('Slow')) expect(f.mods).toMatchObject({ damage: 0.53, ...SLOW });
-      else if (qs.includes('Quick')) expect(f.mods).toMatchObject(QUICK);
+      // Its rarity's own Wind-up (`windUp`: a common's 1.5, an uncommon's 1.25, a rare's none), which a Quirk's multiplies.
+      const own = { common: 1.5, uncommon: 1.25, rare: 1 }[tuning.delver.troops[p]!.rarity ?? 'common'];
+      if (qs.includes('Slow')) expect(f.mods).toMatchObject({ damage: 0.53, ...SLOW, windUp: own * SLOW.windUp });
+      else if (qs.includes('Quick')) expect(f.mods).toMatchObject({ ...QUICK, windUp: own * QUICK.windUp });
       else {
         expect(f.mods?.walkSpeed).toBeUndefined();
-        expect(f.mods?.windUp).toBeUndefined();
+        expect(f.mods?.windUp).toBe(own === 1 ? undefined : own);
       }
       // Its Pool AI is keyed by (difficulty, Style, Quirks).
       const ai = createPoolAi(tuning);

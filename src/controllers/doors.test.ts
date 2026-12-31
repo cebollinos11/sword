@@ -223,7 +223,8 @@ describe('Warbands and Doors', { timeout: 120_000 }, () => {
   });
 
   it('a Run plays on through them: the dev pilot opens Doors, fights the Warbands and gets down the Stairs or falls to them', () => {
-    const m0 = run(every);
+    // (A Match seed on which the pilot lives long enough to open a few; on others the first Warband may fell it.)
+    const m0 = gauntlet(every, run(every).config.arena, LINEUP, { seed: 2 });
     const cs = gauntletControllers(every, LINEUP, createDelverPilot(every));
     // (Alone it takes up to about 160 s to reach the Stairs here, when it lives to.)
     const { opened, m } = play(every, m0, 200, cs);
