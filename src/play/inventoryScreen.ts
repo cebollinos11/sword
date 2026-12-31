@@ -493,7 +493,7 @@ export class InventoryScreen {
     const body = el('div', 'inv-body');
     body.append(equipped, carried);
     this.fresh = null;
-    const help = el('p', 'inv-help', 'Drag items between your bag and theirs, or straight to a slot that takes them · they drink their own potions when hurt, and change nothing else · right-click a Weapon of theirs to put it in their hand · I close');
+    const help = el('p', 'inv-help', 'Drag items between your bag and theirs, or straight to a slot that takes them · they drink their own potions when hurt, use a Resurrection Stone once a player has been down 5 seconds, and change nothing else · right-click a Weapon of theirs to put it in their hand · I close');
     return [...head, el('p', 'inv-status', theirs.lock ?? ''), body, help];
   }
 
