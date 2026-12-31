@@ -36,6 +36,12 @@ export function withWeaponSpecial(f: FighterState, name: string | undefined, tun
 export const specialOn = (f: Pick<FighterState, 'special'>, kind: SpecialKind, tuning: Pick<TuningData, 'specials'>): boolean =>
   f.special !== undefined && tuning.specials.specials[f.special.name]?.kind === kind;
 
+/**
+ * Whether `f` has a Primed Blade on that catches the next enemy blade it meets either way, Blocked by hand or not, and also one that Blocks its own Attack:
+ * a Player's (one with a Rage meter). An AI's catches only what it Blocks itself (docs/plans/primed-blade.md).
+ */
+export const primesEitherWay = (f: Pick<FighterState, 'special' | 'rage'>, tuning: Pick<TuningData, 'specials'>): boolean => f.rage !== undefined && specialOn(f, 'primed', tuning);
+
 /** Whether a Special of `kind` is a switch, that the button turns on and off and that waits, free, for what it is about (`primed.ts`). */
 export const isSwitch = (kind: SpecialKind): kind is 'primed' => kind === 'primed';
 

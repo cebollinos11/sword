@@ -803,7 +803,7 @@ export function step(state: SimState, intents: readonly Intent[], tuning: Tuning
     // An early Chamber locks onto its attacker's blade, to wrench it away, once every contact has done what it does.
     const met = fighters;
     fighters = bindChambered(met, struck, contacts, tick, arena, tuning, emit);
-    // A Primed Blade's Block does as much to the blade it stopped.
+    // A Primed Blade does as much to the blade it stopped, and a Player's to the one that stopped it.
     fighters = bindBlocked(met, fighters, events, tick, arena, tuning, emit);
   }
   if (fighting) {

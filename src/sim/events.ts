@@ -495,7 +495,7 @@ export interface DisarmedEvent {
   readonly wrenched?: true;
 }
 
-/** A Primed Blade's Block or an early Chamber locked onto the blade it stopped (`src/sim/bind.ts`): Fighter `fighter` begins to wrench it from Fighter `caught`'s hand. */
+/** A Primed Blade or an early Chamber locked onto the blade it met (`src/sim/bind.ts`): Fighter `fighter` begins to wrench it from Fighter `caught`'s hand. */
 export interface BindEvent {
   readonly type: 'Bind';
   readonly fighter: number;

@@ -75,6 +75,30 @@ describe('the Bind of a Primed Blade', () => {
       }
     });
 
+  for (const weapon of Object.keys(tuning.weapons))
+    it(`a Player's swing catches the guard that Blocks it, both blades on one point: ${weapon}`, () => {
+      let caught = 0;
+      for (const direction of DIRECTIONS)
+        for (const distance of [1.2, 1.5, 1.9]) {
+          let m = createMatch(tuning, { bestOf: 3, arena: 'circle', distance, weapons: ['Arming Sword', weapon], metered: [0] });
+          m = { ...m, duel: { ...m.duel, fighters: m.duel.fighters.map((f, i) => (i === 0 ? { ...f, special: PRIMED, rage: { points: 100 } } : f)) } };
+          const guard: Intent = { ...IDLE_INTENT, block: true, direction: mirrorDirection(direction) };
+          const seen: SimEvent[] = [];
+          for (let t = 0; t < 110; t++) {
+            m = stepMatch(m, [t >= 20 && t < 50 ? { ...IDLE_INTENT, attack: true, direction } : IDLE_INTENT, guard], tuning);
+            seen.push(...m.duel.events);
+            const [w, c] = m.duel.fighters as [FighterState, FighterState];
+            if (!isBind(w) || !isBind(c) || w.motion.tick < lock) continue;
+            // (A Dagger held far off falls a little short.)
+            for (const f of [w, c]) expect(gap(bindPoint(w, c, tuning), f.blade), `${direction} ${distance} ${f.action.role} at ${w.motion.tick}`).toBeLessThan(0.13);
+          }
+          if (!seen.some((e) => e.type === 'Bind')) continue;
+          caught++;
+          expect(seen.filter((e) => e.type === 'Disarmed')).toEqual([expect.objectContaining({ fighter: 1, by: 0, wrenched: true })]);
+        }
+      expect(caught).toBeGreaterThan(3);
+    });
+
   it('never jumps: each joint moves smoothly through the whole of it', () => {
     let worst = 0;
     for (const dir of ['Left', 'Right', 'Overhead', 'Thrust'] as const) {

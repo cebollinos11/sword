@@ -24,7 +24,7 @@ Status: done, all six Stages built.
 
 | Wielding | Special | What it does | Family |
 |---|---|---|---|
-| Arming Sword | Primed Blade | The next Block catches the blade in a Bind and Disarms (built) | next blow |
+| Arming Sword | Primed Blade | The next blade met, parried by itself or Blocking its own swing, is caught in a Bind and Disarmed; an AI's must Block it (built) | next blow |
 | Longsword | Crescent Wave | Held for a second and let go, a right swing sends a flying arc where you aim, through everyone in line; ducked or jumped | a charge |
 | Twin Swords | Flurry | X s of much faster swings with no Recovery between them | timed effect |
 | Dagger | Royal Flush | 5 cards thrown in an arc | cast |
@@ -71,7 +71,7 @@ Sketch (numbers are first guesses):
   "unarmed": "Suplex",
   "specials": {
     "Whirlwind":      { "kind": "whirlwind", "cost": 50 },
-    "Primed Blade":   { "kind": "primed", "cost": 50 },
+    "Primed Blade":   { "kind": "primed", "cost": 40 },
     "Flurry":         { "kind": "effect", "cost": 50, "seconds": 5, "swingSpeed": 1.8, "noRecovery": true },
     "Life Link":      { "kind": "effect", "cost": 50, "seconds": 8, "lifeSteal": 0.5 },
     "Aegis":          { "kind": "effect", "cost": 50, "seconds": 4, "invulnerable": true },

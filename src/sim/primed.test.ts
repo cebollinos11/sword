@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { rageGauge } from '../play/rageBar';
 import { loadTuningData } from '../tuning';
-import { attack, createMatch, disarmFighter, arenaOf, hashValue, IDLE_INTENT, mirrorDirection, runDuel, stepMatch, wait, type FighterState, type Intent, type MatchState, type SimEvent } from './index';
+import { attack, createMatch, disarmFighter, arenaOf, hashValue, IDLE_INTENT, mirrorDirection, runDuel, stepMatch, wait, type Direction, type FighterState, type Intent, type MatchState, type SimEvent } from './index';
+import { parries } from './actions';
 import { stepSwitches } from './effect';
 import { bindBlocked } from './primed';
 
@@ -69,14 +70,96 @@ describe('Primed Blade', () => {
     expect(e.type === 'Disarmed' && Math.hypot(e.at.x - owner.x, e.at.z - owner.z)).toBeGreaterThan(4);
   });
 
-  it('off, a Block only Blocks; on, the wrong Block spends nothing', () => {
+  it('off, a Block only Blocks; on, an AI\'s wrong Block spends nothing', () => {
     const off = met(start(COST, 'Arming Sword', 1.6));
     expect(off.seen.some((e) => e.type === 'Block')).toBe(true);
     expect(off.seen.some((e) => e.type === 'Disarmed')).toBe(false);
-    const wrong = met(press(start(COST, 'Arming Sword', 1.6)), 'Overhead');
+    const wrong = met(set(start(COST, 'Arming Sword', 1.6), 0, { rage: undefined, special: PRIMED }), 'Overhead');
     expect(wrong.seen.some((e) => e.type === 'Hit')).toBe(true);
     expect(me(wrong.m).special).toEqual(PRIMED);
-    expect(me(wrong.m).rage!.points).toBeGreaterThanOrEqual(COST);
+  });
+
+  describe('a Player\'s, either way', () => {
+    const swing = (direction: Direction): Intent => ({ ...IDLE_INTENT, attack: true, direction });
+    const ready = (distance = 1.6) => press(start(COST, 'Arming Sword', distance));
+    const wrenched = (seen: SimEvent[]) => seen.filter((e) => e.type === 'Disarmed');
+    /** Fighter 1 swings at Fighter 0, which does `mine`. */
+    function swungAt(m: MatchState, direction: Direction = 'Left', mine: Intent = IDLE_INTENT) {
+      const seen: SimEvent[] = [];
+      m = run(m, 40, mine, swing(direction), seen);
+      return { m: run(m, 80, mine, IDLE_INTENT, seen), seen };
+    }
+
+    it('parries a blade from any Direction by itself, Idle or Blocking the wrong way', () => {
+      for (const direction of ['Left', 'Right', 'Overhead', 'Thrust'] as const)
+        for (const mine of [IDLE_INTENT, { ...IDLE_INTENT, block: true, direction } as Intent]) {
+          const { m, seen } = swungAt(ready(), direction, mine);
+          expect(seen.filter((e) => e.type === 'Hit'), direction).toEqual([]);
+          expect(wrenched(seen)).toEqual([expect.objectContaining({ fighter: 1, by: 0, primed: true })]);
+          expect(me(m).special).toBeUndefined();
+          expect(me(m).rage!.points).toBeCloseTo(tuning.rage.gains.block);
+        }
+    });
+
+    it('parries mid-Attack, its own swing ending in the Bind', () => {
+      const seen: SimEvent[] = [];
+      let m = run(ready(), 12, IDLE_INTENT, swing('Overhead'), seen);
+      m = run(m, 28, swing('Left'), swing('Overhead'), seen);
+      // Still winding up as theirs comes in.
+      run(m, 80, swing('Left'), IDLE_INTENT, seen);
+      expect(seen.some((e) => e.type === 'AttackPhase' && e.fighter === 0)).toBe(true);
+      expect(seen.some((e) => e.type === 'Hit' && e.defender === 0)).toBe(false);
+      expect(wrenched(seen)).toHaveLength(1);
+    });
+
+    it('does not parry from behind, Sheathed, off, or an unblockable, invulnerable or friendly one', () => {
+      const from = ready().duel.fighters;
+      const [f, foe] = [from[0]!, from[1]!];
+      const flail = (name: string): FighterState => ({ ...foe, special: { name } });
+      expect(parries(f, foe, tuning)).toBe(true);
+      expect(parries({ ...f, facing: f.facing + Math.PI }, foe, tuning)).toBe(false);
+      expect(parries({ ...f, sheathed: true }, foe, tuning)).toBe(false);
+      expect(parries({ ...f, special: undefined }, foe, tuning)).toBe(false);
+      expect(parries({ ...f, rage: undefined }, foe, tuning)).toBe(false);
+      expect(parries({ ...f, action: { kind: 'Stagger', cause: 'Hit' } }, foe, tuning)).toBe(false);
+      expect(parries(f, flail('Hellfire'), tuning)).toBe(false);
+      expect(parries(f, flail('Aegis'), tuning)).toBe(false);
+      expect(parries(f, { ...foe, team: f.team }, tuning)).toBe(false);
+    });
+
+    /** Fighter 0 swings a Left at Fighter 1, which Blocks it (or not). */
+    function swings(m: MatchState, block = true) {
+      const seen: SimEvent[] = [];
+      const theirs: Intent = block ? { ...IDLE_INTENT, block: true, direction: 'Right' } : IDLE_INTENT;
+      m = run(m, 10, IDLE_INTENT, theirs, seen);
+      m = run(m, 40, swing('Left'), theirs, seen);
+      return { m: run(m, 80, IDLE_INTENT, theirs, seen), seen };
+    }
+
+    it('wrenches away the Weapon that Blocks its Attack, and pays for it then', () => {
+      const { m, seen } = swings(ready());
+      expect(seen.some((e) => e.type === 'Bind' && e.fighter === 0 && e.caught === 1)).toBe(true);
+      expect(wrenched(seen)).toEqual([expect.objectContaining({ fighter: 1, by: 0, primed: true, wrenched: true })]);
+      expect(me(m).special).toBeUndefined();
+      expect(me(m).rage!.points).toBeLessThan(1);
+    });
+
+    it('stays on through a Hit, and off or an AI\'s it is Blocked as any Attack', () => {
+      const hit = swings(ready(), false);
+      expect(hit.seen.some((e) => e.type === 'Hit' && e.attacker === 0)).toBe(true);
+      expect(me(hit.m).special).toEqual(PRIMED);
+      expect(me(hit.m).rage!.points).toBeGreaterThanOrEqual(COST);
+      for (const m of [start(COST, 'Arming Sword', 1.6), set(start(COST, 'Arming Sword', 1.6), 0, { rage: undefined, special: PRIMED })]) {
+        const { seen } = swings(m);
+        expect(seen.some((e) => e.type === 'Block')).toBe(true);
+        expect(wrenched(seen)).toEqual([]);
+      }
+    });
+
+    it('is caught by the Primed Blade of one that Blocks it', () => {
+      const { seen } = swings(set(ready(), 1, { weapon: 'Arming Sword', special: PRIMED }));
+      expect(wrenched(seen)).toEqual([expect.objectContaining({ fighter: 0, by: 1 })]);
+    });
   });
 
   it('spares a teammate, an attacker already without its Weapon, and is not spent on them; one of several Blocks begins the Bind', () => {

@@ -320,7 +320,7 @@ export interface CartwheelAction {
 }
 
 /**
- * Two blades locked together by a Primed Blade's Block or an early Chamber (`src/sim/bind.ts`): the `Wrench` sweeps its point round to tear the Weapon from the hand of
+ * Two blades locked together by a Primed Blade or an early Chamber (`src/sim/bind.ts`): the `Wrench` sweeps its point round to tear the Weapon from the hand of
  * the `Caught`. Committed for both, each held facing the other; how far along it is, is its Motion's playhead.
  */
 export interface BindAction {
@@ -560,7 +560,7 @@ export interface FighterState {
   readonly lost?: LostWeapon;
   /**
    * Present while it has a Special switched on (`src/sim/special.ts`): a Primed Blade (`src/sim/primed.ts`), waiting for the next enemy blade it
-   * Blocks, or an effect running (`src/sim/effect.ts`). Absent otherwise, so every other state hashes as it always did.
+   * Blocks (a Player's: meets), or an effect running (`src/sim/effect.ts`). Absent otherwise, so every other state hashes as it always did.
    */
   readonly special?: SpecialState;
   /** Present while a Fighter whose Special is a switch, or a cast or hold it has begun, holds the Special button, so one press switches or casts once. */
