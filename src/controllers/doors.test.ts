@@ -223,10 +223,13 @@ describe('Warbands and Doors', { timeout: 120_000 }, () => {
   });
 
   it('a Run plays on through them: the dev pilot opens Doors, fights the Warbands and gets down the Stairs or falls to them', () => {
-    const m0 = run(every);
-    const cs = gauntletControllers(every, LINEUP, createDelverPilot(every));
+    // The Troops' blows are weak, so how the first fight goes (which any change to their Attacks moves) does not decide how many Doors it gets to.
+    const troops = every.delver.troops.map((p) => ({ ...p, variants: p.variants.map((v) => ({ ...v, mods: { ...v.mods, damage: 0.2 } })) }));
+    const weak: TuningData = { ...every, delver: { ...every.delver, troops } };
+    const m0 = run(weak);
+    const cs = gauntletControllers(weak, LINEUP, createDelverPilot(weak));
     // (Alone it takes up to about 160 s to reach the Stairs here, when it lives to.)
-    const { opened, m } = play(every, m0, 200, cs);
+    const { opened, m } = play(weak, m0, 200, cs);
     expect(opened).toBeGreaterThan(2);
     expect(m.delver!.floor > 1 || m.status.status === 'Over').toBe(true);
   });
