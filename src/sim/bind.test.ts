@@ -79,7 +79,7 @@ describe('the Bind of a Primed Blade', () => {
     it(`a Player's swing catches the guard that Blocks it, both blades on one point: ${weapon}`, () => {
       let caught = 0;
       for (const direction of DIRECTIONS)
-        for (const distance of [1.2, 1.5, 1.9]) {
+        for (const distance of [1.2, 1.5, 1.9, 2.1]) {
           let m = createMatch(tuning, { bestOf: 3, arena: 'circle', distance, weapons: ['Arming Sword', weapon], metered: [0] });
           m = { ...m, duel: { ...m.duel, fighters: m.duel.fighters.map((f, i) => (i === 0 ? { ...f, special: PRIMED, rage: { points: 100 } } : f)) } };
           const guard: Intent = { ...IDLE_INTENT, block: true, direction: mirrorDirection(direction) };
@@ -89,8 +89,7 @@ describe('the Bind of a Primed Blade', () => {
             seen.push(...m.duel.events);
             const [w, c] = m.duel.fighters as [FighterState, FighterState];
             if (!isBind(w) || !isBind(c) || w.motion.tick < lock) continue;
-            // (A Dagger held far off falls a little short.)
-            for (const f of [w, c]) expect(gap(bindPoint(w, c, tuning), f.blade), `${direction} ${distance} ${f.action.role} at ${w.motion.tick}`).toBeLessThan(0.13);
+            for (const f of [w, c]) expect(gap(bindPoint(w, c, tuning), f.blade), `${direction} ${distance} ${f.action.role} at ${w.motion.tick}`).toBeLessThan(0.12);
           }
           if (!seen.some((e) => e.type === 'Bind')) continue;
           caught++;
@@ -98,6 +97,19 @@ describe('the Bind of a Primed Blade', () => {
         }
       expect(caught).toBeGreaterThan(3);
     });
+
+  it('steps in to a short guard it caught from afar, but never over a drop', () => {
+    const { duel } = createMatch(tuning, { bestOf: 3, arena: 'circle', distance: 2.1, weapons: ['Arming Sword', 'Dagger'], metered: [0] });
+    const arena = arenaOf(tuning, duel.arena);
+    const fs: FighterState[] = [{ ...duel.fighters[0]!, special: PRIMED, action: { kind: 'Stagger', cause: 'Blocked' } }, { ...duel.fighters[1]!, action: { kind: 'Block', direction: 'Right', age: 9 } }];
+    const block = { type: 'Block', attacker: 0, defender: 1, direction: 'Left', point: { x: 0, y: 1, z: 0 }, bladeSpeed: 20, heavy: false } as SimEvent;
+    const caught = (at: readonly FighterState[]) => bindBlocked(at, at, [block], 1, arena, tuning, () => undefined);
+    expect(caught(fs)[0]!.slide).toBeDefined();
+    // Far outside the Arena, where there is no ground.
+    const drop = caught(fs.map((f) => ({ ...f, position: { x: f.position.x + 1000, z: f.position.z } })));
+    expect(drop.every(isBind)).toBe(true);
+    expect(drop[0]!.slide).toBeUndefined();
+  });
 
   it('never jumps: each joint moves smoothly through the whole of it', () => {
     let worst = 0;

@@ -23,6 +23,7 @@ The Arming Sword no longer has the Whirlwind, for Players and AIs alike.
 ## The Bind
 
 The Block does not just knock the sword away: the blades lock and it is wrenched out, as an early Chamber's is. See docs/plans/disarm.md, "The Bind".
+A Player whose swing is Blocked by a blade too short to reach the crossing (a Dagger, from the end of a sword's reach) steps in as the blades lock, unless over a drop or lava (`stepIn`).
 Broken before the Weapon tears free, the Primed Blade stays on and no Rage is spent.
 
 ## Dev
