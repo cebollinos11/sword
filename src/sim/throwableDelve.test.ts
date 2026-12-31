@@ -113,6 +113,21 @@ describe('a Fighter swapping Throwables in a Run', () => {
     expect(kept.daggers).toBe(1);
   });
 
+  it('emptying the slot of a combined Throwable and filling it again keeps the count left, extra ammo and all, and never refills it', () => {
+    const ammo: Item = { ...gradeOneItem(KNIVES), ammo: 2 };
+    const full = repo.dagger.count + 2;
+    for (const left of [full, 1, 0]) {
+      const f = holding(inv([], [], ammo), left);
+      const empty = useInventory(f, unequip, tuning).fighter;
+      expect([empty.noThrowable, empty.daggers]).toEqual([true, left]);
+      const again = useInventory(empty, equip, tuning).fighter;
+      expect([again.noThrowable, again.daggers, daggerCapacity(tuning, again)]).toEqual([undefined, left, full]);
+      // Another in its place takes only its own count of them.
+      const other = useInventory({ ...empty, inventory: { ...empty.inventory!, bag: [gradeOneItem(FUMA)] } }, equip, tuning).fighter;
+      expect([other.throwable, other.daggers]).toEqual([FUMA, Math.min(left, repo.throwables[FUMA]!.count)]);
+    }
+  });
+
   it('pressing Throw with an empty slot does nothing, on the next Floor too; with the Throwing Knives it Throws', () => {
     const m = run();
     const pressed = (inventory: Inventory) => {
@@ -174,11 +189,11 @@ describe('a Fighter swapping Throwables in a Run', () => {
 });
 
 describe('Throwables as loot', () => {
-  it('drops a Throwing Spear, a Fuma Shuriken, a Grappling Hook a Fireworks Cannon or the Throwing Knives by the Throwable weight, each with a Grade', () => {
+  it('drops a Throwing Spear, a Fuma Shuriken, a Grappling Hook, a Fireworks Cannon an Explosive Ace or the Throwing Knives by the Throwable weight, each with a Grade', () => {
     const only: TuningData = { ...repo, dungeon: { ...repo.dungeon, loot: { ...repo.dungeon.loot, weights: { Relic: 0, Weapon: 0, Consumable: 0, Potion: 0, Throwable: 1 } } } };
     const picks = Array.from({ length: 60 }, (_, k) => pickItemAt(only, 7, 3, k, [], { tier: 3, rank: 'Fight' }));
     expect(new Set(picks.map((p) => p.kind))).toEqual(new Set(['throwable']));
-    expect(new Set(picks.map((p) => p.item.name))).toEqual(new Set([KNIVES, SPEAR, FUMA, 'Grappling Hook', 'Fireworks Cannon']));
+    expect(new Set(picks.map((p) => p.item.name))).toEqual(new Set([KNIVES, SPEAR, FUMA, 'Grappling Hook', 'Fireworks Cannon', 'Explosive Ace']));
     expect(picks.some((p) => p.item.grade !== 1)).toBe(true);
     const none: TuningData = { ...repo, dungeon: { ...repo.dungeon, loot: { ...repo.dungeon.loot, weights: { ...repo.dungeon.loot.weights, Throwable: 0 } } } };
     expect(Array.from({ length: 200 }, (_, k) => pickItemAt(none, 7, 3, k, [], { tier: 1, rank: 'Fight' })).some((p) => p.kind === 'throwable')).toBe(false);
@@ -196,9 +211,9 @@ describe("Troops' Throwables", () => {
   const troops = floorTroops(repo.delver).troops;
   const named = (name: string) => troops.find((t) => t.name === name)!;
 
-  it('gives the Cutthroat and the Hamster the Fuma, the Halberdier and the Warden the Spear, the Pirate Queen and the Wraith Lord the Hook, the Jester the cannon; every other Troop that throws the Throwing Knives, and none to one that never does (NoThrow)', () => {
+  it('gives the Cutthroat and the Hamster the Fuma, the Halberdier and the Warden the Spear, the Pirate Queen and the Wraith Lord the Hook, the Jester the cannon, the Fortune Teller and the Duelists the ace; every other Troop that throws the Throwing Knives, and none to one that never does (NoThrow)', () => {
     const carrying = troops.filter((t) => t.throwable).map((t) => `${t.name}: ${t.throwable}`);
-    expect(new Set(carrying.map((c) => c.replace(/ \(.*\)(?=:)/, '')))).toEqual(new Set([`Cutthroat: ${FUMA}`, `Hamster: ${FUMA}`, `Halberdier: ${SPEAR}`, `Warden: ${SPEAR}`, 'Pirate Queen: Grappling Hook', 'Wraith Lord: Grappling Hook', 'Jester: Fireworks Cannon']));
+    expect(new Set(carrying.map((c) => c.replace(/ \(.*\)(?=:)/, '')))).toEqual(new Set([`Cutthroat: ${FUMA}`, `Hamster: ${FUMA}`, `Halberdier: ${SPEAR}`, `Warden: ${SPEAR}`, 'Pirate Queen: Grappling Hook', 'Wraith Lord: Grappling Hook', 'Jester: Fireworks Cannon', 'Fortune Teller: Explosive Ace', 'Duelist: Explosive Ace', 'Grand Duelist: Explosive Ace']));
     expect(named('Goblin (Beginner)')).toMatchObject({ noThrowable: true });
     expect(named('Sellsword (Skilled)').noThrowable).toBeUndefined();
     for (const t of troops) expect(`${t.name}: ${t.noThrowable === true}`).toBe(`${t.name}: ${(t.quirks ?? []).includes('NoThrow')}`);

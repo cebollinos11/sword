@@ -133,15 +133,44 @@ export function toss(ctx: AiContext, state: SimState, self: FighterState, target
  */
 export function blastSafe(ctx: AiContext, self: FighterState, kind: ThrowableTuning, target: Sighting, dist: number, mates: readonly Ally[]): boolean {
   if (!kind.blast) return true;
-  const { radius } = kind.blast;
+  const { radius, fuse } = kind.blast;
   const [x, z] = [(self.position.x - target.position.x) / Math.max(dist, 1e-6), (self.position.z - target.position.z) / Math.max(dist, 1e-6)];
   // (A Sighting's velocity is a Tick's.)
   const pace = Math.max(target.velocity.x * x + target.velocity.z * z, BLAST_COMING * ctx.tuning.fighter.walkSpeed * TICK_SECONDS);
   const coming = pace * (throwTimings(ctx.tuning, self).windUpEnd + ctx.reactionTicks);
-  if (dist - (target.fallen ? 0 : coming) < radius + BLAST_CLEAR) return false;
+  // (One that sticks and goes off later gives everyone time to be elsewhere, and flies past its friends.)
+  if (fuse === undefined && dist - (target.fallen ? 0 : coming) < radius + BLAST_CLEAR) return false;
   const caught = (x: number, z: number): boolean => Math.hypot(x - target.position.x, z - target.position.z) < radius + BLAST_ALLY_CLEAR;
   if (mates.some(({ o }) => caught(o.position.x, o.position.z) || caught(o.position.x + o.velocity.x * ctx.reactionTicks, o.position.z + o.velocity.z * ctx.reactionTicks))) return false;
-  return fumaLine(ctx, self, kind, target, dist, [], mates).clear;
+  return fuse !== undefined || fumaLine(ctx, self, kind, target, dist, [], mates).clear;
+}
+
+/** How far (m) beyond its explosion it keeps from what is stuck and about to go off, or keeps its own from its allies; and how long (Ticks) before it goes off it does. */
+const LODGED_CLEAR = 0.6;
+const LODGED_SOON = 100;
+
+/**
+ * Which way it steps for what is stuck and will soon explode (`src/sim/lodged.ts`), seen Reaction Time after it stuck: carrying one itself, away from its allies in reach of it;
+ * else away from the nearest it stands in reach of. Null when there is none, or no ally to spare.
+ */
+export function shunLodged(ctx: AiContext, state: SimState, self: FighterState, mates: readonly Ally[]): Vec2 | null {
+  if (!state.lodged) return null;
+  const me = state.fighters.indexOf(self);
+  let best: { readonly away: Vec2; readonly d: number } | null = null;
+  const shun = (from: { readonly x: number; readonly z: number }, reach: number): void => {
+    const [x, z] = [self.position.x - from.x, self.position.z - from.z];
+    const d = Math.hypot(x, z);
+    if (d < reach && d > 1e-3 && (!best || d < best.d)) best = { away: { x: x / d, z: z / d }, d };
+  };
+  for (const { dagger, since, on } of state.lodged) {
+    const { blast } = throwableTuning(ctx.tuning, dagger.kind);
+    const gone = state.tick - since;
+    if (!blast?.fuse || gone < ctx.reactionTicks || blast.fuse - gone > LODGED_SOON) continue;
+    const reach = blast.radius + ctx.tuning.fighter.radius + LODGED_CLEAR;
+    if (on?.fighter === me) for (const { o } of mates) !o.fallen && Math.abs(o.y - self.y) < reach && shun(o.position, reach);
+    else if (Math.abs(dagger.position.y - self.y) < reach) shun(dagger.position, reach);
+  }
+  return (best as { away: Vec2 } | null)?.away ?? null;
 }
 
 /**

@@ -39,6 +39,8 @@ export interface PickupView {
   readonly special?: string;
   /** A part-drunk potion's HP left (docs/plans/potion-tiers.md); absent while full. */
   readonly hp?: number;
+  /** A combined Throwable's extra ammo (`Item.ammo`); absent when it has none. */
+  readonly ammo?: number;
   /** The Grade the pickup glows as: its Grade when above 1, else null. */
   readonly glow: Grade | null;
   /** Whether it stands on a pedestal (a Treasure Hall's, or a dead end's cache). */
@@ -84,6 +86,7 @@ export function pickupView(p: Pickup, viewer: number, eye: PickupEye, onCrate: b
     ...(p.item.enchants?.length ? { enchants: p.item.enchants } : {}),
     ...(p.item.special ? { special: p.item.special } : {}),
     ...(p.item.hp === undefined ? {} : { hp: p.item.hp }),
+    ...(p.item.ammo === undefined ? {} : { ammo: p.item.ammo }),
     glow: p.item.grade === 1 ? null : p.item.grade,
     pedestal: p.group !== undefined || p.cache === true,
     ...(p.kind === 'key' ? { key: true as const } : {}),
@@ -131,11 +134,13 @@ export interface PickupLabel {
   readonly special?: string;
   /** A part-drunk potion's HP left (docs/plans/potion-tiers.md); absent while full. */
   readonly hp?: number;
+  /** A combined Throwable's extra ammo (`Item.ammo`); absent when it has none. */
+  readonly ammo?: number;
 }
 
 /** The labels to draw: the item name over each view that is shown and labelled (`pickupViews` allows one), so the 3D mark and the label agree. */
 export function pickupLabels(views: readonly PickupView[]): PickupLabel[] {
   return views
     .filter((v) => v.shown && v.label)
-    .map((v) => ({ id: v.id, at: { x: v.at.x, y: v.at.y + (v.crate ? (v.crateTop ?? CRATE_HEIGHT) : 0) + LABEL_HEIGHT, z: v.at.z }, text: v.form.kind === 'weapon' ? v.form.weapon : v.form.relic, kind: v.form.kind, grade: v.grade, ...(v.enchants ? { enchants: v.enchants } : {}), ...(v.special ? { special: v.special } : {}), ...(v.hp === undefined ? {} : { hp: v.hp }) }));
+    .map((v) => ({ id: v.id, at: { x: v.at.x, y: v.at.y + (v.crate ? (v.crateTop ?? CRATE_HEIGHT) : 0) + LABEL_HEIGHT, z: v.at.z }, text: v.form.kind === 'weapon' ? v.form.weapon : v.form.relic, kind: v.form.kind, grade: v.grade, ...(v.enchants ? { enchants: v.enchants } : {}), ...(v.special ? { special: v.special } : {}), ...(v.hp === undefined ? {} : { hp: v.hp }), ...(v.ammo === undefined ? {} : { ammo: v.ammo }) }));
 }

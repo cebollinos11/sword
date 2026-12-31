@@ -35,6 +35,8 @@ export interface DaggerSweep {
   readonly lines?: readonly SweptLine[];
   /** Where one with a `blast` that met a Wall or a Walk Surface blows up: just off it. */
   readonly bursts?: Vec3;
+  /** Where one that sticks and goes off later (`blast.fuse`) met a Wall or a Walk Surface: just off it, and the way into it (unit). */
+  readonly lodges?: { readonly at: Vec3; readonly into: Vec3 };
 }
 
 /** The way one line of a sweep covered. */
@@ -341,9 +343,10 @@ function fly(d: DaggerState, fighters: readonly FighterState[], arena: ArenaGeom
       }
       const hit = met.point;
       // (`resolveBlasts` blows it up there; nothing is left to stick.)
-      if (kindOf(d, tuning).blast) return { next: d, sweep: { from: d.position, to: hit, ended: true, dagger: d, bursts: add(hit, scale(met.normal, BLAST_CLEARANCE)) } };
+      const { blast } = kindOf(d, tuning);
+      if (blast && blast.fuse === undefined) return { next: d, sweep: { from: d.position, to: hit, ended: true, dagger: d, bursts: add(hit, scale(met.normal, BLAST_CLEARANCE)) } };
       emit({ type: 'DaggerStuck', ...(d.kind === undefined ? {} : { kind: d.kind }), point: hit, direction: normalize(velocity) });
-      return { next: d, sweep: { from: d.position, to: hit, ended: true, dagger: d } };
+      return { next: d, sweep: { from: d.position, to: hit, ended: true, dagger: d, ...(blast && { lodges: { at: add(hit, scale(met.normal, BLAST_CLEARANCE)), into: scale(met.normal, -1) } }) } };
     }
     prev = q;
   }

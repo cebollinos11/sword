@@ -508,16 +508,23 @@ function levelClearance(field: Battlefield, lv: LevelsTuning, levels: FieldLevel
     const x = centreOf(c % side, cell, side);
     const z = centreOf(Math.floor(c / side), cell, side);
     let near = Infinity;
-    for (const b of field.blocks) near = Math.min(near, blockDistance(b, x, z));
+    // Half a Floor's build was spent here: what stands `near` or farther along one axis alone cannot be nearer, so it is skipped before the costlier sums.
+    for (const b of field.blocks) {
+      if (b.minX - x >= near || x - b.maxX >= near || b.minZ - z >= near || z - b.maxZ >= near) continue;
+      near = Math.min(near, blockDistance(b, x, z));
+    }
     for (const r of runs) {
+      if ((r.ax - x >= near && r.bx - x >= near) || (x - r.ax >= near && x - r.bx >= near)) continue;
+      if ((r.az - z >= near && r.bz - z >= near) || (z - r.az >= near && z - r.bz >= near)) continue;
       const ex = r.bx - r.ax;
       const ez = r.bz - r.az;
       const len2 = ex * ex + ez * ez;
       const t = len2 === 0 ? 0 : Math.min(1, Math.max(0, ((x - r.ax) * ex + (z - r.az) * ez) / len2));
       const px = r.ax + ex * t;
       const pz = r.az + ez * t;
-      if (Math.abs(surfaceHeight(arena, r.s, px, pz) - levels.y[k]!) >= lv.height) continue;
-      near = Math.min(near, Math.hypot(x - px, z - pz));
+      const far = Math.hypot(x - px, z - pz);
+      if (far >= near || Math.abs(surfaceHeight(arena, r.s, px, pz) - levels.y[k]!) >= lv.height) continue;
+      near = far;
     }
     out[k] = near;
   }

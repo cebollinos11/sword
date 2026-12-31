@@ -355,6 +355,8 @@ export class WebAudioPlayer implements SoundPlayer {
         return cue.shots ? this.throwFan(cue.shots) : this.throwDagger(cue.look);
       case 'Firework':
         return cue.of === 'burst' ? this.shellBurst() : this.fizz(cue.of === 'fly');
+      case 'Countdown':
+        return this.countdown(cue.gone);
       case 'Whirr':
         return this.whirr(cue.spinUp);
       case 'Sheathe':
@@ -1427,6 +1429,15 @@ export class WebAudioPlayer implements SoundPlayer {
     this.hiss(out, { filter: 'highpass', freq: (flying ? 2600 : 4200) * vary(0.1), q: 0.8, dur: 0.14, peak: 0.45, attack: 0.02, flutter: 45 * vary(0.3) });
     if (flying) this.tone(out, { freq: 2700 * vary(0.04), to: 2500, dur: 0.13, peak: 0.08, attack: 0.03 });
     else for (let i = 0; i < 2; i++) this.hiss(out, { filter: 'bandpass', freq: 5200 * vary(0.3), q: 3, at: Math.random() * 0.1, dur: 0.012, peak: 0.6, attack: 0.001 });
+  }
+
+  /** A beat of a stuck card's countdown, `gone` (0..1) of the way through: a hard little beep over a tick, higher and louder as it runs out. */
+  private countdown(gone: number): void {
+    const out = this.bus(0.12, 0.7 + 0.6 * gone);
+    const f = 980 * (1 + 0.6 * gone);
+    this.tone(out, { type: 'square', freq: f, dur: 0.07, peak: 0.28, attack: 0.002 });
+    this.tone(out, { freq: f * 2, dur: 0.09, peak: 0.35, attack: 0.002 });
+    this.hiss(out, { filter: 'bandpass', freq: 5200, q: 2, dur: 0.012, peak: 0.5, attack: 0.001 });
   }
 
   /** A firework shell goes off: a sharp crack over a deep boom that rolls away, then its small shells popping and a long shower of crackles dying out. */

@@ -371,6 +371,8 @@ export interface DaggerBlockedEvent {
   readonly thrower: number;
   readonly defender: number;
   readonly point: Vec3;
+  /** Present when it stuck in the shield that stopped it, to go off there (`src/sim/lodged.ts`). */
+  readonly lodged?: true;
 }
 
 /** An Attack's Blade Sweep reached a defender who Blocked it by rule: no damage, the attacker Staggers. */

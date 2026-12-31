@@ -6,7 +6,7 @@ import type { Inventory, Item } from './inventory';
 import type { Pickup } from './pickups';
 import type { StoredMods } from './mods';
 import type { RngState } from './rng';
-import type { BladeTransform, KickLeg } from './skeleton';
+import type { BladeTransform, JointName, KickLeg } from './skeleton';
 import type { CrowdState } from './crowd';
 import type { DoorState } from './delver/doors';
 import type { Size } from '../tuning';
@@ -750,6 +750,29 @@ export interface DaggerState {
   readonly wave?: WaveState;
 }
 
+/** A thrown one stuck where it landed, counting down to its explosion (`src/sim/lodged.ts`). Ordered in `SimState.lodged` by when it lodged. */
+export interface LodgedState {
+  /** What was thrown: as it flew, but where it is now. */
+  readonly dagger: DaggerState;
+  /** The Tick it lodged: it blows up its kind's `blast.fuse` Ticks later. */
+  readonly since: number;
+  /** Who carries it about. Absent in a Wall or the floor, and once its bearer is gone. */
+  readonly on?: LodgedOn;
+}
+
+/** The body something is lodged in: a Fighter's, a Soldier's still in the Crowd (only `soldier`), or a Soldier's made a Fighter (both). */
+export interface LodgedOn {
+  readonly fighter?: number;
+  /** The Soldier's index in the Crowd. */
+  readonly soldier?: number;
+  /** It sits in the shield of this Weapon, borne by `fighter`. */
+  readonly shield?: string;
+  /** The joint of `fighter` it goes along with. Absent (and no `shield`): its feet. */
+  readonly joint?: JointName;
+  /** Where it is: from the `joint`, in its bearer's frame (z ahead); on a `shield`, across, up and off its face; from the feet, in the world's. */
+  readonly offset: Vec3;
+}
+
 /** What a wave in flight has beside its place and speed. */
 export interface WaveState {
   /** The swing that sent it, which way it leans. */
@@ -842,6 +865,8 @@ export interface SimState {
   readonly fighters: readonly FighterState[];
   /** Throwing Knives in flight, in the order they were thrown. */
   readonly daggers: readonly DaggerState[];
+  /** What has stuck and will explode (`src/sim/lodged.ts`), in the order it did. Absent while there is none, so every other state hashes as it always did. */
+  readonly lodged?: readonly LodgedState[];
   readonly duel: DuelState;
   /**
    * In a Delver Run, the Floor this Duel is fought on and its phase (mirroring `MatchState.delver`); absent otherwise, so every other

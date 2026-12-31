@@ -4,7 +4,7 @@
  * `delver.floor.maxAttempts`. The test prints the numbers for the plan's Result and fails if the soak did not exercise what it should
  * (every Hall kind, both Rest counts, a far Passage, loops, patrols), so a generator that quietly stopped making them cannot pass.
  *
- *  - Timing: each attempt's plan, build (`buildFloor`: compile, Battlefield, destination fields) and judge are timed here, in the order
+ *  - Timing (printed only; the budgets are held by `delverGen.timing.test.ts`, which runs alone): each attempt's plan, build (`buildFloor`: compile, Battlefield, destination fields) and judge are timed here, in the order
  *    `delverFloor` runs them; the generator itself has no clock.
  *  - Agreement: 20 of the pairs (every 25th) are also dealt by `delverFloor` itself and must match the timed run's Floor: the same
  *    attempts, the same verdict, the same map file bytes.
@@ -69,11 +69,6 @@ const KINDS: readonly DelverHallKind[] = ['Entrance', 'Stairs', 'Boss', 'Rest', 
 const RULES = ['rooms', 'levels', 'layout', 'shapes', 'compile', 'halls', 'passages', 'markers', 'sight', 'galleries', 'features', 'lava', 'setPieces', 'tiers', 'lavaWalk', 'setPieceWalk'];
 /** Stage 7f: the set-piece rolls `planFloor` dropped, by reason, per Run tier, over every attempt. */
 const DROPS: SetPieceDrops[] = [0, 1, 2].map(() => ({ great: 0, size: 0, doorWalls: 0, kind: 0, range: 0, fallback: 0 }));
-/** The Design's budgets (ms), on the machine of the plans' measurements. */
-const BUILD_MEAN_MS = 800;
-const BUILD_MAX_MS = 2000;
-/** Stage 7c: 500 (was 300): the shortcut jump Link search now runs over every tier, rim and dais edge (measured 291 to 436 ms mean on 7c Floors); the user decides whether it stands. */
-const NAV_MEAN_MS = 500;
 /** A far Passage: a straight one joining two one-cell Halls two lattice steps apart (their cells differ by 2 along one axis), over an empty cell. */
 const isFar = (p: FloorPlan, q: FloorPlan['passages'][number]): boolean => {
   const [a, b] = [p.halls[q.a]!, p.halls[q.b]!];
@@ -525,7 +520,7 @@ describe('the Floor generator soak', () => {
     expect(bossHalls.filter((h) => h.shape !== 'rect' || h.pillars.length > 0).length, 'no shaped or pillared Boss Hall').toBeGreaterThan(0);
     expect(ringKeep.length, 'no ring Entrance, Stairs or Boss Hall').toBeGreaterThan(0);
 
-    // Stage 6: levels are exercised, and the budgets hold.
+    // Stage 6: levels are exercised.
     expect(levelCount.filter((n) => n >= 3).length, 'no Floor with 3 or more Hall levels').toBeGreaterThan(0);
     expect(galleries.length - stairwells, 'no balcony').toBeGreaterThan(0);
     expect(stairwells, 'no stairwell').toBeGreaterThan(0);
@@ -585,9 +580,5 @@ describe('the Floor generator soak', () => {
     expect(crosses.filter((h) => h.lava!.bridges.length === 4).length, 'no 4-arm Lava Bridge').toBeGreaterThan(0);
     expect(crosses.filter((h) => h.great).length, 'no Lava Bridge in a great hall').toBeGreaterThan(0);
     for (const b of ['n', 'e', 's', 'w']) expect(spirals.filter((x) => x.f.base === b).length, `no Spiral based ${b}`).toBeGreaterThan(0);
-    const total = passing.map((d) => d.plan + d.build + d.judge);
-    expect(mean(total), `passing attempt plan + build + judge averages ${fmt(mean(total))} ms`).toBeLessThanOrEqual(BUILD_MEAN_MS);
-    expect(Math.max(...total), `slowest passing attempt ${fmt(Math.max(...total))} ms`).toBeLessThanOrEqual(BUILD_MAX_MS);
-    expect(mean(nav.map((n) => n.ms)), `navMesh averages ${fmt(mean(nav.map((n) => n.ms)))} ms`).toBeLessThanOrEqual(NAV_MEAN_MS);
   }, 1_200_000);
 });

@@ -45,8 +45,8 @@ function throwAndWatch(s: SimState, others: (n: number) => Record<number, Partia
 const hits = (events: SimEvent[]) => events.filter((e): e is Extract<SimEvent, { type: 'DaggerHit' }> => e.type === 'DaggerHit');
 
 describe('Throwables in Tuning Data', () => {
-  it('lists the Throwing Knives first, then the Spear, the Fuma, the hook and the cannon', () => {
-    expect(throwableNames(tuning)).toEqual([THROWING_KNIVES, SPEAR, FUMA, 'Grappling Hook', 'Fireworks Cannon']);
+  it('lists the Throwing Knives first, then the Spear, the Fuma, the hook, the cannon and the ace', () => {
+    expect(throwableNames(tuning)).toEqual([THROWING_KNIVES, SPEAR, FUMA, 'Grappling Hook', 'Fireworks Cannon', 'Explosive Ace']);
     expect(throwableTuning(tuning)).toBe(tuning.dagger);
     expect(() => throwableTuning(tuning, 'Boomerang')).toThrow(/Unknown Throwable/);
   });

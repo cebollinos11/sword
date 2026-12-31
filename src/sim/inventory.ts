@@ -34,7 +34,15 @@ export interface Item {
    * Absent while it is full (its Grade's `hpPerGrade` × Grade), so every Item not yet drunk from is as it always was.
    */
   readonly hp?: number;
+  /**
+   * A Throwable's extra ammo, a whole number above 0: how many more than its kind's `count` its holder carries while it is equipped. Only combining gives it
+   * (`combineItems`: the higher of the two + 1), never its Grade. Absent when it has none, so every Throwable never combined is as it always was.
+   */
+  readonly ammo?: number;
 }
+
+/** The extra ammo of the Throwable `inv` has equipped (`Item.ammo`): 0 without one, and in a `plain` inventory, whose Items give nothing. */
+const equippedAmmo = (inv: Inventory | undefined): number => (inv && !inv.plain ? (inv.throwable?.ammo ?? 0) : 0);
 
 /** `item`'s enchantments (none for any Item but an enchanted Weapon). */
 export const enchantsOf = (item: Item): readonly Item[] => item.enchants ?? [];
@@ -303,7 +311,7 @@ export function inventorySees(tuning: Pick<TuningData, 'relics'>, inv: Inventory
  * The Mods of an inventory, folded (`foldMods`) in one fixed order so every peer multiplies the same way: a Companion's own by birth (`born`); the Relics in slot order, each scaled by
  * its Grade (`scaleEffects`); then the wielded Weapon's `loot.effects`, scaled by its Grade; then its enchantments in the order added, each scaled
  * by its own Grade (docs/plans/delver.md, "Enchanting Weapons"); then the Weapon's Grade damage (`damageMultiplier`, on `damage` only, so
- * a Grade 1 Weapon adds exactly 1); then the Throwable's Grade damage; then the Upgrades (`upgradeEffects`, docs/plans/delver-xp.md), only when some are bought.
+ * a Grade 1 Weapon adds exactly 1); then the Throwable's Grade damage and extra ammo (`Item.ammo`); then the Upgrades (`upgradeEffects`, docs/plans/delver-xp.md), only when some are bought.
  * A `plain` inventory (Duels, a Battle) gives none. Throws on a Relic or Weapon Tuning Data lacks. `bare` leaves out all the wielded Weapon gives (its effects, enchantments and Grade), as having none does.
  */
 export function inventoryMods(tuning: Pick<TuningData, 'relics' | 'dungeon' | 'weapons' | 'upgrades'>, inv: Inventory, bare = false): Mods {
@@ -320,7 +328,7 @@ export function inventoryMods(tuning: Pick<TuningData, 'relics' | 'dungeon' | 'w
           ...enchantsOf(weapon).map((e) => ({ effects: scaleEffects(relicOf(tuning, e.name).effects, effectMultiplier(grade, e.grade)) })),
           { effects: { damage: damageMultiplier(grade, weapon.grade) } },
         ]),
-    ...(inv.throwable ? [{ effects: { daggerDamage: damageMultiplier(grade, inv.throwable.grade) } }] : []),
+    ...(inv.throwable ? [{ effects: { daggerDamage: damageMultiplier(grade, inv.throwable.grade), daggers: equippedAmmo(inv) } }] : []),
     ...(inv.upgrades ? [{ effects: upgradeEffects(tuning, inv) }] : []),
   ]);
 }
@@ -378,26 +386,29 @@ export function holdInventory(f: FighterState, inventory: Inventory, tuning: Tun
   const held = wieldedWeapon(inventory);
   const weapon = held ?? f.weapon;
   const sheathed = held === null || f.sheathed;
-  const holding = { ...carryThrowable(f, inventory.throwable?.name, tuning), inventory, weapon, sheathed };
+  // `setMods` moves the count by the change in `mods.daggers`; the Throwable's own ammo is a swap's, no refill, so its part is taken off first.
+  const extra = equippedAmmo(inventory) - equippedAmmo(f.inventory);
+  const carried = carryThrowable(f, inventory.throwable?.name, extra, tuning);
+  const holding = { ...carried, daggers: carried.daggers - extra, inventory, weapon, sheathed };
   const modded = inventory.plain ? holding : setMods(holding, inventoryMods(tuning, inventory), inventory.born?.maxHp ?? tuning.fighter.maxHp);
   const armed = withWeaponSpecial(modded, wieldedItem(inventory)?.special, tuning);
   return weapon === f.weapon && sheathed === f.sheathed ? armed : withPose(armed, tuning);
 }
 
 /**
- * `f` carrying Throwable `kind` (undefined: none, its slot is empty: `withoutThrowable`) in place of its own: the count it has left kept, capped to the new kind's
- * (`daggerCapacity`, by its Mods as they stand), so a swap, or emptying the slot and filling it again, is never a free refill (docs/plans/throwables.md, Decisions). The same Fighter when the
- * kind is the one it carries. Its kills toward the next one back (`throwKills`) are kept too, short of the new kind's `delveKills`. `holdInventory`'s Mods then move the count by any change in `mods.daggers`, as for any Fighter.
+ * `f` carrying Throwable `kind` (undefined: none, its slot is empty, the count it has left waiting: `withoutThrowable`) in place of its own, `extra` more of it than its own Item's ammo gave (`Item.ammo`; below 0:
+ * fewer): the count it has left kept, capped to the new one's (`daggerCapacity`, by its Mods as they stand, and `extra`), so a swap, or emptying the slot and filling it again, is never a free refill (docs/plans/throwables.md, Decisions). The same Fighter when the
+ * kind is the one it carries and `extra` is 0. Its kills toward the next one back (`throwKills`) are kept too, short of the new kind's `delveKills`. `holdInventory`'s Mods then move the count by any change in `mods.daggers`, as for any Fighter.
  */
-function carryThrowable(f: FighterState, kind: string | undefined, tuning: Pick<TuningData, 'dagger' | 'throwables'>): FighterState {
+function carryThrowable(f: FighterState, kind: string | undefined, extra: number, tuning: Pick<TuningData, 'dagger' | 'throwables'>): FighterState {
   if (kind === undefined) return f.noThrowable ? f : withoutThrowable(f);
-  if (!f.noThrowable && kind === (f.throwable ?? THROWING_KNIVES)) return f;
+  if (!f.noThrowable && kind === (f.throwable ?? THROWING_KNIVES) && extra === 0) return f;
   const { throwable: _old, noThrowable: _none, throwKills: _kills, ...rest } = f;
   const kept: FighterState = kind === THROWING_KNIVES ? rest : { ...rest, throwable: kind };
   // Kills made toward the next one back carry over too, short of the new kind's `delveKills` (a swap never pays one out).
   const throwKills = Math.min(f.throwKills ?? 0, throwableTuning(tuning, kind).delveKills - 1);
   const carried: FighterState = throwKills > 0 ? { ...kept, throwKills } : kept;
-  return { ...carried, daggers: Math.min(f.daggers, daggerCapacity(tuning, carried)) };
+  return { ...carried, daggers: Math.min(f.daggers, daggerCapacity(tuning, carried) + extra) };
 }
 
 /**
@@ -551,7 +562,7 @@ export interface Combined {
  * empty; unless `failed`, the Item at the higher of the two Grades + 1 (`combinedGrade`) goes to the main slot (`mainSlot`: the equipped one of the two,
  * else `a`). Two Weapons' enchantments merge (`mergedEnchants`): the main Weapon's first, then the fodder's, highest Grade first; those that do not fit
  * go to the first free bag slots (of `sizes`), then to the floor. Two Weapons of different Specials keep the one of `combine.special`, else the main
- * Weapon's. An enchant (`isEnchant`): the Weapon with the Relic added to its enchantments goes to
+ * Weapon's. Two Throwables make one with the higher of their extra ammo + 1 (`Item.ammo`). An enchant (`isEnchant`): the Weapon with the Relic added to its enchantments goes to
  * the Weapon's slot; or, when it already holds a Relic of that name (`raisedSocket`), with that socket's Relic at the higher Grade + 1 and no socket
  * added. The Weapon wielded stays wielded when it is made anew. Failed: both are lost (an enchant or socket raise: the Weapon with every Relic in it, and
  * the Relic), `result` is null, and a wielded Weapon lost leaves the other Weapon slot's wielded, or none (`keepWielding`). Pure.
@@ -579,7 +590,8 @@ export function combineItems(inv: Inventory, combine: InventoryCombine, failed: 
   const { kept, overflow } = mergedEnchants(main, fodder, enchantCap(grade));
   // Its Special is the one chosen, else the main one's.
   const { special } = combine.special === undefined ? main : itemAt(inv, combine[combine.special])!;
-  const result = withEnchants({ name: item.name, grade, ...(special === undefined ? {} : { special }) }, kept);
+  const ammo = kindOf(item.name) === 'throwable' ? { ammo: Math.max(main.ammo ?? 0, fodder.ammo ?? 0) + 1 } : {};
+  const result = withEnchants({ name: item.name, grade, ...(special === undefined ? {} : { special }), ...ammo }, kept);
   // The two Weapon slots combined leave one of them empty: the Weapon made is wielded, whichever it went to.
   let inventory = keepWielding(withItem(cleared, to, result));
   const bagged: Item[] = [];
@@ -653,6 +665,7 @@ export interface CombineUse {
 /**
  * Act on a Fighter's Intent `combine`, losing both Items when a hammer strike was `missed`: only when the Fighter may change its
  * inventory (`canChangeSlots`: with its Weapon lost, no Weapon slot) and `combineRefusal` has no reason. The Fighter holds the new inventory (`holdInventory`), so an equipped Relic's Mods follow.
+ * An equipped Throwable combined gives the ammo it gained at once.
  * Two potions are poured one into the other (`potionPour`) instead: no strikes, so `missed` means nothing and it never fails; refused with both full.
  * Relics that overflowed a two-Weapon combine past the bag (`dropped`) are the caller's to lay down at the Fighter's feet, as for a drop.
  */
@@ -669,7 +682,10 @@ export function useCombine(f: FighterState, combine: InventoryCombine | undefine
   }
   if (combineRefusal(inv, combine, sizes, kindOf) !== null) return { fighter: f, combined: null };
   const { inventory, ...combined } = combineItems(inv, combine, combine.missed === true, kindOf, sizes);
-  return { fighter: holdInventory(f, inventory, tuning), combined };
+  const held = holdInventory(f, inventory, tuning);
+  // Combining is no swap: the ammo the equipped Throwable gained is in hand at once.
+  const gained = combined.result ? equippedAmmo(inventory) - equippedAmmo(inv) : 0;
+  return { fighter: gained > 0 ? { ...held, daggers: held.daggers + gained } : held, combined };
 }
 
 /** An item that left a Fighter's inventory by a drop (or lies as a pickup): a Weapon, a Relic, a Consumable, a Throwable or a Key. */

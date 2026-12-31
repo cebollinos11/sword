@@ -209,7 +209,7 @@ import { type AiContext, chance, aimedAt, defenceless, inSight, isKickThreat, is
 import { forget, landsInTime, NEUTRAL, NO_STRAFE, observe, sight } from './ai/sight';
 import { bodyTurnsToLava, edgeKeep, lungeIsSafe, lungeKeep, pathIsSafe, retreat, safeMove, sidestep } from './ai/safety';
 import { chooseFocus, narrowLine, teamView, turnOf } from './ai/team';
-import { kites, throwAim, toss } from './ai/throwing';
+import { kites, shunLodged, throwAim, toss } from './ai/throwing';
 import { aim, footwork, idleLife, keepClear, pincerOf, unpinch, waitAtRing } from './ai/footwork';
 import { beatOf, chooseSwing, goesFor, kicks, playFeint, pressOn, startAttack } from './ai/attack';
 import { approach, escapeLink, flying, holdForLanding, holdingJump, hopStep, jumpFirst, leapAttack, leapRange, meetLanding, newJumpRun, routesOnNavMesh, takeJump, walledOff } from './ai/jumping';
@@ -521,6 +521,13 @@ function defence(ctx: AiContext, m: Moment): Intent | null {
   if (dodge) {
     ctx.memory.feintPlan = null;
     return dodge;
+  }
+
+  // Something stuck near it, or in it with an ally near, about to go off: it walks clear, facing whom it fights.
+  const clear = self.action.kind === 'Idle' && !self.air ? shunLodged(ctx, state, self, mates) : null;
+  if (clear) {
+    ctx.memory.feintPlan = null;
+    return { ...aimAt(focused.o, focused.flat), move: safeMove(ctx, state, self, clear) };
   }
 
   // An enemy's cast or hold it reads: hit it first, or out of its way (`answerSpecial`).

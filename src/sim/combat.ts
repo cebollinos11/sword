@@ -436,7 +436,8 @@ export function flightDamage(name: string | undefined, zone: HitZone, thrower: F
  * Of a kind thrown several at once, only so many (`perVictim`) of one throw wound the same Fighter or are Blocked by it: the rest stop at its body.
  * Returns the Fighters, the sweeps whose Throwable is spent (with where along its path it stopped, `stopAt`), and for each piercing one that
  * flies on the Fighters it cut this Tick (for each still flying of a throw with a `perVictim`, whom the others of it met). `direct`: for each that explodes and was
- * not Blocked, whom it struck; its explosion (`resolveBlasts`) then does the rest.
+ * not Blocked, whom it struck; its explosion (`resolveBlasts`) then does the rest. One that goes off later (`blast.fuse`) only wounds, and lodges in whom it struck, or in
+ * the shield that Blocked it (`lodged`); any other Block turns it aside for good.
  */
 export function resolveDaggers(
   fighters: readonly FighterState[],
@@ -447,11 +448,12 @@ export function resolveDaggers(
   emit: Emit,
   delve = false,
   seed = 0,
-): { fighters: FighterState[]; spent: Set<number>; stopAt: Map<number, Vec3>; struck: Map<number, number[]>; direct: Map<number, number> } {
+): { fighters: FighterState[]; spent: Set<number>; stopAt: Map<number, Vec3>; struck: Map<number, number[]>; direct: Map<number, number>; lodged: Map<number, { readonly fighter: number; readonly point: Vec3; readonly shield: boolean }> } {
   const out = fighters.slice();
   const spent = new Set<number>();
   const stopAt = new Map<number, Vec3>();
   const direct = new Map<number, number>();
+  const lodged = new Map<number, { fighter: number; point: Vec3; shield: boolean }>();
   const struck = new Map<number, number[]>();
   const note = (sweep: number, defender: number) => struck.set(sweep, [...(struck.get(sweep) ?? []), defender]);
   for (const c of contacts) {
@@ -478,7 +480,9 @@ export function resolveDaggers(
     if (guard.kind === 'Block' && !d.unblockable && roughlyFaces(defender, thrower, tuning) && (kind.arc !== undefined || tick - guard.age >= (d.castAt ?? d.thrownAt)) && (!kind.shieldOnly || hasShield(tuning, defender.weapon))) {
       spent.add(c.sweep);
       stopAt.set(c.sweep, c.point);
-      emit({ type: 'DaggerBlocked', ...tagged, thrower: d.owner, defender: c.defender, point: c.point });
+      const sticks = kind.blast?.fuse !== undefined && hasShield(tuning, defender.weapon) !== undefined;
+      if (sticks) lodged.set(c.sweep, { fighter: c.defender, point: c.point, shield: true });
+      emit({ type: 'DaggerBlocked', ...tagged, thrower: d.owner, defender: c.defender, point: c.point, ...(sticks && { lodged: true as const }) });
       const impact = startBlockImpact(thrower, defender, guard.direction, kind.speed, tuning);
       out[c.defender] = { ...out[c.defender]!, blockImpact: { ...impact, strength: impact.strength * kind.blockImpact } };
       continue;
@@ -488,7 +492,7 @@ export function resolveDaggers(
       spent.add(c.sweep);
       stopAt.set(c.sweep, c.point);
     }
-    if (kind.blast) {
+    if (kind.blast && kind.blast.fuse === undefined) {
       // Struck by what explodes: thrown out from where it blew up, its armour's Poise no help, as in the rest of the blast (`src/sim/blast.ts`).
       direct.set(c.sweep, c.defender);
       caughtInBlast(fighters, out, d, c.defender, c.point, c.point, c.zone, tuning, emit, delve, seed);
@@ -497,6 +501,15 @@ export function resolveDaggers(
     const absorbed = absorbs(defender, tuning);
     const damage = absorbed ? 0 : flightDamage(d.kind, c.zone, thrower, tuning) * modsOf(defender).damageTaken;
     emit({ type: 'DaggerHit', ...tagged, thrower: d.owner, defender: c.defender, zone: c.zone, point: c.point, damage, travel: d.velocity, ...(absorbed && { absorbed }) });
+    if (kind.blast) {
+      // It stays in whoever it struck, wounded but free to act: what it does besides comes later (`src/sim/lodged.ts`).
+      lodged.set(c.sweep, { fighter: c.defender, point: c.point, shield: false });
+      if (absorbed) continue;
+      const hurt = out[c.defender]!;
+      out[c.defender] = wound(hurt, damage, tuning);
+      if (defender.team !== thrower.team) rewardKill(out, d.owner, hurt.hp, out[c.defender]!.hp, tuning, delve);
+      continue;
+    }
     // An invulnerable one stops it as any body does, and feels nothing: no Slow, Stagger or Knockdown.
     if (absorbed) continue;
     const hurt = out[c.defender]!;
@@ -530,7 +543,7 @@ export function resolveDaggers(
         ? pushDown(wounded, ...flightAlong(d.velocity, thrower, defender), kind.knockdownSlide, kind.knockdownSlideTicks, d.owner, tuning)
         : (hitInAir(wounded, damage, d.velocity.x, d.velocity.z, d.owner, tuning) ?? (hurt.action.kind === 'Knockdown' ? wounded : staggerFighter(wounded, c.defender, 'Hit', tuning, emit, undefined, kind.arc?.staggerPace)));
   }
-  return { fighters: out, spent, stopAt, struck, direct };
+  return { fighters: out, spent, stopAt, struck, direct, lodged };
 }
 
 /** What strikes a Fighter and explodes counts as having gone off this far (m) before the point it met. */

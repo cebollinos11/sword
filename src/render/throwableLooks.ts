@@ -215,13 +215,16 @@ export function cannonHold(seconds: number, fired: number, left: number, pitch: 
   return { pitch: 1.3 + (pitch - 1.3) * down + kick, scale: Math.max(0.01, ease(seconds / CANNON_DRAWN) * ease(left / CANNON_AWAY)) };
 }
 
-const BUILD: Readonly<Record<ThrowableLook, () => ThrowableModel>> = { dagger: daggerModel, spear: spearModel, fuma: fumaModel, hook: hookModel, rocket: rocketModel };
+/** The looks modelled here (a card's: `cards.ts`). */
+export type ModelledLook = Exclude<ThrowableLook, 'card'>;
+
+const BUILD: Readonly<Record<ModelledLook, () => ThrowableModel>> = { dagger: daggerModel, spear: spearModel, fuma: fumaModel, hook: hookModel, rocket: rocketModel };
 
 /** Each Throwable's model, built once and shared by every mesh of it (nobody frees them). */
-const built = new Map<ThrowableLook, ThrowableModel>();
+const built = new Map<ModelledLook, ThrowableModel>();
 
 /** The model of a Throwable that looks like `look`. */
-export function throwableModel(look: ThrowableLook): ThrowableModel {
+export function throwableModel(look: ModelledLook): ThrowableModel {
   let m = built.get(look);
   if (!m) built.set(look, (m = BUILD[look]()));
   return m;
@@ -235,7 +238,7 @@ export interface ThrowableMaterials {
 }
 
 /** A Throwable's mesh pointing along +z, as its model has it. */
-export function throwableMesh(look: ThrowableLook, { steel, fittings }: ThrowableMaterials): THREE.Group {
+export function throwableMesh(look: ModelledLook, { steel, fittings }: ThrowableMaterials): THREE.Group {
   const m = throwableModel(look);
   const g = new THREE.Group();
   g.add(new THREE.Mesh(m.steel, steel), new THREE.Mesh(m.fittings, fittings));
@@ -370,7 +373,7 @@ export function orientAlong(mesh: THREE.Object3D, direction: Vec3): void {
 }
 
 /** What sticks where it strikes, but for a dagger (daggerView.ts): a rocket blows up. */
-type StickingLook = Exclude<ThrowableLook, 'dagger' | 'rocket'>;
+type StickingLook = Exclude<ModelledLook, 'dagger' | 'rocket'>;
 
 /** How deep (m) a stuck Throwable is driven into the Wall or floor at its `DaggerStuck` point, along its flight. */
 export const STUCK_DEPTH: Readonly<Record<StickingLook, number>> = { spear: SPEAR_HEAD * 0.8, fuma: (FUMA_REACH - FUMA_RING) * 0.55, hook: 0.08 };
