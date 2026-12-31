@@ -676,30 +676,3 @@ describe('a wave (docs/plans/specials.md, Stage 6)', () => {
     expect(soundCues([{ type: 'DaggerBlocked', thrower: 0, defender: 1, kind: 'Crescent', point }], placed, t).map((c) => c.sound)).toEqual(['Clink', 'Wave']);
   });
 });
-
-describe('a Special’s blow landing', () => {
-  const still = createInitialState(tuning, 1, duelPlacements(2));
-  const point = { x: 0, y: 1, z: 1 };
-  const spun = { type: 'Hit', attacker: 0, defender: 1, zone: 'torso', damage: 20, whirlwind: true, point };
-  const heard = (...events: object[]) => soundCues(events as SimEvent[], still, tuning);
-  const landed = (...events: object[]) => heard(...events).filter((c) => c.sound === 'SpecialHit');
-
-  it('sounds over the Hit, once a Tick however many it lands on', () => {
-    expect(landed(spun, { ...spun, defender: 0 }, spun)).toEqual([{ sound: 'SpecialHit', of: 'whirl', at: point }]);
-    expect(heard(spun).some((c) => c.sound === 'Hit')).toBe(true);
-    expect(landed({ ...spun, whirlwind: undefined, dash: true })).toMatchObject([{ of: 'dash' }]);
-    expect(landed({ type: 'ShockHit', attacker: 0, defender: 1, damage: 30, point })).toMatchObject([{ of: 'quake' }]);
-  });
-
-  it('is silent for an ordinary Hit, one absorbed, and one that does no damage', () => {
-    expect(landed({ ...spun, whirlwind: undefined }, { ...spun, absorbed: true }, { ...spun, damage: 0 })).toEqual([]);
-  });
-
-  it('an effect coming on, a wave let go and a body heaved away each bring a battle cry; an effect’s end none', () => {
-    const cries = (e: object) => heard(e).filter((c) => c.sound === 'WhirlwindCry').length;
-    expect(cries({ type: 'Effect', fighter: 0, name: 'Hellfire', on: true })).toBe(1);
-    expect(cries({ type: 'Effect', fighter: 0, name: 'Hellfire', on: false })).toBe(0);
-    expect(cries({ type: 'WaveSent', fighter: 0 })).toBe(1);
-    expect(cries({ type: 'HoldPhase', fighter: 0, name: 'Suplex', phase: 'Throw' })).toBe(1);
-  });
-});

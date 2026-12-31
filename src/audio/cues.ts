@@ -9,7 +9,7 @@
 import { arenaTheme, pitLook, type PitLook } from '../render/themeLook';
 import type { UiCue } from './ui';
 import { clamp } from '../math';
-import { CHASE, effectOn, lostWeaponAt, TICK_SECONDS, whirlwindTimings, type CrowdState, type DaggerState, type DeathCause, type Direction, type FighterState, type MatchEvent, type SimEvent, type SimState, type StepPace, type Vec3 } from '../sim';
+import { CHASE, lostWeaponAt, TICK_SECONDS, whirlwindTimings, type CrowdState, type DaggerState, type DeathCause, type Direction, type FighterState, type MatchEvent, type SimEvent, type SimState, type StepPace, type Vec3 } from '../sim';
 import { projectileTuning, spinUpChargeTicks, throwableTuning, weaponByName, whirlTurns, type EffectFlags, type HitZone, type ProjectileLook, type ThrowableLook, type TroopTuning, type TuningData } from '../tuning';
 import { CHEST } from './spatial';
 
@@ -128,15 +128,6 @@ export interface CastCue extends Placed {
   readonly of: 'shock' | 'shots' | 'hook' | 'dash' | 'dashed';
 }
 
-/**
- * A Special's blow landed, sounding over the Hit's own: a punch far below it, and above it what the Special is made of (an effect's, `EffectSound`; or a Weapon
- * wrenched away by a Primed Blade). One a Tick, however many it lands on.
- */
-export interface SpecialHitCue extends Placed {
-  readonly sound: 'SpecialHit';
-  readonly of: 'whirl' | 'dash' | 'quake' | 'wave' | 'wrench' | EffectSound;
-}
-
 /** A cast shook the ground: a deep boom, and stone breaking. */
 export interface QuakeCue extends Placed {
   readonly sound: 'Quake';
@@ -162,7 +153,7 @@ export interface RageDeniedCue {
   readonly fighter: number;
 }
 
-/** A Special went off (a Whirlwind's Spin began, a wave or a body let go, a dash or a shock released, an effect came on): the Fighter's battle cry (one of the Crowd's war cries, at random). */
+/** A Whirlwind's hold was let go and its Spin began: the Fighter's battle cry (one of the Crowd's war cries, at random). */
 export interface WhirlwindCryCue extends Placed, Voiced {
   readonly sound: 'WhirlwindCry';
   readonly fighter: number;
@@ -547,7 +538,6 @@ export type SoundCue =
   | CastCue
   | QuakeCue
   | WaveCue
-  | SpecialHitCue
   | GrabCue
   | HeaveCue
   | WhirlwindChargeCue
@@ -641,31 +631,6 @@ const POISE_SOAK_STRENGTH = 0.6;
 
 /** Whether Fighter `i`'s armour soaked a Hit among `events` (a Poise that did not break). */
 const soaked = (events: readonly SimEvent[], i: number): boolean => events.some((e) => e.type === 'Poise' && e.fighter === i && !e.broken);
-
-/** What `e` sounds as if it is a Special's blow landing and hurting; null otherwise. (Which effect struck needs the state; what flew, the Tuning Data.) */
-function specialHit(e: SimEvent, now: SimState | undefined, tuning: TuningData | undefined): SpecialHitCue | null {
-  const hit = (of: SpecialHitCue['of'], at: Vec3): SpecialHitCue => ({ sound: 'SpecialHit', of, at });
-  switch (e.type) {
-    case 'Hit': {
-      if (e.absorbed || e.damage <= 0) return null;
-      if (e.whirlwind) return hit('whirl', e.point);
-      if (e.dash) return hit('dash', e.point);
-      const attacker = now?.fighters[e.attacker];
-      const effect = attacker && tuning ? effectOn(attacker, tuning) : null;
-      return effect ? hit(effectSound(effect), e.point) : null;
-    }
-    case 'ShockHit':
-      return e.absorbed || e.damage <= 0 ? null : hit('quake', e.point);
-    case 'DaggerHit':
-    case 'SoldierHit':
-      if (('absorbed' in e && e.absorbed) || e.damage <= 0 || e.kind === undefined || !tuning) return null;
-      return projectileTuning(tuning, e.kind).arc ? hit('wave', e.point) : null;
-    case 'Disarmed':
-      return e.wrenched ? hit('wrench', e.point) : null;
-    default:
-      return null;
-  }
-}
 
 /**
  * The sounds triggered by one Tick, in event order, then each Spin-up's whirl and each Whirlwind turn's whoosh. `now` is the state the Tick produced: it gives
@@ -828,7 +793,7 @@ export function soundCues(events: readonly SimEvent[], now?: SimState, tuning?: 
         }
         // The arms (or the Weapon) snatching through the air, whether they catch or not.
         if (e.phase === 'Release') cues.push({ sound: 'Kick', fighter: e.fighter, at: body(e.fighter) });
-        else if (e.phase === 'Throw') cues.push({ sound: 'Heave', fighter: e.fighter, at: body(e.fighter) }, { sound: 'WhirlwindCry', fighter: e.fighter, at: body(e.fighter) });
+        else if (e.phase === 'Throw') cues.push({ sound: 'Heave', fighter: e.fighter, at: body(e.fighter) });
         break;
       case 'Grab': {
         const special = tuning?.specials.specials[e.name];
@@ -839,7 +804,6 @@ export function soundCues(events: readonly SimEvent[], now?: SimState, tuning?: 
         const special = tuning?.specials.specials[e.name];
         if (e.phase === 'Wind-up' && special?.kind === 'cast') cues.push({ sound: 'Cast', fighter: e.fighter, of: special.dash ? 'dash' : special.shock ? 'shock' : 'shots', at: body(e.fighter) });
         if (e.phase === 'Release' && special?.kind === 'cast' && special.dash) cues.push({ sound: 'Cast', fighter: e.fighter, of: 'dashed', at: body(e.fighter) });
-        if (e.phase === 'Release' && special?.kind === 'cast' && (special.dash || special.shock)) cues.push({ sound: 'WhirlwindCry', fighter: e.fighter, at: body(e.fighter) });
         break;
       }
       case 'DaggerThrown':
@@ -870,7 +834,7 @@ export function soundCues(events: readonly SimEvent[], now?: SimState, tuning?: 
         else if (e.phase === 'Armed') cues.push({ sound: 'Wave', of: 'lit', at: body(e.fighter) });
         break;
       case 'WaveSent':
-        cues.push({ sound: 'Wave', of: 'sent', at: body(e.fighter) }, { sound: 'WhirlwindCry', fighter: e.fighter, at: body(e.fighter) });
+        cues.push({ sound: 'Wave', of: 'sent', at: body(e.fighter) });
         break;
       case 'WaveBroken':
         cues.push({ sound: 'Wave', of: 'broken', ...(!e.ended && { small: true as const }), at: e.point });
@@ -933,7 +897,6 @@ export function soundCues(events: readonly SimEvent[], now?: SimState, tuning?: 
       case 'Effect': {
         const special = tuning?.specials.specials[e.name];
         cues.push({ sound: 'Effect', fighter: e.fighter, on: e.on, of: special?.kind === 'effect' ? effectSound(special) : 'quick', at: body(e.fighter) });
-        if (e.on) cues.push({ sound: 'WhirlwindCry', fighter: e.fighter, at: body(e.fighter) });
         break;
       }
       case 'LifeSteal':
@@ -961,9 +924,6 @@ export function soundCues(events: readonly SimEvent[], now?: SimState, tuning?: 
         break;
     }
   }
-  // A Special's blow landing sounds over the Hit itself: one a Tick, however many it cuts down.
-  const landing = events.map((e) => specialHit(e, now, tuning)).find((h) => h !== null);
-  if (landing) cues.push(landing);
   if (resisted.size > 0) {
     const kept = cues.filter((c) => c.sound !== 'Knockdown' || !resisted.has(c.fighter));
     cues.length = 0;

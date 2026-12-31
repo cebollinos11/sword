@@ -1108,9 +1108,6 @@ saved ${file} (${result})`),
     daggers.update(from, to, alpha, seconds, poses, arenaOf(tuning, to.arena), tuning);
     // Bloody blades and the stumps of a body in pieces drip, as in the game.
     impacts.drip(poses, seconds);
-    impacts.specials.me = run.local ? 0 : -1;
-    impacts.specials.eye = stage.camera.position;
-    impacts.specials.stream(to, poses, seconds, tuning);
     impacts.update(seconds);
     shake.update(seconds);
     drawn = now;

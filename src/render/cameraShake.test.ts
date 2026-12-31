@@ -96,20 +96,6 @@ describe('shakeFor', () => {
   });
 });
 
-describe('a Special going off', () => {
-  it('shakes its own Fighter, and not whoever looks on', () => {
-    const own: SimEvent[] = [
-      { type: 'Effect', fighter: 0, name: 'Aegis', on: true },
-      { type: 'WaveSent', fighter: 0 },
-    ] as SimEvent[];
-    for (const e of own) {
-      expect(shakeFor([e], 0)).toEqual([expect.any(Number)]);
-      expect(shakeFor([e], 1)).toEqual([]);
-    }
-    expect(shakeFor([{ type: 'Effect', fighter: 0, name: 'Aegis', on: false }] as SimEvent[], 0)).toEqual([]);
-  });
-});
-
 describe('CameraShake', () => {
   const hit: SimEvent[] = [{ type: 'Hit', attacker: 0, defender: 1, direction: 'Left', zone: 'torso', point, bladeSpeed: 6, head: true, heavy: false, damage: 10 }];
   const sway = (s: CameraShake) => {

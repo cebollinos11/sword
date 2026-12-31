@@ -156,19 +156,11 @@ meets (Chain Knockdown), stop at Walls (ADR 0035), hurt by them (a Wall Slam, AD
 **Crescent Wave.** Held for a second or more and let go, a right swing sends it where its Fighter aims. It leaves at the height of the swing: high when standing (duck), low
 when crouched (jump). It cuts each enemy once and only a shield Blocks it, as the Fuma.
 
-## Juice
+## Look and sound
 
-What makes a Special pop, over the steady look and sound of each. All of it is Render and audio only, read from the events; the Simulation knows nothing of it.
+Specials once also went off with big bursts, a dimmed view, extra shake and layered sounds; players found it over the top, so it was taken out. Each keeps its steady look and its own voice.
 
-- **Bursts** (`src/render/specialBursts.ts`): `specialMoments` turns a Tick's events into moments (`unleash`, `armed`, `launch`, `fan`, `quake`, `strike`, `grab`, `slam`), each drawn in
-  the Special's own colour (`effectColours.ts`). A Tick bursts at most `MAX_STRIKES` blows. For the Player's own Special the world behind dims for 0.4 s and streaks rush in from the edges
-  of the view (not with reduced motion). A quake's rings stop at the shock's radius: nothing drawn may reach further than what hurts.
-- **Cost** (`src/render/burstPool.ts`): sparks, smoke, rings and flashes are two instanced draws, moved by the shader; a burst is written once and costs the processor nothing after. Add
-  to these pools, never a mesh for each particle (that took a Crescent Wave from 21 draws to 135; it now peaks under 30). `motes.ts` draws the steady glow in one more.
-- **The game is drawn 240 lines high**: thin or faint shapes vanish. Few, big and bright beat many and fine.
-- **Sound** (`src/audio/synth.ts`): each Special is its synthesised voice, over recorded clips pitched far down (`layer`) and a driven sub-bass punch (`thump`). Each blow one lands adds a
-  `SpecialHit` cue, one a Tick. Going off brings its Fighter's battle cry.
-- **Camera** (`src/render/cameraShake.ts`): a Special shakes the view of whoever lets it go, and harder that of whoever it lands on.
+- **Cost** (`src/render/burstPool.ts`): the sparks, dust, rings and flashes of ordinary impacts are two instanced draws, moved by the shader. Add to these pools, never a mesh for each particle.
 
 ## In the code
 
