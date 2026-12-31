@@ -135,6 +135,9 @@
     { "name": "Librarian", "tint": "#7a5230", "body": "librarian", "weapon": "Quarterstaff", "special": "Earthshaker", "size": [1, 0.9], "rarity": "rare", "style": "Chambermaster", "quirks": ["NoThrow", "Eager"], "mods": { "damage": 0.7 }, "variants": [
       { "difficulty": "Expert", "hp": 85 }
     ] },
+    { "name": "Slickman", "tint": "#2b2d36", "body": "slickman", "weapon": "Quarterstaff", "special": "Aegis", "size": [1.05, 0.95], "rarity": "rare", "style": "Balanced", "quirks": ["Quick", "NoThrow", "Eager"], "mods": { "damage": 0.85 }, "variants": [
+      { "difficulty": "Expert", "hp": 80 }
+    ] },
     { "name": "Dancing Swords", "tint": "#c8a0ff", "body": "invisible", "weapon": "Twin Swords", "special": "Whirlwind", "rarity": "rare", "style": "Showoff", "quirks": ["Watchful", "NoThrow", "Eager"], "mods": { "damage": 0.75 }, "variants": [
       { "difficulty": "Expert", "hp": 80 }
     ] },

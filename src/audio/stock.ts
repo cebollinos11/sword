@@ -53,8 +53,7 @@ export const SPLATTER_HEAVY = 0.6;
 /** Seconds the victory call waits after the blow that ended the Match, so the Death is heard first. */
 const ENDING_DELAY = 0.55;
 
-/** `clip` at `level`, as recorded but for `opts`. */
-export const play = (clip: StockClip, level: number, opts: Partial<Omit<StockPlay, 'clip' | 'level'>> = {}): StockPlay => ({
+const play = (clip: StockClip, level: number, opts: Partial<Omit<StockPlay, 'clip' | 'level'>> = {}): StockPlay => ({
   clip,
   level,
   rate: 1,

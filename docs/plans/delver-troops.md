@@ -31,7 +31,7 @@ Agreed with the user, who asked for a new roster now that there are more Bodies,
 - **Troop Rarity decides everything.** A Prefab has one Variant, of its rarity's skill, so a template row names only a rarity and a count (`{ "count": 2, "rarity": "common" }`; a `skill` is still taken).
   - **Common** (7): Beginner, dies in seconds, never throws (NoThrow), and hardly ever uses its Weapon's Special (the Dabbler Quirk).
   - **Uncommon** (13): Skilled, an even fight, with its Weapon's own Special.
-  - **Rare** (15): Expert, one hand-picked Weapon that fits its Body, with a Special that is **not** its Weapon's own.
+  - **Rare** (16; the Slickman since 2026-12-31): Expert, one hand-picked Weapon that fits its Body, with a Special that is **not** its Weapon's own.
 - **The same enemy with other Weapons** is another Prefab (one Body and one Weapon per atlas): three Goblins, two Old Bones, two of the mercenary, two Orks.
 - **Height and thickness** tell them apart from afar: Goblins 0.7, the Snowman 1.25 × 1.4, the Bosses 1.3 to 1.4.
 - **Warbands stay random by rarity.** Rares lead only elites in tier 1, some Warbands in tier 2 and most in tier 3. A template's first row, which a bigger party adds to, is never the rare one. `rarityMix` is 2 common, 3 uncommon, 3 rare.
@@ -98,6 +98,7 @@ The user asked for it: a Prefab now has one skill, so a tint by skill said littl
 | Duelist | black | `#24262c` |
 | Grand Duelist (Boss) | ivory | `#f4f0e6` |
 | Librarian | leather brown | `#7a5230` |
+| Slickman | near-black satin | `#2b2d36` |
 | Dancing Swords | lavender | `#c8a0ff` |
 | Warden (Boss) | black | `#1c1c1c` |
 
@@ -146,6 +147,7 @@ The user asked for it: a Prefab now has one skill, so a tint by skill said littl
 | Prince | prince 0.95 × 0.9 | Arming Sword + **Aegis** | Defensive | Throwing Daggers | 75 | ×0.6 |  |
 | Duelist | duelist 1 × 0.95 | Longsword + **Primed Blade** | Counter | Throwing Daggers | 75 | ×0.6 |  |
 | Librarian | librarian 1 × 0.9 | Quarterstaff + **Earthshaker** | Chambermaster | no | 85 | ×0.7 |  |
+| Slickman | slickman 1.05 × 0.95 | Quarterstaff + **Aegis** | Balanced + Quick | no | 80 | ×0.85 |  |
 | Dancing Swords | invisible 1 × 1 | Twin Swords + **Whirlwind** | Showoff + Watchful | no (its hands are full) | 80 | ×0.75 |  |
 
 ### Bosses (tiers 1, 2, 3)
@@ -157,7 +159,7 @@ The user asked for it: a Prefab now has one skill, so a tint by skill said littl
 
 ### What was added for it
 - **Eager** (Quirk, every rare and Boss): its Special is ready at once. An AI's first Special waits `startRest` of its rest (0.5; a Quirk may set it), so a rare could die before it showed what it does.
-- **Quick** (Quirk; the Hamster and the Jester): walks ×1.25, Wind-ups ×0.85.
+- **Quick** (Quirk; the Hamster, the Jester and the Slickman): walks ×1.25, Wind-ups ×0.85.
 - **Thrower** (Quirk; the Hamster): throws at an enemy standing its ground too. Only a Skirmisher did so with a Fuma, so the Hamster never threw its own.
 - **Dabbler** (Quirk, every common): a `specialRate` of 0.004, where a Beginner has none.
 - **Dry Bodies**: the Tin Man, the Snowman and the Dancing Swords no longer bleed.
