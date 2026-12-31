@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { motionTargets } from './motion';
+import { motionPose } from './pose';
+import { add, length as size, scale, sub, type Vec3 } from './vec';
 import { swingsAt } from '../controllers/ai/defence';
 import type { AiContext } from '../controllers/ai/context';
 import type { Sighting } from '../controllers/ai/types';
@@ -22,6 +24,7 @@ const ahead = (d: number) => [
   { position: { x: 0, z: d }, facing: Math.PI },
 ];
 
+const dist = (a: Vec3, b: Vec3) => size(sub(a, b));
 const STAB: Partial<Intent> = { attack: true, back: true };
 const duel = (placements: ReturnType<typeof behind>, a: Track, b: Track = wait(1), t: TuningData = tuning): ScriptRun =>
   runDuel(t, { placements, weapons: [SWORD, SWORD], a, b });
@@ -122,6 +125,15 @@ describe('Rear Stab', () => {
     expect(eventsOf(run, 'Hit')).toEqual([expect.objectContaining({ attacker: 0, defender: 1, zone: 'torso' })]);
     expect(motionTargets(tuning, SWORD, REAR_STAB_MOTION, rear.windUpEnd).rightHand.reverse).toBe(1);
     expect(motionTargets(tuning, SWORD, REAR_STAB_MOTION, rear.end).rightHand.reverse ?? 0).toBe(0);
+  });
+
+  it('with an Arming Sword the off hand holds the pommel from the end of the Wind-up to well after the Release', () => {
+    for (let tick = rear.windUpEnd; tick <= rear.releaseEnd + 15; tick++) {
+      const { blade, joints } = motionPose(tuning, REAR_STAB_MOTION, tick, { position: { x: 0, z: 0 }, facing: 0 }, SWORD);
+      const { length } = weaponByName(tuning, SWORD);
+      const pommel = add(blade.hilt, scale(sub(blade.hilt, blade.tip), 0.11 / length));
+      expect(dist(joints.leftHand, pommel), `Tick ${tick}`).toBeLessThan(0.02);
+    }
   });
 
   it("the Rapier's lunge does not carry it forward, away from the enemy behind", () => {

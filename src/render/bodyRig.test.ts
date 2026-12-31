@@ -87,7 +87,7 @@ describe('Body rig', () => {
     }
   });
 
-  it('turns the sword hand over in a reverse grip, its thumb toward the pommel, and leaves the off hand alone', () => {
+  it('turns the sword hand over in a reverse grip, its thumb toward the pommel, and leaves an off hand that is not on the Weapon alone', () => {
     const { joints, blade } = motionPose(tuning, 'Idle', 0, { position: { x: 0, z: 0 }, facing: 0 });
     const thumb = (reverse: number) => new THREE.Vector3(0, 1, 0).applyQuaternion(boneFrames(joints, blade, undefined, reverse).hand_R.rotation);
     const axis = new THREE.Vector3(blade.tip.x - blade.hilt.x, blade.tip.y - blade.hilt.y, blade.tip.z - blade.hilt.z).normalize();

@@ -160,7 +160,7 @@ export function boneFrames(j: Joints, blade?: BladeTransform, offBlade?: BladeTr
     frames[`hand_${s}`] = { origin: vec(hand), rotation: forearm.clone() };
     // A dual Weapon's (the Twin Swords') left hand grips its own sword.
     const held = s === 'L' && offBlade ? offBlade : blade;
-    const grip = held && gripFrame(s, elbow, hand, held, s === 'R' ? reverse : 0);
+    const grip = held && gripFrame(s, elbow, hand, held, reverse);
     if (grip) {
       const f = frames[`hand_${s}`];
       f.origin.lerp(grip.frame.origin, grip.hold);
@@ -228,7 +228,7 @@ export class BodyRig {
   /**
    * Put every bone where the solved Skeleton's joints are, the hands on `blade` gripping it (the left on `offBlade`, a dual Weapon's off
    * sword, where there is one), stretched for a body of `size` (default: the standard one), its head turned by `look` (absent: straight ahead), the
-   * Weapon turned over in the sword hand by `reverse` (`SkeletonPose.reverse`).
+   * Weapon turned over in the hands on it by `reverse` (`SkeletonPose.reverse`).
    */
   pose(joints: Joints, blade?: BladeTransform, size: Size = { height: 1, thick: 1 }, offBlade?: BladeTransform, look?: HeadTurn, reverse = 0): void {
     const frames = boneFrames(joints, blade, offBlade, reverse);
