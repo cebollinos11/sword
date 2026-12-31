@@ -101,6 +101,8 @@ const CARRY_SHIELD = {
   // out low on the left as the sword comes round under it; spinning, it is held out low in front, below the sword arm.
   WhirlwindHoldLeft: [[0, GUARD], [0.04, v(-0.15, 1.15, 0.25)], [0.1, v(-0.2, 1.18, 0.22)], [0.25, v(-0.3, 1.26, 0.2)], [0.29, v(-0.38, 1.3, 0.18)], [0.317, v(-0.5, 1.27, 0.18)], [0.35, v(-0.58, 1.22, 0.21)], [0.367, v(-0.57, 1.06, 0.27)], [0.4, v(-0.52, 0.99, 0.28)]],
   WhirlwindSpinLeft: [[0, v(-0.26, 0.96, 0.38)]],
+  // Stabbing back at an enemy behind (a Rear Stab): held up higher against the chest as the body turns and crouches over it.
+  RearStab: [[0, GUARD], [0.32, v(-0.12, 1.15, 0.33)], [0.43, v(-0.17, 1.33, 0.36)], [0.6, v(-0.17, 1.33, 0.36)], [1.05, GUARD]],
   // Reaching across to the hip to draw or sheathe: the shield lifts and comes out a little over the sword arm.
   DrawHip: [[0, v(-0.14, 1.16, 0.34)], [0.5, v(-0.14, 1.16, 0.34)], [0.62, HELD]],
   SheatheHip: [[0, HELD], [0.12, v(-0.14, 1.16, 0.34)]],
@@ -139,7 +141,7 @@ const CARRIED = {
   Knockdown: 'knockdown', KnockdownWall: 'knockdownwall', GetUp: 'getup', GetUpWall: 'getupwall', RecoveryRollLeft: 'recoveryrollleft',
   RecoveryRollRight: 'recoveryrollright', WhirlwindHoldLeft: 'whirlwindholdleft', WhirlwindHoldRight: 'whirlwindholdright',
   WhirlwindSpinLeft: 'whirlwindspinleft', WhirlwindSpinRight: 'whirlwindspinright', WhirlwindLowLeft: 'whirlwindlowleft', WhirlwindLowRight: 'whirlwindlowright',
-  // The Rear Stab drives the sword back past the right hip: the shield stays up in front, carried round with the torso's twist.
+  // The Rear Stab (the Arming Sword's, written by tools/rear-stab-motions/gen.mjs first) drives the sword back past the right hip: the shield stays up in front, carried round with the torso's twist.
   RearStab: 'rearstab',
 };
 

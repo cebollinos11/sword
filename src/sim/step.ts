@@ -34,7 +34,7 @@ import { createRng, nextFloat } from './rng';
 import type { Placement } from './skeleton';
 import type { Action, Airborne, Death, DeathBlow, FighterState, HoldAction, KickAction, LodgedState, MotionPlayback, SimState, Vec2 } from './state';
 import { daggerCapacity, fighterTuning, walkSpeedOf } from './mods';
-import { rearEnemy } from './rearStab';
+import { rearAim, rearEnemy } from './rearStab';
 import { stepRage } from './rage';
 import { absorbs, wound } from './wound';
 
@@ -204,9 +204,10 @@ function wrapYaw(a: number): number {
  * The Fighter's facing after this Tick: it turns toward `intent.face` the
  * shorter way round, at most `fighter.turnSpeed` degrees per second, and lands
  * exactly on it. A Staggered Fighter cannot act, so it cannot turn either,
+ * one winding up a Rear Stab turns its back onto the enemy behind it (`rearAim`) and strikes the way it then stands,
  * a kicking Fighter turns only until its leg has swung or landed (`kickAim`), and a Fighter in Knockdown lies (or gets up) facing the way it fell. `action` is the Action it has after this Tick.
  */
-function turn(f: FighterState, intent: Intent, tuning: TuningData, action: Action, others: readonly FighterState[]): number {
+function turn(f: FighterState, intent: Intent, tuning: TuningData, action: Action, others: readonly FighterState[], index: number): number {
   // A Whirlwind's Spin turns the body a full turn per turn about its heading (and Recovery's entering Tick closes the last one exactly on it).
   if (action.kind === 'Whirlwind' && action.heading !== undefined && (action.phase === 'Spin' || (action.phase === 'Recovery' && action.ticks === 0))) return spinFacing(action, tuning);
   // A Kick follows its aim through Wind-up and Release; once it has landed, or in Recovery, the body holds its facing (it can still look up and down).
@@ -215,7 +216,9 @@ function turn(f: FighterState, intent: Intent, tuning: TuningData, action: Actio
   if (dashOf(action, f.weapon, tuning)) return f.facing;
   // A Holder lifts and throws the way it stood as it caught.
   if (action.kind === 'Hold' && holdWalk(action) === 0) return f.facing;
-  const aim = intent.face ?? null; // tolerate Intents built before `face` existed
+  const rear = action.kind === 'Attack' && action.rear === true;
+  if (rear && action.phase === 'Release') return f.facing;
+  const aim = rear && action.phase === 'Wind-up' ? rearAim(others, index, tuning) : (intent.face ?? null); // tolerate Intents built before `face` existed
   if (aim === null || helpless(f)) return f.facing;
   const face = action.kind === 'Kick' ? kickAim(f, aim, others, tuning) : aim;
   const maxStep = (tuning.fighter.turnSpeed * Math.PI * TICK_SECONDS) / 180;
@@ -445,7 +448,7 @@ function stepFighter(was: FighterState, index: number, tick: number, intent: Int
   let f = was;
   let air = f.air;
   // Whether an enemy stands behind it is only worked out when an Attack could be a Rear Stab (attack and back held).
-  const rear = intent.attack && intent.back === true && rearEnemy(others, index, tuning);
+  const rear = intent.attack && intent.back === true && rearEnemy(others, index, tuning) !== undefined;
   let update = updateAction(f, intent, { fighter: index, tick, tuning, arena, emit, others, ...(rear && { rearEnemy: true }) });
   const driven = drive(f, update.action, tuning);
   const wheel = cartwheelSide(f, intent);
@@ -493,7 +496,7 @@ function stepFighter(was: FighterState, index: number, tick: number, intent: Int
   const next = {
     ...rest,
     ...moved,
-    facing: turn(f, intent, tuning, update.action, others),
+    facing: turn(f, intent, tuning, update.action, others, index),
     pitch: tilt(f, intent, tuning),
     crouch: duck(f, intent, tuning),
     action: update.action,

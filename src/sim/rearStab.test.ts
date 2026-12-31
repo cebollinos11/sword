@@ -40,7 +40,7 @@ describe('Rear Stab', () => {
     const hits = eventsOf(run, 'Hit');
     expect(hits).toEqual([expect.objectContaining({ attacker: 0, defender: 1, direction: 'Thrust' })]);
     expect((hits[0] as { damage: number }).damage).toBeGreaterThan(5);
-    // It never turned round: it still faces forward.
+    // It never turned round: it was straight behind, so it still faces forward.
     expect(run.states.at(-1)!.fighters[0]!.facing).toBe(0);
   });
 
@@ -125,6 +125,43 @@ describe('Rear Stab', () => {
     expect(eventsOf(run, 'Hit')).toEqual([expect.objectContaining({ attacker: 0, defender: 1, zone: 'torso' })]);
     expect(motionTargets(tuning, SWORD, REAR_STAB_MOTION, rear.windUpEnd).rightHand.reverse).toBe(1);
     expect(motionTargets(tuning, SWORD, REAR_STAB_MOTION, rear.end).rightHand.reverse ?? 0).toBe(0);
+  });
+
+  const WEAPONS = Object.keys(tuning.motionOverrides).filter((w) => tuning.motionOverrides[w]!.RearStab);
+  const RAD = Math.PI / 180;
+  /** Fighter 1 `d` metres from Fighter 0, `angle` degrees off straight behind it. */
+  const offBehind = (d: number, angle: number) => [
+    { position: { x: 0, z: 0 }, facing: 0 },
+    { position: { x: d * Math.sin(angle * RAD), z: -d * Math.cos(angle * RAD) }, facing: 0 },
+  ];
+
+  it('every Weapon has its own', () => {
+    expect(WEAPONS.length).toBe(10);
+  });
+
+  it.each(WEAPONS.flatMap((w) => [-65, -30, 0, 30, 65].map((angle) => [w, angle] as const)))('with the %s it lands on an enemy %d degrees off straight behind, near and far, and never on its head', (weapon, angle) => {
+    const reach = weaponByName(tuning, weapon).length + tuning.fighter.rearStab!.reach + tuning.fighter.radius;
+    for (const d of [0.8, reach - 0.05]) {
+      const run = runDuel(tuning, { placements: offBehind(d, angle), weapons: [weapon, SWORD], a: [...hold(1, { ...STAB, face: 0 }), ...wait(50)], b: wait(1) });
+      expect(eventsOf(run, 'Hit'), `${d} m`).toEqual([expect.objectContaining({ attacker: 0, defender: 1, zone: expect.not.stringMatching('head') })]);
+    }
+  });
+
+  it('turns its back onto the enemy in the Wind-up, holds still from the Release, and faces where it looks again after', () => {
+    const run = runDuel(tuning, { placements: offBehind(1.3, 60), weapons: [SWORD, SWORD], a: [...hold(1, { ...STAB, face: 0 }), ...hold(120, { face: 0 })], b: wait(1) });
+    const facing = (t: number) => run.states[t]!.fighters[0]!.facing;
+    expect(facing(rear.windUpEnd + 1)).toBeCloseTo(-60 * RAD, 6);
+    expect(run.states.at(-1)!.fighters[0]!.facing).toBe(0);
+  });
+
+  it('misses an enemy that steps aside as it Releases', () => {
+    // Gone from behind it between two Ticks: it stabs the way it was turned.
+    const start = runDuel(tuning, { placements: offBehind(1.3, 0), weapons: [SWORD, SWORD], a: hold(1, STAB), b: wait(1) }).states[rear.windUpEnd + 2]!;
+    expect(start.fighters[0]!.action).toMatchObject({ rear: true, phase: 'Release' });
+    const moved = { ...start, fighters: start.fighters.map((f, i) => (i === 1 ? { ...f, position: { x: 1.2, z: 0 } } : f)) };
+    const run = runScript(tuning, moved, [wait(12), wait(1)]);
+    expect(eventsOf(run, 'Hit')).toEqual([]);
+    expect(run.states.every((s) => (s.fighters[0]!.action as AttackAction).phase !== 'Release' || s.fighters[0]!.facing === start.fighters[0]!.facing)).toBe(true);
   });
 
   it('with an Arming Sword the off hand holds the pommel from the end of the Wind-up to well after the Release', () => {

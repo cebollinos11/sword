@@ -40,7 +40,7 @@ export function attackOffHand(f: FighterState, weapon: WeaponTuning, direction: 
   return keep ?? f.lastHand === 'right';
 }
 
-/** The Motion a Rear Stab plays (`AttackAction.rear`), whatever the Weapon. */
+/** The Motion a Rear Stab plays (`AttackAction.rear`), whatever its Weapon's own Directions; each Weapon has its own (tools/rear-stab-motions/). */
 export const REAR_STAB_MOTION = 'RearStab';
 
 /** The Motion an Attack plays, by its Direction and the hand that swings it; a Rear Stab plays its own. */

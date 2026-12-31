@@ -714,7 +714,8 @@ export function solveSkeleton(targets: PoseTargets, s: SkeletonTuning, weapon: W
   };
   const blade = placeBlade(joints.rightHand, rightHandX, rightHandY, rightHandZ, bladeX, bladeY, bladeZ, edgeX, edgeY, edgeZ, weapon.length, turned);
   const { reverse } = targets.rightHand;
-  if (weapon.grip !== 'dual') return { joints, blade, ...(reverse && { reverse }) };
+  const turnedOver = reverse && { reverse };
+  if (weapon.grip !== 'dual') return { joints, blade, ...turnedOver };
   // A dual Weapon's off sword: the off hand's rotation is written for the mirror image, so its axis and edge are the sword hand's
   // for that rotation, mirrored in x; then aimed like the sword's.
   const off = targets.leftHand.rotation ?? rotation;
@@ -728,7 +729,7 @@ export function solveSkeleton(targets: PoseTargets, s: SkeletonTuning, weapon: W
   if (aiming) aimed(-outX, outY, outZ, sf, cf, ca, sa);
   else outX = -outX;
   const offBlade = placeBlade(joints.leftHand, leftHandX, leftHandY, leftHandZ, offBladeX, offBladeY, offBladeZ, outX, outY, outZ, weapon.length, turned);
-  return { joints, blade, offBlade };
+  return { joints, blade, offBlade, ...turnedOver };
 }
 
 /**

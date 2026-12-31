@@ -300,7 +300,7 @@ function cartwheelDuel(tuning: TuningData): SandboxRun {
 }
 
 /**
- * The Rear Stab, to see the blade driven back past the hip: yellow, 1.3 m from blue, turns its back on it, then presses attack with back
+ * The Rear Stab, to see the blade driven back past the hip: yellow, 1.3 m from blue (nearer with a Weapon that does not reach that far), turns its back on it, then presses attack with back
  * held (stepping back), stabbing blue behind it while still facing away. It stabs again, and blue meets that one with a Thrust Block.
  */
 function rearStabDuel(tuning: TuningData): SandboxRun {
@@ -309,7 +309,8 @@ function rearStabDuel(tuning: TuningData): SandboxRun {
   const stab = hold(1, { ...away, attack: true, back: true, move: { x: 0, z: 1 } });
   const a: Track = [...hold(40, away), ...stab, ...hold(80, away), ...stab, ...hold(90, away)];
   const b: Track = [...wait(100), ...block('Thrust', 80), ...wait(40)];
-  return scripted(tuning, 1.3, a, b, trackLength(a));
+  const reach = weaponByName(tuning, weaponPicks.red).length + (tuning.fighter.rearStab?.reach ?? 0) + tuning.fighter.radius;
+  return scripted(tuning, Math.min(1.3, reach - 0.1), a, b, trackLength(a));
 }
 
 /**
