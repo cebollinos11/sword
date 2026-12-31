@@ -144,6 +144,7 @@ describe('Delver Tuning Data (data/delver.json)', () => {
           "Keep Warden: warden 1x1 Quarterstaff + Whirlwind, -, Defensive NoThrow Dabbler, only frostkeep",
         ],
         "rare": [
+          "Pugilist: brawler 1.1x1.15 bare + Suplex, -, Aggressive Armored NoThrow Eager",
           "Cinder: cinder 1.15x1.1 Sledge Hammer + Hellfire, -, Reckless Armored NoThrow Eager, from tier 2",
           "Jester: jester 0.85x0.8 Dagger + Royal Flush, Fireworks Cannon, Tricky Quick Hopper Eager",
           "Pirate Queen: pirate 1x1 Arming Sword + Hook and Fling, Grappling Hook, Aggressive Eager",
@@ -173,7 +174,6 @@ describe('Delver Tuning Data (data/delver.json)', () => {
           "Cutthroat: snake 1x0.85 Dagger + Life Link, Fuma Shuriken, Skirmisher",
           "Halberdier: asturian 1.1x1.1 Halberd + Hook and Fling, Throwing Spear, Balanced",
           "Ranger: ranger 1.05x0.9 Twin Swords + Flurry, Throwing Knives, Skirmisher Watchful",
-          "Pugilist: brawler 1.1x1.15 bare + Suplex, -, Aggressive Armored NoThrow",
           "Palace Dancer: dancer 1x0.9 Twin Swords + Flurry, Throwing Knives, Showoff Quick, only palace",
           "Gaoler: gaoler 1.15x1.2 Sledge Hammer + Earthshaker, -, Aggressive Slow Armored NoThrow, only frostkeep",
         ],
@@ -188,8 +188,9 @@ describe('Delver Tuning Data (data/delver.json)', () => {
       for (const v of p.variants) {
         if (!v.boss) expect(v.difficulty, v.name).toBe(skill[p.rarity!]);
         if (p.rarity === 'rare') {
-          expect(v.special, v.name).toBeDefined();
-          expect(v.special, v.name).not.toBe(special(p));
+          // An unarmed one has the bare hands' own, the Suplex, and may name no other.
+          if (!p.unarmed) expect(v.special, v.name).toBeDefined();
+          if (!p.unarmed) expect(v.special, v.name).not.toBe(special(p));
           expect(v.quirks, v.name).toContain('Eager');
         } else expect(v.special ?? special(p), v.name).toBe(special(p));
         // A common Soldier hardly ever uses a Special, and never throws.
@@ -198,7 +199,7 @@ describe('Delver Tuning Data (data/delver.json)', () => {
     }
     // Few commons, more uncommons, most of all rares.
     const count = (rarity: string) => bundled.delver.troops.filter((p) => p.rarity === rarity && p.variants.some((v) => !v.boss)).length;
-    expect([count('common'), count('uncommon'), count('rare')]).toEqual([7, 13, 16]);
+    expect([count('common'), count('uncommon'), count('rare')]).toEqual([7, 12, 17]);
   });
 
   it('the bundled Warbands: rares lead only elites in tier 1, some Warbands in tier 2 and most in tier 3', () => {
