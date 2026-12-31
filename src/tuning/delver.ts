@@ -6,7 +6,6 @@
 import type { BattleTuning } from './battle';
 import { RELIC_MULTIPLIERS, type RelicEffects } from './relics';
 import { DEFAULT_STYLE, quirkName } from './style';
-import { THROWING_DAGGERS } from './throwables';
 import { isSize, MAX_SIZE, MIN_SIZE, SIZE_STEP, STANDARD_SIZE } from './size';
 import { array, finiteNumber, record, TuningDataError } from './validate';
 import { parseRooms, type DrawnRoom } from './delverRooms';
@@ -403,8 +402,8 @@ export interface DelverVariant {
    */
   readonly quirks?: readonly string[];
   /**
-   * The Throwable its promoted Fighter carries (docs/plans/throwables.md, Stage 5; a name from data/throwables.json): its own, which
-   * replaces its Prefab's, or its Prefab's. Absent: the Throwing Daggers.
+   * The Throwable its promoted Fighter carries (docs/plans/throwables.md, Stage 5; the Throwing Knives, or a name from data/throwables.json): its own,
+   * which replaces its Prefab's, or its Prefab's. Absent: it carries none, and cannot Throw.
    */
   readonly throwable?: string;
   /**
@@ -904,7 +903,7 @@ function parsePrefabs(raw: unknown, battle: Pick<BattleTuning, 'crowd' | 'soldie
       mods: p.mods === undefined ? battle.soldier.mods : soldierMods(p.mods, `${where}.mods`),
       style: oneOf(p, 'style', where, names.styles, 'one of the AI Styles', DEFAULT_STYLE),
       quirks: p.quirks === undefined ? [] : quirkList(p.quirks, `${where}.quirks`, names.quirks ?? []),
-      throwable: throwableOf(p, where, names.throwables, THROWING_DAGGERS),
+      throwable: throwableOf(p, where, names.throwables, undefined),
       special: specialName(p, where, names.specials, unarmed),
       size: p.size === undefined ? STANDARD_PAIR : sizeOf(p.size, `${where}.size`),
       tint: p.tint === undefined ? undefined : colour(p.tint, `${where}.tint`),
@@ -936,7 +935,7 @@ function parsePrefabs(raw: unknown, battle: Pick<BattleTuning, 'crowd' | 'soldie
         style: oneOf(v, 'style', w, names.styles, 'one of the AI Styles', base.style),
         relics: v.relics === undefined ? [] : relicList(v.relics, `${w}.relics`, names.relics, 0),
         ...(quirks.length > 0 ? { quirks } : {}),
-        ...(throwable === THROWING_DAGGERS ? {} : { throwable }),
+        ...(throwable === undefined ? {} : { throwable }),
         ...(special === undefined ? {} : { special }),
         mods: v.mods === undefined ? base.mods : soldierMods(v.mods, `${w}.mods`),
         damage: v.damage === undefined ? base.damage : pair(v.damage, `${w}.damage`),
@@ -959,9 +958,10 @@ function sizeOf(raw: unknown, where: string): [number, number] {
 }
 
 /** `obj.throwable`, one of `throwables` (a Throwable's name; absent: any name), or `fallback` when it is left out. */
-function throwableOf(obj: Record<string, unknown>, where: string, throwables: readonly string[] | undefined, fallback: string): string {
-  if (throwables) return oneOf(obj, 'throwable', where, throwables, 'one of the Throwables', fallback);
-  const v = obj.throwable ?? fallback;
+function throwableOf(obj: Record<string, unknown>, where: string, throwables: readonly string[] | undefined, fallback: string | undefined): string | undefined {
+  if (obj.throwable === undefined) return fallback;
+  if (throwables) return oneOf(obj, 'throwable', where, throwables, 'one of the Throwables');
+  const v = obj.throwable;
   if (typeof v !== 'string' || v.length === 0) fail(`${where}.throwable`, "a Throwable's name", v);
   return v;
 }

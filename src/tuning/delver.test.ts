@@ -152,19 +152,19 @@ describe('Delver Tuning Data (data/delver.json)', () => {
           "Tin Man: tinman 1.2x1.3 Halberd + Earthshaker, -, Defensive Slow Armored NoThrow Eager, from tier 2",
           "Hamster: hamster 0.7x0.8 Longsword + Flurry, Fuma Shuriken, Showoff Quick Hopper Thrower Eager",
           "Vampiress: vampiress 1.05x0.9 Longsword + Life Link, -, Aggressive NoThrow Eager",
-          "Wizard: wizard 1.15x0.85 Quarterstaff + Crescent Wave, -, Skirmisher Watchful Eager",
-          "Fortune Teller: seer 0.85x1 Dagger + Primed Blade, -, Counter Watchful Eager",
+          "Wizard: wizard 1.15x0.85 Quarterstaff + Crescent Wave, Throwing Knives, Skirmisher Watchful Eager",
+          "Fortune Teller: seer 0.85x1 Dagger + Primed Blade, Throwing Knives, Counter Watchful Eager",
           "Wraith: wraith 1.15x0.85 Flail + Hook and Fling, -, Pack Hunter NoThrow Eager",
-          "Prince: prince 0.95x0.9 Arming Sword + Aegis, -, Defensive Eager",
-          "Duelist: duelist 1x0.95 Longsword + Primed Blade, -, Counter Eager",
+          "Prince: prince 0.95x0.9 Arming Sword + Aegis, Throwing Knives, Defensive Eager",
+          "Duelist: duelist 1x0.95 Longsword + Primed Blade, Throwing Knives, Counter Eager",
           "Librarian: librarian 1x0.9 Quarterstaff + Earthshaker, -, Chambermaster NoThrow Eager",
           "Slickman: slickman 1.05x0.95 Quarterstaff + Aegis, -, Balanced Quick NoThrow Eager",
           "Dancing Swords: invisible 1x1 Twin Swords + Whirlwind, -, Showoff Watchful NoThrow Eager",
           "Warden: uruk 1.3x1.35 Flail + Earthshaker, Throwing Spear, Aggressive Juggernaut Watchful Eager",
         ],
         "uncommon": [
-          "Sellsword: female 1x1 Arming Sword + Primed Blade, -, Balanced",
-          "Mercenary: female 1x1 Longsword + Crescent Wave, -, Balanced",
+          "Sellsword: female 1x1 Arming Sword + Primed Blade, Throwing Knives, Balanced",
+          "Mercenary: female 1x1 Longsword + Crescent Wave, Throwing Knives, Balanced",
           "Ork Smasher: uruk 1.05x1.15 Sledge Hammer + Earthshaker, -, Reckless Slow NoThrow",
           "Ork: uruk 1.05x1.15 Halberd + Hook and Fling, -, Aggressive NoThrow",
           "Crusader: templar 1x1.1 Sword and Shield + Aegis, -, Defensive Armored NoThrow, only castle",
@@ -172,9 +172,9 @@ describe('Delver Tuning Data (data/delver.json)', () => {
           "Acolyte: monk 0.95x1 Quarterstaff + Whirlwind, -, Defensive Hopper NoThrow",
           "Cutthroat: snake 1x0.85 Dagger + Life Link, Fuma Shuriken, Skirmisher",
           "Halberdier: asturian 1.1x1.1 Halberd + Hook and Fling, Throwing Spear, Balanced",
-          "Ranger: ranger 1.05x0.9 Twin Swords + Flurry, -, Skirmisher Watchful",
+          "Ranger: ranger 1.05x0.9 Twin Swords + Flurry, Throwing Knives, Skirmisher Watchful",
           "Pugilist: brawler 1.1x1.15 bare + Suplex, -, Aggressive Armored NoThrow",
-          "Palace Dancer: dancer 1x0.9 Twin Swords + Flurry, -, Showoff Quick, only palace",
+          "Palace Dancer: dancer 1x0.9 Twin Swords + Flurry, Throwing Knives, Showoff Quick, only palace",
           "Gaoler: gaoler 1.15x1.2 Sledge Hammer + Earthshaker, -, Aggressive Slow Armored NoThrow, only frostkeep",
         ],
       }
@@ -291,7 +291,7 @@ describe('Delver Tuning Data (data/delver.json)', () => {
     const bosses = bundled.delver.warbands.map((t) => bundled.delver.troops[t.boss!.prefab]!.variants[t.boss!.variant]!);
     expect(bosses.map((v) => [v.name, v.hp, v.difficulty, v.size, v.style, v.special, v.throwable, v.relics, v.quirks])).toEqual([
       ['Warden', 250, 'Skilled', [1.3, 1.35], 'Aggressive', 'Earthshaker', 'Throwing Spear', ['Throwable Bandolier'], ['Juggernaut', 'Watchful', 'Eager']],
-      ['Grand Duelist', 250, 'Expert', [1.3, 1.2], 'Counter', 'Flurry', undefined, [], ['Juggernaut', 'Watchful', 'Eager']],
+      ['Grand Duelist', 250, 'Expert', [1.3, 1.2], 'Counter', 'Flurry', 'Throwing Knives', [], ['Juggernaut', 'Watchful', 'Eager']],
       ['Wraith Lord', 300, 'Expert', [1.4, 1.25], 'Aggressive', 'Life Link', 'Grappling Hook', ['Heavy Gauntlet'], ['Juggernaut', 'Watchful', 'Eager']],
     ]);
   });

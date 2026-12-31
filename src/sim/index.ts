@@ -8,7 +8,7 @@
  *   - never mutate an input state
  * The purity test (purity.test.ts) enforces the first two mechanically.
  */
-export { daggerCapacity, withThrowable, fighterTuning, foldMods, isNoMods, kickPushOf, knockdownTakenOf, MODS_KEYS, modsOf, NO_MODS, paceOf, poiseOf, rageGainOf, setMods, specialPowerOf, storedMods, swingTuning, walkSpeedOf, windUpOf, type Mods, type PaceMod, type SparseMod, type StoredMods } from './mods';
+export { daggerCapacity, withThrowable, withoutThrowable, fighterTuning, foldMods, isNoMods, kickPushOf, knockdownTakenOf, MODS_KEYS, modsOf, NO_MODS, paceOf, poiseOf, rageGainOf, setMods, specialPowerOf, storedMods, swingTuning, walkSpeedOf, windUpOf, type Mods, type PaceMod, type SparseMod, type StoredMods } from './mods';
 export { secondsToTicks, TICK_RATE, TICK_SECONDS } from './constants';
 export type { Direction, Intent, InventoryCombine, InventoryPlace, InventoryRef, InventoryTarget, Sight, SlotArea } from './intent';
 export { isAlly, managesAlly } from './allyItems';

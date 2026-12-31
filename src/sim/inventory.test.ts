@@ -49,7 +49,7 @@ describe('a Weapon in hand', () => {
   const weaponsOf = (...weapons: Item[]): Inventory => ({ ...startingInventory('Arming Sword'), weapons, weapon: 0 });
   const dagger = tuning.dagger.count;
 
-  it('gives a Dagger its effects and a Throwing Dagger more; equipping the Arming Sword takes them away and gives Block Impact', () => {
+  it('gives a Dagger its effects and a Throwing Knife more; equipping the Arming Sword takes them away and gives Block Impact', () => {
     const f = fighter();
     expect(f.daggers).toBe(dagger);
     const inv = weaponsOf(gradeOneItem('Dagger'), gradeOneItem('Arming Sword'));
@@ -176,12 +176,12 @@ describe('placeItem', () => {
     expect(r.inventory.bag).toEqual([gradeOneItem('Whetstone'), null, gradeOneItem(POTION)]);
   });
 
-  it('swaps a Throwable into the Throwable slot, and takes it out back to the Throwing Daggers', () => {
+  it('swaps a Throwable into the Throwable slot, trading places with the Throwing Knives, and takes it out, leaving the slot empty', () => {
     const spear = Object.keys(tuning.throwables).find((n) => itemKind(tuning, n) === 'throwable')!;
     const inv: Inventory = { ...base, bag: [rare(spear)] };
     const on = place(inv, { from: { kind: 'bag', slot: 0 }, to: { kind: 'throwable', slot: 0 } })!.inventory;
     expect(on.throwable).toEqual(rare(spear));
-    expect(on.bag).toEqual([]);
+    expect(on.bag).toEqual([gradeOneItem('Throwing Knives')]);
     expect(place(on, { from: { kind: 'throwable', slot: 0 }, to: { kind: 'bag', slot: 2 } })!.inventory).not.toHaveProperty('throwable');
   });
 });

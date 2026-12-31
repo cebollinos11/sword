@@ -48,7 +48,7 @@ describe("the AI check's throw check (docs/plans/throwables.md, Stage 5)", () =>
     expect([...thrown.keys()].sort()).toEqual(['Cutthroat (Skilled)', 'Halberdier (Skilled)', 'Hamster (Expert)', 'Jester (Expert)', 'Pirate Queen (Expert)', 'Warden', 'Wraith Lord']);
   }, 60_000);
 
-  it('a Troop of the Throwing Daggers is never checked, and a Common Prefab never throws (NoThrow)', () => {
+  it('a Troop of the Throwing Knives is never checked, and a Common Prefab never throws (NoThrow)', () => {
     const goblin = tuning.delver.troops.findIndex((p) => p.name === 'Goblin');
     for (const k of floorTroops(tuning.delver).plain[goblin]!) {
       expect(troops[k]!.throwable).toBeUndefined();

@@ -1,9 +1,9 @@
 /**
  * A Fighter's Mods: its equipped Relics, and a Player's wielded Weapon's effects (docs/plans/loot-rarity.md), folded into one record (docs/plans/dungeon.md). Every place that reads one of
- * these numbers (a Hit, a Throwing Dagger, a Kick, a Block Impact, max HP, heals) reads the Fighter's own `mods`.
+ * these numbers (a Hit, a Throwing Knife, a Kick, a Block Impact, max HP, heals) reads the Fighter's own `mods`.
  */
 import { pow } from '../math';
-import { sizedTuning, throwableTuning, THROWING_DAGGERS, type TuningData } from '../tuning';
+import { sizedTuning, throwableTuning, THROWING_KNIVES, type TuningData } from '../tuning';
 import { PACE_MODS, RELIC_ADDITIONS, RELIC_COUNTS, RELIC_EFFECTS, RELIC_GOOD_LOW, RELIC_MULTIPLIERS, SCALED_LIMITS, SPARSE_MODS, type RelicEffect, type RelicEffects } from '../tuning/relics';
 import type { FighterState } from './state';
 import { paceTuning, windUpTuning } from './tempo';
@@ -114,19 +114,25 @@ export const MODS_KEYS: readonly RelicEffect[] = RELIC_EFFECTS;
 export const modsOf = (f: Pick<FighterState, 'mods'>): StoredMods => f.mods ?? NO_MODS;
 
 /**
- * How many Throwables a Fighter holds at most, and starts a Duel with: its Throwable's `count` (the Throwing Daggers' `dagger.count`) and its
+ * How many Throwables a Fighter holds at most, and starts a Duel with: its Throwable's `count` (the Throwing Knives' `dagger.count`) and its
  * `mods.daggers` (Bandolier: one more of whatever it carries). A shield-bearer carries them too, though it Throws only while Sheathed (`canThrow`).
  */
 export const daggerCapacity = (tuning: Pick<TuningData, 'dagger' | 'throwables'>, f: Pick<FighterState, 'mods' | 'throwable'>): number => throwableTuning(tuning, f.throwable).count + modsOf(f).daggers;
 
 /**
- * `f` carrying Throwable `kind` (a name of Tuning Data's; the Throwing Daggers leave `throwable` absent), with a full count of it
+ * `f` carrying Throwable `kind` (a name of Tuning Data's; the Throwing Knives leave `throwable` absent), with a full count of it
  * (`daggerCapacity`). For a Fighter made for a Duel or a Floor; a Run's swap keeps the count left instead (docs/plans/throwables.md).
  */
 export function withThrowable(f: FighterState, kind: string, tuning: Pick<TuningData, 'dagger' | 'throwables'>): FighterState {
-  const { throwable: _old, ...rest } = f;
-  const carried: FighterState = kind === THROWING_DAGGERS ? rest : { ...rest, throwable: throwableTuning(tuning, kind) && kind };
+  const { throwable: _old, noThrowable: _none, ...rest } = f;
+  const carried: FighterState = kind === THROWING_KNIVES ? rest : { ...rest, throwable: throwableTuning(tuning, kind) && kind };
   return { ...carried, daggers: daggerCapacity(tuning, carried) };
+}
+
+/** `f` carrying no Throwable at all (`FighterState.noThrowable`): it cannot Throw. Its count is kept for one it may equip later. */
+export function withoutThrowable(f: FighterState): FighterState {
+  const { throwable: _old, ...rest } = f;
+  return { ...rest, noThrowable: true };
 }
 
 /** The factor a Fighter's ground walk is multiplied by (its `walkSpeed` Mod; 1 without one). */
@@ -190,7 +196,7 @@ const stretchedTunings = new WeakSet<TuningData>();
  * The one seam that gives a Fighter its Mods, called at a Hall's start (`hallDuel`) and by anything that changes the Relics
  * it wields mid-Hall (an equip): `f` with `mods` stored (absent when they are `NO_MODS`), max HP `baseMaxHp × (1 + mods.maxHp)`
  * (`baseMaxHp` is the Fighter's max HP before Mods: `fighter.maxHp`, or an enemy's scaled one), HP kept but never above the new
- * max HP (a Mod that raises max HP does not heal; the caller sets HP when it wants a full one), and its Throwing Daggers moved by the change in
+ * max HP (a Mod that raises max HP does not heal; the caller sets HP when it wants a full one), and its Throwing Knives moved by the change in
  * `mods.daggers` (a Fighter fresh from a Duel's start holds `dagger.count`, so it ends with `dagger.count + daggers`; one equipping mid-Hall
  * is not refilled). Pure.
  */

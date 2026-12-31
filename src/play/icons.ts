@@ -6,7 +6,7 @@
  * Data needs a drawing in `iconArt.ts`: the test names the missing one.
  */
 import * as THREE from 'three';
-import type { ThrowableLook } from '../tuning';
+import { THROWING_KNIVES, type ThrowableLook } from '../tuning';
 import { GENERIC_RELIC_ART, GENERIC_SPECIAL_ART, GENERIC_UPGRADE_ART, GENERIC_WEAPON_ART, ICON_SIZE, KEY_ART, PALETTE, RELIC_ART, SPECIAL_ART, THROWABLE_ART, UPGRADE_ART, WEAPON_ART } from './iconArt';
 
 /** The pixels behind each SVG this module has served, for `iconTexture`. */
@@ -106,6 +106,7 @@ export function itemIcon(
   if (Object.hasOwn(KEY_ART, name)) return iconOf(KEY_ART[name]!);
   // A Weapon carried in the bag.
   if (tuning.weapons && Object.hasOwn(tuning.weapons, name)) return weaponIcon(name);
+  if (name === THROWING_KNIVES) return throwableIcon('dagger');
   const thrown = tuning.throwables && Object.hasOwn(tuning.throwables, name) ? tuning.throwables[name] : undefined;
   return thrown ? throwableIcon(thrown.look) : relicIcon(itemIconId(tuning, name));
 }

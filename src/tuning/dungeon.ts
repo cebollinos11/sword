@@ -14,8 +14,8 @@ export const MAX_LOOT_SPOTS = 4;
 /** What a Run's loot is (docs/plans/delver.md, Stage 4). */
 export interface DungeonLoot {
   /**
-   * Relative weights of what an item is: a Relic (the usual), a Weapon, a Consumable that is no potion, a Potion (a `heal` Consumable: docs/plans/potion-tiers.md) or a Throwable (docs/plans/throwables.md, Stage 5: a Throwing
-   * Spear or a Fuma Shuriken; never the Throwing Daggers). Consumable, Potion and Throwable are 0 when the file leaves them out. Not all 0.
+   * Relative weights of what an item is: a Relic (the usual), a Weapon, a Consumable that is no potion, a Potion (a `heal` Consumable: docs/plans/potion-tiers.md) or a Throwable (docs/plans/throwables.md, Stage 5: the
+   * Throwing Knives, a Throwing Spear and so on, each kind as likely). Consumable, Potion and Throwable are 0 when the file leaves them out. Not all 0.
    */
   readonly weights: { readonly Relic: number; readonly Weapon: number; readonly Consumable: number; readonly Potion: number; readonly Throwable: number };
   /** Items a wiped Warband of that rank drops for each Player (0 to MAX_LOOT_SPOTS). An elite Warband's carried Relics come on top of its count. */

@@ -6,7 +6,7 @@
  */
 import { enchantsOf, equippedRelics, modsOf, upgradeEffects, upgradeRank, wieldedItem, type FighterState, type Inventory, type Item } from '../sim';
 import { scaleEffects } from '../sim/mods';
-import { damageMultiplier, effectMultiplier, RELIC_GOOD_LOW, RELIC_MULTIPLIERS, THROWING_DAGGERS, throwableTuning, weaponByName, type Grade, type RelicEffect, type RelicEffects, type TuningData } from '../tuning';
+import { damageMultiplier, effectMultiplier, RELIC_GOOD_LOW, RELIC_MULTIPLIERS, THROWING_KNIVES, throwableTuning, weaponByName, type Grade, type RelicEffect, type RelicEffects, type TuningData } from '../tuning';
 import { gradedName } from '../render/gradeColours';
 import { relicWords } from './loot';
 import { daggerCapacity } from './runBuilds';
@@ -121,7 +121,7 @@ function combined(key: RelicEffect, count: number, total: number): string[] {
 
 /**
  * The character sheet of `fighter` (the local Player's, in a Run), or an empty list when it holds no inventory. Always the numbers that are
- * values of their own: Damage, Max HP, the Throwable's damage and count, Kick damage; then each modifier (Damage taken, Kick damage...) only while something it holds
+ * values of their own: Damage, Max HP, the Throwable's damage and count (none with an empty Throwable slot), Kick damage; then each modifier (Damage taken, Kick damage...) only while something it holds
  * changes it, so no row reads "×1". Each row's tooltip names its base and every source, in fold order.
  */
 export function characterSheet(fighter: FighterState | undefined, tuning: SheetTuning): StatView[] {
@@ -158,16 +158,16 @@ export function characterSheet(fighter: FighterState | undefined, tuning: SheetT
     lines: [`Base: ${num(baseHp)}`, ...sourceLines(sources, 'maxHp'), ...(hpShare === 0 ? none('maxHp') : [`${num(baseHp)} × ${num(1 + hpShare)} = ${num(fighter.maxHp)}`])],
   };
 
-  const carried = inv.throwable?.name ?? THROWING_DAGGERS;
+  const carried = inv.throwable?.name ?? THROWING_KNIVES;
   const t = throwableTuning(tuning, carried);
-  const throwName = inv.throwable ? labelOf(inv.throwable.name, inv.throwable.grade) : THROWING_DAGGERS;
+  const throwName = inv.throwable ? labelOf(inv.throwable.name, inv.throwable.grade) : carried;
   const throwDamage: StatView = {
     key: 'daggerDamage',
     label: `${carried} damage`,
     value: num(t.damage * mods.daggerDamage),
     lines: [
       `${throwName}: ${num(t.damage)} base`,
-      ...sourceLines(sources, 'daggerDamage', inv.throwable ? 'throwable' : undefined),
+      ...sourceLines(sources, 'daggerDamage', 'throwable'),
       ...combined('daggerDamage', count('daggerDamage'), mods.daggerDamage),
       `${num(t.damage)} ${factor(mods.daggerDamage)} = ${num(t.damage * mods.daggerDamage)} a Hit`,
       'Then scaled by where it lands',
@@ -178,7 +178,7 @@ export function characterSheet(fighter: FighterState | undefined, tuning: SheetT
   const capacity = daggerCapacity(tuning, fighter);
   const throwCount: StatView = {
     key: 'daggers',
-    label: carried === THROWING_DAGGERS ? 'Daggers' : carried,
+    label: carried === THROWING_KNIVES ? 'Knives' : carried,
     value: `${fighter.daggers} / ${capacity}`,
     lines: [`${throwName}: carry ${t.count}`, ...sourceLines(sources, 'daggers'), `Holding ${fighter.daggers} of ${capacity}`],
   };
@@ -204,7 +204,7 @@ export function characterSheet(fighter: FighterState | undefined, tuning: SheetT
     return [{ key, label, value: value(v), lines: [...sourceLines(sources, key), ...combined(key, count(key), v), ...note] }];
   });
 
-  return [damage, maxHp, throwDamage, throwCount, kick, ...extras];
+  return [damage, maxHp, ...(inv.throwable ? [throwDamage, throwCount] : []), kick, ...extras];
 }
 
 /** A cheap string that differs whenever the sheet drawn does (its names, values and tooltips), for redrawing only on change. */

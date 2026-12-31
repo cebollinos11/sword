@@ -1,5 +1,5 @@
 /**
- * Interrupting the Whirlwind's spinner (Stage 3): a Thrust, a thrown Throwing Dagger, a Kick's Knockdown and a Kick's Shove each end the Spin
+ * Interrupting the Whirlwind's spinner (Stage 3): a Thrust, a thrown Throwing Knife, a Kick's Knockdown and a Kick's Shove each end the Spin
  * (a Shove on the Wind-up does not), a Trade lands both blows, and a Whirlwind among a 4-a-side Duel hits only enemies, deterministically.
  */
 import { describe, expect, it } from 'vitest';
@@ -65,7 +65,7 @@ const thruster = (k: number): Scene => ({
   teams: [0, 1],
   give: (at) => [{}, { direction: 'Thrust', attack: at >= k && at < k + 12 }],
 });
-/** A thrower (Fighter 1) far down the spinner's path, at Spin Tick `k` throwing a Throwing Dagger at it. */
+/** A thrower (Fighter 1) far down the spinner's path, at Spin Tick `k` throwing a Throwing Knife at it. */
 const thrower = (k: number): Scene => ({
   placements: [SPINNER, in1(0, 6, Math.PI)],
   teams: [0, 1],
@@ -90,7 +90,7 @@ describe('Interrupting the spinner', () => {
     expect(spinner(fs[k]!.state).hp).toBeLessThan(base.fighter.maxHp);
   });
 
-  it('a thrown Throwing Dagger hitting the spinner ends the Whirlwind', () => {
+  it('a thrown Throwing Knife hitting the spinner ends the Whirlwind', () => {
     const fs = run(thrower(4));
     const hit = events(fs).find((e) => e.type === 'DaggerHit');
     expect(hit).toMatchObject({ thrower: 1, defender: 0 });

@@ -20,7 +20,7 @@ describe("A Player's inventory in Duels", () => {
     const [me, ai] = duel().duel.fighters;
     expect(me!.inventory).toMatchObject({ weapons: [{ name: 'Longsword', grade: 1 }], throwable: { name: 'Throwing Spear' }, relics: [], belt: [], bag: [], plain: true });
     expect(ai!.inventory).toBeUndefined();
-    expect(duel('Longsword', null).duel.fighters[0]!.inventory!.throwable).toBeUndefined();
+    expect(duel('Longsword', null).duel.fighters[0]!.inventory!.throwable).toEqual({ name: 'Throwing Knives', grade: 1 });
   });
 
   it.each(Object.keys(tuning.weapons))('changes nothing about how a Fighter with the %s fights: no Mods, the same Throwables and HP', (weapon) => {

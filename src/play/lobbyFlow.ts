@@ -5,7 +5,7 @@
  * reconnects. The Match's screens (`DuelScreen`, `BattleMatch`) are made here and handed to the game loop (`FlowHost`).
  */
 import { ARENA_SEED_RANGE, isArenaName, type MatchFormat } from '../sim';
-import { parseBattleKnobs, storedSize, THROWING_DAGGERS, type BattleKnobs, type Size } from '../tuning';
+import { parseBattleKnobs, storedSize, THROWING_KNIVES, type BattleKnobs, type Size } from '../tuning';
 import { devMode } from '../devMode';
 import { DELVER_DIFFICULTIES, GuestLobby, HostLobby, type DelverDifficulty, type Lobby, type LobbyState, type NewLobbyOptions } from '../lobby';
 import { BrokerUrlError, hostRoom, joinRoom, parseBrokerUrl, parseRoomInput, RoomError, roomLink, type BrokerOptions, type HostedRoom } from '../net';
@@ -20,7 +20,7 @@ import type { LobbyView, MatchScreen, Shell } from './screen';
 const LOBBY_PUMP_MS = 100;
 
 export const WEAPON_STORAGE_KEY = 'sword.weapon';
-/** Your Throwable picked last (absent or unknown: the Throwing Daggers). */
+/** Your Throwable picked last (absent or unknown: the Throwing Knives). */
 const THROWABLE_STORAGE_KEY = 'sword.throwable';
 const ARENA_STORAGE_KEY = 'sword.arena';
 const BATTLE_KNOBS_STORAGE_KEY = 'sword.battleKnobs';
@@ -238,10 +238,10 @@ export class LobbyFlow implements LobbyView {
     return this.weapons.find((w) => w === saved) ?? this.weapons[0]!;
   }
 
-  /** `{ throwable }` for the Throwable picked last, if Tuning Data still has it and it is not the Throwing Daggers. */
+  /** `{ throwable }` for the Throwable picked last, if Tuning Data still has it and it is not the Throwing Knives. */
   private savedThrowable(): { throwable?: string } {
     const saved = stored(THROWABLE_STORAGE_KEY);
-    return saved !== null && saved !== THROWING_DAGGERS && this.shell.tuning.throwables[saved] ? { throwable: saved } : {};
+    return saved !== null && saved !== THROWING_KNIVES && this.shell.tuning.throwables[saved] ? { throwable: saved } : {};
   }
 
   private adopt(next: Lobby): void {
@@ -307,7 +307,7 @@ export class LobbyFlow implements LobbyView {
     if (l === this.galleryLobby || l === this.featureLobby?.lobby) return;
     const me = s.members.find((m) => m.id === l.me);
     if (me) store(WEAPON_STORAGE_KEY, me.weapon);
-    if (me) store(THROWABLE_STORAGE_KEY, me.throwable ?? THROWING_DAGGERS);
+    if (me) store(THROWABLE_STORAGE_KEY, me.throwable ?? THROWING_KNIVES);
     if (l.isHost) {
       store(ARENA_STORAGE_KEY, s.settings.arena);
       this.format = s.settings.format ?? 'Duels';

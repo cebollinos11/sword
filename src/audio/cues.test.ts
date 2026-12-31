@@ -273,7 +273,7 @@ describe('Spear and Fuma sounds (docs/plans/throwables.md, Stage 2)', () => {
     for (const w of fuma) expect(w.at).toEqual(w.flying!.position);
     for (let k = 1; k < fuma.length; k++) expect(fuma[k]!.tick - fuma[k - 1]!.tick).toBe(WHIRR_TICKS);
     expect(whirrs(throwing('Throwing Spear'))).toEqual([]);
-    expect(whirrs(throwing('Throwing Daggers'))).toEqual([]);
+    expect(whirrs(throwing('Throwing Knives'))).toEqual([]);
   });
 
   it('a Fuma whirrs in the hand through its Wind-up, lower while it spins up and rising to its flight’s; a dagger and a Spear never do', () => {
@@ -296,7 +296,7 @@ describe('Spear and Fuma sounds (docs/plans/throwables.md, Stage 2)', () => {
     expect(fuma[0]!.spinUp).toBeGreaterThan(0);
     expect(fuma[fuma.length - 1]!.spinUp).toBeLessThanOrEqual(1);
     expect(winding('Throwing Spear')).toEqual([]);
-    expect(winding('Throwing Daggers')).toEqual([]);
+    expect(winding('Throwing Knives')).toEqual([]);
   });
 
   it('a Grappling Hook whirrs as it is whirled, knocks down with a thud, and scrapes its victim along till it is let go', () => {
@@ -327,7 +327,7 @@ describe('Spear and Fuma sounds (docs/plans/throwables.md, Stage 2)', () => {
     };
     expect(cries('Fuma Shuriken')).toEqual([{ n: 3, fighter: 0, phase: 'Wind-up' }]);
     expect(cries('Throwing Spear')).toEqual([]);
-    expect(cries('Throwing Daggers')).toEqual([]);
+    expect(cries('Throwing Knives')).toEqual([]);
   });
 });
 

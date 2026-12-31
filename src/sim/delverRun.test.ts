@@ -801,7 +801,7 @@ describe('an enemy never sees a Weapon\'s effects', { timeout: 60_000 }, () => {
   };
   const daggered: TuningData = { ...warbanded, delver: { ...warbanded.delver, troops: warbanded.delver.troops.map((p) => ({ ...p, weapon: 'Dagger' })) } };
 
-  it('has the same Mods wielding the Dagger as with its Prefab\'s own Weapon, and no Throwing Dagger from it', () => {
+  it('has the same Mods wielding the Dagger as with its Prefab\'s own Weapon, and no Throwing Knife from it', () => {
     const own = soldiersOf(warbanded);
     const dagger = soldiersOf(daggered);
     expect(own.size).toBeGreaterThan(0);

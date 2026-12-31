@@ -54,7 +54,7 @@ export const ribbonMaterial = (): THREE.MeshBasicMaterial =>
 
 /**
  * A fading ribbon swept by a moving edge (inner point to tip): each `update` while live adds the edge where it is now, and
- * samples older than the style's life drop off. Used for swing trails and for flying Throwing Daggers.
+ * samples older than the style's life drop off. Used for swing trails and for flying Throwing Knives.
  */
 export class Ribbon {
   readonly mesh: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;

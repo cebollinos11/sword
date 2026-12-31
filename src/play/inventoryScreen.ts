@@ -73,7 +73,6 @@ export const INVENTORY_CSS = `
 .inv-slot.marked { border-color: #ffd56a; }
 .inv-slot .inv-icon { width: 2.4rem; height: 2.4rem; pointer-events: none; }
 .inv-slot .inv-name { max-width: 100%; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; text-align: center; overflow-wrap: anywhere; font-size: 0.95rem; line-height: 1.05; pointer-events: none; }
-.inv-slot.placeholder .inv-icon, .inv-slot.placeholder .inv-name { opacity: 0.4; }
 .inv-slot .inv-enchants { position: absolute; top: 0.1rem; right: 0.2rem; white-space: nowrap; font-size: 0.8rem; letter-spacing: 0.05rem; color: #c79bff; text-shadow: 0 0 0.3rem #9a5cff; pointer-events: none; }
 .inv-bins { display: flex; gap: 0.6rem; margin-top: 0.8rem; }
 .inv-bin { box-sizing: border-box; flex: 1; height: 3.4rem; display: flex; flex-direction: column; align-items: center; justify-content: center; border: calc(var(--px) * 2) dashed var(--line); font-size: 1.15rem; opacity: 0.75; user-select: none; }
@@ -567,33 +566,30 @@ export class InventoryScreen {
     return [el('h3', 'inv-section', title), row];
   }
 
-  /** A slot: its item's icon and name (or its placeholder's, faint), and its caption underneath. */
-  private slot({ ref, item, caption, placeholder }: SlotView): HTMLElement {
-    const shown = item ?? placeholder;
-    const slot = el('div', `inv-slot${item ? ' filled inv-item' : ''}${!item && placeholder ? ' placeholder' : ''}${item?.marked ? ' marked' : ''}`);
+  /** A slot: its item's icon and name, and its caption underneath. */
+  private slot({ ref, item, caption }: SlotView): HTMLElement {
+    const slot = el('div', `inv-slot${item ? ' filled inv-item' : ''}${item?.marked ? ' marked' : ''}`);
     slot.dataset.kind = ref.kind;
     slot.dataset.slot = String(ref.slot);
     if (ref.of !== undefined) slot.dataset.of = String(ref.of);
-    if (shown) {
+    if (item) {
       const key = refKey(ref);
-      this.items.set(key, shown);
+      this.items.set(key, item);
       slot.dataset.tip = key;
-      if (item) {
-        slot.dataset.name = item.name;
-        setGrade(slot, item.grade);
-        // Just made in the forge: it flares in its colour.
-        if (this.fresh?.key === key) {
-          slot.classList.add('fresh');
-          slot.style.setProperty('--forge-colour', this.fresh.colour);
-        }
+      slot.dataset.name = item.name;
+      setGrade(slot, item.grade);
+      // Just made in the forge: it flares in its colour.
+      if (this.fresh?.key === key) {
+        slot.classList.add('fresh');
+        slot.style.setProperty('--forge-colour', this.fresh.colour);
       }
       const icon = el('span', 'inv-icon');
-      icon.innerHTML = shown.icon;
-      slot.append(icon, setGrade(el('span', 'inv-name', shown.shownName), shown.grade));
+      icon.innerHTML = item.icon;
+      slot.append(icon, setGrade(el('span', 'inv-name', item.shownName), item.grade));
       // Its Grade as a "+N" badge in the icon's corner (none at Grade 1), and an enchanted Weapon's sockets used of its cap, "✦3/7".
-      const badge = gradeBadgeEl(shown.grade);
+      const badge = gradeBadgeEl(item.grade);
       if (badge) slot.append(badge);
-      if (shown.enchants > 0) slot.append(el('span', 'inv-enchants', `✦${shown.enchants}/${shown.sockets}`));
+      if (item.enchants > 0) slot.append(el('span', 'inv-enchants', `✦${item.enchants}/${item.sockets}`));
     }
     if (!caption) return slot;
     const cell = el('div', 'inv-cell');

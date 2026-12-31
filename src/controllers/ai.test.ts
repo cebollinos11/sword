@@ -844,7 +844,7 @@ describe('AI Controller: repertoire', () => {
   });
 });
 
-describe('AI Controller: Throwing Dagger', () => {
+describe('AI Controller: Throwing Knife', () => {
   const sharp = { reactionTime: 0.1, mistakeRate: 0, feintRate: 0 };
   /** Throws every chance it gets; never attacks or kicks. */
   const thrower: TuningData = { ...repo, ai: { ...repo.ai, aggression: 0, kickRate: 0, throwRate: 1 } };
@@ -1680,7 +1680,7 @@ describe('AI Stage 2: team coordination (docs/plans/ai-behaviour.md)', { timeout
   });
 
   it('hardly any friendly fire: a team of two all but never Staggers each other in seeded fights against a Skilled enemy', () => {
-    // Recorded with three Throwing Daggers each and a struck Weapon flying 3 m straight away: pinned, so a change to the shipped ones does not reshuffle
+    // Recorded with three Throwing Knives each and a struck Weapon flying 3 m straight away: pinned, so a change to the shipped ones does not reshuffle
     // these seeded fights (over 160 seeds a team Hits its own in 16 fights so, in 17 with it flying over the shoulder).
     const t: TuningData = { ...repo, dagger: { ...repo.dagger, count: 3 }, disarm: { ...repo.disarm, distance: 3, shoulderAngle: 0 } };
     const teammateHits = (teamwork: number) => {

@@ -77,7 +77,7 @@ describe('Block Break', () => {
     }
   });
 
-  it('a Throwing Dagger Blocked by a Dagger never breaks it', () => {
+  it('a Throwing Knife Blocked by a Dagger never breaks it', () => {
     // A thrown dagger already in flight, 0.6 m short of a Dagger wielder who faces it with a Block up.
     const initial = createInitialState(tuning, 1, [{ position: { x: 0, z: 0 }, facing: 0 }, { position: { x: 0, z: 3 }, facing: Math.PI }], ['Arming Sword', 'Dagger']);
     const thrown = { ...initial, daggers: [{ owner: 0, team: 0, thrownAt: 0, position: { x: 0, y: 1.1, z: 2.4 }, velocity: { x: 0, y: 0, z: 18 }, ticks: 3 }] };

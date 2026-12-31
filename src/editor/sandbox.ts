@@ -53,7 +53,7 @@ import {
   type FighterState,
   type Placement,
 } from '../sim';
-import { clampSize, DEFAULT_STYLE, MAX_SIZE, MIN_SIZE, RANDOM_PICK, SIZE_STEP, sizedTuning, throwableNames, THROWING_DAGGERS, weaponByName, type HitZone, type Size, type TuningData } from '../tuning';
+import { clampSize, DEFAULT_STYLE, MAX_SIZE, MIN_SIZE, RANDOM_PICK, SIZE_STEP, sizedTuning, throwableNames, THROWING_KNIVES, weaponByName, type HitZone, type Size, type TuningData } from '../tuning';
 import { HeadLooks } from '../render/headLook';
 import { BodySways } from '../render/bodySway';
 import { drawnPose, FighterView, teamColour } from '../render/fighterView';
@@ -121,7 +121,7 @@ const weaponPicks = { red: '', blue: '' };
 const pickedWeapons = (): string[] => [weaponPicks.red, weaponPicks.blue];
 
 /** Each Fighter's Throwable in every scripted Duel (the "Weapons" folder edits these too). */
-const throwablePicks = { red: THROWING_DAGGERS, blue: THROWING_DAGGERS };
+const throwablePicks = { red: THROWING_KNIVES, blue: THROWING_KNIVES };
 
 /** The most Fighters a script puts in the sandbox (Throw at a line: yellow and three). */
 const MAX_FIGHTERS = 4;

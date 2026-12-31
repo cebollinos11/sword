@@ -26,7 +26,7 @@ export type LobbyMessage =
       readonly weapon: string;
       readonly body: string;
       readonly size?: Size;
-      /** Absent: the Throwing Daggers. */
+      /** Absent: the Throwing Knives. */
       readonly throwable?: string;
       readonly ready: boolean;
       readonly seat: SeatRef | null;

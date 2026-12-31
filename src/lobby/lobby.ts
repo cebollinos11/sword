@@ -25,7 +25,7 @@
 import { MAX_TEAM_SIZE, nextArenaName, parseGeneratedName, type MatchFormat } from '../sim';
 import type { TroopRef } from '../sim/delver';
 import { FLOOR_DIFFICULTY, MAX_PLAYERS, type Lineup, type LineupSlot, type PlayerNumber } from '../controllers';
-import { applyBattleKnobs, storedSize, THROWING_DAGGERS, type BattleKnobs, type Size, type TuningData } from '../tuning';
+import { applyBattleKnobs, storedSize, THROWING_KNIVES, type BattleKnobs, type Size, type TuningData } from '../tuning';
 
 /** The most humans a Room holds (and a Match fields). */
 export { MAX_PLAYERS };
@@ -45,7 +45,7 @@ export interface Member {
   readonly body: string;
   /** How tall and thick they are (absent: the standard body). */
   readonly size?: Size;
-  /** Their Throwable in Duels (a Tuning Data Throwable name; absent: the Throwing Daggers, docs/plans/throwables.md, Stage 3). */
+  /** Their Throwable in Duels (a Tuning Data Throwable name; absent: the Throwing Knives, docs/plans/throwables.md, Stage 3). */
   readonly throwable?: string;
   /** Ready to start (guests; the host starts when everyone is). */
   readonly ready: boolean;
@@ -59,7 +59,7 @@ export type Seat =
    * An AI. `troop` (dev mode sets it, docs/plans/enemy-behaviours.md, Stage 0): in Duels it fights as that Delver Troop, and its difficulty,
    * Style, Quirks, Weapon and Size are ignored meanwhile (kept, for when the Troop is cleared); a Gauntlet or a Battle ignores it. `quirks`
    * (dev mode sets it, Stage 4): `ai.quirks` names it plays on top of its Style; absent for none. `throwable`: its Throwable in Duels (absent:
-   * the Throwing Daggers; docs/plans/throwables.md, Stage 3).
+   * the Throwing Knives; docs/plans/throwables.md, Stage 3).
    */
   | { readonly kind: 'AI'; readonly difficulty: string; readonly weapon: string; readonly style?: string; readonly quirks?: readonly string[]; readonly size?: Size; readonly throwable?: string; readonly troop?: TroopRef };
 
@@ -280,10 +280,10 @@ export function leave(state: LobbyState, id: number): LobbyState {
 
 const sameSize = (a: Size | undefined, b: Size | undefined): boolean => (a?.height ?? 1) === (b?.height ?? 1) && (a?.thick ?? 1) === (b?.thick ?? 1);
 
-/** `{ throwable }` for a Throwable other than the Throwing Daggers, or nothing (they are what absent means). */
-export const ownThrowable = (throwable: string | undefined): { throwable?: string } => (throwable === undefined || throwable === THROWING_DAGGERS ? {} : { throwable });
+/** `{ throwable }` for a Throwable other than the Throwing Knives, or nothing (they are what absent means). */
+export const ownThrowable = (throwable: string | undefined): { throwable?: string } => (throwable === undefined || throwable === THROWING_KNIVES ? {} : { throwable });
 
-/** A Member with `patch` laid over it (a `throwable` given as undefined or THROWING_DAGGERS: back to the Throwing Daggers). */
+/** A Member with `patch` laid over it (a `throwable` given as undefined or THROWING_KNIVES: back to the Throwing Knives). */
 export function updateMember(state: LobbyState, id: number, patch: Partial<Omit<Member, 'id'>>): LobbyState {
   const old = member(state, id);
   if (!old) return state;
@@ -364,7 +364,7 @@ const memberSize = (state: LobbyState, id: number): { size?: Size } => {
   return size ? { size } : {};
 };
 
-/** `{ throwable }` of Member `id`, or nothing for the Throwing Daggers. */
+/** `{ throwable }` of Member `id`, or nothing for the Throwing Knives. */
 const memberThrowable = (state: LobbyState, id: number): { throwable?: string } => ownThrowable(member(state, id)?.throwable);
 
 /**

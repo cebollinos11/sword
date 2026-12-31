@@ -3,11 +3,12 @@
  * and belt slots, and the bag), what each item is and does in words (shown on hover), and whether the Simulation would act
  * on a drag now (`canPlace`). Pure and render only (ADR 0001): the screen (`inventoryScreen.ts`) draws it, and a drag becomes the Local Controller's `place`.
  */
+import { isThrowableItem } from '../sim/inventory';
 import { bagOnly, EXIT_KEY, isKey, fits, buyRefusal, canChangeSlots, canUseConsumable, consumableCapacity, consumableHp, consumableOf, potionPour, combineWindow, combineItems, combineRefusal, enchantParts, enchantsOf, mainSlot, specialChoice, inDuel, isEnchant, itemAt, itemKind, placeItem, slotSizes, upgradeEffects, upgradeRank, wieldedItem, xpSpent, type BuyRefusal, type DelverPhase, type CombineRefusal, type FighterState, type InventoryCombine, type InventoryPlace, type InventoryRef, type Item, type ItemKind, type MatchState, type SlotArea } from '../sim';
 import { floorOf } from '../sim/delver';
 import { fullReveal } from '../sim/delver/reveal';
 import { foldMods, scaleEffects } from '../sim/mods';
-import { damageMultiplier, effectMultiplier, enchantCap, RELIC_MULTIPLIERS, throwableTuning, THROWING_DAGGERS, weaponByName, type ConsumableEffect, type Grade, type TuningData, type UpgradeTuning } from '../tuning';
+import { damageMultiplier, effectMultiplier, enchantCap, RELIC_MULTIPLIERS, throwableTuning, weaponByName, type ConsumableEffect, type Grade, type TuningData, type UpgradeTuning } from '../tuning';
 import { itemIcon, specialIcon, upgradeIcon } from './icons';
 import { consumableWords, relicCount, relicWords, sightWords, specialWords, weaponTrait } from './loot';
 import { gradedName } from '../render/gradeColours';
@@ -49,15 +50,13 @@ export interface SlotView {
   readonly accepts: ItemKind | null;
   /** A short caption under the slot: "Main · 1", "Belt · 3"; empty for a bag slot. */
   readonly caption: string;
-  /** What an empty slot shows faintly: the Throwing Daggers in an empty Throwable slot; else null. */
-  readonly placeholder: ItemView | null;
 }
 
 export interface InventoryView {
   /** The main and the secondary Weapon slot. */
   readonly weapons: readonly SlotView[];
   readonly relics: readonly SlotView[];
-  /** The Throwable slot (docs/plans/throwables.md, Stage 5): empty, the Throwing Daggers (its placeholder). */
+  /** The Throwable slot (docs/plans/throwables.md, Stage 5): empty, there is nothing to throw. */
   readonly throwable: SlotView;
   readonly belt: readonly SlotView[];
   readonly bag: readonly SlotView[];
@@ -201,7 +200,7 @@ export function itemInfo(tuning: ItemTuning, kind: ItemKind, name: string, grade
   // A Key (docs/plans/keys.md): what it unlocks.
   if (kind === 'key' || isKey(name)) return { kind: 'Key', label, damage: null, realDamage: null, words: name === EXIT_KEY ? 'Unlocks the Stairs past a beaten Boss' : "Opens a Prisoner Hall's cage", enchants: [] };
   // A Throwable in a Relic slot, on the floor or equipped (docs/plans/throwables.md, Stage 5): its rules, then its Grade damage as a Weapon's.
-  if (kind === 'throwable' || (kind !== 'weapon' && name !== THROWING_DAGGERS && Object.hasOwn(tuning.throwables, name))) {
+  if (kind === 'throwable' || (kind !== 'weapon' && isThrowableItem(tuning, name))) {
     const t = throwableTuning(tuning, name);
     return { kind: 'Throwable', label, damage: t.damage, realDamage: t.damage * damageMultiplier(grades, grade), words: [throwableWords(tuning, name), damage].filter(Boolean).join(', '), enchants: [] };
   }
@@ -286,7 +285,7 @@ export function inventoryView(
     Array.from({ length: size }, (_, slot) => {
       const ref: InventoryRef = { kind, slot, ...(isAlly && { of: ally }) };
       const item = held[slot];
-      const base = { ref, accepts: ACCEPTS[kind], caption: caption(slot), placeholder: null };
+      const base = { ref, accepts: ACCEPTS[kind], caption: caption(slot) };
       if (!item) return { ...base, item: null };
       const k = itemKind(tuning, item.name);
       const notes: string[] = [];
@@ -305,8 +304,7 @@ export function inventoryView(
 
   const weapons = slots('weapon', inv.weapons, sizes.weapons, (k) => `${k === 0 ? 'Main' : k === 1 ? 'Secondary' : 'Weapon'}${keyed(WIELD_KEY_LABELS[k])}`);
   const relics = slots('relic', inv.relics, sizes.relics, () => 'Relic');
-  const daggers = itemView(tuning, 'throwable', { name: THROWING_DAGGERS, grade: 1 }, false, [inv.plain ? 'Always with you' : 'Always with you: drag a Throwing Spear, Fuma Shuriken, Grappling Hook or Fireworks Cannon here to swap']);
-  const throwable: SlotView = { ...slots('throwable', [inv.throwable ?? null], 1, () => 'Ranged')[0]!, placeholder: daggers };
+  const throwable = slots('throwable', [inv.throwable ?? null], 1, () => 'Ranged')[0]!;
   const belt = slots('belt', inv.belt, sizes.belt, (k) => `Belt${keyed(BELT_KEY_LABELS[k])}`);
   const bag = slots('bag', inv.bag, sizes.bag, () => '');
 

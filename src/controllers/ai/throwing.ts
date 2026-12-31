@@ -74,7 +74,7 @@ export function kites(ctx: AiContext, self: FighterState, target: Sighting): boo
   return flat <= swingReach(ctx, target) + DISENGAGE_MARGIN && chance(ctx, ctx.skill.kite);
 }
 
-/** The Throwable `f` carries (the Throwing Daggers unless it carries another). */
+/** The Throwable `f` carries (the Throwing Knives unless it carries another). */
 export const ownThrowable = (ctx: AiContext, f: Pick<FighterState, 'throwable'>): ThrowableTuning => throwableTuning(ctx.tuning, f.throwable);
 
 /**

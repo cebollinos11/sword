@@ -7,7 +7,7 @@ import type { Controller } from './controller';
 const tuning = loadTuningData();
 const TICKS = 60 * 60;
 
-/** Fighter 0 with no Weapon and Fighter 1 with `weapon` (null: none either), no Throwing Daggers. */
+/** Fighter 0 with no Weapon and Fighter 1 with `weapon` (null: none either), no Throwing Knives. */
 function bout(weapon: string | null, seed: number): SimState {
   const s = createInitialState(tuning, seed * 77, duelPlacements(5), ['Arming Sword', weapon ?? 'Arming Sword'], [0, 1]);
   return { ...s, fighters: s.fighters.map((f, i) => ({ ...(i === 0 || weapon === null ? disarmed(f, tuning) : f), daggers: 0 })) };

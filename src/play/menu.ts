@@ -180,7 +180,7 @@ const KEYS: readonly (readonly [string, string, string?])[] = [
   ['Q (Halberd)', 'Special, Hook and Fling: you reach out and hook the enemy in front of you, within 2.2 m, heave them over your head and slam them down behind you. No Block helps them, and those they fall on are bowled over. It catches a jumper too, and one falling or lying down. It is seen and heard coming: the Weapon is drawn back glowing green. Crouch under it, step back or strike first to escape it. It takes 10 Rage as you start and 40 more as you catch someone: a miss keeps you the 40, but leaves you open', 'Hook and Fling'],
   ['Q (bare hands)', 'Special, the Suplex, whenever your Weapon is Sheathed or lost: you grab an enemy at arm\'s length, one jumping or knocked down too, carry them on your shoulders for up to 3 seconds, then throw them the way you face; Q or attack throws sooner. Crouch under it, step back or strike first to escape it. Be hit while you carry them, and you drop them. It takes 10 Rage as you start and 40 more as you catch someone', 'Suplex'],
   ['Q (hold)', 'Special, the Whirlwind with the Quarterstaff. It costs half your Rage bar, which fills as you hit, Block, Chamber, kill and take damage. Hold 1 s to coil it to the side you last moved (left or right), let go to spin five turns that hit everyone in reach; the mouse steers, crouch lowers the blade, Space jumps', 'Whirlwind'],
-  ['E (hold)', 'Throw a dagger: hold to draw it back, let go to throw. A Grappling Hook held back for a second bursts into flame: no Block stops it then. A Fireworks Cannon\'s rocket explodes on whatever it meets and knocks down everyone near, you too'],
+  ['E (hold)', 'Throw your Throwable, the Throwing Knives to begin with: hold to draw it back, let go to throw. With an empty Throwable slot it does nothing. A Grappling Hook held back for a second bursts into flame: no Block stops it then. A Fireworks Cannon\'s rocket explodes on whatever it meets and knocks down everyone near, you too'],
   ['Left Shift', 'Sheathe your Weapon to run, or Draw it again. Sheathed, attack Punches (nothing Blocks a fist) and block Draws'],
   ['X', 'Feint, during a Wind-up, into the Direction you last moved (or the opposite one, if that is the one you swing in)'],
   ['P', 'First-person view on or off (it steps back to third person during a Whirlwind, a Backflip, a Cartwheel or a Knockdown)'],
@@ -802,7 +802,7 @@ export class Menu {
       h('li', '', 'A Kick knocks down a Fighter who moves into it, and only shoves one who stands still.'),
       h('li', '', 'A Fighter knocked or thrown into a wall is slammed by it: extra damage, whatever sent it there.'),
       h('li', '', 'A Whirlwind can be Blocked on its mirrored side, ducked when high, jumped when low, and is stopped by any Hit, dagger or Kick.'),
-      h('li', '', 'Three daggers a Duel: a hit wounds and slows.'),
+      h('li', '', 'Throwing Knives: a hit wounds and slows.'),
     );
     return this.card('How to Play', h('div', 'menu-scroll', null, body, h('h3', 'lb-heading', 'Tips'), tips));
   }

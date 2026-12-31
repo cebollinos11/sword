@@ -1,14 +1,14 @@
 /**
  * A Player's inventory (outside a Run a `plain` one: its Weapon and Throwable, to swap and put away, and nothing they give; ADR 0042). In a Run (docs/plans/dungeon.md, docs/plans/delver.md "The inventory"): the Items its Fighter has in fixed slots. Equipped: two Weapon
- * slots (main and secondary, one of them wielded), the Relic slots (whose Relics give their effects), one Throwable slot (empty: the Throwing Daggers) and the
+ * slots (main and secondary, one of them wielded), the Relic slots (whose Relics give their effects), one Throwable slot (empty: nothing to throw) and the
  * belt (Consumables, used by a key). Carried: the bag, whose slots take any Item (a Consumable there is used by a right-click on the screen). It changes only through the Intent's `wield`, `place` and `use`; `wield` and a
  * `place` that touches an equipped slot or drops an item only while its Fighter is Idle on the ground (`canChangeInventory`), so a Weapon swap is never
  * mid-Action, while a `place` inside the bag (or from it to destroy) is never refused for that. Everything here is pure.
  */
-import { combinedGrade, damageMultiplier, destroyXp, effectMultiplier, enchantCap, RELIC_COUNTS, RELIC_GOOD_LOW, RELIC_MULTIPLIERS, THROWING_DAGGERS, throwableTuning, weaponByName, strikeWindow, type Grade, type RelicEffect, type RelicEffects, type RelicSight, type TuningData } from '../tuning';
+import { combinedGrade, damageMultiplier, destroyXp, effectMultiplier, enchantCap, RELIC_COUNTS, RELIC_GOOD_LOW, RELIC_MULTIPLIERS, THROWING_KNIVES, throwableNames, throwableTuning, weaponByName, strikeWindow, type Grade, type RelicEffect, type RelicEffects, type RelicSight, type TuningData } from '../tuning';
 import { inDuel } from './duel';
 import type { InventoryCombine, InventoryPlace, InventoryRef, SlotArea } from './intent';
-import { daggerCapacity, foldMods, modsOf, NO_MODS, scaleEffects, setMods, type Mods, type StoredMods } from './mods';
+import { daggerCapacity, foldMods, modsOf, NO_MODS, scaleEffects, setMods, withoutThrowable, type Mods, type StoredMods } from './mods';
 import { withPose } from './pose';
 import { withWeaponSpecial } from './special';
 import type { FighterState } from './state';
@@ -66,8 +66,8 @@ export interface Inventory {
   /** The Relic slots: every Relic here gives its effects (`inventoryMods`), in slot order. */
   readonly relics: readonly Slot[];
   /**
-   * The Throwable slot (docs/plans/throwables.md, Stage 5): a Throwing Spear or a Fuma Shuriken, as an Item whose Grade scales its damage.
-   * Absent: the Throwing Daggers, which are never an Item.
+   * The Throwable slot (docs/plans/throwables.md, Stage 5): the Throwing Knives, a Throwing Spear and so on, as an Item whose Grade scales its damage.
+   * Absent: the slot is empty, and its Fighter cannot Throw (`FighterState.noThrowable`).
    */
   readonly throwable?: Item;
   /** The belt: Consumables, each used by its key (Intent `use`). */
@@ -145,18 +145,18 @@ export function upgradeEffects(tuning: Pick<TuningData, 'upgrades'>, inv: Pick<I
   return out;
 }
 
-/** The inventory of a Player's Fighter at the Run's start: the Weapon the Lineup chose, wielded in the main slot, and nothing else. */
-export const startingInventory = (weapon: string): Inventory => ({ weapons: [gradeOneItem(weapon)], weapon: 0, relics: [], belt: [], bag: [] });
+/** The inventory of a Player's Fighter at the Run's start: the Weapon the Lineup chose, wielded in the main slot, the Throwing Knives, and nothing else. */
+export const startingInventory = (weapon: string): Inventory => ({ weapons: [gradeOneItem(weapon)], weapon: 0, relics: [], throwable: gradeOneItem(THROWING_KNIVES), belt: [], bag: [] });
 
 /**
  * The `plain` inventory of a Player's Fighter outside a Run (ADR 0042): the Weapon in its hand (its own Special with it; none when `f` has no Weapon at all)
- * and its Throwable, at Grade 1.
+ * and its Throwable (none when it carries none), at Grade 1.
  */
-export const plainInventory = (f: Pick<FighterState, 'weapon' | 'weaponSpecial' | 'noWeapon' | 'throwable'>): Inventory => ({
+export const plainInventory = (f: Pick<FighterState, 'weapon' | 'weaponSpecial' | 'noWeapon' | 'throwable' | 'noThrowable'>): Inventory => ({
   weapons: f.noWeapon ? [] : [{ ...gradeOneItem(f.weapon), ...(f.weaponSpecial === undefined ? {} : { special: f.weaponSpecial }) }],
   weapon: 0,
   relics: [],
-  ...(f.throwable === undefined ? {} : { throwable: gradeOneItem(f.throwable) }),
+  ...(f.noThrowable ? {} : { throwable: gradeOneItem(f.throwable ?? THROWING_KNIVES) }),
   belt: [],
   bag: [],
   plain: true,
@@ -199,8 +199,8 @@ export const consumableHp = (tuning: Pick<TuningData, 'consumables'>, item: Item
 /** Whether `name` is a Consumable's. */
 export const isConsumable = (tuning: Pick<TuningData, 'consumables'>, name: string): boolean => consumableOf(tuning, name) !== undefined;
 
-/** Whether `name` is a Throwable's that is an Item (a Throwing Spear or a Fuma Shuriken: data/throwables.json; never the Throwing Daggers). */
-export const isThrowableItem = (tuning: Pick<TuningData, 'throwables'>, name: string): boolean => name !== THROWING_DAGGERS && Object.hasOwn(tuning.throwables, name);
+/** Whether `name` is a Throwable's that is an Item (the Throwing Knives, or one of data/throwables.json). */
+export const isThrowableItem = (tuning: Pick<TuningData, 'throwables'>, name: string): boolean => name === THROWING_KNIVES || Object.hasOwn(tuning.throwables, name);
 
 /** The kind of Item `name` is. */
 export const itemKind = (tuning: Pick<TuningData, 'weapons' | 'consumables' | 'throwables'>, name: string): ItemKind =>
@@ -258,15 +258,17 @@ export const equippedRelics = (inv: Pick<Inventory, 'relics'>): readonly Item[] 
 
 /**
  * `inv` holding `names` (Weapons, Relics, Consumables or Throwables, by name, at Grade 1, or at N as `name:N`), each in the first free slot it is equipped
- * in (a Weapon slot, a Relic slot, the belt, the Throwable slot), else in the bag. Throws on a name Tuning Data lacks, or when they do not fit.
+ * in (a Weapon slot, a Relic slot, the belt), else in the bag; the first Throwable takes the place of the one `inv` came with. Throws on a name Tuning Data lacks, or when they do not fit.
  */
 export function withStartingRelics(inv: Inventory, names: readonly string[], tuning: Pick<TuningData, 'relics' | 'consumables' | 'dungeon' | 'throwables' | 'weapons'>): Inventory {
   let out = inv;
   for (const given of names) {
     const [, name, grade] = /^(.*?)(?::(\d{1,3}))?$/.exec(given) as unknown as [string, string, string | undefined];
     if (!tuning.relics.some((r) => r.name === name) && !Object.hasOwn(tuning.weapons, name) && !isConsumable(tuning, name) && !isThrowableItem(tuning, name))
-      throw new RangeError(`Unknown Relic "${name}" (have: ${[...tuning.relics, ...tuning.consumables].map((r) => r.name).concat(Object.keys(tuning.throwables), Object.keys(tuning.weapons)).join(', ')})`);
-    const next = addItem(out, { kind: itemKind(tuning, name), item: { name, grade: Math.max(1, Number(grade ?? 1)) } }, tuning.dungeon.inventory);
+      throw new RangeError(`Unknown Relic "${name}" (have: ${[...tuning.relics, ...tuning.consumables].map((r) => r.name).concat(throwableNames(tuning), Object.keys(tuning.weapons)).join(', ')})`);
+    const kind = itemKind(tuning, name);
+    const item = { name, grade: Math.max(1, Number(grade ?? 1)) };
+    const next = kind === 'throwable' && out.throwable === inv.throwable ? { ...out, throwable: item } : addItem(out, { kind, item }, tuning.dungeon.inventory);
     if (!next) throw new RangeError(`No room for "${name}": a Fighter's free slots hold at most ${names.indexOf(given)} of these ${names.length} items`);
     out = next;
   }
@@ -368,7 +370,7 @@ export const bagOnly = (place: InventoryPlace): boolean => place.from.kind === '
 
 /**
  * The Fighter holding `inventory`: its wielded Weapon (the pose follows it), and its Mods and max HP from the equipped Relics and the Weapon in hand (`inventoryMods`, `setMods`,
- * the seam: HP kept but never above the new max HP, Throwing Daggers moved by the change in `mods.daggers`. Every change of Weapon, a drop, a use and a Floor's start come here, so the Mods follow the Weapon in hand. A Fighter whose Weapon
+ * the seam: HP kept but never above the new max HP, Throwing Knives moved by the change in `mods.daggers`. Every change of Weapon, a drop, a use and a Floor's start come here, so the Mods follow the Weapon in hand. A Fighter whose Weapon
  * and Relics are the ones it had comes back as it was, inventory aside. With no Weapon it is Sheathed, so it Punches (`unarmed`) and cannot Draw
  * (`weaponless`); its `weapon` stays the last one it held, which only names the Motions it plays. A Weapon it then equips starts in its slot, Sheathed.
  */
@@ -383,14 +385,15 @@ export function holdInventory(f: FighterState, inventory: Inventory, tuning: Tun
 }
 
 /**
- * `f` carrying Throwable `kind` (undefined: the Throwing Daggers) in place of its own: the count it has left kept, capped to the new kind's
- * (`daggerCapacity`, by its Mods as they stand), so a swap is never a free refill (docs/plans/throwables.md, Decisions). The same Fighter when the
+ * `f` carrying Throwable `kind` (undefined: none, its slot is empty: `withoutThrowable`) in place of its own: the count it has left kept, capped to the new kind's
+ * (`daggerCapacity`, by its Mods as they stand), so a swap, or emptying the slot and filling it again, is never a free refill (docs/plans/throwables.md, Decisions). The same Fighter when the
  * kind is the one it carries. Its kills toward the next one back (`throwKills`) are kept too, short of the new kind's `delveKills`. `holdInventory`'s Mods then move the count by any change in `mods.daggers`, as for any Fighter.
  */
 function carryThrowable(f: FighterState, kind: string | undefined, tuning: Pick<TuningData, 'dagger' | 'throwables'>): FighterState {
-  if (kind === f.throwable) return f;
-  const { throwable: _old, ...rest } = f;
-  const { throwKills: _kills, ...kept } = kind === undefined ? rest : { ...rest, throwable: kind };
+  if (kind === undefined) return f.noThrowable ? f : withoutThrowable(f);
+  if (!f.noThrowable && kind === (f.throwable ?? THROWING_KNIVES)) return f;
+  const { throwable: _old, noThrowable: _none, throwKills: _kills, ...rest } = f;
+  const kept: FighterState = kind === THROWING_KNIVES ? rest : { ...rest, throwable: kind };
   // Kills made toward the next one back carry over too, short of the new kind's `delveKills` (a swap never pays one out).
   const throwKills = Math.min(f.throwKills ?? 0, throwableTuning(tuning, kind).delveKills - 1);
   const carried: FighterState = throwKills > 0 ? { ...kept, throwKills } : kept;

@@ -7,7 +7,7 @@
  * and drops one item per present Player at its exit instead (`cageDrops`). The Companion goes down the Stairs with the party, heals at a fire as a
  * Player does, and is never revived: once it falls it is gone (`RunState.companion` cleared), and a later cage may free another. Pure.
  */
-import { THROWING_DAGGERS, type ArenaGeometry, type TuningData } from '../tuning';
+import { THROWING_KNIVES, type ArenaGeometry, type TuningData } from '../tuning';
 import { arenaOf } from './arena';
 import { fieldedPrefabs, floorTroops, tierOf, troopMods, troopSize } from './delver/troops';
 import type { DelverPrisoner, FloorPlan } from './delver/plan';
@@ -64,7 +64,7 @@ export function prisonerTroop(tuning: Pick<TuningData, 'delver'>, seed: number, 
 
 /**
  * What a freed Prisoner of Troop `troop` holds (docs/plans/ally-inventory.md): its Troop's Weapon (none for an `unarmed` one), with that one's own
- * Special, and its Troop's Throwable (absent: the Throwing Daggers), as Grade 1 Items; and what it is by birth (`Inventory.born`): COMPANION_HP max HP and
+ * Special, and its Troop's Throwable (none when it carries none), as Grade 1 Items; and what it is by birth (`Inventory.born`): COMPANION_HP max HP and
  * its Troop's Mods (`troopMods`: the Variant's, its Relics' and its Quirks' `body` parts) but for max HP. Pure.
  */
 export function companionInventory(tuning: TuningData, troop: number): Inventory {
@@ -75,7 +75,7 @@ export function companionInventory(tuning: TuningData, troop: number): Inventory
     weapons: t.unarmed ? [] : [{ ...gradeOneItem(t.weapon), ...special }],
     weapon: 0,
     relics: [],
-    ...(t.throwable === undefined || t.throwable === THROWING_DAGGERS ? {} : { throwable: gradeOneItem(t.throwable) }),
+    ...(t.noThrowable ? {} : { throwable: gradeOneItem(t.throwable ?? THROWING_KNIVES) }),
     belt: [],
     bag: [],
     born: { maxHp: COMPANION_HP, mods: storedMods({ ...troopMods(tuning, t), maxHp: 0 }) },

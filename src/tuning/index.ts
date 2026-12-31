@@ -54,8 +54,8 @@ import { parseFooting, type FootingTuning } from './footing';
 import { parseKit, type Kit } from './kit';
 import { linksIdle, parseMotion, motionFileName, type Motion, type PoseKey, type PoseKeyChannel } from './motion';
 import type { Vec3 } from '../sim/vec';
-import { DAGGER_RULES, delveKillCount, parseProjectiles, parseThrowables, THROWING_DAGGERS, type ProjectileTuning, type ThrowableTuning } from './throwables';
-export { THROWABLE_LOOKS, THROWABLE_ON_HIT, THROWING_DAGGERS, type ArcTuning, type BlastTuning, type TetherTuning, type ProjectileLook, type ProjectileTuning, type ThrowableLook, type ThrowableOnHit, type ThrowableTuning } from './throwables';
+import { DAGGER_RULES, delveKillCount, parseProjectiles, parseThrowables, THROWING_KNIVES, type ProjectileTuning, type ThrowableTuning } from './throwables';
+export { THROWABLE_LOOKS, THROWABLE_ON_HIT, THROWING_KNIVES, type ArcTuning, type BlastTuning, type TetherTuning, type ProjectileLook, type ProjectileTuning, type ThrowableLook, type ThrowableOnHit, type ThrowableTuning } from './throwables';
 import { parseWeapon, weaponFileName, type WeaponShield, type WeaponTuning } from './weapon';
 import { secondsToTicks, TICK_SECONDS } from '../sim/constants';
 import { array, finiteNumber, nonNegativeNumber, positiveNumber, record, TuningDataError } from './validate';
@@ -369,7 +369,7 @@ export interface WhirlwindTuning {
 }
 
 /**
- * The Throwing Dagger (data/dagger.json), the default Throwable: its numbers as any Throwable's (its rules are `DAGGER_RULES`), and the
+ * The Throwing Knife (data/dagger.json), the default Throwable: its numbers as any Throwable's (its rules are `DAGGER_RULES`), and the
  * Throw's own settings every Throwable shares (the hold, the walk) and the Slow, which only a dagger leaves.
  */
 export interface DaggerTuning extends ThrowableTuning {
@@ -980,7 +980,7 @@ export interface TuningData {
   /** Every Special, and who has it with no Weapon in hand (data/specials.json): docs/plans/specials.md. */
   readonly specials: SpecialsTuning;
   readonly dagger: DaggerTuning;
-  /** Every Throwable but the Throwing Daggers (data/throwables.json), keyed by name: docs/plans/throwables.md. Read any with `throwableTuning`. */
+  /** Every Throwable but the Throwing Knives (data/throwables.json), keyed by name: docs/plans/throwables.md. Read any with `throwableTuning`. */
   readonly throwables: Readonly<Record<string, ThrowableTuning>>;
   /** What is thrown but never carried (data/projectiles.json), keyed by name: a cast's `shots` (docs/plans/specials.md). Read anything in flight with `projectileTuning`. */
   readonly projectiles: Readonly<Record<string, ProjectileTuning>>;
@@ -1022,24 +1022,24 @@ export interface TuningData {
   readonly size?: { readonly height: number; readonly thick: number; readonly skeleton: SkeletonTuning };
 }
 
-/** A Throwable by name (default: the Throwing Daggers). Throws on an unknown name. */
-export function throwableTuning(tuning: Pick<TuningData, 'dagger' | 'throwables'>, name: string = THROWING_DAGGERS): ThrowableTuning {
-  if (name === THROWING_DAGGERS) return tuning.dagger;
+/** A Throwable by name (default: the Throwing Knives). Throws on an unknown name. */
+export function throwableTuning(tuning: Pick<TuningData, 'dagger' | 'throwables'>, name: string = THROWING_KNIVES): ThrowableTuning {
+  if (name === THROWING_KNIVES) return tuning.dagger;
   const t = tuning.throwables[name];
   if (!t) throw new Error(`Unknown Throwable "${name}"`);
   return t;
 }
 
 /**
- * What flies under `name` (default: a Throwing Dagger): a Throwable, or one of `projectiles`, which nobody carries. Whatever asks about something in
+ * What flies under `name` (default: a Throwing Knife): a Throwable, or one of `projectiles`, which nobody carries. Whatever asks about something in
  * flight, or something that flew (an event's `kind`), asks this; whatever asks about what a Fighter carries asks `throwableTuning`. Throws on an unknown name.
  */
 export function projectileTuning(tuning: Pick<TuningData, 'dagger' | 'throwables' | 'projectiles'>, name?: string): ProjectileTuning {
   return (name !== undefined && tuning.projectiles[name]) || throwableTuning(tuning, name);
 }
 
-/** Every Throwable's name: the Throwing Daggers first, then data/throwables.json in file order. */
-export const throwableNames = (tuning: Pick<TuningData, 'throwables'>): string[] => [THROWING_DAGGERS, ...Object.keys(tuning.throwables)];
+/** Every Throwable's name: the Throwing Knives first, then data/throwables.json in file order. */
+export const throwableNames = (tuning: Pick<TuningData, 'throwables'>): string[] => [THROWING_KNIVES, ...Object.keys(tuning.throwables)];
 
 /** The default Weapon: the first in the roster. */
 export function defaultWeaponName(tuning: Pick<TuningData, 'weapons'>): string {

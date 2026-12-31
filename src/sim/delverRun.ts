@@ -57,7 +57,7 @@ export const descendTicks = (tuning: Pick<TuningData, 'dungeon' | 'delver'>): nu
 
 /** One party Fighter's numbers over the whole Run, for the results screen (docs/plans/delver.md, Run stats). */
 export interface RunStats {
-  /** Enemy Fighters (Soldiers, traitors) that fell to its blow (`killerOf`: a Hit, Kick, Throwing Dagger or the Chain Knockdown it started), and Soldiers in the Crowd its Throwable killed. */
+  /** Enemy Fighters (Soldiers, traitors) that fell to its blow (`killerOf`: a Hit, Kick, Throwing Knife or the Chain Knockdown it started), and Soldiers in the Crowd its Throwable killed. */
   readonly kills: number;
   /** Of those, Bosses (a Boss Warband's Boss Soldier). */
   readonly bosses: number;
@@ -273,7 +273,7 @@ function entranceFacing(plan: FloorPlan): number {
   return 0;
 }
 
-/** `f` with a full count of the Throwable it carries (`daggerCapacity`), as a fresh Fighter has of the Throwing Daggers. */
+/** `f` with a full count of the Throwable it carries (`daggerCapacity`), as a fresh Fighter has of the Throwing Knives. */
 const refilled = (f: FighterState, tuning: TuningData): FighterState => ({ ...f, daggers: Math.max(0, daggerCapacity(tuning, f)) });
 
 /**

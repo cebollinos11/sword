@@ -230,7 +230,7 @@ export interface KnockdownResistedEvent {
 export interface DaggerThrownEvent {
   readonly type: 'DaggerThrown';
   readonly thrower: number;
-  /** The Throwable's kind (Tuning Data `throwables`); absent for a Throwing Dagger. */
+  /** The Throwable's kind (Tuning Data `throwables`); absent for a Throwing Knife. */
   readonly kind?: string;
   /** Present for a cast's shots: how many left the hand at once. They are `projectiles`, so no count dropped. */
   readonly shots?: number;
@@ -288,7 +288,7 @@ export interface HookEndEvent {
 /** A thrown Throwable stuck in a Wall or Walk Surface at `point` (one that ran out of Ticks just drops out). */
 export interface DaggerStuckEvent {
   readonly type: 'DaggerStuck';
-  /** The Throwable's kind (Tuning Data `throwables`); absent for a Throwing Dagger. */
+  /** The Throwable's kind (Tuning Data `throwables`); absent for a Throwing Knife. */
   readonly kind?: string;
   readonly point: Vec3;
   /** The unit direction it was flying in (for drawing it stuck). */
@@ -310,7 +310,7 @@ export interface BlastEvent {
 /** A thrown Throwable bounced off a Wall or Walk Surface at `point` (its kind's `bounces`), flying on along `direction`. */
 export interface DaggerBouncedEvent {
   readonly type: 'DaggerBounced';
-  /** The Throwable's kind (Tuning Data `throwables`); absent for a Throwing Dagger (which never bounces). */
+  /** The Throwable's kind (Tuning Data `throwables`); absent for a Throwing Knife (which never bounces). */
   readonly kind?: string;
   readonly point: Vec3;
   /** The unit direction it flies away in. */
@@ -323,7 +323,7 @@ export interface DaggerBouncedEvent {
  */
 export interface DaggerHitEvent {
   readonly type: 'DaggerHit';
-  /** The Throwable's kind (Tuning Data `throwables`); absent for a Throwing Dagger. */
+  /** The Throwable's kind (Tuning Data `throwables`); absent for a Throwing Knife. */
   readonly kind?: string;
   readonly thrower: number;
   readonly defender: number;
@@ -344,7 +344,7 @@ export interface DaggerHitEvent {
  */
 export interface SoldierHitEvent {
   readonly type: 'SoldierHit';
-  /** The Throwable's kind (Tuning Data `throwables`); absent for a Throwing Dagger. */
+  /** The Throwable's kind (Tuning Data `throwables`); absent for a Throwing Knife. */
   readonly kind?: string;
   readonly thrower: number;
   /** The Soldier's index in the Crowd. */
@@ -366,7 +366,7 @@ export interface SoldierHitEvent {
 /** A thrown Throwable reached a Fighter who Blocked it by rule (raised after the throw began, roughly facing the thrower; a shield, for a kind only a shield Blocks): it stops there, nothing else happens. */
 export interface DaggerBlockedEvent {
   readonly type: 'DaggerBlocked';
-  /** The Throwable's kind (Tuning Data `throwables`); absent for a Throwing Dagger. */
+  /** The Throwable's kind (Tuning Data `throwables`); absent for a Throwing Knife. */
   readonly kind?: string;
   readonly thrower: number;
   readonly defender: number;
@@ -579,7 +579,7 @@ export interface RageReadyEvent {
  */
 export type SimEvent = HookedEvent | HookEndEvent | AttackPhaseEvent | CastPhaseEvent | HoldPhaseEvent | GrabEvent | HoldEndEvent | SlamEvent | WallSlamEvent | ShockwaveEvent | ShockHitEvent | BindEvent | EffectEvent | LifeStealEvent | KickPhaseEvent | PunchPhaseEvent | WhirlwindPhaseEvent | WhirlwindArmedEvent | KnockdownPhaseEvent | DeathEvent | HitEvent | KickLandedEvent | PunchLandedEvent | ChainKnockdownEvent | KnockdownResistedEvent | DaggerThrownEvent | WaveChargeEvent | WaveSentEvent | WaveBrokenEvent | BlastEvent | DaggerStuckEvent | DaggerBouncedEvent | DaggerHitEvent | SoldierHitEvent | DaggerBlockedEvent | BlockEvent | WallStrikeEvent | ChamberEvent | StaggerEvent | PoiseEvent | RageDeniedEvent | RageReadyEvent | FeintEvent | StepEvent | JumpEvent | LandEvent | SheathedEvent | DrawnEvent | DisarmedEvent | PrimedEvent | WeaponRecoveredEvent | DuelEndEvent;
 
-/** The blow this Tick that last struck Fighter `fighter` (a Hit, Kick, Punch, Throwing Dagger, a cast's shock, a throw's Landing, a Wall Slam, or a Chain Knockdown) and whose it was: a Chain Knockdown's is the Fighter's whose blow started it. */
+/** The blow this Tick that last struck Fighter `fighter` (a Hit, Kick, Punch, Throwing Knife, a cast's shock, a throw's Landing, a Wall Slam, or a Chain Knockdown) and whose it was: a Chain Knockdown's is the Fighter's whose blow started it. */
 export function lastBlow(events: readonly SimEvent[], fighter: number): { readonly by: number; readonly blow: SimEvent } | null {
   let last: { by: number; blow: SimEvent } | null = null;
   for (const b of events) {

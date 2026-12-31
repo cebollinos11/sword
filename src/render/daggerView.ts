@@ -257,7 +257,7 @@ interface Spent {
 const key = (d: DaggerState): string => `${d.owner}:${d.thrownAt}:${d.shot ?? ''}`;
 
 /**
- * Draws the Throwing Daggers: one held by its point in the left hand of each Fighter winding up a Throw, so its opponent can see it
+ * Draws the Throwing Knives: one held by its point in the left hand of each Fighter winding up a Throw, so its opponent can see it
  * coming; those in flight as small blades along their velocity, spinning end over end and interpolated between Ticks like the
  * Fighters, each leaving a fading trail like a swing's; each one that stuck at its `DaggerStuck` point for `STUCK_SECONDS`; and each
  * one Blocked tumbling away from its `DaggerBlocked` point, trailing, until it lands and lies there for `STUCK_SECONDS`. A Fireworks Cannon stays on

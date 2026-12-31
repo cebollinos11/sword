@@ -404,7 +404,7 @@ describe('shots', () => {
     expect(again.states[of(again, 'DaggerHit')[0]!.tick]!.fighters[1]!.slow!.ticks).toBe(card.slow!.ticks);
   });
 
-  it('are Blocked as a Throwing Dagger is, from the front, whatever the Block\'s Direction', () => {
+  it('are Blocked as a Throwing Knife is, from the front, whatever the Block\'s Direction', () => {
     for (const direction of ['Left', 'Thrust'] as const) {
       const run = fan({ others: [at(0, 1.5)], tracks: [press, [...wait(LEAVES), ...hold(90, { block: true, direction })]] });
       expect(of(run, 'DaggerBlocked')).toHaveLength(1);

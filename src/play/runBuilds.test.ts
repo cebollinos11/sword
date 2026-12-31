@@ -20,7 +20,7 @@ describe('runBuilds', () => {
     m = holding(m, 0, { weapons: [w, gradeOneItem('Spear')], relics: [gradeOneItem(a)], weapon: 1, belt: [], bag: [gradeOneItem(b)] });
     expect(runBuilds(m, (f) => `#${f}`)).toEqual([
       { fighter: 0, name: '#0', weapon: gradeOneItem('Spear'), equipped: [gradeOneItem(a)], carried: [gradeOneItem(b)] },
-      { fighter: 1, name: '#1', weapon: m.duel.fighters[1]!.inventory!.weapons[0], equipped: [], carried: [gradeOneItem('Health Potion')] },
+      { fighter: 1, name: '#1', weapon: m.duel.fighters[1]!.inventory!.weapons[0], throwable: gradeOneItem('Throwing Knives'), equipped: [], carried: [gradeOneItem('Health Potion')] },
     ]);
   });
 

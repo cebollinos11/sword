@@ -14,7 +14,7 @@ import type { AttackPhase, FighterState, ThrowAction } from '../state';
 import { IDLE_ACTION, IDLE_MOTION } from './idleAction';
 import type { ActionHandler, ActionStarter, ActionUpdate } from './types';
 
-/** The Motion that animates (and times) a Throwing Dagger's Throw; every other Throwable names its own (`motion`). */
+/** The Motion that animates (and times) a Throwing Knife's Throw; every other Throwable names its own (`motion`). */
 export const THROW_MOTION = 'Throw';
 
 /** The Motion a Fighter's Throw plays: its Throwable's (`throwables.<kind>.motion`; the daggers' is `THROW_MOTION`). */
@@ -43,11 +43,11 @@ export function throwTimings(tuning: TuningData, f: Pick<FighterState, 'weapon' 
 const play = (name: string, action: ThrowAction, tick: number): ActionUpdate => ({ action, motion: { name, tick } });
 
 /**
- * Whether `f` can Throw its Throwable: it has one left, and a free off hand (a dual Weapon, the Twin Swords, fills it;
+ * Whether `f` can Throw its Throwable: it carries one (`noThrowable`), has one left, and a free off hand (a dual Weapon, the Twin Swords, fills it;
  * a shield-bearer's holds the shield), which every Fighter has while Sheathed (its Weapon rides its body).
  */
-export const canThrow = (f: Pick<FighterState, 'daggers' | 'weapon' | 'sheathed'>, tuning: TuningData): boolean =>
-  f.daggers > 0 && (f.sheathed || (weaponByName(tuning, f.weapon).grip !== 'dual' && !hasShield(tuning, f.weapon)));
+export const canThrow = (f: Pick<FighterState, 'daggers' | 'weapon' | 'sheathed' | 'noThrowable'>, tuning: TuningData): boolean =>
+  !f.noThrowable && f.daggers > 0 && (f.sheathed || (weaponByName(tuning, f.weapon).grip !== 'dual' && !hasShield(tuning, f.weapon)));
 
 /** Whether `f` has a hook out on its rope: it can do nothing else but turn and walk slowly. */
 export const ropeOut = (f: Pick<FighterState, 'action'>): boolean => f.action.kind === 'Throw' && f.action.rope !== undefined;
