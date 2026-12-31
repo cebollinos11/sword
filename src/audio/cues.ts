@@ -9,7 +9,7 @@
 import { arenaTheme, pitLook, type PitLook } from '../render/themeLook';
 import type { UiCue } from './ui';
 import { clamp } from '../math';
-import { CHASE, lostWeaponAt, TICK_SECONDS, whirlwindTimings, type CrowdState, type DaggerState, type DeathCause, type Direction, type FighterState, type MatchEvent, type SimEvent, type SimState, type StepPace, type Vec3 } from '../sim';
+import { CHASE, fuseOf, lostWeaponAt, sinceBeat, TICK_SECONDS, whirlwindTimings, type CrowdState, type DaggerState, type DeathCause, type Direction, type FighterState, type MatchEvent, type SimEvent, type SimState, type StepPace, type Vec3 } from '../sim';
 import { projectileTuning, spinUpChargeTicks, throwableTuning, weaponByName, whirlTurns, type EffectFlags, type HitZone, type ProjectileLook, type ThrowableLook, type TroopTuning, type TuningData } from '../tuning';
 import { CHEST } from './spatial';
 
@@ -289,6 +289,13 @@ export interface FireworkCue extends Placed {
   readonly of: 'fuse' | 'fly' | 'burst';
 }
 
+/** A card stuck somewhere beats out its countdown (`sinceBeat`, read from the state alone): a beep, quicker and higher as it runs out. */
+export interface CountdownCue extends Placed {
+  readonly sound: 'Countdown';
+  /** How much of its countdown is gone (0 to 1). */
+  readonly gone: number;
+}
+
 /** A Throw entered Release: the dagger whooshes out of the hand; a Spear (`look`) with a heavier, lower whoosh, a Fuma with a whirl, a hook as a Spear, a rocket with the thump of its cannon. */
 export interface ThrowCue extends Placed {
   readonly sound: 'Throw';
@@ -532,6 +539,7 @@ export interface DoorCue extends Placed {
 export type SoundCue =
   | DoorCue
   | FireworkCue
+  | CountdownCue
   | SwingCue
   | BlockCue
   | WhirlCue
@@ -667,7 +675,8 @@ export function soundCues(events: readonly SimEvent[], now?: SimState, tuning?: 
   /** What of a thrown kind landed: a rocket as heavily as a hammer, its explosion a dull blow. */
   const flungBy = (e: { readonly kind?: string; readonly splash?: true }): HitCue['by'] => {
     const { look } = looked(e.kind);
-    if (look === 'rocket') return e.splash ? 'Kick' : 'Hammer';
+    if (e.splash) return 'Kick';
+    if (look === 'rocket') return 'Hammer';
     return look === 'spear' ? 'Spear' : look === 'fuma' ? 'Fuma' : waves(e.kind) ? 'Edge' : 'Dagger';
   };
   /** Where a Fighter's sounds come from: its chest. */
@@ -820,7 +829,7 @@ export function soundCues(events: readonly SimEvent[], now?: SimState, tuning?: 
         // A Spear, a hook or an explosion knocks its victim down: a new Knockdown thuds (not one already lying, nor the dead, whose fall is their Death).
         const victim = fighter(e.defender);
         const fresh = !victim || (!victim.death && victim.action.kind === 'Knockdown' && victim.action.phase === 'Falling' && victim.action.ticks === 0);
-        if ((look === 'spear' || look === 'hook' || look === 'rocket') && fresh) cues.push({ sound: 'Knockdown', fighter: e.defender, at: body(e.defender) });
+        if ((look === 'spear' || look === 'hook' || look === 'rocket' || e.splash) && fresh) cues.push({ sound: 'Knockdown', fighter: e.defender, at: body(e.defender) });
         break;
       }
       case 'SoldierHit': {
@@ -933,6 +942,12 @@ export function soundCues(events: readonly SimEvent[], now?: SimState, tuning?: 
   if (now && tuning) for (const d of now.daggers ?? []) {
     if (whirrs(d, tuning)) cues.push({ sound: 'Whirr', at: d.position });
     if (looked(d.kind).look === 'rocket' && d.ticks % FUSE_TICKS === 1) cues.push({ sound: 'Firework', of: 'fly', at: d.position });
+  }
+  if (now && tuning) for (const l of now.lodged ?? []) {
+    const fuse = fuseOf(l.dagger.kind, tuning);
+    if (fuse === undefined) continue;
+    const left = l.since + fuse - now.tick;
+    if (left > 0 && sinceBeat(left) === 0) cues.push({ sound: 'Countdown', gone: 1 - left / fuse, at: l.dagger.position });
   }
   // A wave's hum in the Weapon and its song in the air, from the state alone as the whirr is.
   if (now && tuning) {

@@ -231,4 +231,34 @@ describe('an explosion in the Crowd', () => {
     for (const h of hits) expect(Math.hypot(crowd.x[h.soldier]! - x, crowd.z[h.soldier]! - z)).toBeLessThan(blast.radius + 1);
     expect(of(events, 'Blast')).toHaveLength(1);
   });
+
+  it('of an Explosive Ace comes later: it stays in the Soldier, goes along with it, on as it is made a Fighter, and catches it and all near', { timeout: 120_000 }, () => {
+    const ACE = 'Explosive Ace';
+    const delver = flatFloors(loadTuningData());
+    const name = floorArenaName(1, 1);
+    const built = floorOf(delver, name)!;
+    const t = arenaTuning(delver, name);
+    const { field: ground } = battleMapOf(t.battle, name);
+    const crowd: CrowdState = deployWarbands(t, built.plan, built.field, 1, 1, 1);
+    const spawn = built.plan.markers.spawns[0]!;
+    const thrower = standingFighter(t, arenaOf(t, name), { position: { x: spawn.x, z: spawn.z }, y: spawn.y, facing: 0 }, defaultWeaponName(t), 0);
+    const c = soldierCylinder(crowd, 0, ground, t);
+    const card: DaggerState = { kind: ACE, owner: 0, team: 0, thrownAt: 1, position: { x: c.x + 0.5, y: c.y + 0.6 * c.height, z: c.z }, velocity: { x: -9, y: 0, z: 0 }, ticks: 1 };
+    const idleAll = (s: SimState) => step(s, s.fighters.map(() => IDLE_INTENT), t);
+    let s: SimState = { tick: 10, arena: name, rng: crowd.rng, fighters: [thrower, ...Array.from({ length: t.battle.bubble.poolSize - 1 }, () => unboundSlot(t, name))], daggers: [card], duel: { status: 'Fighting' }, crowd, events: [] };
+    for (let k = 0; k < 6 && !s.lodged; k++) s = idleAll(s);
+    expect(s.lodged![0]!.on).toMatchObject({ soldier: 0 });
+    const before = s.lodged![0]!.dagger.position;
+    s = idleAll({ ...s, crowd: { ...s.crowd!, x: s.crowd!.x.map((x, i) => (i === 0 ? x + 0.2 : x)) } });
+    expect(s.lodged![0]!.dagger.position.x).toBeCloseTo(before.x + 0.2, 6);
+    // Made a Fighter, it still bears it.
+    const body = { ...standingFighter(t, arenaOf(t, name), { position: { x: c.x + 0.2, z: c.z }, y: c.y, facing: 0 }, defaultWeaponName(t), 1), soldier: { index: 0, since: s.tick, role: 'Attack' as const } };
+    let made = idleAll({ ...s, fighters: s.fighters.map((f, i) => (i === 1 ? body : f)) });
+    expect(made.lodged![0]!.on).toMatchObject({ fighter: 1, soldier: 0 });
+    for (let k = 0; k < 200 && made.lodged; k++) made = idleAll(made);
+    expect(of(made.events, 'DaggerHit')).toMatchObject([{ defender: 1, splash: true }]);
+    // Left in the Crowd, it is caught there.
+    for (let k = 0; k < 200 && s.lodged; k++) s = idleAll(s);
+    expect(of(s.events, 'SoldierHit').find((h) => h.soldier === 0)).toMatchObject({ splash: true, damage: base.throwables[ACE]!.blast!.damage });
+  });
 });

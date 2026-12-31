@@ -153,10 +153,10 @@ describe('Delver Tuning Data (data/delver.json)', () => {
           "Hamster: hamster 0.7x0.8 Longsword + Flurry, Fuma Shuriken, Showoff Quick Hopper Thrower Eager",
           "Vampiress: vampiress 1.05x0.9 Longsword + Life Link, -, Aggressive NoThrow Eager",
           "Wizard: wizard 1.15x0.85 Quarterstaff + Crescent Wave, -, Skirmisher Watchful Eager",
-          "Fortune Teller: seer 0.85x1 Dagger + Primed Blade, -, Counter Watchful Eager",
+          "Fortune Teller: seer 0.85x1 Dagger + Primed Blade, Explosive Ace, Counter Watchful Eager",
           "Wraith: wraith 1.15x0.85 Flail + Hook and Fling, -, Pack Hunter NoThrow Eager",
           "Prince: prince 0.95x0.9 Arming Sword + Aegis, -, Defensive Eager",
-          "Duelist: duelist 1x0.95 Longsword + Primed Blade, -, Counter Eager",
+          "Duelist: duelist 1x0.95 Longsword + Primed Blade, Explosive Ace, Counter Eager",
           "Librarian: librarian 1x0.9 Quarterstaff + Earthshaker, -, Chambermaster NoThrow Eager",
           "Slickman: slickman 1.05x0.95 Quarterstaff + Aegis, -, Balanced Quick NoThrow Eager",
           "Dancing Swords: invisible 1x1 Twin Swords + Whirlwind, -, Showoff Watchful NoThrow Eager",
@@ -291,7 +291,7 @@ describe('Delver Tuning Data (data/delver.json)', () => {
     const bosses = bundled.delver.warbands.map((t) => bundled.delver.troops[t.boss!.prefab]!.variants[t.boss!.variant]!);
     expect(bosses.map((v) => [v.name, v.hp, v.difficulty, v.size, v.style, v.special, v.throwable, v.relics, v.quirks])).toEqual([
       ['Warden', 250, 'Skilled', [1.3, 1.35], 'Aggressive', 'Earthshaker', 'Throwing Spear', ['Throwable Bandolier'], ['Juggernaut', 'Watchful', 'Eager']],
-      ['Grand Duelist', 250, 'Expert', [1.3, 1.2], 'Counter', 'Flurry', undefined, [], ['Juggernaut', 'Watchful', 'Eager']],
+      ['Grand Duelist', 250, 'Expert', [1.3, 1.2], 'Counter', 'Flurry', 'Explosive Ace', [], ['Juggernaut', 'Watchful', 'Eager']],
       ['Wraith Lord', 300, 'Expert', [1.4, 1.25], 'Aggressive', 'Life Link', 'Grappling Hook', ['Heavy Gauntlet'], ['Juggernaut', 'Watchful', 'Eager']],
     ]);
   });

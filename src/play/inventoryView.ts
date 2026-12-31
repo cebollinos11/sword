@@ -3,7 +3,7 @@
  * and belt slots, and the bag), what each item is and does in words (shown on hover), and whether the Simulation would act
  * on a drag now (`canPlace`). Pure and render only (ADR 0001): the screen (`inventoryScreen.ts`) draws it, and a drag becomes the Local Controller's `place`.
  */
-import { bagOnly, EXIT_KEY, isKey, fits, buyRefusal, canChangeSlots, canUseConsumable, consumableCapacity, consumableHp, consumableOf, potionPour, combineWindow, combineItems, combineRefusal, enchantParts, enchantsOf, mainSlot, specialChoice, inDuel, isEnchant, itemAt, itemKind, placeItem, slotSizes, upgradeEffects, upgradeRank, wieldedItem, xpSpent, type BuyRefusal, type DelverPhase, type CombineRefusal, type FighterState, type InventoryCombine, type InventoryPlace, type InventoryRef, type Item, type ItemKind, type MatchState, type SlotArea } from '../sim';
+import { bagOnly, EXIT_KEY, isKey, fits, buyRefusal, canChangeSlots, canUseConsumable, consumableCapacity, consumableHp, consumableOf, potionPour, combineWindow, combineItems, combineRefusal, enchantParts, enchantsOf, mainSlot, specialChoice, inDuel, isEnchant, itemAt, itemKind, placeItem, slotSizes, TICK_RATE, upgradeEffects, upgradeRank, wieldedItem, xpSpent, type BuyRefusal, type DelverPhase, type CombineRefusal, type FighterState, type InventoryCombine, type InventoryPlace, type InventoryRef, type Item, type ItemKind, type MatchState, type SlotArea } from '../sim';
 import { floorOf } from '../sim/delver';
 import { fullReveal } from '../sim/delver/reveal';
 import { foldMods, scaleEffects } from '../sim/mods';
@@ -141,6 +141,7 @@ type ItemTuning = Pick<TuningData, 'relics' | 'consumables' | 'dungeon' | 'weapo
 export function throwableWords(tuning: Pick<TuningData, 'dagger' | 'throwables'>, name: string): string {
   const t = throwableTuning(tuning, name);
   const hit = t.onHit === 'knockdown' ? 'knocks down' : t.onHit === 'slow' ? 'wounds and slows' : 'staggers';
+  if (t.blast?.fuse) return `carry ${t.count}, homes in, sticks and explodes ${t.blast.fuse / TICK_RATE} s later, knocking down everyone near it, you too, any Block turns it aside, but it sticks to a shield`;
   if (t.blast) return `carry ${t.count}, explodes, knocking down everyone near it, you too, a shield stops only the direct hit`;
   const blocked = t.shieldOnly ? 'only a shield Blocks it' : 'any Block stops it';
   return [`carry ${t.count}`, hit, ...(t.pierces ? ['cuts through everyone in its path'] : []), blocked].join(', ');
@@ -308,7 +309,7 @@ export function inventoryView(
 
   const weapons = slots('weapon', inv.weapons, sizes.weapons, (k) => `${k === 0 ? 'Main' : k === 1 ? 'Secondary' : 'Weapon'}${keyed(WIELD_KEY_LABELS[k])}`);
   const relics = slots('relic', inv.relics, sizes.relics, () => 'Relic');
-  const daggers = itemView(tuning, 'throwable', { name: THROWING_DAGGERS, grade: 1 }, false, [inv.plain ? 'Always with you' : 'Always with you: drag a Throwing Spear, Fuma Shuriken, Grappling Hook or Fireworks Cannon here to swap']);
+  const daggers = itemView(tuning, 'throwable', { name: THROWING_DAGGERS, grade: 1 }, false, [inv.plain ? 'Always with you' : 'Always with you: drag a Throwing Spear, Fuma Shuriken, Grappling Hook, Fireworks Cannon or Explosive Ace here to swap']);
   const throwable: SlotView = { ...slots('throwable', [inv.throwable ?? null], 1, () => 'Ranged')[0]!, placeholder: daggers };
   const belt = slots('belt', inv.belt, sizes.belt, (k) => `Belt${keyed(BELT_KEY_LABELS[k])}`);
   const bag = slots('bag', inv.bag, sizes.bag, () => '');
