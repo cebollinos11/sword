@@ -13,9 +13,15 @@ import { fullFloors, noPrisoners, noStairsGuard } from './flat.testdata';
  * files in parallel, the tests within one in turn); each file builds the Floors it needs.
  */
 
+/** With no giant (docs/plans/delver-giants.md; `delverGiants.test.ts` has them): the cases hold every Warband to its template, in whose place a giant stands alone. */
+function noGiants(t: TuningData): TuningData {
+  const { giants: _giants, ...delver } = t.delver;
+  return { ...t, delver };
+}
+
 // Full-length Floors (`fullFloors`, issue #135's tierRooms off): the cases are written against 20-Hall Floors.
 /** With no Prisoner Hall (`noPrisoners`), so the cage's guard joins no Crowd but the cases that force one (`onlyPrisoner`), and no guard at the Stairs (`warbandStairs.test.ts` puts it back). */
-export const tuning = noStairsGuard(noPrisoners(fullFloors(loadTuningData())));
+export const tuning = noGiants(noStairsGuard(noPrisoners(fullFloors(loadTuningData()))));
 export const SEEDS = [1, 7, 42];
 export const TIMEOUT = 120_000;
 /** The bundled Tuning with no elite posts: the Stage 3 tests that pin one Warband's Soldiers or HP to its template run on it. */
