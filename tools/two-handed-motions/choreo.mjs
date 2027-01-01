@@ -51,7 +51,7 @@ const body = (coil, { end = 1.1, step = 0.35, through = -0.65, by = 0.5 } = {}) 
 const SWING = { duration: 1.1, markers: { windUpEnd: 0.35, releaseEnd: 0.6 } };
 const THRUST = { duration: 1, markers: { windUpEnd: 0.35, releaseEnd: 0.45 } };
 /** A Thrust's hips come square fast and stay there: they drive the point out, and the torso follows. */
-const DRIVE = { through: 0.2, by: 0.45 };
+const DRIVE = { through: 0.2, by: 0.4 };
 const attack = (name, coil, keys, options) => ({ name, ...(name === 'Thrust' ? THRUST : SWING), keys: [...keys, ...body(coil, { end: name === 'Thrust' ? 1 : 1.1, ...options })].sort((a, b) => a.t - b.t) });
 
 /** A Block: up past where it guards by a couple of centimetres, the hips dipping under it, then settled on `rest` (blockSettle.test.ts). */
@@ -94,8 +94,8 @@ const longsword = {
       { t: 0.72, ease: 'easeOut', path: 'arc', c: [0.38, 1.18, 0.22], aim: [96, -5, 80], torso: [42, 14], hip: [0.03, 0.85, 0.04] },
     ]),
     attack('Thrust', 20, [
-      { t: 0.35, ease: 'easeOut', rear: [0.298, 1.175, -0.218], aim: [-1.6, 12.6, -90], torso: [52.6, -10], hip: [0, 0.86, -0.13] },
-      { t: 0.43, ease: 'easeOut', rear: [0.013, 1.386, 0.767], aim: [-1.4, -0.5, -90], torso: [-13.5, 16.6], hip: [0, 0.83, 0.2] },
+      { t: 0.35, ease: 'easeOut', rear: [0.298, 1.19, -0.27], aim: [-1.6, 10, -90], torso: [52.6, -10], hip: [0, 0.86, -0.13] },
+      { t: 0.46, ease: 'easeOut', rear: [0.013, 1.386, 0.767], aim: [-1.4, -0.5, -90], torso: [-13.5, 16.6], hip: [0, 0.83, 0.2] },
       { t: 0.74, rear: [0.065, 1.112, 0.374], aim: [-3, 22.1, -40], torso: [15.1, 13.4] },
     ], { ...DRIVE }),
   ],

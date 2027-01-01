@@ -69,6 +69,11 @@
       "hipTurn": -20
     },
     {
+      "time": 0.4,
+      "ease": "easeOut",
+      "hipTurn": -4
+    },
+    {
       "time": 0.43,
       "ease": "easeOut",
       "rightHand": {
@@ -99,11 +104,6 @@
           "z": 0.429
         }
       }
-    },
-    {
-      "time": 0.45,
-      "ease": "easeOut",
-      "hipTurn": -4
     },
     {
       "time": 0.62,
