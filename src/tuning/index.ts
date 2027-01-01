@@ -1844,7 +1844,8 @@ export function parseTuningData(raw: unknown): TuningData {
     relics: relics.map((r) => r.name),
     throwables: throwableList,
     specials: weaponSpecialNames(specials),
-    potions: consumables.filter((c) => c.effect === 'transform').map((c) => c.name),
+    // Raw Tuning Data without Consumables has no names to check a Troop's potion against.
+    ...(consumables.length > 0 ? { potions: consumables.filter((c) => c.effect === 'transform').map((c) => c.name) } : {}),
   });
   // The Dungeon is parsed before the Delver, so the Grade's per-tier tables are checked against the tier count here.
   const { drop, carried } = dungeon.loot.grade;

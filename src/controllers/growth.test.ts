@@ -6,7 +6,7 @@ import { promotedFighter } from '../sim/bubble';
 import { arenaTuning, floorTroops } from '../sim/delver';
 import { companionInventory } from '../sim/delverPrisoner';
 import { flatFloors } from '../sim/delver/flat.testdata';
-import { isGiant, loadTuningData } from '../tuning';
+import { isGiant, loadTuningData, parseTuningData } from '../tuning';
 import { growthAsked } from './growth';
 import { lineupAis } from './lineup';
 import { createPoolAi } from './poolAi';
@@ -70,6 +70,16 @@ describe('the Wizard\'s potion', () => {
     expect(floorTroops(tuning.delver).troops.filter((t) => t.potion).every((t) => t.name.startsWith('Wizard'))).toBe(true);
     expect(companionInventory(tuning, WIZARD).belt).toEqual([GROW]);
     expect(run().duel.fighters[SLOT]!.potion).toBe(GROW.name);
+  });
+
+  it('must be the potion of a Form', () => {
+    const loaded = loadTuningData();
+    const named = (potion: string) => {
+      const troops = loaded.delver.troops.map((t) => ({ ...t, variants: t.variants.map((v) => (v.potion ? { ...v, potion } : v)) }));
+      return { ...loaded, weapons: Object.values(loaded.weapons), motions: Object.values(loaded.motions), motionOverrides: {}, delver: { ...loaded.delver, troops } };
+    };
+    expect(() => parseTuningData(named('Shrinking Potion'))).not.toThrow();
+    expect(() => parseTuningData(named('Health Potion'))).toThrow(/must be the potion of a Form/);
   });
 
   it('makes a giant of it as an enemy is near, its own Mods kept under the Form\'s and given back', () => {
