@@ -302,12 +302,13 @@ export function inventoryView(
         if (item.hp !== undefined) notes.push(hpLeftWords(tuning, { ...item, hp: item.hp }));
       }
       if (isAlly && kind === 'weapon' && slot !== inv.weapon) notes.push('Right-click: take it in hand');
-      if (kind === 'bag' && k !== 'consumable') notes.push('Carried: drag it to an equipped slot to use it');
+      if (kind === 'bag' && k === 'relic') notes.push('Not equipped, so it does nothing yet: drag it to a Relic slot');
+      else if (kind === 'bag' && k !== 'consumable') notes.push('Carried: drag it to an equipped slot to use it');
       return { ...base, item: itemView(tuning, k, item, kind === 'weapon' && slot === inv.weapon, notes, inv.plain) };
     });
 
   const weapons = slots('weapon', inv.weapons, sizes.weapons, (k) => `${k === 0 ? 'Main' : k === 1 ? 'Secondary' : 'Weapon'}${keyed(WIELD_KEY_LABELS[k])}`);
-  const relics = slots('relic', inv.relics, sizes.relics, () => 'Relic');
+  const relics = slots('relic', inv.relics, sizes.relics, (k) => (inv.relics[k] ? 'Equipped' : 'Empty'));
   const throwable = slots('throwable', [inv.throwable ?? null], 1, () => 'Ranged')[0]!;
   const belt = slots('belt', inv.belt, sizes.belt, (k) => `Belt${keyed(BELT_KEY_LABELS[k])}`);
   const bag = slots('bag', inv.bag, sizes.bag, () => '');
@@ -323,6 +324,16 @@ export function inventoryView(
     lock,
   };
 }
+
+/** The empty equipped slot that takes the item in bag slot `slot` of `view`, for its Equip button; null for a Consumable (used, not equipped), an empty slot or no room. Pure. */
+export function freeSlotFor(view: InventoryView, slot: number): InventoryRef | null {
+  const kind = view.bag[slot]?.item?.kind;
+  if (kind === undefined || kind === 'consumable') return null;
+  return [...view.weapons, ...view.relics, view.throwable].find((s) => s.accepts === kind && !s.item)?.ref ?? null;
+}
+
+/** Whether a Relic lies in the bag of `view` while a Relic slot is empty: the screen then points at both, as a carried Relic does nothing. Pure. */
+export const relicWaits = (view: InventoryView): boolean => view.bag.some((s, k) => s.item?.kind === 'relic' && freeSlotFor(view, k) !== null);
 
 /**
  * Whether the Simulation would act on `place` now for `fighter`: the move itself (`placeItem`), and, unless it stays in the bag (`bagOnly`), that the Fighter

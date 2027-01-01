@@ -7,7 +7,7 @@ import { loadTuningData, type TuningData } from '../tuning';
 import { characterSheet, characterSheetKey } from './characterSheet';
 import { itemName, relicCount, relicWords } from './loot';
 import { daggerCapacity } from './runBuilds';
-import { placeRefusal, stageRefusal, arrowWords, buyRefusalWords, canPlace, canStageCombine, combineLock, combineNote, combineOutcome, delverContextOf, inventoryLock, inventoryView, inventoryViewKey, itemInfo, itemLabel, itemSpecial, pickupInfoLines, TRAIT_LINE, upgradesView, upgradesViewKey, type DelverContext, type ItemView } from './inventoryView';
+import { freeSlotFor, relicWaits, placeRefusal, stageRefusal, arrowWords, buyRefusalWords, canPlace, canStageCombine, combineLock, combineNote, combineOutcome, delverContextOf, inventoryLock, inventoryView, inventoryViewKey, itemInfo, itemLabel, itemSpecial, pickupInfoLines, TRAIT_LINE, upgradesView, upgradesViewKey, type DelverContext, type ItemView } from './inventoryView';
 
 const tuning = loadTuningData();
 const [W0, W1, W2] = Object.keys(tuning.weapons) as [string, string, string];
@@ -63,7 +63,7 @@ describe('the inventory view', () => {
     const [whetstone] = items(v.bag);
     expect([w0!.marked, w1!.marked, plate!.marked]).toEqual([true, false, false]);
     expect(plate!.lines).toEqual(['Relic', '-10% damage taken']);
-    expect(whetstone!.lines).toEqual(['Relic', '+10% damage', 'Carried: drag it to an equipped slot to use it']);
+    expect(whetstone!.lines).toEqual(['Relic', '+10% damage', 'Not equipped, so it does nothing yet: drag it to a Relic slot']);
     expect(w0!.lines).toEqual(pickupInfoLines(tuning, 'weapon', W0, 1));
     for (const item of [w0!, w1!, whetstone!, plate!]) expect(item.icon).toContain('<svg');
   });
@@ -129,6 +129,29 @@ describe('the inventory view', () => {
     expect(combineLock(f, tuning, EXPLORING, { a: { kind: 'bag', slot: 0 }, b: { kind: 'weapon', slot: 0 } })).toBe('Not now');
     expect(canPlace(f, tuning, EXPLORING, drop('relic'))).toBe(true);
     expect(inventoryLock(f, EXPLORING)).toBeNull();
+  });
+});
+
+describe('equipping from the bag', () => {
+  const view = (inv: Partial<Inventory>) => inventoryView(fighter(inv), tuning, EXPLORING)!;
+
+  it('finds the first empty slot that takes a carried item, and points at a Relic that has one', () => {
+    const v = view({ weapons: commons(W0), bag: commons('Whetstone', W1, POTION_NAME) });
+    expect([0, 1, 2, 3].map((k) => freeSlotFor(v, k))).toEqual([{ kind: 'relic', slot: 1 }, { kind: 'weapon', slot: 1 }, null, null]);
+    expect(relicWaits(v)).toBe(true);
+    expect(v.relics.map((s) => s.caption)).toEqual(['Equipped', 'Empty', 'Empty']);
+  });
+
+  it('finds none once the slots are full, and does not point at anything but a Relic', () => {
+    const full = view({ relics: commons('Iron Plate', 'Steel Boots', 'Vital Charm'), bag: commons('Whetstone', W1) });
+    expect([0, 1].map((k) => freeSlotFor(full, k))).toEqual([null, null]);
+    expect(relicWaits(full)).toBe(false);
+    expect(relicWaits(view({ weapons: commons(W0), bag: commons(W1) }))).toBe(false);
+  });
+
+  it("names an AI ally's slot as its", () => {
+    const v = inventoryView(fighter(), tuning, EXPLORING, 2)!;
+    expect(freeSlotFor(v, 0)).toEqual({ kind: 'relic', slot: 1, of: 2 });
   });
 });
 
