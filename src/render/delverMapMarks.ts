@@ -13,7 +13,7 @@ export const BOSS_MARK_OFFSET = 4;
 
 /** One marker on a Delver map. */
 export type DelverMapMark =
-  /** The Stairs zone's centre; `open` false while a Boss Floor's gate is shut. */
+  /** The Stairs zone's centre; `open` false while a Boss or mirror Floor's gate is shut. */
   | { readonly type: 'stairs'; readonly x: number; readonly z: number; readonly open: boolean }
   /** A fire; `spent` once its revive is used (a fire's heal is per Player and not shown). */
   | { readonly type: 'fire'; readonly x: number; readonly z: number; readonly spent: boolean }
@@ -21,18 +21,20 @@ export type DelverMapMark =
   | { readonly type: 'treasure'; readonly x: number; readonly z: number; readonly lying: boolean }
   /** The Boss Hall's centre, `BOSS_MARK_OFFSET` aside. */
   | { readonly type: 'boss'; readonly x: number; readonly z: number }
+  /** The Mirror Hall's centre (docs/plans/mirror.md). */
+  | { readonly type: 'mirror'; readonly x: number; readonly z: number }
   /** A Key lying on the Floor (docs/plans/keys.md), wherever it lies, revealed or not: drawn as a key glyph (`paintKeyGlyph`), not a name. */
   | { readonly type: 'key'; readonly x: number; readonly z: number; readonly key: string };
 
 /** The Run's state the markers depend on. */
 export interface DelverMapStatus {
-  /** `gateOpen` of the Floor: false on a Boss Floor until the Exit Key unlocks it. */
+  /** `gateOpen` of the Floor: false on a Boss or mirror Floor until the Exit Key unlocks it. */
   readonly gateOpen: boolean;
   readonly restUsed: readonly RestUse[];
   readonly pickups: readonly Pickup[];
 }
 
-/** The markers of the Halls `revealed` holds, in a fixed order: Stairs, Boss, fires, Treasure Halls; then every Key lying, in pickup order. `me`: whose pedestals count as lying (-1: none). */
+/** The markers of the Halls `revealed` holds, in a fixed order: Stairs, Boss, mirror, fires, Treasure Halls; then every Key lying, in pickup order. `me`: whose pedestals count as lying (-1: none). */
 export function delverMapMarks(plan: FloorPlan, revealed: readonly number[], status: DelverMapStatus, me: number): DelverMapMark[] {
   const marks: DelverMapMark[] = [];
   const seen = (hall: number): boolean => isRevealed(revealed, hall);
@@ -40,6 +42,8 @@ export function delverMapMarks(plan: FloorPlan, revealed: readonly number[], sta
   if (seen(plan.stairs)) marks.push({ type: 'stairs', x: (zone.x0 + zone.x1) / 2, z: (zone.z0 + zone.z1) / 2, open: status.gateOpen });
   const { boss } = plan.markers;
   if (boss && seen(boss.hall)) marks.push({ type: 'boss', x: boss.x, z: boss.z + BOSS_MARK_OFFSET });
+  const { mirror } = plan.markers;
+  if (mirror && seen(mirror.hall)) marks.push({ type: 'mirror', x: plan.halls[mirror.hall]!.cx, z: plan.halls[mirror.hall]!.cz });
   plan.markers.fires.forEach((fire, k) => {
     if (seen(fire.hall)) marks.push({ type: 'fire', x: fire.x, z: fire.z, spent: status.restUsed[k]?.revived ?? false });
   });
@@ -111,12 +115,13 @@ export function delverDoorStubs(plan: FloorPlan, revealed: readonly number[]): D
 
 /**
  * What a marker is written as on the Delver maps, in place of an icon (issue #162): the special Hall's name, and `faded` when it is
- * spent (a fire whose revive is used, a Treasure Hall with nothing left lying for the viewer) or shut (a Boss Floor's Exit before its gate opens).
+ * spent (a fire whose revive is used, a Treasure Hall with nothing left lying for the viewer) or shut (a Boss or mirror Floor's Exit before its gate opens).
  */
 export function markLabel(m: DelverMapMark): { readonly text: string; readonly faded: boolean } {
   if (m.type === 'stairs') return { text: m.open ? 'Exit' : 'Exit (sealed)', faded: !m.open };
   if (m.type === 'fire') return { text: 'Campfire', faded: m.spent };
   if (m.type === 'treasure') return { text: 'Treasure Room', faded: !m.lying };
   if (m.type === 'key') return { text: m.key, faded: false };
+  if (m.type === 'mirror') return { text: 'Mirror Room', faded: false };
   return { text: 'Boss Room', faded: false };
 }

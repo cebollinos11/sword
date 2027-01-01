@@ -23,7 +23,7 @@ Now each Warband drops a **Key**, and its lock opens only when a party Fighter b
 - **On screen:** a Key lying glows gold (a ring and a pooled light, always lit first) and stands in a pulsing beam of light. A key glyph marks it on the minimap and the Floor Map while it lies (revealed Hall or not). Standing at locked Stairs past a beaten Boss shows "Locked: the exit key is needed". No new announcements; the old "Boss beaten — the Stairs are open" now reads "Boss beaten".
 
 ## Claude's calls, flagged for the user
-- **Only a Boss Floor's Stairs are locked.** Other Floors' Stairs need no Key, as before.
+- **Only a Boss Floor's Stairs are locked**, and since 2027-01-01 the mirror Floor's, whose Reflections drop the Exit Key (`docs/plans/mirror.md`). Other Floors' Stairs need no Key, as before.
 - **The dev autopilot** (`DelverPilot`) takes Keys as it takes loot. When a Key lies and its bag is full, it destroys a bag item that is no Key to make room. It does not go to the cage with a Cell Key.
 - **The AI takes the Exit Key in the Simulation** (`aiTakeKeys`), by the same standing-on-it rule as a Player's pickup. A Player's `ItemTaken` and `ItemDropped` events are reused for Keys; a new `KeyUsed` event marks a Key spent.
 - **Protocol 56**: Key pickups (`kind: 'key'`, always Common, `KEY_NAMES` only), `keyBag` on a Fighter, `RunState.unlocked` (mirrored on `SimDelver.unlocked`).

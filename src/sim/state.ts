@@ -895,7 +895,7 @@ export interface SimDelver {
   readonly traitors?: readonly TraitorState[];
   /** The Companion (docs/plans/prisoner.md, Stage 3): the Run's `companion`, the very same object; absent while there is none. */
   readonly companion?: CompanionState;
-  /** Whether a Boss Floor's Stairs were unlocked with the Exit Key (docs/plans/keys.md): the Run's `unlocked`; absent while shut, and on every other Floor. */
+  /** Whether a Boss or mirror Floor's Stairs were unlocked with the Exit Key (docs/plans/keys.md): the Run's `unlocked`; absent while shut, and on every other Floor. */
   readonly unlocked?: true;
   /** The Floor's Doors (docs/plans/doors.md): the Run's `doors`, the very same array; absent on a Floor with none. */
   readonly doors?: readonly DoorState[];
