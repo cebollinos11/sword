@@ -85,6 +85,8 @@ export function kicks(ctx: AiContext, state: SimState, self: FighterState, targe
   const { kickRange, attackRange } = ctx.tuning.ai;
   const { kickRate, mistakeRate } = ctx.skill;
   if (isGiant(self.size)) return tramples(ctx, self, target, dist, enemies);
+  // No Kick knocks a giant down.
+  if (isGiant(target.size)) return false;
   // A Kick knocks a shield-bearer down moving or not; behind a raised shield it is turtling, so it Kicks it SHIELD_KICK_RATE times as readily.
   const shielded = !!shieldOf(ctx, target);
   if (kickRate <= 0 || !(target.moving || shielded) || target.action.kind === 'Knockdown' || dist > attackRange) return false;

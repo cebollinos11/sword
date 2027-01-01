@@ -15,6 +15,7 @@ Now and then a great Hall of a Delver Floor is guarded by one giant, 2 or 3 time
 - **How often**: `delver.giants`, one entry per tier, `{ percent, troops }`. `percent` is the chance that a Floor rolls a giant; it stands only where a great Hall has a plain guard and room for it (`giantFits`), so fewer Floors get one. With 60, 70 and 75: 35 giants over 24 Runs of 9 Floors, about 1.5 a Run, and 19 of the 24 Runs had at least one.
 - **Confined**: its Warband never sets foot outside its Hall. When its quarry leaves, it halts and watches, then goes home (`src/sim/warband.ts`). This comes from the Soldier's Size, so there is no new state.
 - **Unmovable**: it cannot be grabbed or carried; a hook knocks it down but does not pull it.
+- **No Kick fells it**: a Kick only Shoves a giant, walking, in the air or bearing a shield (`resolveKick`), and AIs do not Kick one to knock it down. Everything else that knocks down still does. Protocol 117.
 - **Its fall is felt**: whenever one is knocked down, the camera shakes hard as its body hits the floor, for everyone within 32 m (`giantDown`, `src/render/cameraShake.ts`; drawing only).
 - **Bigger parties**: +50% HP for each party Fighter after the first, instead of more Soldiers.
 - **Drops** what an elite Warband does, its own Weapon counted as a rare enemy's.
