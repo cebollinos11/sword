@@ -3,6 +3,7 @@
  * (`presentPlayers`), whose standing takes the Stairs (`stairsCounters`: the whole living party), and when a Fighter stands at a spot (`standsWithin`). Pure functions of
  * the Run's config and its Fighters, so every peer agrees with nothing sent.
  */
+import * as DMath from '../detMath';
 import type { ArenaPoint, TuningData } from '../tuning';
 import { inDuel } from './duel';
 import type { MatchConfig } from './match';
@@ -44,7 +45,7 @@ const inZoneHeight = (ground: number, y: number): boolean => y > ground - 0.5 &&
 
 /** Whether a Fighter stands at `at` (a spot on the ground): within `radius` across the ground, within ZONE_HEIGHT over it. A fire and a pickup are such spots. */
 export function standsWithin(at: ArenaPoint, radius: number, f: Pick<FighterState, 'position' | 'y'>): boolean {
-  return inZoneHeight(at.y, f.y) && Math.hypot(f.position.x - at.x, f.position.z - at.z) <= radius;
+  return inZoneHeight(at.y, f.y) && DMath.hypot(f.position.x - at.x, f.position.z - at.z) <= radius;
 }
 
 /** Ticks every Fighter whose standing counts must stand in a Floor's Stairs zone to take them (`dungeon.stairsSeconds`, at least 1). */

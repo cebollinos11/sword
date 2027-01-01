@@ -8,6 +8,8 @@
  * (Σ x·z' − x'·z) / 2 is positive, its inside on the left of each edge.
  */
 
+import * as DMath from '../detMath';
+
 export interface Pt {
   readonly x: number;
   readonly z: number;
@@ -47,7 +49,7 @@ function tidy(p: Pt[]): Pt[] {
       const a = out[(i + out.length - 1) % out.length]!;
       const b = out[i]!;
       const c = out[(i + 1) % out.length]!;
-      const len = Math.hypot(c.x - a.x, c.z - a.z) || 1;
+      const len = DMath.hypot(c.x - a.x, c.z - a.z) || 1;
       if (Math.abs(side(a, c, b)) / len < EPS) {
         out = out.filter((_, k) => k !== i);
         changed = true;
@@ -147,7 +149,7 @@ export function width(p: Poly): number {
   for (let i = 0; i < p.length; i++) {
     const a = p[i]!;
     const b = p[(i + 1) % p.length]!;
-    const len = Math.hypot(b.x - a.x, b.z - a.z);
+    const len = DMath.hypot(b.x - a.x, b.z - a.z);
     if (len < EPS) continue;
     let far = 0;
     for (const v of p) far = Math.max(far, side(a, b, v) / len);
@@ -217,7 +219,7 @@ export function inside(poly: Poly, p: Pt, margin = 1e-7): boolean {
   for (let i = 0; i < poly.length; i++) {
     const a = poly[i]!;
     const b = poly[(i + 1) % poly.length]!;
-    const len = Math.hypot(b.x - a.x, b.z - a.z);
+    const len = DMath.hypot(b.x - a.x, b.z - a.z);
     if (len < EPS) continue;
     if (side(a, b, p) / len < margin) return false;
   }

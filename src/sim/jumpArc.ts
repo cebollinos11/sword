@@ -5,6 +5,7 @@
  * uses it to find jump Links, the AI to check its Jumps and to predict where an airborne opponent lands.
  * Pure functions of Tuning Data and their arguments.
  */
+import * as DMath from '../detMath';
 import { deadlyGround, groundBelow, lowestGround } from './ground';
 import type { ArenaGeometry, TuningData } from '../tuning';
 import { flyBody, landing, settleGround, takeOff, type AirBody } from './air';
@@ -150,7 +151,7 @@ export const JITTER_HOLD = 1;
 export const JITTER_HEADING = (5 * Math.PI) / 180;
 
 /** `v` turned by `a` radians about the vertical (same sense as facing). */
-const turned = (v: Vec2, a: number): Vec2 => ({ x: v.x * Math.cos(a) + v.z * Math.sin(a), z: -v.x * Math.sin(a) + v.z * Math.cos(a) });
+const turned = (v: Vec2, a: number): Vec2 => ({ x: v.x * DMath.cos(a) + v.z * DMath.sin(a), z: -v.x * DMath.sin(a) + v.z * DMath.cos(a) });
 
 /**
  * Whether a Jump is safe to make: it, and every variant of the error check (`jumpHolds`), comes down on ground that is

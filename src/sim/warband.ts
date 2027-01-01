@@ -2,6 +2,7 @@
  * Warbands (docs/plans/delver.md, Stage 3): the Squads of a Delver Run's Floor, which guard a post or patrol a loop, chase a party Fighter they
  * see and return home. This file holds their state and modes; they are deployed by `deployWarbands` (`sim/delver/warbands.ts`).
  */
+import * as DMath from '../detMath';
 import { MAX_DOOR_SIZE, type BattleTuning, type DelverTuning, type WallSegment } from '../tuning';
 import type { Rect } from '../map/source';
 import { doorBetween } from './delver/doors';
@@ -59,17 +60,17 @@ export function unawareStep(battle: BattleTuning, map: BattleMap, crowd: Pick<Cr
   const out: [number, number] = [0, 0];
   const on = formationSpot(battle, map, squads, q, crowd.place[s]!, 0, out);
   const [tx, tz] = out;
-  const d = Math.hypot(tx - x, tz - z);
+  const d = DMath.hypot(tx - x, tz - z);
   if (d < UNAWARE_ARRIVE) return { x: 0, z: 0, face: squads.heading[q]! };
   const from = groundOf(battle, map.field, x, z, y);
   let way: number;
-  if (lineClear(map.fields, x, z, tx, tz, from, on)) way = Math.atan2(tx - x, tz - z);
+  if (lineClear(map.fields, x, z, tx, tz, from, on)) way = DMath.atan2(tx - x, tz - z);
   else {
     const [ax, az, as] = [squads.x[q]!, squads.z[q]!, squads.surface[q]!];
     way = steerToward(walkField(battle, map, ax, az, soldierHeight(map.field, as, ax, az)), 0, x, z, ax, az, crowd.team[s]!, from, as);
   }
   const pace = Math.min(1, d / UNAWARE_SLOW);
-  return { x: Math.sin(way) * pace, z: Math.cos(way) * pace, face: way };
+  return { x: DMath.sin(way) * pace, z: DMath.cos(way) * pace, face: way };
 }
 
 /**
@@ -140,12 +141,12 @@ function wanderSpots(battle: BattleTuning, map: BattleMap, homes: WarbandHomes, 
       const s = groundOf(battle, map.field, x, z, post.y);
       if (Math.abs(soldierHeight(map.field, s, x, z) - post.y) > 0.05) return false;
       if (clearanceAt(map.fields, x, z, s) < WANDER_CLEAR) return false;
-      if (walkDistance(fromPost, x, z, s) > Math.hypot(x - post.x, z - post.z) * WANDER_DETOUR + WANDER_SLACK) return false;
+      if (walkDistance(fromPost, x, z, s) > DMath.hypot(x - post.x, z - post.z) * WANDER_DETOUR + WANDER_SLACK) return false;
       return !homes.spawns.some((sp) => inSight(map.fields, sp.x, sp.z, x, z, 0, sp.y, post.y));
     };
     for (let k = 0; k < 8; k++) {
-      const dx = Math.sin((k * Math.PI) / 4);
-      const dz = Math.cos((k * Math.PI) / 4);
+      const dx = DMath.sin((k * Math.PI) / 4);
+      const dz = DMath.cos((k * Math.PI) / 4);
       for (let d = radius; d > rules.arrive; d -= WANDER_STEP) {
         if (!fits(post.x + d * dx, post.z + d * dz)) continue;
         spots[k] = { x: post.x + d * dx, z: post.z + d * dz };
@@ -334,7 +335,7 @@ export function stepWarbands(crowd: CrowdState, tick: number, battle: BattleTuni
   const lags = (q: number): boolean => {
     const c = centreOf();
     const k = c[q * 3 + 2]!;
-    return k > 0 && Math.hypot(c[q * 3]! / k - x[q]!, c[q * 3 + 1]! / k - z[q]!) > p.lag;
+    return k > 0 && DMath.hypot(c[q * 3]! / k - x[q]!, c[q * 3 + 1]! / k - z[q]!) > p.lag;
   };
   const leadOf = (q: number): DestinationFields | null => {
     if (living[q] === 0) return null;
@@ -438,7 +439,7 @@ function spot(step: WarbandStep, q: number, slot: number): void {
   for (let r = 0; r < old.team.length; r++) {
     if (r === q || old.team[r] !== old.team[q] || (mode[r] !== GUARD && mode[r] !== PATROL)) continue;
     if (living[r]! === 0 || living[r]! < battle.squad.moraleThreshold * size[r]!) continue;
-    if (Math.hypot(x[r]! - x[q]!, z[r]! - z[q]!) > rules.hearing) continue;
+    if (DMath.hypot(x[r]! - x[q]!, z[r]! - z[q]!) > rules.hearing) continue;
     mode[r] = CHASE;
     chased[r] = slot;
     seen[r] = tick;
@@ -521,7 +522,7 @@ function keepGround(step: WarbandStep, q: number, ground: DelverHoldTuning, ax: 
   party.forEach(({ f }, e) => {
     const fy = f.y ?? home.y;
     let d = walkDistance(to.dest, f.x, f.z, groundOf(battle, field, f.x, f.z, fy));
-    if (Math.hypot(f.x - ax, f.z - az) <= rules.closeIn && Math.abs(fy - ay) < lv.height && inSight(fields, ax, az, f.x, f.z, 0, ay, fy) && !doorBetween(doors, ax, az, ay, f.x, f.z, fy)) d = 0;
+    if (DMath.hypot(f.x - ax, f.z - az) <= rules.closeIn && Math.abs(fy - ay) < lv.height && inSight(fields, ax, az, f.x, f.z, 0, ay, fy) && !doorBetween(doors, ax, az, ay, f.x, f.z, fy)) d = 0;
     if (d < bestD) [best, bestD] = [e, d];
   });
   if (leg[q] === STAND) {
@@ -573,7 +574,7 @@ function thinkWarband(step: WarbandStep, q: number, members: readonly number[]):
   }
   closeRanks(members, crowd, alive, editPlace);
   const broken = alive < p.moraleThreshold * w.size[q]!;
-  const lagging = keeping.length === 0 || Math.hypot(cx - ax, cz - az) > p.lag;
+  const lagging = keeping.length === 0 || DMath.hypot(cx - ax, cz - az) > p.lag;
   if (lagging && keeping.length > 0) {
     // Regroup: a Warband whose Soldiers lag has its anchor put back where the one of them nearest it stands (the lower index on a tie), on
     // that Soldier's Walk Surface, so it never leaves them behind a Wall. It still does not walk this step.
@@ -623,7 +624,7 @@ function thinkWarband(step: WarbandStep, q: number, members: readonly number[]):
     return best;
   };
   /** Whether the anchor stands within `arrive` of (hx, hz), flat and on its level. */
-  const arrived = (hx: number, hz: number, hs: number): boolean => Math.hypot(hx - ax, hz - az) <= rules.arrive && Math.abs(soldierHeight(field, hs, hx, hz) - ay) < lv.height;
+  const arrived = (hx: number, hz: number, hs: number): boolean => DMath.hypot(hx - ax, hz - az) <= rules.arrive && Math.abs(soldierHeight(field, hs, hx, hz) - ay) < lv.height;
   /** The anchor walks on toward (hx, hz) by the field `dest`, at the Squad's pace unless its Soldiers lag. */
   const walkTo = (dest: DestinationFields, hx: number, hz: number, hs: number, pace: number): void => {
     aim[q] = steerToward(dest, 0, ax, az, hx, hz, team, as, hs);
@@ -672,7 +673,7 @@ function thinkWarband(step: WarbandStep, q: number, members: readonly number[]):
       // At its post it stands, facing the post's guard facing; at a spot, facing out from the post (a broken patrol's remnant keeps the facing it has).
       if (k >= 0) {
         const post = homes.posts[k]!;
-        aim[q] = leg[q] === 0 ? post.facing : Math.atan2(goal.x - post.x, goal.z - post.z);
+        aim[q] = leg[q] === 0 ? post.facing : DMath.atan2(goal.x - post.x, goal.z - post.z);
       }
     } else walkTo(to.dest, goal.x, goal.z, to.on, walk * p.speed * (k >= 0 ? rules.wander.pace : 1));
   } else if (mode[q] === PATROL) {
@@ -723,14 +724,14 @@ function thinkWarband(step: WarbandStep, q: number, members: readonly number[]):
         const to = fieldAt(home.x, home.z, home.y);
         const f = partyOf(chased[q]!)!;
         shape[q] = LINE;
-        if (Math.hypot(home.x - ax, home.z - az) <= GROUND_ARRIVE && Math.abs(home.y - ay) < lv.height) aim[q] = Math.atan2(f.x - ax, f.z - az);
+        if (DMath.hypot(home.x - ax, home.z - az) <= GROUND_ARRIVE && Math.abs(home.y - ay) < lv.height) aim[q] = DMath.atan2(f.x - ax, f.z - az);
         else walkTo(to.dest, home.x, home.z, to.on, walk * rules.chaseSpeed);
       } else if (mode[q] === CHASE) {
         const f = partyOf(chased[q]!)!;
         const dest = walkField(battle, map, f.x, f.z, f.y ?? 0);
         if (walkDistance(dest, ax, az, as) <= rules.closeIn || !inRoom(step.rooms.get(q), f.x, f.z)) {
           // Close enough (or gone from the Hall a giant keeps to): it halts, facing its quarry, in a line.
-          aim[q] = Math.atan2(f.x - ax, f.z - az);
+          aim[q] = DMath.atan2(f.x - ax, f.z - az);
           shape[q] = LINE;
         } else {
           shape[q] = COLUMN;

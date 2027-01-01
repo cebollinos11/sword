@@ -18,6 +18,7 @@
  * one of its cell on its Walk Surface's level. A node's clearance is its distance to the nearest block and to the nearest edge of its
  * level a Soldier cannot step off (a ledge, the foot of higher ground, a Wall), so a Formation narrows on a bridge as in a gate.
  */
+import * as DMath from '../detMath';
 import { surfaceHeight, surfacesAt } from './ground';
 import type { ArenaGeometry, BattleTuning, LevelsTuning, WallBlock } from '../tuning';
 import { battlefieldOf, inBlock, type Battlefield } from './battlefield';
@@ -522,7 +523,7 @@ function levelClearance(field: Battlefield, lv: LevelsTuning, levels: FieldLevel
       const t = len2 === 0 ? 0 : Math.min(1, Math.max(0, ((x - r.ax) * ex + (z - r.az) * ez) / len2));
       const px = r.ax + ex * t;
       const pz = r.az + ez * t;
-      const far = Math.hypot(x - px, z - pz);
+      const far = DMath.hypot(x - px, z - pz);
       if (far >= near || Math.abs(surfaceHeight(arena, r.s, px, pz) - levels.y[k]!) >= lv.height) continue;
       near = far;
     }
@@ -535,7 +536,7 @@ function levelClearance(field: Battlefield, lv: LevelsTuning, levels: FieldLevel
 function blockDistance(b: WallBlock, x: number, z: number): number {
   const dx = Math.max(b.minX - x, x - b.maxX);
   const dz = Math.max(b.minZ - z, z - b.maxZ);
-  return dx <= 0 && dz <= 0 ? Math.max(dx, dz) : Math.hypot(Math.max(0, dx), Math.max(0, dz));
+  return dx <= 0 && dz <= 0 ? Math.max(dx, dz) : DMath.hypot(Math.max(0, dx), Math.max(0, dz));
 }
 
 /** Each cell's clearance (see `DestinationFields.clearance`): its centre's distance from the nearest block. */
@@ -583,7 +584,7 @@ export function clearanceBelow(f: DestinationFields, x: number, z: number, s = -
   const mid = (f.side - 1) / 2;
   const at = f.levels ? nodeIn(f, cz * f.side + cx, s) : cz * f.side + cx;
   if (at < 0) return -Infinity;
-  return cl[at]! - Math.hypot(x - (cx - mid) * f.cell, z - (cz - mid) * f.cell);
+  return cl[at]! - DMath.hypot(x - (cx - mid) * f.cell, z - (cz - mid) * f.cell);
 }
 
 /**
@@ -689,7 +690,7 @@ export function lineClear(f: DestinationFields, x: number, z: number, tx: number
     const to = trace(L.arena, L.lv, s, x, z, tx, tz, false);
     return to >= 0 && (ts < 0 || sameLevel(L.arena, L.lv, to, ts, tx, tz));
   }
-  const len = Math.hypot(tx - x, tz - z);
+  const len = DMath.hypot(tx - x, tz - z);
   const steps = Math.ceil(len / (f.cell / 2));
   for (let k = 1; k < steps; k++) {
     const u = k / steps;
@@ -717,8 +718,8 @@ export function inSight(f: Pick<DestinationFields, 'blocks' | 'levels'>, x: numb
  * does not reach.
  */
 export function steerToward(f: DestinationFields, d: number, x: number, z: number, tx: number, tz: number, team = 0, s = -1, ts = -1): number {
-  if (lineClear(f, x, z, tx, tz, s, ts)) return Math.atan2(tx - x, tz - z);
-  return descend(f, d, x, z, team, 0, s) ?? Math.atan2(tx - x, tz - z);
+  if (lineClear(f, x, z, tx, tz, s, ts)) return DMath.atan2(tx - x, tz - z);
+  return descend(f, d, x, z, team, 0, s) ?? DMath.atan2(tx - x, tz - z);
 }
 
 /** Two path lengths (m) closer than this are a tie: equal paths summed in another order differ in their last bits. */
@@ -756,7 +757,7 @@ export function descend(f: DestinationFields, d: number, x: number, z: number, t
   }
   if (best < 0) return null;
   const mid = (f.side - 1) / 2;
-  return Math.atan2(((best % f.side) - mid) * f.cell - x, (Math.floor(best / f.side) - mid) * f.cell - z);
+  return DMath.atan2(((best % f.side) - mid) * f.cell - x, (Math.floor(best / f.side) - mid) * f.cell - z);
 }
 
 /**
@@ -805,13 +806,13 @@ function levelDescend(f: DestinationFields, d: number, x: number, z: number, tea
         const k = nodeIn(f, nz * f.side + nx, s);
         if (k < 0 || field[k]! < 0 || (room > 0 && f.clearance![k]! < room) || !reach(k)) continue;
         const [cx, cz] = at2(k);
-        const cost = field[k]! + Math.hypot(cx - x, cz - z);
+        const cost = field[k]! + DMath.hypot(cx - x, cz - z);
         if (cost < altCost - TIE) [alt, altCost] = [k, cost];
       }
     if (alt >= 0) best = alt;
   }
   const [cx, cz] = at2(best);
-  return Math.atan2(cx - x, cz - z);
+  return DMath.atan2(cx - x, cz - z);
 }
 
 /**

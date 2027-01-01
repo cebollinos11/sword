@@ -52,6 +52,7 @@
  *    (`stayWaiting`); when it has not, the farthest go back first.
  * Pure.
  */
+import * as DMath from '../detMath';
 import { bubbleSlots, isGiant, sizedTuning, type BattleTuning, type BubbleSlots, type Size, type TroopTuning, type TuningData } from '../tuning';
 import { ropeOut } from './actions';
 import { arenaOf } from './arena';
@@ -575,11 +576,11 @@ function bubbleReach(step: BubbleStep): BubbleReach {
   // On a Floor (docs/plans/delver.md, Stage 3) everything the Bubble measures is by walking: each Bubble's field is built once (`fieldToward` keeps it).
   const map = before.warbands !== undefined && centres.length > 0 ? battleMapOf(tuning.battle, duel.arena) : null;
   const walks = map && centres.map((c) => walkField(tuning.battle, map, c.x, c.z, c.y));
-  const away = (b: number, x: number, z: number, s: number): number => (walks ? walkDistance(walks[b]!, x, z, s) : Math.hypot(x - centres[b]!.x, z - centres[b]!.z));
+  const away = (b: number, x: number, z: number, s: number): number => (walks ? walkDistance(walks[b]!, x, z, s) : DMath.hypot(x - centres[b]!.x, z - centres[b]!.z));
   // On a Floor each (Fighter, Bubble) walk is found once a step (a Fighter's state is replaced, never edited, so it is the key).
   const walked = new WeakMap<FighterState, number[]>();
   const stands = (s: number): boolean => walks !== null && warbandStands(soldiers(), soldiers().squad[s]!, tick);
-  const straight = (b: number, x: number, z: number): number => Math.hypot(x - centres[b]!.x, z - centres[b]!.z);
+  const straight = (b: number, x: number, z: number): number => DMath.hypot(x - centres[b]!.x, z - centres[b]!.z);
   const awaySoldier = (b: number, s: number): number => {
     const c = soldiers();
     const [x, z, on] = [c.x[s]!, c.z[s]!, c.surface[s]!];
@@ -634,7 +635,7 @@ function alertHurtUnaware(step: BubbleStep): void {
     let near = Infinity;
     duel.fighters.forEach((o, j) => {
       if (o.team === f.team || !inDuel(o)) return;
-      const d = Math.hypot(o.position.x - f.position.x, o.position.z - f.position.z);
+      const d = DMath.hypot(o.position.x - f.position.x, o.position.z - f.position.z);
       if (d < near) [quarry, near] = [j, d];
     });
     const e = edit();
@@ -702,7 +703,7 @@ function fillBubbles(step: BubbleStep, reach: BubbleReach): void {
   fillAttackSlots(step, reach, ss);
   // A Waiting Fighter with no slot and no ally on it goes back to the Crowd as soon as it may, to wait at the ring (on a Floor once it is out of every
   // Player's `hold`, and only where it cannot stay a Fighter there: `stayWaiting`).
-  const inHold = (f: FighterState): boolean => reach.floor && reach.centres.some((c) => c.team !== f.team && Math.hypot(c.x - f.position.x, c.z - f.position.z) < tuning.battle.bubble.hold && Math.abs(c.y - f.y) < tuning.battle.levels.height);
+  const inHold = (f: FighterState): boolean => reach.floor && reach.centres.some((c) => c.team !== f.team && DMath.hypot(c.x - f.position.x, c.z - f.position.z) < tuning.battle.bubble.hold && Math.abs(c.y - f.y) < tuning.battle.levels.height);
   const idle = promoted().filter((k) => roleOf(k) === 'Waiting' && demotesNow(pool()[k]!) && !engagedByAlly(k) && !inHold(pool()[k]!));
   const staying = new Set(stayWaiting(step, reach, ss, idle));
   for (const k of idle) if (!staying.has(k)) demote(k);
@@ -730,7 +731,7 @@ function stayWaiting(step: BubbleStep, reach: BubbleReach, ss: SlotStep, idle: r
     const b = nearestCentre(centres, f.team, false, (i) => awayFighter(i, f));
     if (b < 0) continue;
     const d = awayFighter(b, f);
-    if (d <= tuning.battle.bubble.promote && d <= Math.hypot(centres[b]!.x - f.position.x, centres[b]!.z - f.position.z) + ROUND_ABOUT) near.push({ k, d });
+    if (d <= tuning.battle.bubble.promote && d <= DMath.hypot(centres[b]!.x - f.position.x, centres[b]!.z - f.position.z) + ROUND_ABOUT) near.push({ k, d });
   }
   const held = promoted().filter((k) => roleOf(k) === 'Attack' || roleOf(k) === 'Unaware').length;
   const open = Math.max(0, budget.enemies * centres.length - held);
@@ -796,7 +797,7 @@ function slotStep(step: BubbleStep, reach: BubbleReach): SlotStep {
       if (Math.abs(o.y - y) >= (o.y > y ? own.height : other.height)) return true;
       const dx = x - o.position.x;
       const dz = z - o.position.z;
-      const d = Math.hypot(dx, dz);
+      const d = DMath.hypot(dx, dz);
       const overlap = own.radius + other.radius - d;
       if (overlap <= 0) return true;
       const [ux, uz] = d > 1e-9 ? [dx / d, dz / d] : [1, 0];
@@ -845,11 +846,11 @@ function allyPairs(pool: () => readonly FighterState[], promoted: () => number[]
     const f = pool()[k]!;
     if (roleOf(k) === 'Ally') continue;
     let player = Infinity;
-    for (const c of centres) if (c.team !== f.team) player = Math.min(player, Math.hypot(c.x - f.position.x, c.z - f.position.z));
+    for (const c of centres) if (c.team !== f.team) player = Math.min(player, DMath.hypot(c.x - f.position.x, c.z - f.position.z));
     for (const a of live) {
       const g = pool()[a]!;
       if (roleOf(a) !== 'Ally' || g.team === f.team) continue;
-      const d = Math.hypot(g.position.x - f.position.x, g.position.z - f.position.z);
+      const d = DMath.hypot(g.position.x - f.position.x, g.position.z - f.position.z);
       if (d <= slots.engaged && d < player) pairs.push({ k, a, d, held: roleOf(k) === 'Waiting' ? 0 : 1 });
     }
   }
@@ -970,7 +971,7 @@ function fillAllies(step: BubbleStep, reach: BubbleReach, ss: SlotStep): void {
     if (holders.length === 0 || open <= 0) return;
     const c0 = soldiers();
     const near: { s: number; d: number }[] = [];
-    for (let s = 0; s < c0.x.length; s++) if (promotable(s, b, true)) near.push({ s, d: Math.min(...holders.map((p) => Math.hypot(c0.x[s]! - p.x, c0.z[s]! - p.z))) });
+    for (let s = 0; s < c0.x.length; s++) if (promotable(s, b, true)) near.push({ s, d: Math.min(...holders.map((p) => DMath.hypot(c0.x[s]! - p.x, c0.z[s]! - p.z))) });
     near.sort((p, q) => p.d - q.d || p.s - q.s);
     for (const n of near) {
       const k = openSlot();

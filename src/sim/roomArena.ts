@@ -7,6 +7,7 @@
  *
  * Pure: the build is a cache, never state, so it cannot change an outcome (ADR 0006).
  */
+import * as DMath from '../detMath';
 import { compileMap } from '../map/compile';
 import { roomDuelSource } from '../map/room';
 import type { MapSource } from '../map/source';
@@ -107,7 +108,7 @@ function segmentDistance(x: number, z: number, a: { x: number; z: number }, b: {
   const [dx, dz] = [b.x - a.x, b.z - a.z];
   const len = dx * dx + dz * dz;
   const t = len === 0 ? 0 : Math.max(0, Math.min(1, ((x - a.x) * dx + (z - a.z) * dz) / len));
-  return Math.hypot(x - (a.x + t * dx), z - (a.z + t * dz));
+  return DMath.hypot(x - (a.x + t * dx), z - (a.z + t * dz));
 }
 
 /** The flat, safe floor height a Fighter could start on at (x, z), or null: ground all round within CLEAR at one height, none of it deadly or a roof, no Wall in reach. */
@@ -147,7 +148,7 @@ function roomSpawns(arena: ArenaGeometry, rect: { x0: number; z0: number; x1: nu
     // Forward, toward the other Team; the Fighter's right is (-forward.z, forward.x).
     const [fx, fz] = alongX ? [-sign, 0] : [0, -sign];
     const [rx, rz] = [-fz, fx];
-    const facing = Math.atan2(fx, fz);
+    const facing = DMath.atan2(fx, fz);
     const base = { x: cx + (alongX ? sign * reach : 0), z: cz + (alongX ? 0 : sign * reach) };
     FORMATION.slice(0, SPAWNS_PER_TEAM).forEach(([side, back], slot) => {
       const want = { x: base.x + rx * side - fx * back, z: base.z + rz * side - fz * back };
@@ -165,16 +166,16 @@ function nearestSafe(arena: ArenaGeometry, want: { x: number; z: number }, middl
   const tries: { x: number; z: number; d: number; m: number }[] = [];
   for (let i = -n; i <= n; i++) {
     for (let j = -n; j <= n; j++) {
-      const d = Math.hypot(i, j) * SEARCH_STEP;
+      const d = DMath.hypot(i, j) * SEARCH_STEP;
       if (d > SEARCH + 1e-9) continue;
       const x = want.x + i * SEARCH_STEP;
       const z = want.z + j * SEARCH_STEP;
-      tries.push({ x, z, d, m: Math.hypot(x - middle.x, z - middle.z) });
+      tries.push({ x, z, d, m: DMath.hypot(x - middle.x, z - middle.z) });
     }
   }
   tries.sort((a, b) => a.d - b.d || a.m - b.m || a.x - b.x || a.z - b.z);
   for (const t of tries) {
-    if (placed.some((p) => Math.hypot(p.position.x - t.x, p.position.z - t.z) < APART)) continue;
+    if (placed.some((p) => DMath.hypot(p.position.x - t.x, p.position.z - t.z) < APART)) continue;
     const y = safeFloor(arena, t.x, t.z, under);
     if (y !== null) return { x: t.x, y, z: t.z };
   }

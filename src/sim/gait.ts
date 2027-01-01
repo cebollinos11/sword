@@ -66,6 +66,7 @@
  * the forward foot (the shoulders turn back half as far); the hands and blade still
  * come from the Motion, so walking never changes a Blade Sweep.
  */
+import * as DMath from '../detMath';
 import { pow } from '../math';
 import { groundBelow } from './ground';
 import { stairHeight, type ArenaGeometry, type TuningData } from '../tuning';
@@ -133,15 +134,15 @@ const runs = (speed: number, tuning: TuningData): boolean => speed >= tuning.gai
 
 /** Fighter-local ground point → world, matching solveSkeleton's frame. */
 function toWorld(local: Vec2, at: Placement): Vec2 {
-  const c = Math.cos(at.facing);
-  const s = Math.sin(at.facing);
+  const c = DMath.cos(at.facing);
+  const s = DMath.sin(at.facing);
   return { x: -local.x * c + local.z * s + at.position.x, z: local.x * s + local.z * c + at.position.z };
 }
 
 /** World ground point → Fighter-local (the frame rotation is its own inverse). */
 export function toLocal(world: Vec2, at: Placement): Vec2 {
-  const c = Math.cos(at.facing);
-  const s = Math.sin(at.facing);
+  const c = DMath.cos(at.facing);
+  const s = DMath.sin(at.facing);
   const dx = world.x - at.position.x;
   const dz = world.z - at.position.z;
   return { x: -dx * c + dz * s, z: dx * s + dz * c };
@@ -186,7 +187,7 @@ export function footGround(arena: ArenaGeometry, p: Vec2, bodyY: number, tuning:
   return g && g.y >= bodyY - tuning.fall.snapDown ? stairHeight(arena.walk[g.surface]!, g.y) : bodyY;
 }
 
-const dist = (a: Vec2, b: Vec2) => Math.hypot(a.x - b.x, a.z - b.z);
+const dist = (a: Vec2, b: Vec2) => DMath.hypot(a.x - b.x, a.z - b.z);
 const lerp2 = (a: Vec2, b: Vec2, t: number): Vec2 => ({ x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t });
 const smooth = (u: number) => u * u * (3 - 2 * u);
 
@@ -205,10 +206,10 @@ export function footPose(foot: FootState, tuning: TuningData): FootPose {
 export function footPitch(foot: FootState, at: Placement, tuning: TuningData): number {
   if (!foot.step) return 0;
   const [from, to] = [toLocal(foot.planted, at), toLocal(foot.step.target, at)];
-  const length = Math.hypot(to.x - from.x, to.z - from.z);
+  const length = DMath.hypot(to.x - from.x, to.z - from.z);
   if (length < TIE) return 0;
   const forward = (to.z - from.z) / length;
-  return -tuning.gait.toeRoll * forward * Math.sin(2 * Math.PI * stepProgress(foot.step));
+  return -tuning.gait.toeRoll * forward * DMath.sin(2 * Math.PI * stepProgress(foot.step));
 }
 
 /** How much of the leg's full length (thigh + shin) the Gait lets a stride use, so a straddling knee keeps a little bend. */
@@ -252,8 +253,8 @@ export function hipShift(gait: GaitState, at: Placement, hip: Vec3, home: Record
     if (gait[foot].step?.run) continue;
     const pose = footPose(gait[foot], tuning);
     const p = toLocal(pose.ground, at);
-    const gaitSink = sink(Math.hypot(p.x - (hip.x + sideways + side * half * Math.cos(t)), p.z - (hip.z + side * half * Math.sin(t))), pose.y - (at.y ?? 0) + pose.lift);
-    const motionSink = sink(Math.hypot(home[foot].x - (hip.x + side * half), home[foot].z - hip.z), 0);
+    const gaitSink = sink(DMath.hypot(p.x - (hip.x + sideways + side * half * DMath.cos(t)), p.z - (hip.z + side * half * DMath.sin(t))), pose.y - (at.y ?? 0) + pose.lift);
+    const motionSink = sink(DMath.hypot(home[foot].x - (hip.x + side * half), home[foot].z - hip.z), 0);
     reach = Math.max(reach, gaitSink - motionSink);
   }
   return { sideways, drop: bob + reach, twist };
@@ -275,7 +276,7 @@ function flightProgress(gait: GaitState): number {
 export const CROUCHED = 0.5;
 
 /** The distance (m) over the ground between two points. */
-const across = (a: Vec2, b: Vec2): number => Math.hypot(b.x - a.x, b.z - a.z);
+const across = (a: Vec2, b: Vec2): number => DMath.hypot(b.x - a.x, b.z - a.z);
 
 /** Wrap a yaw difference into (-π, π]. */
 function wrapYaw(a: number): number {
@@ -306,7 +307,7 @@ export function updateGait(before: FighterState, after: FighterState, fighter: n
   const still = body.x === 0 && body.z === 0 && body.yaw === 0;
   const { stanceTravel, squareUp } = pace(body, after, ticks, tuning);
   // Only a body going that fast under its own steam runs: one a Slide carries steps as it always did.
-  if (runs(Math.hypot(body.x, body.z), tuning) && !before.slide && !after.slide && !owned.left && !owned.right) return runGait(before.gait, after, body, squareUp, fighter, tuning, ground, emit);
+  if (runs(DMath.hypot(body.x, body.z), tuning) && !before.slide && !after.slide && !owned.left && !owned.right) return runGait(before.gait, after, body, squareUp, fighter, tuning, ground, emit);
   const here = footHome(tuning, after.weapon, after.motion, after);
   /** Where each foot will belong `inTicks` from now (the body's lead added), or its home while the body stands. */
   const belongs = (inTicks: number) => (still ? here : ledFootHome(after, body, inTicks, stanceTravel / 2, ticks / 2, squareUp, tuning));
@@ -345,7 +346,7 @@ export function updateGait(before: FighterState, after: FighterState, fighter: n
     const off = (foot: Foot) => dist(next[foot].planted, ahead[foot]);
     const other = (foot: Foot): Foot => (foot === 'left' ? 'right' : 'left');
     const threshold = Math.max(tuning.gait.strideThreshold, stanceTravel);
-    const speed = Math.hypot(body.x, body.z);
+    const speed = DMath.hypot(body.x, body.z);
     // The foot further off also steps early, once waiting would carry the other foot past a stance before a full step could land.
     const early = (foot: Foot) => !owned[other(foot)] && off(foot) >= off(other(foot)) && off(other(foot)) + speed * ticks > threshold;
     const qualifies = FEET.filter((foot) => !owned[foot] && (off(foot) > threshold || early(foot)));
@@ -374,7 +375,7 @@ export function updateGait(before: FighterState, after: FighterState, fighter: n
       if (!owned[foot]) continue;
       const at = footPose(before.gait[foot], tuning).ground;
       const gap = { x: at.x - was[foot].x, z: at.z - was[foot].z };
-      const d = Math.hypot(gap.x, gap.z);
+      const d = DMath.hypot(gap.x, gap.z);
       const keep = d <= catchUp ? 0 : (d - catchUp) / d;
       const planted = { x: here[foot].x + gap.x * keep, z: here[foot].z + gap.z * keep };
       next[foot] = { planted, y: ground(planted), step: null };
@@ -388,7 +389,7 @@ export function updateGait(before: FighterState, after: FighterState, fighter: n
  * lifts once the body has carried it the whole contact back, and is timed to land one run step after the other foot.
  */
 function runGait(gait: GaitState, after: FighterState, body: BodyMotion, squareUp: number, fighter: number, tuning: TuningData, ground: (p: Vec2) => number, emit: Emit): GaitState {
-  const speed = Math.hypot(body.x, body.z);
+  const speed = DMath.hypot(body.x, body.z);
   const interval = Math.max(2, secondsToTicks(tuning.gait.runStepDuration));
   // Never on the ground for longer than three quarters of a run step, so even the slowest run has a flight.
   const contact = Math.min(tuning.gait.runContact, speed * interval * 0.75);
@@ -447,7 +448,7 @@ const maxLead = (speed: number, tuning: TuningData): number => tuning.gait.maxLe
  * two of those intervals less its own swing.
  */
 function pace(body: BodyMotion, at: Placement, ticks: number, tuning: TuningData): { readonly stanceTravel: number; readonly squareUp: number } {
-  const speed = Math.hypot(body.x, body.z); // m per Tick
+  const speed = DMath.hypot(body.x, body.z); // m per Tick
   if (speed === 0) return { stanceTravel: 0, squareUp: 0 };
   const full = tuning.fighter.walkSpeed * TICK_SECONDS;
   const stride = tuning.gait.strideLength * Math.sqrt(Math.min(1, speed / full));
@@ -462,7 +463,7 @@ function pace(body: BodyMotion, at: Placement, ticks: number, tuning: TuningData
  * `turnTicks` along its turn, at most the max lead ahead of where it will be.
  */
 function ledFootHome(after: FighterState, body: BodyMotion, inTicks: number, lead: number, turnTicks: number, squareUp: number, tuning: TuningData): Record<Foot, Vec2> {
-  const speed = Math.hypot(body.x, body.z);
+  const speed = DMath.hypot(body.x, body.z);
   const ahead = inTicks + (speed === 0 ? 0 : lead / speed);
   const at = (move: number, turn: number) =>
     footHome(tuning, after.weapon, after.motion, { position: { x: after.position.x + body.x * move, z: after.position.z + body.z * move }, facing: after.facing + body.yaw * turn }, squareUp);

@@ -4,6 +4,7 @@
  * module state, so `RuleAi.save` and `load` still copy all it keeps between Ticks (ADR 0005: the AI runs on every peer).
  * Here too: its rolls (`chance`, `random`, `pick`), its reach, and the small helpers on what it sees that every part uses.
  */
+import * as DMath from '../../detMath';
 import { type Action, arenaOf, createRng, type Direction, DIRECTIONS, type FighterState, nextFloat, type RngState, type SimState, type Vec2, weaponless } from '../../sim';
 import { arenaTuning } from '../../sim/delver';
 import { atan2Angle } from '../../math';
@@ -122,7 +123,7 @@ export function tickRng(state: SimState, fighter: number): RngState {
 }
 
 export function unit(v: Vec2): Vec2 {
-  const d = Math.hypot(v.x, v.z);
+  const d = DMath.hypot(v.x, v.z);
   return d > 1e-9 ? { x: v.x / d, z: v.z / d } : ZERO;
 }
 
@@ -132,7 +133,7 @@ export function unit(v: Vec2): Vec2 {
  */
 export function blend(toward: Vec2, radial: number, side: number): Vec2 {
   const m = { x: toward.x * radial - toward.z * side, z: toward.z * radial + toward.x * side };
-  const len = Math.hypot(m.x, m.z);
+  const len = DMath.hypot(m.x, m.z);
   return len > 1 ? { x: m.x / len, z: m.z / len } : m;
 }
 
@@ -225,17 +226,17 @@ export function inSight(ctx: AiContext, self: FighterState, o: Sighting): boolea
   if (ctx.skill.humanMistakes <= 0 || sight === undefined || sight >= 180) return true;
   const dx = o.position.x - self.position.x;
   const dz = o.position.z - self.position.z;
-  if (Math.hypot(dx, dz) < 1e-6) return true;
-  return Math.abs(atan2Angle(Math.atan2(dx, dz) - self.facing)) <= sight * (Math.PI / 180);
+  if (DMath.hypot(dx, dz) < 1e-6) return true;
+  return Math.abs(atan2Angle(DMath.atan2(dx, dz) - self.facing)) <= sight * (Math.PI / 180);
 }
 
 /** Whether `o`'s facing carries a dagger (or a blow) within THROW_AIM_MISS of `self`. */
 export function aimedAt(o: Sighting, self: { readonly position: Vec2 }): boolean {
   const dx = self.position.x - o.position.x;
   const dz = self.position.z - o.position.z;
-  const dist = Math.hypot(dx, dz);
+  const dist = DMath.hypot(dx, dz);
   if (dist < 1e-6) return true;
-  const off = Math.atan2(dx, dz) - o.facing;
+  const off = DMath.atan2(dx, dz) - o.facing;
   const turn = Math.abs(atan2Angle(off));
-  return turn < Math.PI / 2 && dist * Math.sin(turn) <= THROW_AIM_MISS;
+  return turn < Math.PI / 2 && dist * DMath.sin(turn) <= THROW_AIM_MISS;
 }

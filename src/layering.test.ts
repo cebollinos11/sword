@@ -49,10 +49,10 @@ describe('import layering', () => {
     expect(offending(['sim', 'tuning', 'map'], ['mapEditor'])).toEqual([]);
   });
 
-  it('the Arena geometry lookups (sim/ground) load only the Tuning Data, not the Arena registry', () => {
+  it('the Arena geometry lookups (sim/ground) load only the Tuning Data and the leaf detMath, not the Arena registry', () => {
     const ground = files.find((f) => f.path === 'sim/ground');
     expect(ground).toBeDefined();
-    expect(ground!.imports.filter((i) => i !== 'tuning')).toEqual([]);
+    expect(ground!.imports.filter((i) => i !== 'tuning' && i !== 'detMath')).toEqual([]);
   });
 
   it('the Tuning Data never loads the Floor planner (its dimensions are in sim/delver/dims)', () => {
@@ -145,8 +145,9 @@ describe('import layering', () => {
     expect(lines('sim/warband.ts', 'thinkWarband')).toBeLessThanOrEqual(235);
   });
 
-  it('the leaf modules import nothing', () => {
-    for (const leaf of ['sim/delver/dims', 'sim/runPick', 'math', 'validate']) {
+  it('the leaf modules import nothing (math: only detMath)', () => {
+    expect(files.find((f) => f.path === 'math')!.imports).toEqual(['detMath']);
+    for (const leaf of ['sim/delver/dims', 'sim/runPick', 'detMath', 'validate']) {
       const file = files.find((f) => f.path === leaf);
       expect(file, leaf).toBeDefined();
       expect(file!.imports, leaf).toEqual([]);

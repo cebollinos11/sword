@@ -1,6 +1,7 @@
 /**
  * What a Stomp comes down on: a Kick started near an enemy lying in a Knockdown is one (`KickAction.stomp`, `kick.ts`).
  */
+import * as DMath from '../../detMath';
 import { type CastStomp, giantStomp, isGiant, type Size, type StompSpecial, type TuningData } from '../../tuning';
 import { canBeStruck } from '../duel';
 import type { Action, FighterState, Vec2 } from '../state';
@@ -41,19 +42,19 @@ export function stompMeasures(f: Pick<FighterState, 'size'>, tuning: TuningData,
 
 /** Where the nearest part of the body of `o`, lying down, is from `from`. */
 export function lyingSpot(from: Vec2, o: Pick<FighterState, 'position' | 'facing'> & { readonly size?: Size | undefined }): StompSpot {
-  const [bx, bz] = [-Math.sin(o.facing), -Math.cos(o.facing)];
+  const [bx, bz] = [-DMath.sin(o.facing), -DMath.cos(o.facing)];
   const tall = o.size?.height ?? 1;
   const beside = (from.x - o.position.x) * bx + (from.z - o.position.z) * bz;
   const back = Math.min(CHEST * tall, Math.max(THIGHS * tall, beside));
   const dx = o.position.x + bx * back - from.x;
   const dz = o.position.z + bz * back - from.z;
-  return { distance: Math.hypot(dx, dz), bearing: Math.atan2(dx, dz) };
+  return { distance: DMath.hypot(dx, dz), bearing: DMath.atan2(dx, dz) };
 }
 
 /** Whether `o` lies (or is falling, or rolling over) on the ground, low enough to be Stomped: not once it is getting up. */
 const lies = (o: FighterState): boolean => o.action.kind === 'Knockdown' && o.action.phase !== 'Rising' && !o.air && o.hookedBy === undefined;
 
-const standingSpot = (from: Vec2, at: Vec2): StompSpot => ({ distance: Math.hypot(at.x - from.x, at.z - from.z), bearing: Math.atan2(at.x - from.x, at.z - from.z) });
+const standingSpot = (from: Vec2, at: Vec2): StompSpot => ({ distance: DMath.hypot(at.x - from.x, at.z - from.z), bearing: DMath.atan2(at.x - from.x, at.z - from.z) });
 
 /**
  * The nearest enemy lying down within `kick.assistAngle` of the yaw `aim`, `kick.stompRange` and a step's height of `f`, or null. With `first`, only

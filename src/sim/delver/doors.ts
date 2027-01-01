@@ -2,6 +2,7 @@
  * A Floor's Doors (docs/plans/doors.md, ADR 0037): where they stand, a pure pick from the plan (nothing of the plan, its Map Source or its fields
  * knows of them: every route runs through a Door as if it stood open), and how each opens and shuts, one `DoorState` a Door in the Run's state.
  */
+import * as DMath from '../../detMath';
 import type { WallSegment } from '../../tuning';
 import type { DelverDoorTuning } from '../../tuning/delver';
 import { secondsToTicks } from '../constants';
@@ -127,7 +128,7 @@ function apart(w: WallSegment, x: number, z: number): number {
   const ex = w.b.x - w.a.x;
   const ez = w.b.z - w.a.z;
   const t = Math.min(1, Math.max(0, ((x - w.a.x) * ex + (z - w.a.z) * ez) / (ex * ex + ez * ez)));
-  return Math.hypot(x - w.a.x - ex * t, z - w.a.z - ez * t);
+  return DMath.hypot(x - w.a.x - ex * t, z - w.a.z - ez * t);
 }
 
 /** Whether the line (x, z) to (tx, tz) crosses segment `w`, seen from above. */
@@ -185,7 +186,7 @@ export function stepDoors(doors: readonly FloorDoor[], state: readonly DoorState
       // Walking at it: the walk's part square to the Door, from the side it stands on.
       const nx = wall.b.z - wall.a.z;
       const nz = wall.a.x - wall.b.x;
-      const l = Math.hypot(nx, nz);
+      const l = DMath.hypot(nx, nz);
       const side = Math.sign((f.position.x - wall.a.x) * nx + (f.position.z - wall.a.z) * nz);
       return (-side * (move.x * nx + move.z * nz)) / l > PRESS;
     });
@@ -196,7 +197,7 @@ export function stepDoors(doors: readonly FloorDoor[], state: readonly DoorState
       crowd.x.findIndex((x, i) => {
         if (!crowd.alive[i] || crowd.slot[i]! >= 0) return false;
         const [vx, vz] = [crowd.vx[i]!, crowd.vz[i]!];
-        const speed = Math.hypot(vx, vz);
+        const speed = DMath.hypot(vx, vz);
         if (speed < 1e-3) return false;
         const z = crowd.z[i]!;
         const ahead = Math.min(AHEAD, speed * (rules.openSeconds + 0.5)) / speed;

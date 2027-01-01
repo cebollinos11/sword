@@ -12,6 +12,7 @@
  *
  * All read only the state they are given, so they have no memory to save.
  */
+import * as DMath from '../detMath';
 import { IDLE_INTENT, mirrorDirection, type Direction, type Intent, type SimState } from '../sim';
 import type { Controller } from './controller';
 
@@ -43,8 +44,8 @@ export function runnerController(): Controller {
       const other = state.fighters[fighter === 0 ? 1 : 0]!;
       const dx = self.position.x - other.position.x;
       const dz = self.position.z - other.position.z;
-      const len = Math.hypot(dx, dz) || 1;
-      return { ...IDLE_INTENT, face: Math.atan2(dx, dz), move: { x: dx / len, z: dz / len } };
+      const len = DMath.hypot(dx, dz) || 1;
+      return { ...IDLE_INTENT, face: DMath.atan2(dx, dz), move: { x: dx / len, z: dz / len } };
     },
   };
 }
@@ -58,7 +59,7 @@ export function wallController(): Controller {
     intent(state: SimState, fighter: number): Intent {
       const self = state.fighters[fighter]!;
       const other = state.fighters[fighter === 0 ? 1 : 0]!;
-      const face = Math.atan2(other.position.x - self.position.x, other.position.z - self.position.z);
+      const face = DMath.atan2(other.position.x - self.position.x, other.position.z - self.position.z);
       const base: Intent = { ...IDLE_INTENT, face };
       const held = self.action.kind === 'Block' ? self.action.direction : WALL_REST;
       const direction = other.action.kind === 'Attack' ? mirrorDirection(other.action.direction) : held;

@@ -5,6 +5,7 @@
  * along the way it lies, and blends the Knockdown and Get-up Motions toward their Wall variants. It is simulation, not
  * drawing: the pose it gives is the one the Hit Zones are built on, so the body that is hit is the body that is seen.
  */
+import * as DMath from '../detMath';
 import type { ArenaGeometry, SkeletonTuning, TuningData } from '../tuning';
 import { GET_UP_MOTION, KNOCKDOWN_MOTION } from './actions';
 import { TICK_SECONDS } from './constants';
@@ -31,8 +32,8 @@ export const lyingReach = (s: SkeletonTuning): number => s.pelvisHeight + s.spin
  * none is that close.
  */
 export function roomBehind(f: Pick<FighterState, 'position' | 'facing' | 'y'>, reach: number, height: number, arena: ArenaGeometry): number {
-  const bx = -Math.sin(f.facing);
-  const bz = -Math.cos(f.facing);
+  const bx = -DMath.sin(f.facing);
+  const bz = -DMath.cos(f.facing);
   // Sideways (the Fighter's right): perpendicular to the way it lies.
   const sx = -bz;
   const sz = bx;

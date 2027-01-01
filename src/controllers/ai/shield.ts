@@ -9,6 +9,7 @@
  * Kicks it, moving or not and more behind a raised shield (a Kick always knocks a shield-bearer down), and with `shieldFlank` circles at a full walk and swings
  * at once at a shield seen turned away.
  */
+import * as DMath from '../../detMath';
 import { type FighterState, type Intent, secondsToTicks, type Vec2, weaponless } from '../../sim';
 import { hasShield, type WeaponShield } from '../../tuning';
 import type { Sighting } from './types';
@@ -110,10 +111,10 @@ export function flankOpen(ctx: AiContext, self: { readonly position: Vec2 }, o: 
   if (!shieldBlock(ctx, o)) return false;
   const dx = self.position.x - o.position.x;
   const dz = self.position.z - o.position.z;
-  const d = Math.hypot(dx, dz);
+  const d = DMath.hypot(dx, dz);
   if (d < 1e-6) return false;
-  const cos = (Math.sin(o.facing) * dx + Math.cos(o.facing) * dz) / d;
-  return cos < Math.cos((ctx.tuning.block.facingHalfAngle * Math.PI) / 180);
+  const cos = (DMath.sin(o.facing) * dx + DMath.cos(o.facing) * dz) / d;
+  return cos < DMath.cos((ctx.tuning.block.facingHalfAngle * Math.PI) / 180);
 }
 
 /** With `shieldFlank`: whether it swings now at `o`'s open flank in its reach (FLANK_SWING per Tick; draws only when the flank is open in reach). */

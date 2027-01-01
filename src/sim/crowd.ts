@@ -34,6 +34,7 @@
  * A Team routs once its Tickets are gone and its living Soldiers fall below `rout.threshold` of the army, or, at the Battle's time limit, the
  * Team that is behind (`limitLoser`). Pure: never mutates its input.
  */
+import * as DMath from '../detMath';
 import { onSurface } from './ground';
 import { atan2Angle } from '../math';
 import { clampSize, maxEngageReach, startingTickets, troopBodies, type BattleTuning, type Size, type TroopTuning } from '../tuning';
@@ -407,7 +408,7 @@ function flowDirection(field: Int32Array, side: number, x: number, z: number, ba
   // At an edge (or next to an unreached cell) one side is Infinity: step toward the finite, lower one.
   const fx = Number.isFinite(gx) ? gx : at(cx + 1, cz) < at(cx - 1, cz) ? 1 : at(cx - 1, cz) < at(cx + 1, cz) ? -1 : 0;
   const fz = Number.isFinite(gz) ? gz : at(cx, cz + 1) < at(cx, cz - 1) ? 1 : at(cx, cz - 1) < at(cx, cz + 1) ? -1 : 0;
-  const len = Math.hypot(fx, fz);
+  const len = DMath.hypot(fx, fz);
   return len > 0 ? [fx / len, fz / len] : [0, 0];
 }
 
@@ -478,7 +479,7 @@ export function ringSpots(battle: BattleTuning, x: number, z: number, ahead: num
     const step = (2 * Math.PI) / n;
     for (let j = 0; j < n && out.length < 2 * count; j++) {
       const a = ahead + (j % 2 === 1 ? (j + 1) / 2 : -j / 2) * step;
-      out.push(x + Math.sin(a) * r, z + Math.cos(a) * r);
+      out.push(x + DMath.sin(a) * r, z + DMath.cos(a) * r);
     }
   }
   return out;
@@ -894,7 +895,7 @@ function chooseWalk(s: CrowdStep, i: number, xi: number, zi: number, own: number
     engage[i] = 0;
   } else if (best >= 0 && bestD <= reach2 && !(sq >= 0 && squads.fall[sq])) {
     // Engaged: stand, face it and trade blows (any Soldier of a Squad does, a rear rank rarely; a Squad falling back breaks off).
-    w.face = Math.atan2(crowd.x[best]! - xi, crowd.z[best]! - zi);
+    w.face = DMath.atan2(crowd.x[best]! - xi, crowd.z[best]! - zi);
     engage[i] = target[i] === best ? engage[i]! + 1 : 1;
     target[i] = best;
     if (draw() < tr.hitChance) {
@@ -908,7 +909,7 @@ function chooseWalk(s: CrowdStep, i: number, xi: number, zi: number, own: number
     const d = Math.sqrt(bestD);
     const tx = (crowd.x[best]! - xi) / (d || 1);
     const tz = (crowd.z[best]! - zi) / (d || 1);
-    w.face = Math.atan2(tx, tz);
+    w.face = DMath.atan2(tx, tz);
     target[i] = -1;
     engage[i] = 0;
     const pace = Math.min(1, (d - tr.engageReach * 0.9) / stride);
@@ -935,23 +936,23 @@ function walkToRing(s: CrowdStep, i: number, xi: number, zi: number, ring: Crowd
   engage[i] = 0;
   let sx = spotScratch[2 * i]!;
   let sz = spotScratch[2 * i + 1]!;
-  const bearing = Math.atan2(xi - ring.x, zi - ring.z);
-  const turn = atan2Angle(Math.atan2(sx - ring.x, sz - ring.z) - bearing);
+  const bearing = DMath.atan2(xi - ring.x, zi - ring.z);
+  const turn = atan2Angle(DMath.atan2(sx - ring.x, sz - ring.z) - bearing);
   if (Math.abs(turn) > RING_DETOUR) {
     const a = bearing + Math.sign(turn) * RING_DETOUR;
-    const r = Math.hypot(sx - ring.x, sz - ring.z);
-    sx = ring.x + Math.sin(a) * r;
-    sz = ring.z + Math.cos(a) * r;
+    const r = DMath.hypot(sx - ring.x, sz - ring.z);
+    sx = ring.x + DMath.sin(a) * r;
+    sz = ring.z + DMath.cos(a) * r;
   }
   const ox = sx - xi;
   const oz = sz - zi;
-  const d = Math.hypot(ox, oz);
+  const d = DMath.hypot(ox, oz);
   if (d > 1e-9) {
     const pace = Math.min(1, d / stride);
     w.wx = (ox / d) * pace;
     w.wz = (oz / d) * pace;
   }
-  w.face = Math.atan2(ring.x - xi, ring.z - zi);
+  w.face = DMath.atan2(ring.x - xi, ring.z - zi);
 }
 
 /**
@@ -976,7 +977,7 @@ function walkToPlace(s: CrowdStep, i: number, xi: number, zi: number, own: numbe
   // Its clearance spares the tests only for a place on its own level.
   if (
     (walled || layered) &&
-    Math.hypot(tx - xi, tz - zi) + p.separation / 2 >= (!layered || sameLevel(field.arena, lv, si, placeOn, tx, tz) ? clearanceBelow(map.fields, xi, zi, si) : -Infinity) &&
+    DMath.hypot(tx - xi, tz - zi) + p.separation / 2 >= (!layered || sameLevel(field.arena, lv, si, placeOn, tx, tz) ? clearanceBelow(map.fields, xi, zi, si) : -Infinity) &&
     !walksTo(battle, map, si, xi, zi, tx, tz, placeOn)
   ) {
     const ax = squads.x[sq]!;
@@ -1006,12 +1007,12 @@ function walkToPlace(s: CrowdStep, i: number, xi: number, zi: number, own: numbe
   }
   if (way !== null) {
     w.mayDrop = true;
-    w.wx = Math.sin(way) * battle.squad.catchUp;
-    w.wz = Math.cos(way) * battle.squad.catchUp;
+    w.wx = DMath.sin(way) * battle.squad.catchUp;
+    w.wz = DMath.cos(way) * battle.squad.catchUp;
   } else {
     const ox = tx - xi;
     const oz = tz - zi;
-    const d = Math.hypot(ox, oz);
+    const d = DMath.hypot(ox, oz);
     if (d > 1e-9) {
       const pace = Math.min(d > battle.squad.spacing ? battle.squad.catchUp : 1, d / stride);
       w.wx = (ox / d) * pace;
@@ -1042,7 +1043,7 @@ function moveSoldier(s: CrowdStep, i: number, xi: number, zi: number, own: numbe
       wz -= into * uz;
     }
   }
-  const push = Math.hypot(sx, sz);
+  const push = DMath.hypot(sx, sz);
   const cap = push > p.separation / 2 ? p.separation / 2 / push : 1;
   let nx = xi + wx * stride + sx * cap;
   let nz = zi + wz * stride + sz * cap;
@@ -1070,7 +1071,7 @@ function moveSoldier(s: CrowdStep, i: number, xi: number, zi: number, own: numbe
       if (f.team === own || apart(f, ys, i, lv.height)) continue;
       const ox = nx - f.x;
       const oz = nz - f.z;
-      const d = Math.hypot(ox, oz);
+      const d = DMath.hypot(ox, oz);
       if (d >= hold) continue;
       moved = true;
       if (d > 1e-9) {
@@ -1107,7 +1108,7 @@ function moveSoldier(s: CrowdStep, i: number, xi: number, zi: number, own: numbe
   x[i] = nx;
   z[i] = nz;
   if (face !== null) heading[i] = face;
-  else if (wx !== 0 || wz !== 0) heading[i] = Math.atan2(wx, wz);
+  else if (wx !== 0 || wz !== 0) heading[i] = DMath.atan2(wx, wz);
 }
 
 /** The Tick's blows land: HP falls, the felled die, and every death costs its Team a Ticket. */

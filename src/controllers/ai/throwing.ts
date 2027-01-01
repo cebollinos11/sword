@@ -5,6 +5,7 @@
  * allies, the readier the more enemies stand along it; a rocket (it explodes) at a shield too, but only where neither it nor an ally is caught, the readier the
  * more enemies are.
  */
+import * as DMath from '../../detMath';
 import { canThrow, type FighterState, type Intent, type SimState, throwTimings, TICK_SECONDS, type Vec2 } from '../../sim';
 import { type ProjectileTuning, throwableTuning, type ProjectileLook, type ThrowableTuning } from '../../tuning';
 import type { Ally, Enemy, Sighting } from './types';
@@ -74,7 +75,7 @@ export const AIM_ERROR = 0.25;
  */
 export function kites(ctx: AiContext, self: FighterState, target: Sighting): boolean {
   if (ctx.skill.kite <= 0 || !canThrow(self, ctx.tuning)) return false;
-  const flat = Math.hypot(target.position.x - self.position.x, target.position.z - self.position.z);
+  const flat = DMath.hypot(target.position.x - self.position.x, target.position.z - self.position.z);
   return flat <= swingReach(ctx, target) + DISENGAGE_MARGIN && chance(ctx, ctx.skill.kite);
 }
 
@@ -109,14 +110,14 @@ export function toss(ctx: AiContext, state: SimState, self: FighterState, target
   let rate = throwRate;
   if (kind.tether) {
     if (dist > kind.tether.reach - HOOK_WITHIN) return false;
-    if (enemies.some(({ o }) => o !== target && !o.fallen && Math.hypot(o.position.x - self.position.x, o.position.z - self.position.z) < HOOK_ALONE)) return false;
+    if (enemies.some(({ o }) => o !== target && !o.fallen && DMath.hypot(o.position.x - self.position.x, o.position.z - self.position.z) < HOOK_ALONE)) return false;
     // Whom it drags in bowls over anyone on the way, its mates too.
     if (!fumaLine(ctx, self, kind, target, dist, enemies, mates).clear) return false;
   }
   if (kind.blast) {
     if (!blastSafe(ctx, self, kind, target, dist, mates)) return false;
     const { radius } = kind.blast;
-    if (enemies.some(({ o }) => o !== target && !o.fallen && Math.hypot(o.position.x - target.position.x, o.position.z - target.position.z) <= radius)) rate = Math.min(1, rate * BLAST_BONUS);
+    if (enemies.some(({ o }) => o !== target && !o.fallen && DMath.hypot(o.position.x - target.position.x, o.position.z - target.position.z) <= radius)) rate = Math.min(1, rate * BLAST_BONUS);
   }
   // One that kicks back (a cannon) it never fires with a drop, Lava or Water within its kickback behind it.
   if (kind.kickback && !carryIsSafe(ctx, state, self, { x: -toward.x, z: -toward.z }, kind.kickback.distance)) return false;
@@ -144,7 +145,7 @@ export function blastSafe(ctx: AiContext, self: FighterState, kind: ThrowableTun
   const coming = pace * (throwTimings(ctx.tuning, self).windUpEnd + ctx.reactionTicks);
   // (One that sticks and goes off later gives everyone time to be elsewhere, and flies past its friends.)
   if (fuse === undefined && dist - (target.fallen ? 0 : coming) < radius + BLAST_CLEAR) return false;
-  const caught = (x: number, z: number): boolean => Math.hypot(x - target.position.x, z - target.position.z) < radius + BLAST_ALLY_CLEAR;
+  const caught = (x: number, z: number): boolean => DMath.hypot(x - target.position.x, z - target.position.z) < radius + BLAST_ALLY_CLEAR;
   if (mates.some(({ o }) => caught(o.position.x, o.position.z) || caught(o.position.x + o.velocity.x * ctx.reactionTicks, o.position.z + o.velocity.z * ctx.reactionTicks))) return false;
   return fuse !== undefined || fumaLine(ctx, self, kind, target, dist, [], mates).clear;
 }
@@ -163,7 +164,7 @@ export function shunLodged(ctx: AiContext, state: SimState, self: FighterState, 
   let best: { readonly away: Vec2; readonly d: number } | null = null;
   const shun = (from: { readonly x: number; readonly z: number }, reach: number): void => {
     const [x, z] = [self.position.x - from.x, self.position.z - from.z];
-    const d = Math.hypot(x, z);
+    const d = DMath.hypot(x, z);
     if (d < reach && d > 1e-3 && (!best || d < best.d)) best = { away: { x: x / d, z: z / d }, d };
   };
   for (const { dagger, since, on } of state.lodged) {
@@ -217,16 +218,16 @@ export function aimShots(ctx: AiContext, self: FighterState, target: Sighting, d
   const x = target.position.x + target.velocity.x * ticks;
   const z = target.position.z + target.velocity.z * ticks;
   // Aim from the left hand (it sits left of the facing, which is (cos, -sin)); one pass settles the heading.
-  const rough = Math.atan2(x - self.position.x, z - self.position.z);
-  const hx = self.position.x + Math.cos(rough) * hand.left;
-  const hz = self.position.z - Math.sin(rough) * hand.left;
-  const flat = Math.max(Math.hypot(x - hx, z - hz), 0.5);
+  const rough = DMath.atan2(x - self.position.x, z - self.position.z);
+  const hx = self.position.x + DMath.cos(rough) * hand.left;
+  const hz = self.position.z - DMath.sin(rough) * hand.left;
+  const flat = Math.max(DMath.hypot(x - hx, z - hz), 0.5);
   const flight = flat / speed;
   const crouchDrop = ctx.tuning.fighter.crouchDepth / ctx.tuning.fighter.height;
   // (A boulder at its feet: one that steps aside is still in reach of where it breaks up.)
   const high = look === 'boulder' ? BOULDER_AIM : AIM_HEIGHT * (target.size?.height ?? 1) * (1 - crouchDrop * target.crouch);
   const rise = target.y + high - (self.y + hand.height * (self.size?.height ?? 1)) + 0.5 * gravity * flight * flight;
-  return { face: Math.atan2(x - hx, z - hz) + ctx.memory.aimError, pitch: Math.atan2(rise, flat) - loft * DEG };
+  return { face: DMath.atan2(x - hx, z - hz) + ctx.memory.aimError, pitch: DMath.atan2(rise, flat) - loft * DEG };
 }
 
 /** A wave's middle leaves a swing about this far (m) before the swinger. */
@@ -237,5 +238,5 @@ export function waveAim(ctx: AiContext, self: FighterState, target: Sighting, di
   const ticks = ctx.reactionTicks + Math.max(0, left) + Math.max(0, dist - WAVE_LEAVES) / speed / TICK_SECONDS;
   const x = target.position.x + target.velocity.x * ticks - self.position.x;
   const z = target.position.z + target.velocity.z * ticks - self.position.z;
-  return { face: Math.atan2(x, z), pitch: Math.atan2(target.y - self.y, Math.max(1, Math.hypot(x, z))) };
+  return { face: DMath.atan2(x, z), pitch: DMath.atan2(target.y - self.y, Math.max(1, DMath.hypot(x, z))) };
 }

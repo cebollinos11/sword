@@ -5,6 +5,7 @@
  * It follows the ground (`shockGround`): up and down slopes and steps, but a Wall, a shut Door, a rise or drop of more than a step, or a gap stops it, so
  * nobody behind one, up on a ledge or on another storey is felled. The Renderer draws its ring by the same function, so what is seen shaken is what fells.
  */
+import * as DMath from '../detMath';
 import type { ArenaGeometry, CastShock, TuningData } from '../tuning';
 import { castOf, castsNow } from './actions/cast';
 import { felledByShock } from './combat';
@@ -22,7 +23,7 @@ const STEP = 0.25;
  * not get (see above). It does not ask how far that is.
  */
 export function shockGround(arena: ArenaGeometry, from: Vec3, x: number, z: number, tuning: Pick<TuningData, 'fall'>): number | null {
-  const n = Math.max(1, Math.ceil(Math.hypot(x - from.x, z - from.z) / STEP));
+  const n = Math.max(1, Math.ceil(DMath.hypot(x - from.x, z - from.z) / STEP));
   const heights = shockRay(arena, from, x, z, n, tuning);
   return heights.length === n ? heights[n - 1]! : null;
 }
@@ -50,7 +51,7 @@ export function shockRay(arena: ArenaGeometry, from: Vec3, x: number, z: number,
 /** Whether `shock`, begun at `from`, fells `f` where it is: within its radius, on (or less than its `height` above) the ground it reaches there. */
 export function shockReaches(shock: Pick<CastShock, 'radius' | 'height'>, from: Vec3, f: Pick<FighterState, 'position' | 'y'>, arena: ArenaGeometry, tuning: Pick<TuningData, 'fall'>): boolean {
   const { x, z } = f.position;
-  if (Math.hypot(x - from.x, z - from.z) > shock.radius) return false;
+  if (DMath.hypot(x - from.x, z - from.z) > shock.radius) return false;
   const ground = shockGround(arena, from, x, z, tuning);
   return ground !== null && Math.abs(f.y - ground) < shock.height;
 }

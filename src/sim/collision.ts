@@ -1,3 +1,4 @@
+import * as DMath from '../detMath';
 import { pushOutOfWalls } from './ground';
 import { sizedTuning, type ArenaGeometry, type Size, type TuningData } from '../tuning';
 import type { Vec2 } from './state';
@@ -34,7 +35,7 @@ export interface Body {
 /** Pull a position back inside a circular boundary of `radius` so the whole capsule stays inside it. */
 export function clampToArena(p: Vec2, radius: number, tuning: Pick<TuningData, 'fighter'>): Vec2 {
   const maxR = radius - tuning.fighter.radius;
-  const r = Math.hypot(p.x, p.z);
+  const r = DMath.hypot(p.x, p.z);
   if (r <= maxR) return p;
   return { x: (p.x / r) * maxR, z: (p.z / r) * maxR };
 }
@@ -77,7 +78,7 @@ export function resolveBodies(bodies: readonly Body[], arena: ArenaGeometry, tun
         // Further apart along one axis than the gap (with FAR_MARGIN to spare) is further apart than it: the distance is not needed.
         const far = minGap + FAR_MARGIN;
         if (dx > far || -dx > far || dz > far || -dz > far) continue;
-        let d = Math.hypot(dx, dz);
+        let d = DMath.hypot(dx, dz);
         if (d >= minGap || through?.(i, j)) continue;
         if (d === 0) {
           // Exactly on top of each other: split along x, lower index to -x.
@@ -89,8 +90,8 @@ export function resolveBodies(bodies: readonly Body[], arena: ArenaGeometry, tun
         }
         const overlap = minGap - d;
         // Pinned: at the edge and the push for it points outward.
-        const pinnedA = Math.hypot(a.x, a.z) >= maxRs[i]! - EPS && -dx * a.x - dz * a.z > 0;
-        const pinnedB = Math.hypot(b.x, b.z) >= maxRs[j]! - EPS && dx * b.x + dz * b.z > 0;
+        const pinnedA = DMath.hypot(a.x, a.z) >= maxRs[i]! - EPS && -dx * a.x - dz * a.z > 0;
+        const pinnedB = DMath.hypot(b.x, b.z) >= maxRs[j]! - EPS && dx * b.x + dz * b.z > 0;
         const shareA = pinnedA === pinnedB ? 0.5 : pinnedA ? 0 : 1;
         const shareB = 1 - shareA;
         out[i] = contain({ x: a.x - dx * overlap * shareA, z: a.z - dz * overlap * shareA }, bodies[i]!.y, i);

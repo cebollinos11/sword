@@ -2,6 +2,7 @@
  * A Fighter's Mods: its equipped Relics, and a Player's wielded Weapon's effects (docs/plans/loot-rarity.md), folded into one record (docs/plans/dungeon.md). Every place that reads one of
  * these numbers (a Hit, a Throwing Knife, a Kick, a Block Impact, max HP, heals) reads the Fighter's own `mods`.
  */
+import * as DMath from '../detMath';
 import { pow } from '../math';
 import { isGiant, sizedTuning, throwableTuning, THROWING_KNIVES, type TuningData } from '../tuning';
 import { PACE_MODS, RELIC_ADDITIONS, RELIC_COUNTS, RELIC_EFFECTS, RELIC_GOOD_LOW, RELIC_MULTIPLIERS, SCALED_LIMITS, SPARSE_MODS, type RelicEffect, type RelicEffects } from '../tuning/relics';
@@ -98,7 +99,7 @@ export function scaleEffects(effects: RelicEffects, m: number): RelicEffects {
     const limit = SCALED_LIMITS[key];
     if (limit?.knee !== undefined) {
       const knee = Math.max(v, limit.knee);
-      if (s > knee) s = knee + Math.log1p(s - knee);
+      if (s > knee) s = knee + DMath.log1p(s - knee);
     }
     if (limit?.max !== undefined) s = Math.min(s, Math.max(v, limit.max));
     if (limit?.min !== undefined) s = Math.max(s, Math.min(v, limit.min));

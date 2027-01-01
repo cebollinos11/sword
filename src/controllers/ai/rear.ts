@@ -1,6 +1,7 @@
 /**
  * Its own Rear Stab (`rearStabRate`): stabbing back at an enemy behind it, rather than turning round to face it (`stabBack`).
  */
+import * as DMath from '../../detMath';
 import type { FighterState, Intent, Vec2 } from '../../sim';
 import { weaponByName } from '../../tuning';
 import type { Ally, Enemy } from './types';
@@ -28,8 +29,8 @@ export function stabBack(ctx: AiContext, self: FighterState, enemies: readonly E
   const guarding = shieldOf(ctx, self) !== undefined && (own === 'Block' || self.shieldLoweredAt !== undefined);
   if (ctx.skill.rearStabRate <= 0 || ctx.skill.aggression <= 0 || !rear || self.air || self.sheathed || (own !== 'Idle' && !guarding)) return null;
   const reach = weaponByName(ctx.tuning, self.weapon).length * (self.size?.height ?? 1) + rear.reach + ctx.tuning.fighter.radius - REAR_IN;
-  const minCos = Math.cos((Math.max(0, rear.cone - CONE_IN) * Math.PI) / 180);
-  const back: Vec2 = { x: -Math.sin(self.facing), z: -Math.cos(self.facing) };
+  const minCos = DMath.cos((Math.max(0, rear.cone - CONE_IN) * Math.PI) / 180);
+  const back: Vec2 = { x: -DMath.sin(self.facing), z: -DMath.cos(self.facing) };
   const at = enemies.find(({ o, flat, level }) => {
     if (!level || flat > reach || flat < 1e-6 || o.airborne || o.action.kind === 'Knockdown' || answerTo(ctx, o)?.spare) return false;
     // It aims at the nearest behind it, so a guard there it leaves be, whoever else stands further back.

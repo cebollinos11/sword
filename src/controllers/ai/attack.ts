@@ -2,6 +2,7 @@
  * Its own Attacks: starting one (`startAttack`, `chooseDirection`, `chooseFeint`), playing it out (`pressOn`,
  * `playFeint`), when it swings (`beatOf`, `goesFor`), and Kicks (`kicks`).
  */
+import * as DMath from '../../detMath';
 import { type Action, type Direction, effectOn, type FighterState, type Intent, mirrorDirection, type SimState, stompMeasures, stompReaches, TICK_SECONDS, type Vec2 } from '../../sim';
 import { giantStomp, isGiant } from '../../tuning';
 import type { Ally, Beat, Enemy, Sighting, TeamView } from './types';
@@ -108,7 +109,7 @@ const TRAMPLE_IN = 0.85;
 function tramples(ctx: AiContext, self: FighterState, target: Sighting, dist: number, enemies: readonly Enemy[]): boolean {
   if (ctx.skill.kickRate <= 0 || target.airborne || target.action.kind === 'Knockdown' || dist > stompMeasures(self, ctx.tuning).range * TRAMPLE_IN) return false;
   const reach = stompReaches(self, giantStomp(ctx.tuning).stomp).shock;
-  const near = enemies.filter(({ o, level }) => level && o.action.kind !== 'Knockdown' && Math.hypot(o.position.x - target.position.x, o.position.z - target.position.z) <= reach).length;
+  const near = enemies.filter(({ o, level }) => level && o.action.kind !== 'Knockdown' && DMath.hypot(o.position.x - target.position.x, o.position.z - target.position.z) <= reach).length;
   return chance(ctx, Math.min(1, ctx.skill.kickRate * Math.max(1, near)));
 }
 

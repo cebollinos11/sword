@@ -3,6 +3,7 @@
  * held Wind-up (`breakHold`), Kicks (`answersKick`, `bracesForKick`) and Throwables (`dodgeThrow`: a Block, a sidestep from one only a shield Blocks, or now
  * and then a Cartwheel).
  */
+import * as DMath from '../../detMath';
 import { type Action, BACKFLIP_MAX_CROUCH, chamberWindowTicks, type DaggerState, type Direction, disarmTicks, type FighterState, type Intent, mirrorDirection, poiseLeft, rightOf, type SimState, throwTimings, TICK_SECONDS, type Vec2, weaponless } from '../../sim';
 import { attackDirection, isGiant, throwableTuning, weaponByName } from '../../tuning';
 import { atan2Angle } from '../../math';
@@ -112,7 +113,7 @@ export function bracesForKick(ctx: AiContext, state: SimState, self: FighterStat
   const kicker = enemies.find(({ i }) => {
     const o = seen?.fighters[i];
     if (!o || o.fallen || isGiantStomp(o.action) || !isKickThreat(o.action) || Math.abs(o.y - self.y) >= LEVEL) return false;
-    return Math.hypot(o.position.x - self.position.x, o.position.z - self.position.z) <= KICK_REACH && inSight(ctx, self, o) && kicksAt(ctx, self, o);
+    return DMath.hypot(o.position.x - self.position.x, o.position.z - self.position.z) <= KICK_REACH && inSight(ctx, self, o) && kicksAt(ctx, self, o);
   });
   if (!kicker) {
     ctx.memory.kickBrace = null;
@@ -138,7 +139,7 @@ export function swingsAt(ctx: AiContext, self: FighterState, seen: Sighting, fla
   if (flat > swingReach(ctx, o) + (direction === 'Thrust' ? thrustReach(ctx, o) : 0) + LINE_MARGIN) return false;
   const sweeps = direction === 'Left' || direction === 'Right';
   const wide = flat < CROWD ? (sweeps ? LINE_CLOSE : LINE_WIDE) : sweeps ? LINE_WIDE : LINE_NARROW;
-  const off = Math.atan2(self.position.x - o.position.x, self.position.z - o.position.z) - o.facing;
+  const off = DMath.atan2(self.position.x - o.position.x, self.position.z - o.position.z) - o.facing;
   return Math.abs(atan2Angle(off)) <= wide;
 }
 
@@ -220,7 +221,7 @@ const DODGE_EDGE = 0.1;
  */
 function dodgeSide(ctx: AiContext, self: FighterState, thrower: Sighting): 1 | -1 {
   const toward = unit({ x: thrower.position.x - self.position.x, z: thrower.position.z - self.position.z });
-  const off = lineSide(self.position, thrower.position, { x: Math.sin(thrower.facing), z: Math.cos(thrower.facing) }, toward);
+  const off = lineSide(self.position, thrower.position, { x: DMath.sin(thrower.facing), z: DMath.cos(thrower.facing) }, toward);
   return Math.abs(off) > DODGE_EDGE ? (off > 0 ? 1 : -1) : ctx.memory.strafe.sign >= 0 ? 1 : -1;
 }
 
@@ -273,7 +274,7 @@ function wheelAway(ctx: AiContext, state: SimState, self: FighterState, thrower:
   if (left >= 0 && self.action.kind === 'Idle' && !self.air && self.crouch <= BACKFLIP_MAX_CROUCH && thrower.flat >= room) {
     const toward = unit({ x: thrower.o.position.x - self.position.x, z: thrower.o.position.z - self.position.z });
     const right = rightOf(self.facing);
-    const facing = Math.sin(self.facing) * toward.x + Math.cos(self.facing) * toward.z > WHEEL_FACING;
+    const facing = DMath.sin(self.facing) * toward.x + DMath.cos(self.facing) * toward.z > WHEEL_FACING;
     // Still turning to the thrower, it has until WHEEL_LEAD.
     if (!facing && left > WHEEL_LEAD) return { ...base, move: ZERO };
     const way = facing ? [side, -side].map((k) => ({ x: right.x * k, z: right.z * k })).find((d) => wheelIsClear(ctx, state, self, d)) : undefined;
@@ -370,7 +371,7 @@ export function defend(ctx: AiContext, state: SimState, self: FighterState, atta
     case 'Back':
       // A Backflip it means (`pressAt`): let go of a Block for it first. Its moment gone by, or no room left behind it: on foot, or into a Block that helps.
       if (plan.pressAt >= 0 && state.tick <= plan.pressAt + FLIP_LATE && !self.air && (own.kind === 'Idle' || own.kind === 'Block') && flipIsClear(ctx, state, self)) {
-        return own.kind === 'Idle' && state.tick >= plan.pressAt ? { ...base, move: { x: -Math.sin(self.facing), z: -Math.cos(self.facing) }, jump: true, backflip: true } : base;
+        return own.kind === 'Idle' && state.tick >= plan.pressAt ? { ...base, move: { x: -DMath.sin(self.facing), z: -DMath.cos(self.facing) }, jump: true, backflip: true } : base;
       }
       if (noBlock && plan.raiseAt !== undefined && state.tick < plan.raiseAt) return base;
       if (!noBlock && plan.pressAt >= 0) {
@@ -414,7 +415,7 @@ export function defend(ctx: AiContext, state: SimState, self: FighterState, atta
   // Its Block up as it means it, or its own Attack's recoil off a Block, in a pincer (`keepInView`): it steps out of it, keeping its distance to its target.
   const pinch = ctx.pinch;
   const steps = (own.kind === 'Block' && !otherBlock(own, plan.direction, shield)) || (own.kind === 'Stagger' && own.cause === 'Blocked');
-  const out = pinch && steps && !self.air ? unpinch(ctx, state, self, Math.hypot(pinch.target.position.x - self.position.x, pinch.target.position.z - self.position.z), ctx.skill.footwork) : null;
+  const out = pinch && steps && !self.air ? unpinch(ctx, state, self, DMath.hypot(pinch.target.position.x - self.position.x, pinch.target.position.z - self.position.z), ctx.skill.footwork) : null;
   if (out) return { ...guarded, move: out };
   if (own.kind !== 'Block' || otherBlock(own, plan.direction, shield) || self.air) return guarded;
   // Else it slips across the line under it, the side it circles (`closeFootwork`, BLOCK_SIDESTEP of it).
@@ -498,7 +499,7 @@ function breakHold(ctx: AiContext, state: SimState, self: FighterState, seen: Si
   if (closing > WALKING_AFTER && !isGiant(seen.size)) {
     // Where it is by now, carrying on as seen.
     const lead = ctx.reactionTicks;
-    const gap = Math.hypot(seen.position.x + seen.velocity.x * lead - self.position.x, seen.position.z + seen.velocity.z * lead - self.position.z);
+    const gap = DMath.hypot(seen.position.x + seen.velocity.x * lead - self.position.x, seen.position.z + seen.velocity.z * lead - self.position.z);
     if (gap <= ctx.tuning.ai.kickRange && self.crouch < 0.5) {
       if (own.kind === 'Idle') return { ...base, kick: true };
       if (own.kind === 'Block') return base;

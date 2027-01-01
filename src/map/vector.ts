@@ -17,6 +17,7 @@
  *
  * Only `+ − × ÷` and comparisons on doubles, no trig, every tie broken by Brush order then piece order: deterministic on every peer.
  */
+import * as DMath from '../detMath';
 import { ceilingRoom, inRoom, isFree, isFreeRamp, rampHeight, rampSlices, SIDES, type Brush, type PlatformBrush, type RampBrush, type Rect, type Side } from './source';
 import type { WallSegment } from '../tuning';
 import { area2, crosses, hull, inside, intersect, joinAll, split, subtractRadial, width, type Pt } from './pieces';
@@ -119,14 +120,14 @@ const boundsOf = (p: readonly Pt[]): [number, number, number, number] => {
 
 /** Which side (m) of the line a → b `p` lies: positive on the left, as a distance. */
 function offLine(a: Pt, b: Pt, p: Pt): number {
-  const len = Math.hypot(b.x - a.x, b.z - a.z) || 1;
+  const len = DMath.hypot(b.x - a.x, b.z - a.z) || 1;
   return ((b.x - a.x) * (p.z - a.z) - (b.z - a.z) * (p.x - a.x)) / len;
 }
 
 /** How much of segment u → v the segment p → q covers, both on one line (0 when they are not on one line). */
 function overlapOnLine(u: Pt, v: Pt, p: Pt, q: Pt): number {
   if (Math.abs(offLine(u, v, p)) > ON_LINE || Math.abs(offLine(u, v, q)) > ON_LINE) return 0;
-  const len = Math.hypot(v.x - u.x, v.z - u.z);
+  const len = DMath.hypot(v.x - u.x, v.z - u.z);
   if (len < EPS) return 0;
   const t = (w: Pt) => ((w.x - u.x) * (v.x - u.x) + (w.z - u.z) * (v.z - u.z)) / len;
   const [s0, s1] = [Math.min(t(p), t(q)), Math.max(t(p), t(q))];
@@ -390,14 +391,14 @@ function pieceFaces(inp: VectorInput, all: readonly Piece[], floorsAt: (x: numbe
   /** Whether u → v lies on the line a → b and m (a point of it) on the segment a → b: a 180° spiral's foot and head share one line. */
   const onSegment = (a: Pt, b: Pt, u: Pt, v: Pt, m: Pt) => {
     if (Math.abs(offLine(a, b, u)) > ON_LINE || Math.abs(offLine(a, b, v)) > ON_LINE) return false;
-    const len = Math.hypot(b.x - a.x, b.z - a.z);
+    const len = DMath.hypot(b.x - a.x, b.z - a.z);
     const t = ((m.x - a.x) * (b.x - a.x) + (m.z - a.z) * (b.z - a.z)) / (len || 1);
     return t >= -ON_LINE && t <= len + ON_LINE;
   };
 
   /** Look out from the edge u → v (inside on its left) of a floor at `y` owned by `from` (a Brush index). */
   const lookOut = (u: Pt, v: Pt, y: number, from: number) => {
-    const len = Math.hypot(v.x - u.x, v.z - u.z);
+    const len = DMath.hypot(v.x - u.x, v.z - u.z);
     if (len < ON_LINE) return;
     const [nx, nz] = [(v.z - u.z) / len, -(v.x - u.x) / len];
     const ts = [0, 1];
@@ -517,7 +518,7 @@ function freeRampSides(inp: VectorInput, floorsAt: (x: number, z: number, out: [
         [r.left[i]!, r.left[i + 1]!, 1],
         [r.right[i]!, r.right[i + 1]!, -1],
       ] as const) {
-        const len = Math.hypot(b.x - a.x, b.z - a.z);
+        const len = DMath.hypot(b.x - a.x, b.z - a.z);
         const [nx, nz] = [(-(b.z - a.z) / len) * out, ((b.x - a.x) / len) * out];
         const at = (t: number): Pt => ({ x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t });
         for (let s = 0; s < steps; s++) {
@@ -562,7 +563,7 @@ export function mergeVectorFaces(brushes: readonly Brush[], faces: readonly Vect
   const keyed = faces.map((f) => {
     let [a, b] = [f.a, f.b];
     if (b.x < a.x - EPS || (Math.abs(b.x - a.x) <= EPS && b.z < a.z)) [a, b] = [b, a];
-    const len = Math.hypot(b.x - a.x, b.z - a.z);
+    const len = DMath.hypot(b.x - a.x, b.z - a.z);
     const [dx, dz] = [(b.x - a.x) / len, (b.z - a.z) / len];
     const off = a.x * dz - a.z * dx;
     const s0 = a.x * dx + a.z * dz;

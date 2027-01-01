@@ -11,6 +11,7 @@
  * It decides from the state alone, and walks with its AI's own navmesh routing (`AiController.walkTo`), so its memory
  * is its AI's memory and Rollback needs nothing more.
  */
+import * as DMath from '../detMath';
 import { beforeMirror, canUseConsumable, consumableOf, EXIT_KEY, gateOpen, holdsKey, IDLE_INTENT, inDuel, inStairs, secondsToTicks, type FighterState, type Intent, type InventoryRef, type SimState, weaponless } from '../sim';
 import { floorOf, floorTroops } from '../sim/delver';
 import { DEFAULT_STYLE, type ConsumableEffect, type TuningData } from '../tuning';
@@ -32,7 +33,7 @@ export function promotedNear(tuning: TuningData, state: SimState, fighter: numbe
   const { height } = tuning.battle.levels;
   return state.fighters.some(
     // (On a Floor a traitor's Fighter counts too, docs/plans/delver.md, Stage 8a: unbound, but an enemy Fighter all the same.)
-    (o) => o.team === 1 && (o.soldier !== undefined || state.delver !== undefined) && inDuel(o) && Math.abs(o.y - self.y) < height && Math.hypot(o.position.x - self.position.x, o.position.z - self.position.z) <= promote,
+    (o) => o.team === 1 && (o.soldier !== undefined || state.delver !== undefined) && inDuel(o) && Math.abs(o.y - self.y) < height && DMath.hypot(o.position.x - self.position.x, o.position.z - self.position.z) <= promote,
   );
 }
 
@@ -51,13 +52,13 @@ export function nearestEnemy(tuning: TuningData, state: SimState, fighter: numbe
   let best = Infinity;
   for (const o of state.fighters) {
     if (o.team !== 1 || !inDuel(o) || Math.abs(o.y - self.y) >= height) continue;
-    best = Math.min(best, Math.hypot(o.position.x - self.position.x, o.position.z - self.position.z));
+    best = Math.min(best, DMath.hypot(o.position.x - self.position.x, o.position.z - self.position.z));
   }
   const c = state.crowd;
   if (c)
     for (let i = 0; i < c.alive.length; i++) {
       if (c.alive[i] !== 1 || c.team[i] !== 1 || c.slot[i]! >= 0) continue;
-      best = Math.min(best, Math.hypot(c.x[i]! - self.position.x, c.z[i]! - self.position.z));
+      best = Math.min(best, DMath.hypot(c.x[i]! - self.position.x, c.z[i]! - self.position.z));
     }
   return best;
 }
@@ -85,7 +86,7 @@ export function keyFetcher(tuning: TuningData, state: SimState, players: readonl
   let bestD = Infinity;
   state.fighters.forEach((f, i) => {
     if (f.team !== 0 || present.includes(i) || !inDuel(f) || f.hp <= 0) return;
-    const d = Math.hypot(f.position.x - key.at.x, f.position.z - key.at.z);
+    const d = DMath.hypot(f.position.x - key.at.x, f.position.z - key.at.z);
     if (d < bestD) [best, bestD] = [i, d];
   });
   return best < 0 ? null : { fighter: best, at: key.at };
@@ -108,7 +109,7 @@ export function mirrorSpot(tuning: TuningData, state: SimState, fighter: number)
   if (!glass || phase === 'Beaten') return null;
   if (phase === 'Burst') {
     const { x, z } = state.fighters[fighter]!.position;
-    const far = (f: FighterState): number => Math.hypot(f.position.x - x, f.position.z - z);
+    const far = (f: FighterState): number => DMath.hypot(f.position.x - x, f.position.z - z);
     const foe = mirror!.reflections!.map((r) => state.fighters[r.slot]!).filter(inDuel).sort((a, b) => far(a) - far(b))[0];
     return foe ? { at: { ...foe.position, y: foe.y }, stop: FOLLOW_DISTANCE } : null;
   }
@@ -218,7 +219,7 @@ class AllyAi implements Controller {
     const nearest = living
       .map((i) => {
         const p = state.fighters[i]!;
-        return { p, i, d: Math.hypot(p.position.x - self.position.x, p.y - self.y, p.position.z - self.position.z) };
+        return { p, i, d: DMath.hypot3(p.position.x - self.position.x, p.y - self.y, p.position.z - self.position.z) };
       })
       .sort((a, b) => a.d - b.d || a.i - b.i)[0];
     const { plan } = floorOf(this.tuning, state.arena)!;

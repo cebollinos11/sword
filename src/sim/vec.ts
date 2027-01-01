@@ -1,4 +1,7 @@
 /** 3D vector (metres). y is up. Plain data so it hashes and snapshots exactly. */
+
+import * as DMath from '../detMath';
+
 export interface Vec3 {
   readonly x: number;
   readonly y: number;
@@ -30,12 +33,12 @@ export function arcLerp(a: Vec3, b: Vec3, pivot: Vec3, t: number): Vec3 {
   const lb = length(db);
   if (la < 1e-9 || lb < 1e-9) return lerp(a, b, t);
   const cos = Math.min(Math.max(dot(da, db) / (la * lb), -1), 1);
-  const angle = Math.acos(cos);
-  const sin = Math.sin(angle);
+  const angle = DMath.acos(cos);
+  const sin = DMath.sin(angle);
   if (sin < 1e-6) return lerp(a, b, t);
   // Slerp of the unit directions, scaled to the interpolated distance.
-  const wa = Math.sin((1 - t) * angle) / sin / la;
-  const wb = Math.sin(t * angle) / sin / lb;
+  const wa = DMath.sin((1 - t) * angle) / sin / la;
+  const wb = DMath.sin(t * angle) / sin / lb;
   const r = la + (lb - la) * t;
   return add(pivot, scale(add(scale(da, wa), scale(db, wb)), r));
 }
@@ -52,7 +55,7 @@ export interface Turn {
   readonly c: number;
   readonly s: number;
 }
-export const turnOf = (deg: number): Turn => ({ c: Math.cos(deg * DEG), s: Math.sin(deg * DEG) });
+export const turnOf = (deg: number): Turn => ({ c: DMath.cos(deg * DEG), s: DMath.sin(deg * DEG) });
 
 /** `rotateX` by an angle whose cosine and sine are already known. */
 export const turnX = (v: Vec3, { c, s }: Turn): Vec3 => ({ x: v.x, y: v.y * c - v.z * s, z: v.y * s + v.z * c });
