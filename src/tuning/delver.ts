@@ -433,6 +433,12 @@ export interface DelverGiants {
   readonly troops: readonly string[];
 }
 
+/** How giants are spread over a Run (docs/plans/delver-giants.md): none before Floor `first`, and at most one in each `floors` Floors in a row, counted from Floor 1. */
+export interface GiantPace {
+  readonly first: number;
+  readonly floors: number;
+}
+
 /** A Delver Prefab (docs/plans/delver-troops.md): one Body and one Weapon, one impostor atlas, and its Variants. */
 export interface DelverPrefab {
   readonly name: string;
@@ -566,6 +572,8 @@ export interface DelverTuning {
   readonly warbands: readonly DelverTier[];
   /** Each tier's giants, one per tier. Absent: no Floor has any. */
   readonly giants?: readonly DelverGiants[];
+  /** How they are spread. Absent: every Floor may have one, whatever the others have. */
+  readonly giantPace?: GiantPace;
   /** The Delver's own Troops (docs/plans/delver-troops.md): Prefabs, each one Body and Weapon with its Variants. The Battles' `battle.troops` are never a Floor's. */
   readonly troops: readonly DelverPrefab[];
   /** How many Prefabs (whole, >= 1) each Floor fields, all different, picked from the Run seed; a Boss Floor's Boss's Prefab comes on top. */
@@ -1172,7 +1180,9 @@ function parseRoster(root: Record<string, unknown>, tiers: number, battle: Pick<
   const floorTroops = floorTroopCount({ troops, warbands });
   if (floorTroops > MAX_FLOOR_TROOPS) fail('delver.troops', `at most ${MAX_FLOOR_TROOPS} Floor Troops (every Variant, and each that is no Boss nor giant again per distinct elite Relic set), got ${floorTroops}`, floorTroops);
   const giants = root.giants === undefined ? undefined : parseGiants(root.giants, tiers, troops);
-  return { troops, prefabsPerFloor, rarityMix, warbands, giants };
+  const pace = root.giantPace === undefined ? undefined : record(root.giantPace, 'delver.giantPace');
+  const giantPace = pace && { first: whole(pace, 'first', 'delver.giantPace', 1), floors: whole(pace, 'floors', 'delver.giantPace', 1) };
+  return { troops, prefabsPerFloor, rarityMix, warbands, giants: { ...(giants ? { giants } : {}), ...(giantPace ? { giantPace } : {}) } };
 }
 
 /** Checks that every tier's template rows can be filled on Floors of its theme (`fieldedIn`), once the roster and `delver.floor.themes` are both read. */
@@ -1530,7 +1540,7 @@ export function parseDelver(raw: unknown, fieldSize: number, battle: Pick<Battle
     ...(tierRooms ? { tierRooms } : {}),
     ...(restEvery !== undefined ? { restEvery } : {}),
     warbands,
-    ...(giants ? { giants } : {}),
+    ...giants,
     troops,
     prefabsPerFloor,
     ...(rarityMix ? { rarityMix } : {}),

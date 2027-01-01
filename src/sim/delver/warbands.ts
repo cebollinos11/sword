@@ -17,6 +17,7 @@ import { COLUMN, DEFEND, placeOffset, SPOKE_POINTS } from '../squad';
 import { BOSS, ELITE, GUARD, PATROL, PLAIN, RETURN, WANDER_SPOTS } from '../warband';
 import type { Rect } from '../../map/source';
 import { LAVA_KEEP, lavaDry, type FloorPlan, type MarkerPoint, type PostGround } from './plan';
+import { floorArenaName, arenaTuning, floorOf } from './world';
 import { floorGiant, floorPrefabs, floorTroops, soldierHp, themedPrefabs, tierOf, troopSize } from './troops';
 
 /** `runPick` salts for the Warbands' picks, apart from the Floor generator's (`SALT`). */
@@ -258,7 +259,7 @@ interface PlannedRow {
 }
 
 /** How far (m) round its post a giant must find room, and how much more HP (a share) it has per party Fighter beyond the first, in place of the Soldiers other Warbands gain. */
-const GIANT_ROOM = 3;
+const GIANT_ROOM = 2;
 const GIANT_PARTY_HP = 0.5;
 
 /** Whether a body of Size `size` has room at post `p` of a Hall: at it, GIANT_ROOM round it and at its own place in the column there (facing `facing`), on its level, it touches no Wall and no ceiling. */
@@ -288,6 +289,49 @@ function giantPost(tuning: TuningData, plan: FloorPlan, field: Battlefield, guar
     return !elites.has(k) && plan.halls[p.hall]!.great && p.ground !== 'high' && giantFits(tuning, field, p, warbandHomes(plan).posts[k]!.facing, size);
   });
   return fit.length === 0 ? -1 : fit[runPick(seed, floor, 0, WARBAND_SALT.giantPost, fit.length)]!;
+}
+
+/**
+ * The posts of Floor `floor` held by guards (the filled ones, then a vast hall's extras), and which of them are an elite's: the deepest filled posts (their Hall's
+ * `depth`, the lower post on a tie), when the tier has any. A vast hall's extra posts (docs/plans/delver-big-rooms.md, last in the list) are always filled, with plain guards, on a Floor that has guards.
+ */
+function guardPosts(delver: DelverTuning, plan: FloorPlan, seed: number, floor: number): { readonly guards: readonly number[]; readonly elites: ReadonlySet<number> } {
+  const { posts } = plan.markers;
+  const own = posts.filter((p) => !p.extra).length;
+  const guards = filled(seed, floor, own, delver.postFill, WARBAND_SALT.postOrder);
+  const elites = new Set<number>();
+  if (delver.warbands[tierOf(delver, floor) - 1]!.elite?.length) {
+    const deepest = guards.slice().sort((a, b) => plan.halls[posts[b]!.hall]!.depth - plan.halls[posts[a]!.hall]!.depth || a - b);
+    for (const k of deepest.slice(0, delver.elitePosts)) elites.add(k);
+  }
+  if (delver.postFill > 0) posts.forEach((p, k) => void (p.extra && guards.push(k)));
+  return { guards, elites };
+}
+
+/** The giant Floor `floor` has room for, whatever the Floors before it have: its Troop and its post; or null. */
+function giantRoom(tuning: TuningData, plan: FloorPlan, field: Battlefield, seed: number, floor: number): { readonly troop: number; readonly post: number } | null {
+  const giant = floorGiant(tuning.delver, seed, floor);
+  if (!giant) return null;
+  const { guards, elites } = guardPosts(tuning.delver, plan, seed, floor);
+  const post = giantPost(tuning, plan, field, guards, elites, troopSize(tuning.battle.troops[giant.troop]!), seed, floor);
+  return post < 0 ? null : { troop: giant.troop, post };
+}
+
+/**
+ * The giant that stands on Floor `floor`, or null: of each `giantPace.floors` Floors in a row, the first with room for one has it. It is read from the seed alone, so
+ * the Floors before it in its row are looked at again: they are mostly kept still (`KEPT_FLOORS`), else built, and only when this one has room.
+ */
+function giantOn(tuning: TuningData, plan: FloorPlan, field: Battlefield, seed: number, floor: number): { readonly troop: number; readonly post: number } | null {
+  const giant = giantRoom(tuning, plan, field, seed, floor);
+  const every = tuning.delver.giantPace?.floors ?? 1;
+  if (!giant) return null;
+  for (let before = floor - ((floor - 1) % every); before < floor; before++) {
+    if (!floorGiant(tuning.delver, seed, before)) continue;
+    const name = floorArenaName(seed, before);
+    const built = floorOf(tuning, name)!;
+    if (giantRoom(arenaTuning(tuning, name), built.plan, built.field, seed, before)) return null;
+  }
+  return giant;
 }
 
 /** How much of the way (in `SPOKE_POINTS` steps) from an anchor at (x, z) on Walk Surface `on` out to its offset (ox, oz) a Soldier walks clear of every block and with no drop. */
@@ -351,21 +395,12 @@ export function deployWarbands(tuning: TuningData, plan: FloorPlan, field: Battl
   const rows = (template: WarbandTemplate, eliteSet = -1): PlannedRow[] => template.troops.flatMap((row) => Array<PlannedRow>(row.count).fill(rowOf(template, row, eliteSet)));
   const first = (template: WarbandTemplate, eliteSet = -1): PlannedRow => rowOf(template, template.troops[0]!, eliteSet);
 
-  // The deepest filled posts (their Hall's `depth`, the lower post on a tie) hold the elites, when the tier has any.
-  // A vast hall's extra posts (docs/plans/delver-big-rooms.md, last in the list) are always filled, with plain guards, on a Floor that has guards.
-  const own = posts.filter((p) => !p.extra).length;
-  const guards = filled(seed, floor, own, delver.postFill, WARBAND_SALT.postOrder);
+  const { guards, elites } = guardPosts(delver, plan, seed, floor);
   const elitePool = pools.elite ?? [];
-  const elites = new Set<number>();
-  if (elitePool.length > 0) {
-    const deepest = guards.slice().sort((a, b) => plan.halls[posts[b]!.hall]!.depth - plan.halls[posts[a]!.hall]!.depth || a - b);
-    for (const k of deepest.slice(0, delver.elitePosts)) elites.add(k);
-  }
-  if (delver.postFill > 0) posts.forEach((p, k) => void (p.extra && guards.push(k)));
 
   // A giant stands alone in the place of a great Hall's plain guard, whose picks it keeps, so no other Warband's move.
-  const giant = floorGiant(delver, seed, floor);
-  const giantAt = giant ? giantPost(tuning, plan, field, guards, elites, troopSize(battle.troops[giant.troop]!), seed, floor) : -1;
+  const giant = giantOn(tuning, plan, field, seed, floor);
+  const giantAt = giant?.post ?? -1;
 
   const planned: Planned[] = [];
   for (const k of guards) {
