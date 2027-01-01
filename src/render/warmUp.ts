@@ -20,6 +20,7 @@ import { bodyMaterial } from './bodyModel';
 import { bodyBloodShader, bodyBloodUniforms } from './bodyBlood';
 import { setDitherFade } from './dither';
 import { bladeBloodMaterial, fleshMaterial, FighterView } from './fighterView';
+import { RopeLine } from './ropeLine';
 import { bladeSteel } from './steel';
 import { ribbonMaterial } from './swingTrail';
 
@@ -116,12 +117,13 @@ export class ShaderWarmUp {
     // A plain see-through material (what is made as it is first needed: marks, flights) and a swing's ribbon.
     const spark = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, depthWrite: false });
     const ribbon = ribbonMaterial();
-    // What is thrown (`daggerView.ts`): its steel, and its grip or paint; and the glow of a card that stuck.
+    // What is thrown (`daggerView.ts`): its steel, and its grip or paint; a hook's rope; and the glow of a card that stuck.
     const steel = bladeSteel();
     const fittings = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
     const glow = new THREE.SpriteMaterial({ map: texture, blending: THREE.AdditiveBlending, depthWrite: false });
-    this.owned.push(spark, ribbon, steel, fittings, glow);
-    this.root.add(wholeLazy, fading, new THREE.Mesh(box, steel), new THREE.Mesh(box, fittings), new THREE.Sprite(glow), new THREE.Mesh(box, spark), new THREE.Mesh(box, ribbon));
+    const rope = new RopeLine().mesh;
+    this.owned.push(spark, ribbon, rope, steel, fittings, glow);
+    this.root.add(wholeLazy, fading, new THREE.Mesh(box, steel), new THREE.Mesh(box, fittings), rope, new THREE.Sprite(glow), new THREE.Mesh(box, spark), new THREE.Mesh(box, ribbon));
   }
 }
 
