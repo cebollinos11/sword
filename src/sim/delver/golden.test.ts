@@ -65,6 +65,9 @@ import { delverFloor } from './index';
  * `DELVER_VERSION` 47 (`docs/plans/palace-dungeon.md`): Floors 4 to 6 are a palace. Tiers 1 and 3 did not move: seeds 1 and 123456789 of `SHIPPED_PINS` keep their pins.
  *
  * `DELVER_VERSION` 48 (`docs/plans/frozen-keep-dungeon.md`): Floors 7 to 9 are a frozen keep. Tiers 1 and 2 did not move: seeds 1 and 7 of `SHIPPED_PINS` keep their pins.
+ *
+ * `DELVER_VERSION` 53 (our own math functions, `detMath.ts`): some corners moved by their last bit. Of every pin below only the map hash of seed 123456789's Floor 9
+ * without the big rooms moved: four pillar walls by a last bit, and so the same floor round them cut into other polygons. No plan hash or attempt count did.
  */
 // The pins were taken with 1 or 2 Rest Halls on every Floor.
 const tuning = everyFloorRests(noRooms(noThemes(rarePits(loadTuningData()))));
@@ -312,7 +315,7 @@ const NO_VAST_BOTH_PINS: typeof SHIPPED_PINS = [
 const NO_BIG_ROOMS_PINS: readonly { seed: number; floor: number; theme: string; hash: string; plan: string; attempts: number }[] = [
   { seed: 1, floor: 1, theme: 'castle', hash: '74b5ad7b', plan: '74772149', attempts: 1 },
   { seed: 7, floor: 5, theme: 'palace', hash: '5801b11f', plan: 'e602f131', attempts: 1 },
-  { seed: 123456789, floor: 9, theme: 'frostkeep', hash: '76368931', plan: 'c8f6b636', attempts: 1 },
+  { seed: 123456789, floor: 9, theme: 'frostkeep', hash: '889c9196', plan: 'c8f6b636', attempts: 1 },
 ];
 
 describe('golden themed Floors, as shipped', () => {

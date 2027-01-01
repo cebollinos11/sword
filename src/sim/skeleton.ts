@@ -3,6 +3,7 @@
  * from Pose Key targets by analytic two-bone IK (arms and legs) plus a
  * twisting/leaning spine. Pure math, run inside the Tick (ADR 0001).
  */
+import * as DMath from '../detMath';
 import type { OffHandGrip, SkeletonTuning, WeaponTuning } from '../tuning';
 import type { PoseTargets } from './motion';
 import type { Vec2 } from './state';
@@ -162,8 +163,8 @@ function kickToe(kneeX: number, kneeY: number, kneeZ: number, ankleX: number, an
   dy *= inv;
   dz = inv > 0 ? dz * inv : 1;
   if (flex !== undefined) {
-    const c = Math.cos(flex * DEG);
-    const sn = Math.sin(flex * DEG);
+    const c = DMath.cos(flex * DEG);
+    const sn = DMath.sin(flex * DEG);
     const y = dy * c + dz * sn;
     dz = dz * c - dy * sn;
     dy = y;
@@ -284,7 +285,7 @@ export const NO_GAIT: GaitOffsets = { lift: { left: 0, right: 0 }, hipShift: { s
  */
 export function offHandSpot(hand: Vec3, axis: Vec3, edge: Vec3, grip: OffHandGrip): Vec3 {
   const a = (grip.around * Math.PI) / 180;
-  const side = add(scale(edge, Math.cos(a)), scale(cross(axis, edge), Math.sin(a)));
+  const side = add(scale(edge, DMath.cos(a)), scale(cross(axis, edge), DMath.sin(a)));
   return add(sub(hand, scale(axis, grip.along)), scale(side, grip.radial));
 }
 
@@ -399,8 +400,8 @@ function aimed(x: number, y: number, z: number, sf: number, cf: number, ca: numb
 /** `offHandSpot` on plain numbers: left in `out*`. */
 function spot(hx: number, hy: number, hz: number, ax: number, ay: number, az: number, ex: number, ey: number, ez: number, grip: OffHandGrip): void {
   const a = (grip.around * Math.PI) / 180;
-  const ca = Math.cos(a);
-  const sa = Math.sin(a);
+  const ca = DMath.cos(a);
+  const sa = DMath.sin(a);
   const sideX = ex * ca + (ay * ez - az * ey) * sa;
   const sideY = ey * ca + (az * ex - ax * ez) * sa;
   const sideZ = ez * ca + (ax * ey - ay * ex) * sa;
@@ -424,10 +425,10 @@ function spot(hx: number, hy: number, hz: number, ax: number, ay: number, az: nu
 export function solveSkeleton(targets: PoseTargets, s: SkeletonTuning, weapon: WeaponTuning, at: Placement, gait: GaitOffsets = NO_GAIT): SkeletonPose {
   // Everything is solved in the Fighter-local frame (x right, y up, z forward), then placed.
   // The spine leans (about x), then twists (about y): each angle's cosine and sine are worked out once for every vector it turns.
-  const cl = Math.cos(targets.torso.lean * DEG);
-  const sl = Math.sin(targets.torso.lean * DEG);
-  const ct = Math.cos((targets.torso.twist + 0) * DEG);
-  const st = Math.sin((targets.torso.twist + 0) * DEG);
+  const cl = DMath.cos(targets.torso.lean * DEG);
+  const sl = DMath.sin(targets.torso.lean * DEG);
+  const ct = DMath.cos((targets.torso.twist + 0) * DEG);
+  const st = DMath.sin((targets.torso.twist + 0) * DEG);
   const halfShoulder = s.shoulderWidth / 2;
   const hip = targets.hip;
   // Elbows bend down and back, out of the way of a one-handed sword; both hands on a two-handed grip in front of the body
@@ -443,18 +444,18 @@ export function solveSkeleton(targets: PoseTargets, s: SkeletonTuning, weapon: W
   const pivotX = hip.x + 0;
   const pivotY = hip.y + s.spine;
   const pivotZ = hip.z + 0;
-  const ca = Math.cos(aimDeg * DEG);
-  const sa = Math.sin(aimDeg * DEG);
-  const sf = Math.sin(gait.aimAzimuth ?? 0);
-  const cf = Math.cos(gait.aimAzimuth ?? 0);
+  const ca = DMath.cos(aimDeg * DEG);
+  const sa = DMath.sin(aimDeg * DEG);
+  const sf = DMath.sin(gait.aimAzimuth ?? 0);
+  const cf = DMath.cos(gait.aimAzimuth ?? 0);
   // The Weapon's axis and edge: the sword hand's rotation, then the aim.
   const rotation = targets.rightHand.rotation;
-  const cr = Math.cos(rotation.z * DEG);
-  const sr = Math.sin(rotation.z * DEG);
-  const cp = Math.cos(rotation.x * DEG);
-  const sp = Math.sin(rotation.x * DEG);
-  const cy = Math.cos(rotation.y * DEG);
-  const sy = Math.sin(rotation.y * DEG);
+  const cr = DMath.cos(rotation.z * DEG);
+  const sr = DMath.sin(rotation.z * DEG);
+  const cp = DMath.cos(rotation.x * DEG);
+  const sp = DMath.sin(rotation.x * DEG);
+  const cy = DMath.cos(rotation.y * DEG);
+  const sy = DMath.sin(rotation.y * DEG);
   handTurned(0, 0, 1, cr, sr, cp, sp, cy, sy);
   if (aiming) aimed(outX, outY, outZ, sf, cf, ca, sa);
   const bladeX = outX;
@@ -572,8 +573,8 @@ export function solveSkeleton(targets: PoseTargets, s: SkeletonTuning, weapon: W
     pelvisY = hip.y + -drop;
     pelvisZ = hip.z + 0;
     // The spine turned further with the pelvis.
-    const ct2 = Math.cos((targets.torso.twist + shoulders) * DEG);
-    const st2 = Math.sin((targets.torso.twist + shoulders) * DEG);
+    const ct2 = DMath.cos((targets.torso.twist + shoulders) * DEG);
+    const st2 = DMath.sin((targets.torso.twist + shoulders) * DEG);
     spine(0, s.spine, 0, cl, sl, ct2, st2);
     chestX = pelvisX + outX;
     chestY = pelvisY + outY;
@@ -605,8 +606,8 @@ export function solveSkeleton(targets: PoseTargets, s: SkeletonTuning, weapon: W
 
   // A pelvis turned by `twist` brings the right hip forward (rotateY turns +x toward -z, so it turns the other way).
   const halfWidth = s.hipWidth / 2;
-  const ch = Math.cos(-twist * DEG);
-  const sh = Math.sin(-twist * DEG);
+  const ch = DMath.cos(-twist * DEG);
+  const sh = DMath.sin(-twist * DEG);
   const halfHipX = halfWidth * ch + 0 * sh;
   const halfHipY = 0;
   const halfHipZ = -halfWidth * sh + 0 * ch;
@@ -641,8 +642,8 @@ export function solveSkeleton(targets: PoseTargets, s: SkeletonTuning, weapon: W
   let leftToeY = groundLeft + lift.left;
   let leftToeZ = leftAnkleZ + TOE_LENGTH;
   if (pitchLeft !== 0) {
-    const c = Math.cos(-pitchLeft * DEG);
-    const sn = Math.sin(-pitchLeft * DEG);
+    const c = DMath.cos(-pitchLeft * DEG);
+    const sn = DMath.sin(-pitchLeft * DEG);
     const dy = leftToeY - leftAnkleY;
     const dz = leftToeZ - leftAnkleZ;
     leftToeX = leftAnkleX + (leftToeX - leftAnkleX);
@@ -658,8 +659,8 @@ export function solveSkeleton(targets: PoseTargets, s: SkeletonTuning, weapon: W
     rightToeY = outY;
     rightToeZ = outZ;
   } else if (pitchRight !== 0) {
-    const c = Math.cos(-pitchRight * DEG);
-    const sn = Math.sin(-pitchRight * DEG);
+    const c = DMath.cos(-pitchRight * DEG);
+    const sn = DMath.sin(-pitchRight * DEG);
     const dy = rightToeY - rightAnkleY;
     const dz = rightToeZ - rightAnkleZ;
     rightToeX = rightAnkleX + (rightToeX - rightAnkleX);
@@ -672,20 +673,20 @@ export function solveSkeleton(targets: PoseTargets, s: SkeletonTuning, weapon: W
   const tilt = body ? body.tilt : 0;
   const bodyDrop = body ? body.drop : 0;
   // Fighter-local → world. Facing f: forward = (sin f, 0, cos f), right = (-cos f, 0, sin f).
-  const c = Math.cos(at.facing);
-  const sn = Math.sin(at.facing);
+  const c = DMath.cos(at.facing);
+  const sn = DMath.sin(at.facing);
   const roll = body?.roll ?? 0;
   turnSideways(body?.side ?? 0);
   const turned = tilt !== 0 || roll !== 0 || placeSided;
   placeLaid = turned || bodyDrop !== 0;
   placeRolled = roll !== 0;
-  placeRollCos = Math.cos(roll * DEG);
-  placeRollSin = Math.sin(roll * DEG);
+  placeRollCos = DMath.cos(roll * DEG);
+  placeRollSin = DMath.sin(roll * DEG);
   placePivotX = pelvisX;
   placePivotY = body ? (body.pivot ?? 0) : 0;
   placePivotZ = pelvisZ;
-  placeTiltCos = Math.cos(-tilt * DEG);
-  placeTiltSin = Math.sin(-tilt * DEG);
+  placeTiltCos = DMath.cos(-tilt * DEG);
+  placeTiltSin = DMath.sin(-tilt * DEG);
   placeDrop = bodyDrop;
   placeCos = c;
   placeSin = sn;
@@ -719,13 +720,13 @@ export function solveSkeleton(targets: PoseTargets, s: SkeletonTuning, weapon: W
   // A dual Weapon's off sword: the off hand's rotation is written for the mirror image, so its axis and edge are the sword hand's
   // for that rotation, mirrored in x; then aimed like the sword's.
   const off = targets.leftHand.rotation ?? rotation;
-  handTurned(0, 0, 1, Math.cos(off.z * DEG), Math.sin(off.z * DEG), Math.cos(off.x * DEG), Math.sin(off.x * DEG), Math.cos(off.y * DEG), Math.sin(off.y * DEG));
+  handTurned(0, 0, 1, DMath.cos(off.z * DEG), DMath.sin(off.z * DEG), DMath.cos(off.x * DEG), DMath.sin(off.x * DEG), DMath.cos(off.y * DEG), DMath.sin(off.y * DEG));
   if (aiming) aimed(-outX, outY, outZ, sf, cf, ca, sa);
   else outX = -outX;
   const offBladeX = outX;
   const offBladeY = outY;
   const offBladeZ = outZ;
-  handTurned(0, -1, 0, Math.cos(off.z * DEG), Math.sin(off.z * DEG), Math.cos(off.x * DEG), Math.sin(off.x * DEG), Math.cos(off.y * DEG), Math.sin(off.y * DEG));
+  handTurned(0, -1, 0, DMath.cos(off.z * DEG), DMath.sin(off.z * DEG), DMath.cos(off.x * DEG), DMath.sin(off.x * DEG), DMath.cos(off.y * DEG), DMath.sin(off.y * DEG));
   if (aiming) aimed(-outX, outY, outZ, sf, cf, ca, sa);
   else outX = -outX;
   const offBlade = placeBlade(joints.leftHand, leftHandX, leftHandY, leftHandZ, offBladeX, offBladeY, offBladeZ, outX, outY, outZ, weapon.length, turned);
@@ -788,8 +789,8 @@ let placeZ = 0;
 /** Set how far (degrees) the body `place` lays is turned sideways about its pivot (`BodyTarget.side`). */
 function turnSideways(side: number): void {
   placeSided = side !== 0;
-  placeSideCos = Math.cos(side * DEG);
-  placeSideSin = Math.sin(side * DEG);
+  placeSideCos = DMath.cos(side * DEG);
+  placeSideSin = DMath.sin(side * DEG);
 }
 
 /** A point of a body laid back: rolled about the spine (the vertical through the pivot), swung about the pivot by the tilt, then sideways by the side turn, then dropped. Left in `out*`. */

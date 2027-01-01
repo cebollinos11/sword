@@ -22,6 +22,7 @@
  * on both peers, ADR 0005) paths identically everywhere. Built once per Arena
  * and cached, like the Arena's lookup grid.
  */
+import * as DMath from '../detMath';
 import { blockedAt, deadly, groundBelow, pushOutOfWalls, surfaceHeight, surfacesAt } from './ground';
 import type { ArenaGeometry, TuningData } from '../tuning';
 import { TICK_SECONDS } from './constants';
@@ -154,7 +155,7 @@ function edgesOf(arena: ArenaGeometry, i: number): Edge[] {
     const q = pts[(k + 1) % pts.length]!;
     const ex = q.x - p.x;
     const ez = q.z - p.z;
-    const length = Math.hypot(ex, ez);
+    const length = DMath.hypot(ex, ez);
     const d = { x: ex / length, z: ez / length };
     // The interior lies at w·(-ez, ex); out is the other way.
     return { p: { x: p.x, z: p.z }, q: { x: q.x, z: q.z }, length, d, n: { x: w * d.z, z: -w * d.x } };
@@ -274,7 +275,7 @@ function buildNavMesh(arena: ArenaGeometry, tuning: TuningData): NavMesh {
 }
 
 /** `v` turned by `a` radians about the vertical (same sense as facing). */
-const turned = (v: Vec2, a: number): Vec2 => ({ x: v.x * Math.cos(a) + v.z * Math.sin(a), z: -v.x * Math.sin(a) + v.z * Math.cos(a) });
+const turned = (v: Vec2, a: number): Vec2 => ({ x: v.x * DMath.cos(a) + v.z * DMath.sin(a), z: -v.x * DMath.sin(a) + v.z * DMath.cos(a) });
 
 /** One way to Jump from one point: off Walk Surface `from` at `takeoff` (feet at `y`) along `heading`, trying the holds `holds` (indices into JUMP_HOLDS). */
 interface Attempt {
@@ -593,7 +594,7 @@ export function navPolygon(arena: ArenaGeometry, tuning: TuningData, p: NavPoint
 }
 
 const mid = (l: NavLink): Vec2 => ({ x: (l.left.x + l.right.x) / 2, z: (l.left.z + l.right.z) / 2 });
-const dist = (a: Vec2, b: Vec2) => Math.hypot(a.x - b.x, a.z - b.z);
+const dist = (a: Vec2, b: Vec2) => DMath.hypot(a.x - b.x, a.z - b.z);
 
 /** Which Links a path may take. */
 export interface PathOptions {
@@ -779,7 +780,7 @@ const ROUND_STEP = 0.25;
 const toSegment = (p: Vec2, a: Vec2, b: Vec2): number => {
   const [dx, dz] = [b.x - a.x, b.z - a.z];
   const t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.z - a.z) * dz) / (dx * dx + dz * dz || 1)));
-  return Math.hypot(p.x - a.x - t * dx, p.z - a.z - t * dz);
+  return DMath.hypot(p.x - a.x - t * dx, p.z - a.z - t * dz);
 };
 
 /** How far along `a`-`b` (0 to 1) the line `c`-`d` crosses it; 1 where the two run side by side. */

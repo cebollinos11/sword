@@ -3,6 +3,7 @@
  * Kick it gives one no blow hurts (`shoves`). A Whirlwind is `whirlwind.ts`'s, a running effect answered wherever it swings, Blocks and steps (`specialSeen.ts`).
  * It counts on what anyone who knows the game does (how long a Wind-up it sees still takes), never on more than it sees.
  */
+import * as DMath from '../../detMath';
 import { BACKFLIP_MAX_CROUCH, castOf, castTimings, DASH_HEIGHT, type FighterState, footfall, groundBelow, groundStompOf, holdOf, holdReach, holdTimings, type Intent, nextRound, rightOf, shockReaches, type SimState, stompReaches, TICK_SECONDS, ticksToLand, type Vec2, weaponless } from '../../sim';
 import { atan2Angle } from '../../math';
 import { type CastDash, type CastShock, type CastSpecial, type CastStomp, type HoldSpecial, isGiant, slamsDown } from '../../tuning';
@@ -138,7 +139,7 @@ function slamOf(ctx: AiContext, t: Threat, left: number): { readonly t: Threat; 
   // Off the edge of what it can stand on it does not get: where it is, then.
   if (ground === undefined) return { t, left: lands, ground: under };
   const to = { x: position.x - self.position.x, z: position.z - self.position.z };
-  return { t: { ...t, o: { ...o, position }, flat: Math.hypot(to.x, to.z), toward: unit(to) }, left: lands, ground };
+  return { t: { ...t, o: { ...o, position }, flat: DMath.hypot(to.x, to.z), toward: unit(to) }, left: lands, ground };
 }
 
 /** A shock `left` Ticks off, from ground at height `ground`, where `t.o` is; it strikes first at `who`, whose shock it is. */
@@ -161,8 +162,8 @@ function fromStomp(ctx: AiContext, t: Threat, stomp: CastStomp, left: number, gr
   const on = o.airborne ? 0 : ctx.reactionTicks;
   const spot = { ...o, position: { x: foot.x + o.velocity.x * on, z: foot.z + o.velocity.z * on } };
   const to = { x: spot.position.x - self.position.x, z: spot.position.z - self.position.z };
-  const flat = Math.hypot(to.x, to.z);
-  const toward = flat > 1e-6 ? unit(to) : { x: Math.sin(self.facing), z: Math.cos(self.facing) };
+  const flat = DMath.hypot(to.x, to.z);
+  const toward = flat > 1e-6 ? unit(to) : { x: DMath.sin(self.facing), z: DMath.cos(self.facing) };
   return fromShock(ctx, { ...t, o: spot, flat, toward }, { radius: stompReaches(o, stomp).shock, height: stomp.shockHeight }, left, ground, t);
 }
 
@@ -180,7 +181,7 @@ export function answerStomp(ctx: AiContext, state: SimState, self: FighterState,
     const left = castTimings(ctx.tuning, o.weapon, special).releaseEnd - o.motionTick - ctx.reactionTicks;
     if (left <= 0) continue;
     const to = { x: o.position.x - self.position.x, z: o.position.z - self.position.z };
-    const flat = Math.hypot(to.x, to.z);
+    const flat = DMath.hypot(to.x, to.z);
     const t: Threat = { state, self, o, near, flat, toward: unit(to), base: aimAt(o, flat), team };
     const met = fromStomp(ctx, t, special.stomp, left, o.y);
     if (!met) continue;
@@ -194,7 +195,7 @@ export function answerStomp(ctx: AiContext, state: SimState, self: FighterState,
 function fromShots(ctx: AiContext, t: Threat, special: CastSpecial, thrower: number, left: number, more: boolean): Intent | null {
   const { state, self, o, flat, toward, base } = t;
   const shots = special.shots!;
-  const off = Math.abs(atan2Angle(Math.atan2(-toward.x, -toward.z) - o.facing));
+  const off = Math.abs(atan2Angle(DMath.atan2(-toward.x, -toward.z) - o.facing));
   if (flat > SHOTS_TO + 2 || off > (shots.spread / 2 + FAN_MARGIN) * DEG) return null;
   const flown = state.daggers.find((d) => d.owner === thrower && d.kind === shots.projectile && (self.position.x - d.position.x) * d.velocity.x + (self.position.z - d.position.z) * d.velocity.z > 0);
   if (left < 0 && !flown && !more) return null;
@@ -202,7 +203,7 @@ function fromShots(ctx: AiContext, t: Threat, special: CastSpecial, thrower: num
   if (strike) return strike;
   // Nothing to Block with: across the fan, to its nearer edge.
   if (weaponless(self) || self.sheathed) {
-    const side = atan2Angle(Math.atan2(-toward.x, -toward.z) - o.facing) > 0 ? 1 : -1;
+    const side = atan2Angle(DMath.atan2(-toward.x, -toward.z) - o.facing) > 0 ? 1 : -1;
     return { ...base, move: safeMove(ctx, state, self, blend(toward, -0.4, side)) };
   }
   const own = self.action;
@@ -219,15 +220,15 @@ function fromDash(ctx: AiContext, t: Threat, special: CastSpecial, dash: CastDas
   const { windUpEnd, releaseEnd } = castTimings(ctx.tuning, o.weapon, special);
   const left = windUpEnd - o.motionTick - ctx.reactionTicks;
   if (releaseEnd - o.motionTick - ctx.reactionTicks < 0 || flat > dash.distance + dash.reach + CLEAR) return null;
-  const off = atan2Angle(Math.atan2(-toward.x, -toward.z) - o.facing);
+  const off = atan2Angle(DMath.atan2(-toward.x, -toward.z) - o.facing);
   if (Math.abs(off) > DASH_AIMED * DEG) return null;
   // Once it runs it runs straight: off its line already, it goes by.
-  const aside = flat * Math.sin(off);
+  const aside = flat * DMath.sin(off);
   if (o.action.kind === 'Cast' && o.action.phase === 'Release' && Math.abs(aside) > dash.halfWidth + CLEAR) return null;
   const strike = left > 0 ? strikesFirst(ctx, t, left) : null;
   if (strike) return strike;
   // (A larger angle is to the dasher's left, which is to the right of one facing it.)
-  const right = rightOf(Math.atan2(toward.x, toward.z));
+  const right = rightOf(DMath.atan2(toward.x, toward.z));
   const side = Math.abs(aside) > ASIDE ? Math.sign(aside) : ctx.memory.strafe.sign >= 0 ? 1 : -1;
   const ways = [side, -side].map((k) => ({ x: right.x * k, z: right.z * k }));
   const walk = { ...base, move: safeMove(ctx, state, self, ways[0]!) };
@@ -250,7 +251,7 @@ function fromHold(ctx: AiContext, t: Threat, special: HoldSpecial): Intent | nul
   if (releaseEnd - o.motionTick - ctx.reactionTicks < 0) return null;
   // Where it could reach by then, walking in as it reaches out.
   const reach = holdReach(o, special, ctx.tuning) + special.lunge + special.walk * ctx.tuning.fighter.walkSpeed * TICK_SECONDS * Math.max(0, left) + CLEAR;
-  const off = Math.abs(atan2Angle(Math.atan2(-toward.x, -toward.z) - o.facing));
+  const off = Math.abs(atan2Angle(DMath.atan2(-toward.x, -toward.z) - o.facing));
   if (flat > reach + 0.5 || off > (special.arc + REACH_MARGIN) * DEG) return null;
   const strike = left > 0 ? strikesFirst(ctx, t, left) : null;
   if (strike) return strike;

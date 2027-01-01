@@ -4,6 +4,7 @@
  * else within `blast.radius` with an open way to it takes `blast.damage`, its thrower and the thrower's teammates too, and every Fighter caught is knocked down away from
  * its middle (`caughtInBlast`). A shield that Blocked it holds off the blow, not the blast. A Soldier still in the Crowd takes the damage only, as of any Hit.
  */
+import * as DMath from '../detMath';
 import { sizedTuning, type ArenaGeometry, type TuningData } from '../tuning';
 import type { Battlefield } from './battlefield';
 import { caughtInBlast } from './combat';
@@ -30,10 +31,10 @@ export interface Burst {
 function nearestOn(c: Cylinder, p: Vec3): { point: Vec3; distance: number } {
   const y = Math.min(c.y + c.height, Math.max(c.y, p.y));
   const [dx, dz] = [p.x - c.x, p.z - c.z];
-  const flat = Math.hypot(dx, dz);
+  const flat = DMath.hypot(dx, dz);
   const share = flat > c.radius ? c.radius / flat : 1;
   const point = { x: c.x + dx * share, y, z: c.z + dz * share };
-  return { point, distance: Math.hypot(p.x - point.x, p.y - point.y, p.z - point.z) };
+  return { point, distance: DMath.hypot3(p.x - point.x, p.y - point.y, p.z - point.z) };
 }
 
 /** Where an explosion at `centre` that carries `radius` metres reaches the body `c`; null where it does not, or a Wall or a floor stands between. */
@@ -88,7 +89,7 @@ export function resolveBlasts(
       const c = soldierCylinder(soldiers, i, field, tuning);
       const point = blastReaches(at, radius, c, arena, tuning);
       if (!point) continue;
-      const flat = Math.hypot(dx, dz) || 1;
+      const flat = DMath.hypot(dx, dz) || 1;
       caught.push({ sweep, soldier: i, s: 1, zone: cylinderZone(c, point.y), point, ground: c.y, blown: { x: (dx / flat) * kind.speed, y: 0, z: (dz / flat) * kind.speed } });
     }
     if (caught.length === 0) continue;

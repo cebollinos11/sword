@@ -66,6 +66,7 @@
  *
  * Pure: no clock, so a verdict never hangs on a machine's speed.
  */
+import * as DMath from '../../detMath';
 import { MapCompileError } from '../../map/compile';
 import type { DelverDoorTuning, DelverFloorTuning } from '../../tuning/delver';
 import { floorDoors } from './doors';
@@ -358,7 +359,7 @@ function judgeLayout(plan: FloorPlan, fieldSize: number | undefined): string[] {
 }
 
 /** The metres between rect `r` and the point (x, z): 0 inside or on it. */
-const rectDistance = (r: Rect, x: number, z: number): number => Math.hypot(Math.max(r.x0 - x, 0, x - r.x1), Math.max(r.z0 - z, 0, z - r.z1));
+const rectDistance = (r: Rect, x: number, z: number): number => DMath.hypot(Math.max(r.x0 - x, 0, x - r.x1), Math.max(r.z0 - z, 0, z - r.z1));
 
 /** Whether `v` is on an odd metre (a Wall there stands off the fields' 2 m dots). */
 const odd = (v: number): boolean => Number.isInteger(v) && Math.abs(v % 2) === 1;

@@ -3,6 +3,7 @@
  * the moment is right), how long it rests in between (`keepRest`), and how it fights on under an effect of its own (`flurry`, `pressesOn`). A Whirlwind's hold and
  * Spin are `whirlwind.ts`'s, a caught enemy `hold.ts`'s.
  */
+import * as DMath from '../../detMath';
 import { castOf, castTimings, DASH_HEIGHT, effectOn, type FighterState, grabbable, hasRageFor, holdReach, holdTimings, type Intent, jumpArc, jumpIsSafe, lyingSpot, roundIn, secondsToTicks, shockReaches, type SimState, specialOf, stompMeasures, stompReaches, TICK_SECONDS, type Vec2, type Vec3, weaponless } from '../../sim';
 import { atan2Angle } from '../../math';
 import { type CastDash, type CastSpecial, type CastStomp, type EffectSpecial, type HoldSpecial, isGiant, projectileTuning, type SpecialTuning, spinUpChargeTicks, type WaveSpecial, weaponByName } from '../../tuning';
@@ -134,9 +135,9 @@ function castWorth(ctx: AiContext, f: Fight, special: CastSpecial): number {
     worth = shockMoment(ctx, f, special, { x: self.position.x, y: self.y, z: self.position.z }, ctx.reactionTicks + castTimings(ctx.tuning, self.weapon, special).releaseEnd);
   }
   if (special.shots && clearLine(ctx, state, self, target) && !answerTo(ctx, target)?.spare) {
-    const facing = Math.atan2(toward.x, toward.z);
+    const facing = DMath.atan2(toward.x, toward.z);
     const half = (special.shots.spread / 2) * DEG;
-    const within = enemies.filter(({ o, flat, near }) => near && flat <= SHOTS_TO && Math.abs(atan2Angle(Math.atan2(o.position.x - self.position.x, o.position.z - self.position.z) - facing)) <= half);
+    const within = enemies.filter(({ o, flat, near }) => near && flat <= SHOTS_TO && Math.abs(atan2Angle(DMath.atan2(o.position.x - self.position.x, o.position.z - self.position.z) - facing)) <= half);
     worth = Math.max(worth, shotsWorth(dist, within.length, along(target, toward) / (ctx.tuning.fighter.walkSpeed * TICK_SECONDS) >= FLEEING));
   }
   if (special.stomp && !self.air) worth = Math.max(worth, stompMoment(ctx, f, special, special.stomp));
@@ -159,9 +160,9 @@ function stompMoment(ctx: AiContext, f: Fight, special: CastSpecial, stomp: Cast
   const { step, reach } = stompMeasures(self, ctx.tuning, stomp);
   const { foot, shock } = stompReaches(self, stomp);
   const at = { x: target.position.x + target.velocity.x * ticks, z: target.position.z + target.velocity.z * ticks };
-  const far = down ? lyingSpot(self.position, target).distance : Math.hypot(at.x - self.position.x, at.z - self.position.z);
+  const far = down ? lyingSpot(self.position, target).distance : DMath.hypot(at.x - self.position.x, at.z - self.position.z);
   if (far > step + reach + foot || !carryIsSafe(ctx, state, self, toward, Math.min(step, Math.max(0, far - reach)))) return 0;
-  const beside = enemies.filter(({ o, level: near }) => o !== target && near && !o.airborne && o.action.kind !== 'Knockdown' && Math.hypot(o.position.x - at.x, o.position.z - at.z) <= shock);
+  const beside = enemies.filter(({ o, level: near }) => o !== target && near && !o.airborne && o.action.kind !== 'Knockdown' && DMath.hypot(o.position.x - at.x, o.position.z - at.z) <= shock);
   return shockWorth(1 + beside.length, down || busy(ctx, target, releaseEnd));
 }
 

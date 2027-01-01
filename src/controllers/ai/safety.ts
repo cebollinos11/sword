@@ -3,6 +3,7 @@
  * `pathIsSafe`), a move turned aside onto safe ground (`safeMove`), keeping off Lava's edge (`edgeKeep`), and stepping
  * round a Fighter in its way (`sidestep`).
  */
+import * as DMath from '../../detMath';
 import { type Airborne, type ArcPoint, blockedAt, deadlyGround, type FighterState, groundBelow, inDuel, type Intent, jumpArcFrom, navMesh, navPolygon, type SimState, stompMeasures, stompSpot, type Vec2, type Vec3, wallCrossing, wallHit } from '../../sim';
 import { parseFloorArena } from '../../sim/delver';
 import { type ArenaGeometry, type TuningData, weaponByName } from '../../tuning';
@@ -45,7 +46,7 @@ const WARY_NEAR = 2.2;
 const WARY_ENEMY = 5;
 
 /** `v` turned by `a` radians about the vertical (same sense as facing). */
-const rotate = (v: Vec2, a: number): Vec2 => ({ x: v.x * Math.cos(a) + v.z * Math.sin(a), z: -v.x * Math.sin(a) + v.z * Math.cos(a) });
+const rotate = (v: Vec2, a: number): Vec2 => ({ x: v.x * DMath.cos(a) + v.z * DMath.sin(a), z: -v.x * DMath.sin(a) + v.z * DMath.cos(a) });
 
 /** How far (m) past touching a Fighter ahead stands in its way, walking to a spot (`sidestep`). */
 const WAY_AHEAD = 0.6;
@@ -128,7 +129,7 @@ export function edgeKeep(ctx: AiContext, state: SimState, self: FighterState, in
     const lying = stompSpot(self, aim, state.fighters.filter(inDuel), tn, true);
     const far = (lying ? 2 * stompMeasures(self, tn).step : tn.kick.lungeDistance) + EDGE_KEEP;
     const over = (yaw: number): boolean => {
-      for (let d = EDGE_KEEP / 2; d < far + 1e-9; d += EDGE_KEEP / 2) if (deadlyAt(self.position.x + Math.sin(yaw) * d, self.position.z + Math.cos(yaw) * d)) return true;
+      for (let d = EDGE_KEEP / 2; d < far + 1e-9; d += EDGE_KEEP / 2) if (deadlyAt(self.position.x + DMath.sin(yaw) * d, self.position.z + DMath.cos(yaw) * d)) return true;
       return false;
     };
     if (lying ? [-STOMP_SWAY, 0, STOMP_SWAY].some((by) => over(lying.bearing + by)) : over(aim)) intent = { ...intent, kick: false };
@@ -142,7 +143,7 @@ export function edgeKeep(ctx: AiContext, state: SimState, self: FighterState, in
         hz += dz;
       }
     }
-    const len = Math.hypot(hx, hz);
+    const len = DMath.hypot(hx, hz);
     return len < 1e-9 ? null : { x: hx / len, z: hz / len };
   };
   const foe = fighting && ctx.wary ? enemyWithin(ctx, self, WARY_ENEMY) : null;
@@ -156,7 +157,7 @@ export function edgeKeep(ctx: AiContext, state: SimState, self: FighterState, in
       const d = ring(Math.min(k, r));
       if (d) [hx, hz] = [hx + d.x, hz + d.z];
     }
-    const len = Math.hypot(hx, hz);
+    const len = DMath.hypot(hx, hz);
     return len < 1e-9 ? null : { x: hx / len, z: hz / len };
   };
   const away = within(wary ? WARY_KEEP : EDGE_KEEP);
@@ -235,7 +236,7 @@ export function bodyTurnsToLava(ctx: AiContext, state: SimState, self: FighterSt
         const x = o.position.x + o.velocity.x * ticks - p.x;
         const z = o.position.z + o.velocity.z * ticks - p.z;
         // Touching but not ahead (beside it, or behind), it holds nothing up.
-        return x * step.x + z * step.z > 0 && Math.hypot(x, z) < touch;
+        return x * step.x + z * step.z > 0 && DMath.hypot(x, z) < touch;
       };
       if (meets(0) || meets(ctx.reactionTicks + k + 1)) return true;
     }
@@ -274,7 +275,7 @@ export function lungeKeep(ctx: AiContext, state: SimState, self: FighterState, i
   const thrusts = winding && !intent.attack ? self.action.kind === 'Attack' && self.action.direction === 'Thrust' && !intent.block : intent.attack && intent.direction === 'Thrust';
   if (!thrusts) return intent;
   const yaw = intent.face ?? self.facing;
-  if (lungeIsSafe(ctx, state, self, { x: Math.sin(yaw), z: Math.cos(yaw) })) return intent;
+  if (lungeIsSafe(ctx, state, self, { x: DMath.sin(yaw), z: DMath.cos(yaw) })) return intent;
   const other = attacksOf(ctx, self).find((d) => d !== 'Thrust');
   return other ? { ...intent, attack: true, direction: other } : { ...intent, attack: false, block: winding };
 }
@@ -302,7 +303,7 @@ function enemyWithin(ctx: AiContext, self: FighterState, r: number): Sighting | 
   let bestD = r;
   for (const o of ctx.memory.seen[0]?.fighters ?? []) {
     if (o.team === self.team || o.fallen || Math.abs(o.y - self.y) >= LEVEL) continue;
-    const d = Math.hypot(o.position.x - self.position.x, o.position.z - self.position.z);
+    const d = DMath.hypot(o.position.x - self.position.x, o.position.z - self.position.z);
     if (d <= bestD) [best, bestD] = [o, d];
   }
   return best;
@@ -325,7 +326,7 @@ function airKeep(ctx: AiContext, state: SimState, self: FighterState, air: Airbo
   };
   if (clear(intent.move)) return intent;
   const m = intent.move;
-  const flight = Math.hypot(air.vx, air.vz) > 1e-6 ? [unit({ x: air.vx, z: air.vz })] : [];
+  const flight = DMath.hypot(air.vx, air.vz) > 1e-6 ? [unit({ x: air.vx, z: air.vz })] : [];
   const dirs = EDGE_DIRS.map(([x, z]) => ({ x, z })).sort((a, b) => b.x * m.x + b.z * m.z - (a.x * m.x + a.z * m.z));
   const ways = [...flight, ...dirs];
   const way = ways.find(clear) ?? (lands(intent.move) ? undefined : ways.find(lands));
@@ -334,7 +335,7 @@ function airKeep(ctx: AiContext, state: SimState, self: FighterState, air: Airbo
 
 /** `m` if it walks onto safe ground, else the nearest safe heading turned up to 135° aside (keeping its speed), else standing still. */
 export function safeMove(ctx: AiContext, state: SimState, self: FighterState, m: Vec2): Vec2 {
-  const len = Math.hypot(m.x, m.z);
+  const len = DMath.hypot(m.x, m.z);
   if (len === 0) return m;
   const dir = { x: m.x / len, z: m.z / len };
   for (const a of [0, Math.PI / 4, -Math.PI / 4, Math.PI / 2, -Math.PI / 2, (3 * Math.PI) / 4, (-3 * Math.PI) / 4]) {

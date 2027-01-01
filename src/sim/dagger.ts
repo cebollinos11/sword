@@ -4,6 +4,7 @@
  * the next one or after its kind's `maxTicks`. Pure functions of
  * their inputs, so both peers (and a Rollback re-simulation) see the same dagger.
  */
+import * as DMath from '../detMath';
 import { pow } from '../math';
 import { wallHit } from './ground';
 import { groundCrossing } from './groundCrossing';
@@ -108,15 +109,15 @@ export function launchShots(
   return Array.from({ length: shots.count }, (_, shot) => {
     // + yaw turns to the right (facing 0 looks along +z, +x on its right).
     const yaw = shots.count === 1 ? 0 : (shot / (shots.count - 1) - 0.5) * shots.spread * DEG;
-    const [c, s] = [Math.cos(yaw), Math.sin(yaw)];
+    const [c, s] = [DMath.cos(yaw), DMath.sin(yaw)];
     return { kind: shots.projectile, shot, owner: index, team: f.team, thrownAt: tick, ...(since > 0 && { castAt: tick - since }), position, velocity: { x: v.x * c + v.z * s, y: v.y, z: -v.x * s + v.z * c }, ticks: 0 };
   });
 }
 
 /** A velocity of `speed` along yaw `facing`, raised by `elevation` (radians). */
 function aimVelocity(facing: number, elevation: number, speed: number): Vec3 {
-  const horizontal = Math.cos(elevation) * speed;
-  return { x: Math.sin(facing) * horizontal, y: Math.sin(elevation) * speed, z: Math.cos(facing) * horizontal };
+  const horizontal = DMath.cos(elevation) * speed;
+  return { x: DMath.sin(facing) * horizontal, y: DMath.sin(elevation) * speed, z: DMath.cos(facing) * horizontal };
 }
 
 /** How far (m) a sight is followed before it is taken to meet nothing. */
@@ -176,7 +177,7 @@ function sightMeets(
   const self = fighters[index];
   const start = self ? Math.max(0, dot(sub({ x: self.position.x, y: self.y, z: self.position.z }, sight.from), dir)) : 0;
   const at = (t: number): Vec3 => add(sight.from, scale(dir, t));
-  const near = (b: SightBody) => Math.hypot(b.x - sight.from.x, b.z - sight.from.z) <= SIGHT_RANGE + start + b.radius;
+  const near = (b: SightBody) => DMath.hypot(b.x - sight.from.x, b.z - sight.from.z) <= SIGHT_RANGE + start + b.radius;
   const bodies = bodiesBut(index, fighters, tuning, soldiers.filter(near));
   const steps = Math.ceil(SIGHT_RANGE / SAMPLE_SPACING);
   let prev = at(start);
@@ -184,7 +185,7 @@ function sightMeets(
     const q = at(start + k * SAMPLE_SPACING);
     const met = wallHit(prev, q, arena)?.point ?? groundCrossing(prev, q, arena, tuning)?.point;
     if (met) return { at: met };
-    const body = bodies.find((b) => Math.hypot(q.x - b.x, q.z - b.z) <= b.radius && q.y >= b.y && q.y <= b.y + b.height);
+    const body = bodies.find((b) => DMath.hypot(q.x - b.x, q.z - b.z) <= b.radius && q.y >= b.y && q.y <= b.y + b.height);
     if (body) return { at: q, body };
     prev = q;
   }
@@ -204,21 +205,21 @@ function fanVelocity(from: Vec3, spread: number, sight: { readonly from: Vec3; r
   const { team } = fighters[index]!;
   const { at, body } = sightMeets(sight, index, fighters, arena, tuning, soldiers);
   if (body && body.team !== team) return throwVelocity(from, at, kind);
-  const flat = Math.hypot(at.x - from.x, at.z - from.z);
+  const flat = DMath.hypot(at.x - from.x, at.z - from.z);
   // Looking straight up or down there is no way to level it along but the thrower's own.
-  const yaw = flat < 0.1 ? fighters[index]!.facing : Math.atan2(at.x - from.x, at.z - from.z);
+  const yaw = flat < 0.1 ? fighters[index]!.facing : DMath.atan2(at.x - from.x, at.z - from.z);
   let best: { readonly d: number; readonly y: number } | undefined;
   for (const b of bodiesBut(index, fighters, tuning, soldiers)) {
-    const d = Math.hypot(b.x - from.x, b.z - from.z);
+    const d = DMath.hypot(b.x - from.x, b.z - from.z);
     if (b.team === team || d > FAN_REACH || d >= (best?.d ?? Infinity)) continue;
     // Within the fan, by its near edge.
-    const cos = d < 1e-6 ? 1 : (Math.sin(yaw) * (b.x - from.x) + Math.cos(yaw) * (b.z - from.z)) / d;
-    if (cos < Math.cos(Math.min(180, spread / 2) * DEG + Math.atan2(b.radius, d))) continue;
+    const cos = d < 1e-6 ? 1 : (DMath.sin(yaw) * (b.x - from.x) + DMath.cos(yaw) * (b.z - from.z)) / d;
+    if (cos < DMath.cos(Math.min(180, spread / 2) * DEG + DMath.atan2(b.radius, d))) continue;
     const chest = { x: b.x, y: b.y + b.height * AIM_HEIGHT, z: b.z };
-    if (Math.abs(chest.y - from.y) > Math.max(1, d * Math.tan(FAN_STEEP * DEG)) || !openWay(from, chest, arena, tuning)) continue;
+    if (Math.abs(chest.y - from.y) > Math.max(1, d * DMath.tan(FAN_STEEP * DEG)) || !openWay(from, chest, arena, tuning)) continue;
     best = { d, y: chest.y };
   }
-  return best ? throwVelocity(from, { x: from.x + Math.sin(yaw) * Math.max(best.d, 0.5), y: best.y, z: from.z + Math.cos(yaw) * Math.max(best.d, 0.5) }, kind) : aimVelocity(yaw, kind.loft * DEG, kind.speed);
+  return best ? throwVelocity(from, { x: from.x + DMath.sin(yaw) * Math.max(best.d, 0.5), y: best.y, z: from.z + DMath.cos(yaw) * Math.max(best.d, 0.5) }, kind) : aimVelocity(yaw, kind.loft * DEG, kind.speed);
 }
 
 /** Whether no Wall or Walk Surface lies between `a` and `b`. */
@@ -242,15 +243,15 @@ export function throwVelocity(from: Vec3, target: Vec3, kind: Pick<ProjectileTun
   const dx = target.x - from.x;
   const dz = target.z - from.z;
   const dy = target.y - from.y;
-  const d = Math.hypot(dx, dz);
+  const d = DMath.hypot(dx, dz);
   const v = kind.speed;
   const g = kind.gravity;
   if (d < 1e-6) return { x: 0, y: dy >= 0 ? v : -v, z: 0 };
-  const facing = Math.atan2(dx, dz);
-  const direct = Math.atan2(dy, d);
+  const facing = DMath.atan2(dx, dz);
+  const direct = DMath.atan2(dy, d);
   if (g <= 0) return aimVelocity(facing, direct, v);
   const disc = pow(v, 4) - g * (g * d * d + 2 * dy * v * v);
-  const elevation = disc >= 0 ? Math.atan((v * v - Math.sqrt(disc)) / (g * d)) : direct + kind.loft * DEG;
+  const elevation = disc >= 0 ? DMath.atan((v * v - Math.sqrt(disc)) / (g * d)) : direct + kind.loft * DEG;
   return aimVelocity(facing, elevation, v);
 }
 
@@ -284,7 +285,7 @@ function home(d: DaggerState, velocity: Vec3, fighters: readonly FighterState[],
   const speed = length(velocity);
   if (homingTurn <= 0 || speed === 0) return velocity;
   const heading = scale(velocity, 1 / speed);
-  const cosCone = Math.cos(homingCone * DEG);
+  const cosCone = DMath.cos(homingCone * DEG);
   let best: { distance: number; toward: Vec3 } | null = null;
   fighters.forEach((f, j) => {
     if (!canBeStruck(f) || f.hp <= 0 || f.team === d.team || j === d.owner) return;
@@ -298,19 +299,19 @@ function home(d: DaggerState, velocity: Vec3, fighters: readonly FighterState[],
   const found = best as { toward: Vec3 } | null;
   if (!found) return velocity;
   const cos = Math.min(1, dot(heading, found.toward));
-  const angle = Math.acos(cos);
+  const angle = DMath.acos(cos);
   const turn = homingTurn * DEG * TICK_SECONDS;
   if (angle <= turn) return scale(found.toward, speed);
   // Rotate the heading toward the target by `turn`, in the plane the two share.
   const side = normalize(sub(found.toward, scale(heading, cos)));
-  return scale(add(scale(heading, Math.cos(turn)), scale(side, Math.sin(turn))), speed);
+  return scale(add(scale(heading, DMath.cos(turn)), scale(side, DMath.sin(turn))), speed);
 }
 
 /** Whether `d`, a hook on a rope (`tether`), has come to the end of it at `at`. */
 function ropeIsOut(d: DaggerState, at: Vec3, fighters: readonly FighterState[], tuning: TuningData): boolean {
   const tether = d.kind !== undefined && d.kind in tuning.throwables ? throwableTuning(tuning, d.kind).tether : undefined;
   const by = fighters[d.owner];
-  return tether !== undefined && by !== undefined && Math.hypot(at.x - by.position.x, at.z - by.position.z) > tether.reach;
+  return tether !== undefined && by !== undefined && DMath.hypot(at.x - by.position.x, at.z - by.position.z) > tether.reach;
 }
 
 /**

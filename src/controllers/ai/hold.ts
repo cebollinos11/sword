@@ -3,6 +3,7 @@
  * (`throwScore`): lava, water or an Abyss first, then the victim's friends, never its own; it turns there, walking on toward a hazard its throw falls short of as
  * long as the ground bears it and its time lasts, and throws. With nothing to aim at, or a blow coming that would make it drop its victim, it throws at once.
  */
+import * as DMath from '../../detMath';
 import { deadlyGround, type FighterState, groundBelow, holdOf, holdReach, holdTimings, IDLE_INTENT, type Intent, type SimState, throwDistance, TICK_SECONDS, type Vec2, wallCrossing } from '../../sim';
 import { atan2Angle } from '../../math';
 import { isGiant, type HoldSpecial } from '../../tuning';
@@ -48,7 +49,7 @@ export function landingOf(ctx: AiContext, state: SimState, self: Pick<FighterSta
   const at = (k: number, y = self.y + high) => ({ x: from.x + d.x * k, y, z: from.z + d.z * k });
   const lost = (k: number): boolean => {
     const { x, z } = at(k);
-    if (arena.radius !== undefined && Math.hypot(x, z) > arena.radius) return false;
+    if (arena.radius !== undefined && DMath.hypot(x, z) > arena.radius) return false;
     const g = groundBelow(arena, x, z, self.y + high);
     return g === null || deadlyGround(arena, x, z, g.y) !== null;
   };
@@ -73,7 +74,7 @@ export function bestThrow(ctx: AiContext, state: SimState, self: FighterState, s
   let most = -Infinity;
   for (let k = 0; k < WAYS; k++) {
     const yaw = self.facing + (k / WAYS) * 2 * Math.PI;
-    const dir = { x: Math.sin(yaw), z: Math.cos(yaw) };
+    const dir = { x: DMath.sin(yaw), z: DMath.cos(yaw) };
     for (let walk = 0; walk <= walkable; walk += WALK_STEP) {
       if (walk > 0 && !pathIsSafe(arena, tuning, self.position, self.y, dir, walk + ctx.tuning.fighter.radius)) break;
       const score = throwScore(landingOf(ctx, state, self, special, dir, walk, foes, mates));
@@ -94,7 +95,7 @@ export function ownHold(ctx: AiContext, state: SimState, self: FighterState, ene
     const o = enemies[0];
     if (!o) return IDLE_INTENT;
     const toward = unit({ x: o.o.position.x - self.position.x, z: o.o.position.z - self.position.z });
-    return { ...IDLE_INTENT, face: Math.atan2(toward.x, toward.z), move: o.flat > Math.max(2 * ctx.tuning.fighter.radius + 0.1, isGiant(self.size) ? 0.7 * holdReach(self, special, ctx.tuning) : 0) ? safeMove(ctx, state, self, toward) : ZERO };
+    return { ...IDLE_INTENT, face: DMath.atan2(toward.x, toward.z), move: o.flat > Math.max(2 * ctx.tuning.fighter.radius + 0.1, isGiant(self.size) ? 0.7 * holdReach(self, special, ctx.tuning) : 0) ? safeMove(ctx, state, self, toward) : ZERO };
   }
   const others = enemies.filter(({ i }) => i !== a.with);
   const left = a.phase === 'Carry' ? holdTimings(ctx.tuning, self.weapon, special).carry - (a.carried ?? 0) : a.phase === 'Lift' ? holdTimings(ctx.tuning, self.weapon, special).carry : 0;
@@ -109,5 +110,5 @@ export function ownHold(ctx: AiContext, state: SimState, self: FighterState, ene
   const good = aim.score >= GOOD_THROW;
   if (faced && (good ? aim.walk === 0 : (a.carried ?? 0) >= CARRY_ON)) return { ...carrying, attack: true };
   if (struck && aim.score >= -1 && (faced || !good)) return { ...carrying, attack: true };
-  return good && aim.walk > 0 && faced ? { ...carrying, move: safeMove(ctx, state, self, { x: Math.sin(aim.yaw), z: Math.cos(aim.yaw) }) } : carrying;
+  return good && aim.walk > 0 && faced ? { ...carrying, move: safeMove(ctx, state, self, { x: DMath.sin(aim.yaw), z: DMath.cos(aim.yaw) }) } : carrying;
 }

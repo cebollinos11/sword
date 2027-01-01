@@ -4,6 +4,7 @@
  * rope of a Grappling Hook. It is a blow of whoever started the push (`knockedBy`, `hookedBy`), and none to a teammate. The Wall takes the push: a Slide ends there and
  * a body in the air drops down its face. One Knockdown is slammed once (`KnockdownAction.slammed`), however often a Whirlwind pushes it back. Only the speed straight into the Wall counts: one that slides along it is not hurt.
  */
+import * as DMath from '../detMath';
 import { sizedTuning, type ArenaGeometry, type TuningData } from '../tuning';
 import { rewardKill } from './combat';
 import { TICK_SECONDS } from './constants';
@@ -30,7 +31,7 @@ function pushOn(was: FighterState, f: FighterState, fighters: readonly FighterSt
     // Drawn along by the rope, but up against something (`hauled` lifts it over whatever it can).
     if (was.hookedBy !== f.hookedBy || f.y !== was.y || f.position.x !== was.position.x || f.position.z !== was.position.z) return undefined;
     const [dx, dz] = [h.position.x - f.position.x, h.position.z - f.position.z];
-    const d = Math.hypot(dx, dz);
+    const d = DMath.hypot(dx, dz);
     const speed = tetherOf(h, tuning)?.haulSpeed ?? 0;
     return d > 0 ? { by: f.hookedBy, v: { x: (dx / d) * speed, z: (dz / d) * speed } } : undefined;
   }
@@ -48,14 +49,14 @@ export function resolveWallSlams(before: readonly FighterState[], fighters: read
     // (One frozen by Hit-stop has not moved yet.)
     if (f.action.kind !== 'Knockdown' || f.action.slammed || !inDuel(f) || f.hp <= 0 || was.hitStop) return;
     const push = pushOn(was, f, fighters, tuning);
-    const speed = push ? Math.hypot(push.v.x, push.v.z) : 0;
+    const speed = push ? DMath.hypot(push.v.x, push.v.z) : 0;
     if (!push || speed < wallSlamSpeed) return;
     const own = sizedTuning(tuning, f.size);
     const touch = f.hookedBy === undefined ? TOUCH : speed * TICK_SECONDS;
     const on = { x: f.position.x + (push.v.x / speed) * touch, z: f.position.z + (push.v.z / speed) * touch };
     const back = pushOutOfWalls(on, f.y, arena, own);
     const [nx, nz] = [back.x - on.x, back.z - on.z];
-    const n = Math.hypot(nx, nz);
+    const n = DMath.hypot(nx, nz);
     if (n < 1e-6 || -(push.v.x * nx + push.v.z * nz) / n < wallSlamSpeed) return;
     const normal = { x: nx / n, z: nz / n };
     const absorbed = absorbs(f, tuning);

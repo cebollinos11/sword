@@ -7,6 +7,7 @@
  * Loads only the Tuning Data, so every walker (nav, levels, collision, the Arena kinds) can use it without loading the
  * Arena registry (`arena.ts`, which turns an Arena name into geometry).
  */
+import * as DMath from '../detMath';
 import { surfacePlane, type ArenaGeometry, type TuningData, type WalkSurface, type WallSegment } from '../tuning';
 import type { Vec2 } from './state';
 import type { Vec3 } from './vec';
@@ -67,7 +68,7 @@ function buildIndex(arena: ArenaGeometry): ArenaIndex {
     });
     const slack = surface.points.map((p, i) => {
       const q = surface.points[(i + 1) % surface.points.length]!;
-      return EDGE_EPS * Math.hypot(q.x - p.x, q.z - p.z);
+      return EDGE_EPS * DMath.hypot(q.x - p.x, q.z - p.z);
     });
     return { surface, a, c, d, winding: Math.sign(area), minX: Math.min(...xs), maxX: Math.max(...xs), minZ: Math.min(...zs), maxZ: Math.max(...zs), slack };
   });
@@ -234,7 +235,7 @@ export function headroom(arena: ArenaGeometry, p: Vec2, y: number, now: TuningDa
     const [ex, ez] = [w.b.x - w.a.x, w.b.z - w.a.z];
     const len2 = ex * ex + ez * ez;
     const t = len2 === 0 ? 0 : Math.min(1, Math.max(0, ((p.x - w.a.x) * ex + (p.z - w.a.z) * ez) / len2));
-    return Math.hypot(p.x - w.a.x - ex * t, p.z - w.a.z - ez * t) < radius;
+    return DMath.hypot(p.x - w.a.x - ex * t, p.z - w.a.z - ez * t) < radius;
   };
   return !arena.walls.some(over) && !arena.doors?.some(over);
 }
@@ -369,7 +370,7 @@ export function sweepOutOfWalls(from: Vec2, fromY: number, to: Vec2, toY: number
   const dx = to.x - from.x;
   const dz = to.z - from.z;
   const most = tuning.fighter.radius * SWEEP_STEP;
-  const len = Math.hypot(dx, dz);
+  const len = DMath.hypot(dx, dz);
   // `>` is false for NaN too: nothing to sweep.
   if (!(len > most) || !crossesWall(from, fromY, to, toY, arena, tuning)) return to;
   const n = Math.ceil(len / most);
@@ -432,7 +433,7 @@ function pushOut(p: Vec2, y: number, arena: ArenaGeometry, tuning: TuningData, w
     const qz = w.a.z + ez * t;
     let dx = x - qx;
     let dz = z - qz;
-    const d = Math.hypot(dx, dz);
+    const d = DMath.hypot(dx, dz);
     if (d >= radius) continue;
     if (d < 1e-12) {
       // Exactly on the wall: out along its left-hand normal.

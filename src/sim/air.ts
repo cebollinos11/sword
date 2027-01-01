@@ -4,6 +4,7 @@
  * Tick (`step.ts`) runs a Fighter through these, and `jumpArc` runs a predicted Jump through the very same ones,
  * so a prediction cannot drift from what the Simulation does. Pure functions of Tuning Data and their arguments.
  */
+import * as DMath from '../detMath';
 import { blockedAt, ceilingAbove, groundBelow, sweepOutOfWalls, type Ground } from './ground';
 import type { ArenaGeometry, TuningData } from '../tuning';
 import { secondsToTicks, TICK_SECONDS } from './constants';
@@ -32,7 +33,7 @@ export function takeOff(from: Vec2, to: Vec2, y: number, tuning: TuningData): Ai
  */
 export function flipOff(facing: number, y: number, tuning: TuningData): Airborne {
   const back = tuning.fall.backflipBackSpeed;
-  return { vx: -Math.sin(facing) * back, vz: -Math.cos(facing) * back, vy: tuning.fall.backflipUpSpeed, peakY: y, ticks: 0, jumped: true, launchY: y };
+  return { vx: -DMath.sin(facing) * back, vz: -DMath.cos(facing) * back, vy: tuning.fall.backflipUpSpeed, peakY: y, ticks: 0, jumped: true, launchY: y };
 }
 
 /**
@@ -41,7 +42,7 @@ export function flipOff(facing: number, y: number, tuning: TuningData): Airborne
  */
 export function wheelOff(facing: number, side: RollSide, y: number, tuning: TuningData): Airborne {
   const speed = tuning.fall.cartwheelSideSpeed * (side === 'Right' ? 1 : -1);
-  return { vx: -Math.cos(facing) * speed, vz: Math.sin(facing) * speed, vy: tuning.fall.cartwheelUpSpeed, peakY: y, ticks: 0, jumped: true, launchY: y, wheel: side };
+  return { vx: -DMath.cos(facing) * speed, vz: DMath.sin(facing) * speed, vy: tuning.fall.cartwheelUpSpeed, peakY: y, ticks: 0, jumped: true, launchY: y, wheel: side };
 }
 
 /** The Ticks a Cartwheel flies on level ground, from its take-off to the Tick it lands: what the Cartwheel Motion is played over. */
@@ -56,14 +57,14 @@ export const backflipFlightTicks = (tuning: TuningData): number => Math.max(1, s
  */
 export function flyBody(body: AirBody, air: Airborne, move: Vec2, jumpHeld: boolean, topSpeed: number, tuning: TuningData, control: number = tuning.fall.airControl): { position: Vec2; y: number; air: Airborne } {
   let { x: mx, z: mz } = move;
-  const len = Math.hypot(mx, mz);
+  const len = DMath.hypot(mx, mz);
   if (len > 1) {
     mx /= len;
     mz /= len;
   }
   let dvx = mx * topSpeed - air.vx;
   let dvz = mz * topSpeed - air.vz;
-  const dv = Math.hypot(dvx, dvz);
+  const dv = DMath.hypot(dvx, dvz);
   const maxDv = control * TICK_SECONDS;
   if (dv > maxDv) {
     dvx *= maxDv / dv;

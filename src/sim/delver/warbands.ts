@@ -3,6 +3,7 @@
  * (a Squad of Team 1 Soldiers from a tier's template) deployed on each filled one. Pure, from (Run seed, Floor, party size): every peer deals
  * the same Crowd with nothing sent. The homes the brain walks back to are derived from the plan and cached, never stored in the Simulation.
  */
+import * as DMath from '../../detMath';
 import { MAX_SQUAD_PLACES, ordinaryVariant, rarityPrefabs, sizedTuning, type Size, TROOP_RARITIES, troopRarity, type DelverTuning, type BattleTuning, type TuningData, type WarbandRow } from '../../tuning';
 import type { WarbandTemplate } from '../../tuning/delver';
 import { groundOf, type Battlefield } from '../battlefield';
@@ -275,7 +276,7 @@ function giantFits(tuning: TuningData, field: Battlefield, p: MarkerPoint, facin
     const ground = groundBelow(arena, x, z, p.y + tuning.fall.stepUp);
     if (!ground || Math.abs(ground.y - p.y) > tuning.fall.stepUp || deadlyGround(arena, x, z, ground.y) || blockedAt(arena, x, z, ground.y, own)) return false;
     const out = pushOutOfWalls({ x, z }, ground.y, arena, own);
-    return Math.hypot(out.x - x, out.z - z) < 1e-6;
+    return DMath.hypot(out.x - x, out.z - z) < 1e-6;
   });
 }
 

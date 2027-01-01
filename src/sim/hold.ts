@@ -12,6 +12,7 @@
  *
  * Nothing touches the held one meanwhile, friend or foe (`canBeStruck`), and it shields nobody: blades pass it by and reach the Holder.
  */
+import * as DMath from '../detMath';
 import { holdMotions, isGiant, sizedTuning, weaponByName, type ArenaGeometry, type HoldSpecial, type TuningData } from '../tuning';
 import { FALL_ACTION, FALL_MOTION, holdOf, holdTimings, IDLE_ACTION, idleMotionFor, KNOCKDOWN_MOTION, lyingTick, throwsNow } from './actions';
 import { landing } from './air';
@@ -92,10 +93,10 @@ function catchDistance(h: FighterState, f: FighterState, special: HoldSpecial, a
   const dx = f.position.x - h.position.x;
   const dz = f.position.z - h.position.z;
   // A stouter body is met sooner.
-  const distance = Math.hypot(dx, dz) - (sizedTuning(tuning, f.size).fighter.radius - radius);
+  const distance = DMath.hypot(dx, dz) - (sizedTuning(tuning, f.size).fighter.radius - radius);
   if (distance > holdReach(h, special, tuning)) return null;
-  const d = Math.hypot(dx, dz);
-  if (d > 0 && (dx * Math.sin(h.facing) + dz * Math.cos(h.facing)) / d < Math.cos((special.arc * Math.PI) / 180)) return null;
+  const d = DMath.hypot(dx, dz);
+  if (d > 0 && (dx * DMath.sin(h.facing) + dz * DMath.cos(h.facing)) / d < DMath.cos((special.arc * Math.PI) / 180)) return null;
   const middle = (o: FighterState): Vec3 => ({ x: o.position.x, y: o.y + height / 2, z: o.position.z });
   return wallCrossing(middle(h), middle(f), arena) ? null : distance;
 }
@@ -233,7 +234,7 @@ function placeFor(h: FighterState, f: FighterState, to: Vec2, y: number, arena: 
   for (let k = 4; k > 0; k--) {
     const position = k === 4 ? swept : { x: from.x + ((swept.x - from.x) * k) / 4, z: from.z + ((swept.z - from.z) * k) / 4 };
     const ground = groundBelow(arena, position.x, position.z, h.y + stepUp);
-    if (!ground || (arena.radius !== undefined && Math.hypot(position.x, position.z) > arena.radius - own.fighter.radius)) continue;
+    if (!ground || (arena.radius !== undefined && DMath.hypot(position.x, position.z) > arena.radius - own.fighter.radius)) continue;
     if (landing && (ground.y < stands - stepUp || deadlyGround(arena, position.x, position.z, ground.y))) continue;
     const under = underCeiling(arena, position, h.y, Math.max(y, ground.y), own);
     if (under < ground.y || blockedAt(arena, position.x, position.z, under, own)) continue;
@@ -283,7 +284,7 @@ function thrown(h: FighterState, by: number, f: FighterState, special: HoldSpeci
   const own = fighterTuning(tuning, f);
   const { throwForward, throwUp, landDamage } = special;
   const mods = h.sheathed ? bareMods(tuning, h) : modsOf(h);
-  const flying = inAir(f, f, { x: Math.sin(h.facing) * throwForward, y: throwUp, z: Math.cos(h.facing) * throwForward });
+  const flying = inAir(f, f, { x: DMath.sin(h.facing) * throwForward, y: throwUp, z: DMath.cos(h.facing) * throwForward });
   return {
     ...flying,
     action: { kind: 'Knockdown', phase: 'Down', ticks: 0, guard: null },

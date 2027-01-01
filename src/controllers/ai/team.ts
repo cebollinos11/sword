@@ -2,6 +2,7 @@
  * Allies and focus: which enemy it fights (`chooseFocus`, `gangPick`, `spreadPick`), what it sees of its team on that
  * enemy (`teamView`), whose turn it is (`turnOf`), and whether an ally stands in its swing line (`allyInLine`).
  */
+import * as DMath from '../../detMath';
 import { blockedAt, type Direction, type FighterState, secondsToTicks, type SimState, type Vec2 } from '../../sim';
 import { atan2Angle } from '../../math';
 import type { Ally, Enemy, Observation, Sighting, TeamView, Turn } from './types';
@@ -99,7 +100,7 @@ function nearest(seen: Observation, team: number, i: number, near: Nearest): voi
   let tied = false;
   for (const e of seen.fighters) {
     if (e.fallen || e.team === team) continue;
-    const d = Math.hypot(e.position.x - o.position.x, e.position.z - o.position.z, e.y - o.y);
+    const d = DMath.hypot3(e.position.x - o.position.x, e.position.z - o.position.z, e.y - o.y);
     if (d < best) {
       best = d;
       tied = false;
@@ -215,7 +216,7 @@ function gangPick(enemies: readonly Enemy[], allies: readonly Ally[], current = 
     let best = -1;
     let bestOff = GANG_FACING;
     for (const e of enemies) {
-      const bearing = Math.atan2(e.o.position.x - o.position.x, e.o.position.z - o.position.z);
+      const bearing = DMath.atan2(e.o.position.x - o.position.x, e.o.position.z - o.position.z);
       const off = Math.abs(atan2Angle(bearing - o.facing));
       if (off < bestOff) {
         best = e.i;
@@ -248,7 +249,7 @@ function spreadPick(state: SimState, self: FighterState, fighter: number, enemie
     let closest = Infinity;
     for (let j = 0; j < n; j++) {
       const e = enemies[j]!.o;
-      const d = (far[j] = Math.hypot(e.position.x - at.x, e.position.z - at.z, e.y - y));
+      const d = (far[j] = DMath.hypot3(e.position.x - at.x, e.position.z - at.z, e.y - y));
       if (d < closest) closest = d;
     }
     let best = -1;
@@ -283,7 +284,7 @@ export function teamView(seen: Observation, self: FighterState, fighter: number,
     let best = -1;
     let bestDist = Infinity;
     for (const e of enemies) {
-      const d = Math.hypot(e.o.position.x - o.position.x, e.o.position.z - o.position.z, e.o.y - o.y);
+      const d = DMath.hypot3(e.o.position.x - o.position.x, e.o.position.z - o.position.z, e.o.y - o.y);
       if (d < bestDist) {
         best = e.i;
         bestDist = d;
@@ -299,15 +300,15 @@ export function teamView(seen: Observation, self: FighterState, fighter: number,
     if (!near) return nearestEnemy(o) === focused.i;
     if (Number.isNaN(near.dist[i]!)) nearest(seen, self.team, i, near);
     // Its target is the ally's nearest when none is nearer; where several are exactly as near, the first as it orders them.
-    if (Math.hypot(t.position.x - o.position.x, t.position.z - o.position.z, t.y - o.y) !== near.dist[i]) return false;
+    if (DMath.hypot3(t.position.x - o.position.x, t.position.z - o.position.z, t.y - o.y) !== near.dist[i]) return false;
     return !near.tied[i] || nearestEnemy(o) === focused.i;
   });
   const on = [fighter, ...onIt.map(({ i }) => i)].sort((a, b) => a - b);
   const rank = on.indexOf(fighter);
   let slot: number | null = null;
   if (on.length > 1) {
-    const bearings = [self.position, ...onIt.map(({ o }) => o.position)].map((p) => Math.atan2(p.x - t.position.x, p.z - t.position.z));
-    const mean = Math.atan2(bearings.reduce((a, b) => a + Math.sin(b), 0), bearings.reduce((a, b) => a + Math.cos(b), 0));
+    const bearings = [self.position, ...onIt.map(({ o }) => o.position)].map((p) => DMath.atan2(p.x - t.position.x, p.z - t.position.z));
+    const mean = DMath.atan2(bearings.reduce((a, b) => a + DMath.sin(b), 0), bearings.reduce((a, b) => a + DMath.cos(b), 0));
     // More than MAX_TEAM_SIZE on one target (a Big Battle's Fighter Pool): spaced evenly round it.
     slot = mean + (FLANKS[on.length]?.[rank] ?? ((rank + 0.5) / on.length - 0.5) * 2 * Math.PI);
   }
@@ -360,8 +361,8 @@ export function teamRoll(ctx: AiContext): boolean {
 export function allyInLine(ctx: AiContext, self: FighterState, team: TeamView, toward: Vec2, dist: number, myReach: number, direction?: Direction): boolean {
   const sweeps = direction === 'Left' || direction === 'Right';
   const inLine = (x: number, z: number) => {
-    const d = Math.hypot(x, z);
-    const cos = Math.cos(d < CROWD ? (sweeps ? LINE_CLOSE : LINE_WIDE) : sweeps ? LINE_WIDE : LINE_NARROW);
+    const d = DMath.hypot(x, z);
+    const cos = DMath.cos(d < CROWD ? (sweeps ? LINE_CLOSE : LINE_WIDE) : sweeps ? LINE_WIDE : LINE_NARROW);
     return d <= myReach + LINE_MARGIN && (d < 1e-6 || (x * toward.x + z * toward.z) / d > cos);
   };
   return team.allies.some(({ o }) => {
@@ -399,7 +400,7 @@ export function clearLine(ctx: AiContext, state: SimState, self: FighterState, t
   const { tuning: tn, arena } = world(ctx, state);
   const dx = target.position.x - self.position.x;
   const dz = target.position.z - self.position.z;
-  const steps = Math.ceil(Math.hypot(dx, dz) / SIGHT_SPACING);
+  const steps = Math.ceil(DMath.hypot(dx, dz) / SIGHT_SPACING);
   for (let k = 1; k < steps; k++) {
     if (blockedAt(arena, self.position.x + (dx * k) / steps, self.position.z + (dz * k) / steps, self.y, tn)) return false;
   }

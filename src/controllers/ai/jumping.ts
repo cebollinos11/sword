@@ -2,6 +2,7 @@
  * Routes and Jumps: following the navmesh and its jump Links (`routeTo`, `approach`, `takeJump`, `flying`), escaping
  * by one (`escapeLink`), meeting a Landing (`meetLanding`), jumping Attacks (`leapAttack`) and hops (`hopStep`).
  */
+import * as DMath from '../../detMath';
 import { battlefieldOf, type Direction, type FighterState, findPath, inDuel, type Intent, JITTER_POS, JUMP_HOLDS, jumpArc, jumpArcFrom, jumpIsSafe, type JumpLink, JUMP_RUNUP, levelJump, mirrorDirection, navMesh, navPolygon, type PathOptions, roundWalls, seesBody, type SightBody, type SimState, steer, TICK_SECONDS, type Vec2 } from '../../sim';
 import { arenaTuning } from '../../sim/delver';
 import { atan2Angle } from '../../math';
@@ -81,7 +82,7 @@ export function holdForLanding(ctx: AiContext, state: SimState, self: FighterSta
   const toEdge = (p: Vec2): number => {
     const e = { x: l.right.x - l.left.x, z: l.right.z - l.left.z };
     const t = Math.max(0, Math.min(1, ((p.x - l.left.x) * e.x + (p.z - l.left.z) * e.z) / (e.x * e.x + e.z * e.z || 1)));
-    return Math.hypot(l.left.x + e.x * t - p.x, l.left.z + e.z * t - p.z);
+    return DMath.hypot(l.left.x + e.x * t - p.x, l.left.z + e.z * t - p.z);
   };
   if (toEdge(self.position) > DROP_HOLD_AT) return move;
   const settling = state.fighters.some(
@@ -189,7 +190,7 @@ export function takeJump(ctx: AiContext, state: SimState, self: FighterState, id
   const across = Math.abs(off.x * heading.z - off.z * heading.x);
   if (run.stage === 'RunIn' && (along > JITTER_POS || across > LINED_UP)) run = { ...run, stage: 'LineUp' };
   if (run.stage === 'LineUp') {
-    if (Math.hypot(toRunup.x, toRunup.z) > LINED_UP) {
+    if (DMath.hypot(toRunup.x, toRunup.z) > LINED_UP) {
       ctx.memory.jumpRun = run;
       return { move: unit(toRunup) };
     }
@@ -206,7 +207,7 @@ export function takeJump(ctx: AiContext, state: SimState, self: FighterState, id
 /** A new run at jump Link `id`, from lining up: it has until it could have walked to the run-up point, and JUMP_PATIENCE more, to get airborne. */
 export function newJumpRun(ctx: AiContext, tick: number, self: FighterState, id: number, link: JumpLink, escape: boolean): JumpRun {
   const { takeoff, heading } = link;
-  const far = Math.hypot(takeoff.x - heading.x * RUNUP - self.position.x, takeoff.z - heading.z * RUNUP - self.position.z);
+  const far = DMath.hypot(takeoff.x - heading.x * RUNUP - self.position.x, takeoff.z - heading.z * RUNUP - self.position.z);
   return { link: id, stage: 'LineUp', deadline: tick + Math.ceil(far / (ctx.tuning.fighter.walkSpeed * TICK_SECONDS)) + JUMP_PATIENCE, flew: -1, escape };
 }
 
@@ -223,13 +224,13 @@ export function escapeLink(ctx: AiContext, state: SimState, self: FighterState, 
   const from = navPolygon(arena, tn, { x: self.position.x, z: self.position.z, y: self.y });
   if (from < 0) return null;
   const theirs = navPolygon(arena, tn, { x: target.position.x, z: target.position.z, y: target.y });
-  const fromThem = (p: Vec2) => Math.hypot(p.x - target.position.x, p.z - target.position.z);
+  const fromThem = (p: Vec2) => DMath.hypot(p.x - target.position.x, p.z - target.position.z);
   let best: number | null = null;
   let bestDist = Infinity;
   for (const id of mesh.out[from]!) {
     const l = mesh.links[id]!;
     if (l.kind !== 'jump' || l.holdTicks > ctx.skill.jumpNav || l.to === theirs || ctx.memory.failedJumps.some((f) => f.link === id)) continue;
-    const d = Math.hypot(l.takeoff.x - self.position.x, l.takeoff.z - self.position.z);
+    const d = DMath.hypot(l.takeoff.x - self.position.x, l.takeoff.z - self.position.z);
     const away = l.heading.x * (l.takeoff.x - target.position.x) + l.heading.z * (l.takeoff.z - target.position.z) > 0;
     if (d > ESCAPE_NEAR || !away || fromThem(l.takeoff) <= fromThem(self.position) || d >= bestDist) continue;
     best = id;
@@ -260,12 +261,12 @@ export function meetLanding(ctx: AiContext, state: SimState, self: FighterState,
   const windUp = ownTimings(ctx, self, 'Overhead').windUpEnd;
   const pressAt = landTick - windUp - 1;
   if (state.tick > landTick) return null;
-  const face = Math.atan2(lands.x - self.position.x, lands.z - self.position.z);
-  const toward = { x: Math.sin(face), z: Math.cos(face) };
-  const flat = Math.hypot(lands.x - self.position.x, lands.z - self.position.z);
+  const face = DMath.atan2(lands.x - self.position.x, lands.z - self.position.z);
+  const toward = { x: DMath.sin(face), z: DMath.cos(face) };
+  const flat = DMath.hypot(lands.x - self.position.x, lands.z - self.position.z);
   const stand = swingReach(ctx, self) - LANDING_INSIDE;
   const spot = { x: lands.x - toward.x * stand, z: lands.z - toward.z * stand };
-  const walk = Math.hypot(spot.x - self.position.x, spot.z - self.position.z) / (walkSpeed * TICK_SECONDS);
+  const walk = DMath.hypot(spot.x - self.position.x, spot.z - self.position.z) / (walkSpeed * TICK_SECONDS);
   if (state.tick < pressAt && walk > landTick - state.tick) return null;
   const aimed = { ...base, face, pitch: aim(ctx, self, { ...target, position: lands, y: lands.y, airborne: false }, Math.max(flat, stand)) };
   if (state.tick >= pressAt && self.action.kind === 'Idle') return startAttack(ctx, state.tick, self, target, flat, aimed, { direction: 'Overhead', timed: true });
@@ -333,14 +334,14 @@ export function leapAttack(ctx: AiContext, state: SimState, self: FighterState, 
     const off = (k: number) => {
       const p = at(k);
       const lead = ctx.reactionTicks + k;
-      return Math.hypot(target.position.x + target.velocity.x * lead - p.x, target.position.z + target.velocity.z * lead - p.z);
+      return DMath.hypot(target.position.x + target.velocity.x * lead - p.x, target.position.z + target.velocity.z * lead - p.z);
     };
     // It Releases as it comes within its reach (as `pressOn` does), or once it can hold the Wind-up no longer...
     let natural = windUp;
     while (natural < SWING_IN_HOLD && off(natural) > reach - 0.05) natural++;
     // ...and its blade comes down in the second half of the Release: it must be within reach all through it, counting the height between them.
     const meets = (released: number) => {
-      for (let k = released + Math.ceil(release / 2); k <= released + release; k++) if (Math.hypot(off(k), target.y - at(k).y) > reach) return false;
+      for (let k = released + Math.ceil(release / 2); k <= released + release; k++) if (DMath.hypot(off(k), target.y - at(k).y) > reach) return false;
       return true;
     };
     // Coming down too soon (a quick Wind-up, still high above the target): it holds the Wind-up on, as long as it could anyway, to time the fall.
@@ -390,7 +391,7 @@ export function hopStep(ctx: AiContext, state: SimState, self: FighterState, ene
   const fresh = ctx.memory.seen.find((o) => o.tick === state.tick - ctx.reactionTicks)!;
   const coming = enemies.some(({ i }) => {
     const o = fresh.fighters[i];
-    return o !== undefined && (isThreat(o.action) || isKickThreat(o.action)) && Math.abs(o.y - self.y) < DEFEND_LEVEL && Math.hypot(o.position.x - self.position.x, o.position.z - self.position.z) <= reachOf(o) + HOP_THREAT;
+    return o !== undefined && (isThreat(o.action) || isKickThreat(o.action)) && Math.abs(o.y - self.y) < DEFEND_LEVEL && DMath.hypot(o.position.x - self.position.x, o.position.z - self.position.z) <= reachOf(o) + HOP_THREAT;
   });
   if (coming) return null;
   const { tuning: tn, arena } = world(ctx, state);
@@ -399,7 +400,7 @@ export function hopStep(ctx: AiContext, state: SimState, self: FighterState, ene
   const tries: { heading: Vec2; pincer: boolean }[] = [];
   // Out of a pincer: sideways off the line between the two, its circling side first.
   const close = enemies.filter(({ o, flat, level }) => level && flat <= reachOf(o) + PINCER_NEAR);
-  const bearing = (p: Vec2) => Math.atan2(p.x - at.x, p.z - at.z);
+  const bearing = (p: Vec2) => DMath.atan2(p.x - at.x, p.z - at.z);
   for (let a = 0; a < close.length && tries.length === 0; a++) {
     for (let b = a + 1; b < close.length && tries.length === 0; b++) {
       const d = bearing(close[a]!.o.position) - bearing(close[b]!.o.position);
@@ -411,13 +412,13 @@ export function hopStep(ctx: AiContext, state: SimState, self: FighterState, ene
   }
   // Round to its flank slot, its walk there blocked: a chord of the circle it stands on, as far round as a hop carries it, or straight along its way round.
   if (team && team.slot !== null && ctx.memory.strafe.flank) {
-    const mine = Math.atan2(at.x - t.x, at.z - t.z);
+    const mine = DMath.atan2(at.x - t.x, at.z - t.z);
     const off = atan2Angle(team.slot - mine);
     const r = focused.flat;
     const round = unit({ x: (at.z - t.z) * Math.sign(off), z: -(at.x - t.x) * Math.sign(off) });
     if (Math.abs(off) > HOP_SLOT && r > 0.5 && walkBlocked(ctx, state, self, team, round)) {
-      const turn = Math.sign(off) * Math.min(Math.abs(off), 2 * Math.asin(Math.min(1, levelJump(ctx.tuning, 0).distance / (2 * r))));
-      const land = { x: t.x + Math.sin(mine + turn) * r, z: t.z + Math.cos(mine + turn) * r };
+      const turn = Math.sign(off) * Math.min(Math.abs(off), 2 * DMath.asin(Math.min(1, levelJump(ctx.tuning, 0).distance / (2 * r))));
+      const land = { x: t.x + DMath.sin(mine + turn) * r, z: t.z + DMath.cos(mine + turn) * r };
       tries.push({ heading: unit({ x: land.x - at.x, z: land.z - at.z }), pincer: false }, { heading: round, pincer: false });
     }
   }
@@ -429,7 +430,7 @@ export function hopStep(ctx: AiContext, state: SimState, self: FighterState, ene
     let clear = true;
     for (let k = pincer ? Math.ceil((arc.ticks * 3) / 4) : 1; k <= arc.ticks && clear; k++) {
       const p = arc.path[k - 1]!;
-      const off = (o: Sighting) => Math.hypot(o.position.x + o.velocity.x * (lead + k) - p.x, o.position.z + o.velocity.z * (lead + k) - p.z);
+      const off = (o: Sighting) => DMath.hypot(o.position.x + o.velocity.x * (lead + k) - p.x, o.position.z + o.velocity.z * (lead + k) - p.z);
       clear = enemies.every(({ o }) => off(o) > reachOf(o) + HOP_CLEAR) && (team?.allies ?? []).every(({ o }) => off(o) > ALLY_CLEAR);
     }
     if (!clear || !jumpIsSafe(arena, tn, plan) || bodyTurnsToLava(ctx, state, self, arc.path)) continue;

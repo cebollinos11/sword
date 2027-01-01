@@ -13,6 +13,7 @@
  *    Surfaces are not every one joined to every other by walking and dropping is refused when it is built (`walkCheck`).
  * Pure functions of the name and Tuning Data; the built field is a cache, never state, so it cannot change an outcome (ADR 0006).
  */
+import * as DMath from '../detMath';
 import { deadly, groundBelow, surfaceHeight } from './ground';
 import { deployLayout, type ArenaGeometry, type BattleMapTuning, type BattleTuning, type ObjectiveSite, type SpawnPoint, type WalkSurface, type WallBlock, type WallSegment } from '../tuning';
 import { groundNear, walkCheck } from './levels';
@@ -91,7 +92,7 @@ export function heightfield(field: BattleTuning['field'], seed: number): Heightf
     const phase = draw() * 2 * Math.PI;
     // Later waves are smaller ripples on the first.
     const weight = 1 / (k + 1);
-    return { kx: (Math.sin(angle) * 2 * Math.PI) / length, kz: (Math.cos(angle) * 2 * Math.PI) / length, phase, weight };
+    return { kx: (DMath.sin(angle) * 2 * Math.PI) / length, kz: (DMath.cos(angle) * 2 * Math.PI) / length, phase, weight };
   });
   const total = waves.reduce((s, w) => s + w.weight, 0);
   const side = Math.round(field.size / field.cell) + 1;
@@ -102,7 +103,7 @@ export function heightfield(field: BattleTuning['field'], seed: number): Heightf
       const x = -half + c * field.cell;
       const z = -half + r * field.cell;
       let h = 0;
-      for (const w of waves) h += w.weight * Math.sin(w.kx * x + w.kz * z + w.phase);
+      for (const w of waves) h += w.weight * DMath.sin(w.kx * x + w.kz * z + w.phase);
       heights.push((field.hillHeight * h) / total);
     }
   return { size: field.size, cell: field.cell, side, heights };

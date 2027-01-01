@@ -3,6 +3,7 @@
  * the way, and runs through every enemy its point or its body meets, once each (`CastAction.struck`). No Block stops it: the answer is to be off its line, which a
  * Cartwheel is quick enough for, or to strike first. One lying down it passes over.
  */
+import * as DMath from '../detMath';
 import type { ArenaGeometry, TuningData } from '../tuning';
 import { dashOf } from './actions/cast';
 import { runThrough } from './combat';
@@ -28,7 +29,7 @@ export function resolveDashes(before: readonly FighterState[], met: readonly Fig
     if (!under || f.action.kind !== 'Cast') return;
     const { dash, step } = under;
     const from = before[i]!.position;
-    const [sx, sz] = [Math.sin(f.facing), Math.cos(f.facing)];
+    const [sx, sz] = [DMath.sin(f.facing), DMath.cos(f.facing)];
     const gone = Math.max(0, (f.position.x - from.x) * sx + (f.position.z - from.z) * sz);
     const old = f.action.struck ?? [];
     const struck: number[] = [];

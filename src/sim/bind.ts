@@ -11,6 +11,7 @@
  * Anyone else may break it: the Wrench hurt or Staggered before the circle is done, the caught Fighter goes free with its Weapon. The caught
  * one struck, its Weapon is torn away at once.
  */
+import * as DMath from '../detMath';
 import { pow } from '../math';
 import { weaponByName, type ArenaGeometry, type SkeletonTuning, type TuningData } from '../tuning';
 import { IDLE_ACTION, IDLE_MOTION, isDual } from './actions';
@@ -86,7 +87,7 @@ function circleAt(direction: Direction, tick: number, tuning: TuningData): { rea
   const angle = end - 2 * Math.PI * (1 - pow(u, 1.6));
   const over = Math.min(1, Math.max(0, tick - lock - wrench) / follow);
   const r = Math.min(1, u / OPENS) * (1 + (FOLLOW_REACH - 1) * (1 - (1 - over) ** 2));
-  return { right: side * Math.cos(angle) * r, up: Math.sin(angle) * r };
+  return { right: side * DMath.cos(angle) * r, up: DMath.sin(angle) * r };
 }
 
 /** How far (m) in front of itself `f`'s blade reaches the crossing in a Bind. */
@@ -99,7 +100,7 @@ const bindReach = (f: FighterState, tuning: TuningData): number => HAND_REACH + 
 function stepIn(w: FighterState, c: FighterState, arena: ArenaGeometry, tuning: TuningData): FighterState {
   const dx = c.position.x - w.position.x;
   const dz = c.position.z - w.position.z;
-  const d = Math.hypot(dx, dz);
+  const d = DMath.hypot(dx, dz);
   const short = d - bindReach(w, tuning) - bindReach(c, tuning);
   if (w.air || short <= 0) return w;
   for (let k = 1; k <= STEP_CHECKS; k++) {
@@ -115,8 +116,8 @@ function stepIn(w: FighterState, c: FighterState, arena: ArenaGeometry, tuning: 
 export function bindPoint(w: FighterState & { readonly action: BindAction }, other: FighterState, tuning: TuningData): Vec3 {
   const dx = other.position.x - w.position.x;
   const dz = other.position.z - w.position.z;
-  const d = Math.hypot(dx, dz);
-  const ahead = d > 1e-6 ? { x: dx / d, z: dz / d } : { x: Math.sin(w.facing), z: Math.cos(w.facing) };
+  const d = DMath.hypot(dx, dz);
+  const ahead = d > 1e-6 ? { x: dx / d, z: dz / d } : { x: DMath.sin(w.facing), z: DMath.cos(w.facing) };
   // Within either blade's own reach, the Wrench's first, so a Dagger touches too.
   const out = Math.min(bindReach(w, tuning), Math.max(Math.min(CROSS_REACH, d / 2), d - bindReach(other, tuning)));
   const { right, up } = circleAt(w.action.direction, w.motion.tick, tuning);
@@ -135,8 +136,8 @@ function toMotionFrame(f: FighterState, p: Vec3, hipY: number, skeleton: Skeleto
   const drop = f.crouch * crouchDepth;
   const pivot = hipY - drop + skeleton.spine;
   const y = p.y - f.y - pivot;
-  const c = Math.cos(f.pitch);
-  const s = Math.sin(f.pitch);
+  const c = DMath.cos(f.pitch);
+  const s = DMath.sin(f.pitch);
   return { x, y: y * c - z * s + pivot + drop, z: y * s + z * c };
 }
 
@@ -156,7 +157,7 @@ function heldThrough(f: Bound, p: Vec3, rest: Vec3, standard: TuningData): Upper
   const position = { x: (off ? -base.x : base.x) + (to.x - from.x) * share, y: base.y + (to.y - from.y) * share, z: base.z + (to.z - from.z) * share };
   const [ax, ay, az] = [to.x - position.x, to.y - position.y, to.z - position.z];
   const DEG = 180 / Math.PI;
-  const hand = { position, rotation: { x: -Math.atan2(ay, Math.hypot(ax, az)) * DEG, y: Math.atan2(ax, az) * DEG, z: 0 } };
+  const hand = { position, rotation: { x: -DMath.atan2(ay, DMath.hypot(ax, az)) * DEG, y: DMath.atan2(ax, az) * DEG, z: 0 } };
   if (!off) return { ...upperBody(targets), rightHand: hand };
   // The off sword is the one caught, its rotation written for the mirror image (`solveSkeleton`); the sword hand stays in its guard.
   return { ...upperBody(targets), rightHand: motionTargets(tuning, f.weapon, IDLE_MOTION.name, 0).rightHand, leftHand: { position, rotation: { ...hand.rotation, y: -hand.rotation.y } } };
@@ -166,7 +167,7 @@ function heldThrough(f: Bound, p: Vec3, rest: Vec3, standard: TuningData): Upper
 function squareUp(f: Bound, to: FighterState, tuning: TuningData): number {
   const { lock } = bindTicks(tuning);
   const left = Math.max(1, lock - f.motion.tick + 1);
-  const delta = Math.atan2(to.position.x - f.position.x, to.position.z - f.position.z) - f.facing;
+  const delta = DMath.atan2(to.position.x - f.position.x, to.position.z - f.position.z) - f.facing;
   const short = delta - 2 * Math.PI * Math.round(delta / (2 * Math.PI));
   const facing = f.facing + short / left;
   return facing - 2 * Math.PI * Math.round(facing / (2 * Math.PI));
@@ -321,7 +322,7 @@ function pushedBack(f: FighterState, w: FighterState, tuning: TuningData): Fight
   if (f.air) return f;
   const dx = f.position.x - w.position.x;
   const dz = f.position.z - w.position.z;
-  const d = Math.hypot(dx, dz) || 1;
+  const d = DMath.hypot(dx, dz) || 1;
   const { pushDistance, pushSeconds } = tuning.disarm.bind;
   return { ...f, slide: startSlide(dx / d, dz / d, pushDistance, Math.max(1, secondsToTicks(pushSeconds))) };
 }

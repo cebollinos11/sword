@@ -2,6 +2,7 @@
  * The wave (a Special of kind `wave`, docs/plans/specials.md, Stage 6): when it charges its own (`waveMoment`, `startCharge`) and lets it go (`chargeOn`; aimed by
  * `throwing.ts`'s `waveAim`), and how it gets out of the way of an enemy's (`dodgeWave`). Whether the moment is right is `specialTable.ts`'s to say (`waveWorth`).
  */
+import * as DMath from '../../detMath';
 import { type FighterState, type Intent, type SimState, TICK_SECONDS, type Vec2, waveArmTicks, waveSpecialOf } from '../../sim';
 import { atan2Angle } from '../../math';
 import { projectileTuning, sizedTuning, type WaveSpecial } from '../../tuning';
@@ -98,7 +99,7 @@ function comingFrom(ctx: AiContext, state: SimState, self: FighterState, { o, i,
     const { arc, maxTicks } = projectileTuning(ctx.tuning, d.kind);
     const way = unit({ x: d.velocity.x, z: d.velocity.z });
     const { along, off } = from(way, self.position.x - d.position.x, self.position.z - d.position.z);
-    const ticks = along / Math.max(1, Math.hypot(d.velocity.x, d.velocity.z)) / TICK_SECONDS;
+    const ticks = along / Math.max(1, DMath.hypot(d.velocity.x, d.velocity.z)) / TICK_SECONDS;
     // How high over its own feet it will be by then.
     const height = d.position.y + d.velocity.y * ticks * TICK_SECONDS - self.y;
     if (along < -arc!.bow - CLEAR || ticks > maxTicks - d.ticks || height > sizedTuning(ctx.tuning, self.size).fighter.height + CLEAR) continue;
@@ -107,7 +108,7 @@ function comingFrom(ctx: AiContext, state: SimState, self: FighterState, { o, i,
   const a = o.action;
   if (a.kind !== 'Attack' || a.phase !== 'Wind-up' || !a.wave || flat <= swingReach(ctx, o) + BEYOND_BLADE) return null;
   const { arc, speed, maxTicks } = projectileTuning(ctx.tuning, waveSpecialOf(a.wave, ctx.tuning).projectile);
-  const way = { x: Math.sin(o.facing), z: Math.cos(o.facing) };
+  const way = { x: DMath.sin(o.facing), z: DMath.cos(o.facing) };
   const { along, off } = from(way, self.position.x - o.position.x, self.position.z - o.position.z);
   const flight = (along - WAVE_LEAVES) / speed / TICK_SECONDS;
   if (along <= 0 || flight > maxTicks) return null;
@@ -126,7 +127,7 @@ export function dodgeWave(ctx: AiContext, state: SimState, self: FighterState, e
     const wave = comingFrom(ctx, state, self, e);
     if (!wave || Math.abs(wave.off) > wave.clear || wave.ticks > READY_FROM * 1.5) continue;
     // One it is as good as beside it walks on from; it looks at where the wave comes from, not where the enemy has gone.
-    const face = Math.atan2(-wave.way.x, -wave.way.z);
+    const face = DMath.atan2(-wave.way.x, -wave.way.z);
     const base: Intent = { ...aimAt(e.o, e.flat), ...(Math.abs(atan2Angle(face - self.facing)) < 90 * DEG && { face }) };
     const own = self.action;
     const winding = own.kind === 'Attack' && own.phase === 'Wind-up';

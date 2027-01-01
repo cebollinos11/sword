@@ -2,6 +2,7 @@
  * Where the Head of its Weapon lands (`headBand`), for a Weapon with a shaft behind it (the Halberd, the Sledge Hammer): how near it
  * comes to its target through its own swing (`swingAt`, `headStep`), and which Directions land from where it stands (`headLands`).
  */
+import * as DMath from '../../detMath';
 import { type Direction, type FighterState, type SimState, type Vec2 } from '../../sim';
 import { type Size, type TuningData, weaponByName } from '../../tuning';
 import { type AiContext, lungeReach } from './context';
@@ -80,7 +81,7 @@ export function swingAt(ctx: AiContext, self: FighterState, direction: Direction
 export function headStep(ctx: AiContext, state: SimState, self: FighterState, direction: Direction, target: Sighting, toward: Vec2): number | null {
   if (ctx.skill.headKeep <= 0 || !hasShaft(ctx.tuning, self.weapon)) return null;
   const { position: p, velocity: v } = target;
-  const after = (ticks: number) => Math.hypot(p.x + v.x * ticks - self.position.x, p.z + v.z * ticks - self.position.z);
+  const after = (ticks: number) => DMath.hypot(p.x + v.x * ticks - self.position.x, p.z + v.z * ticks - self.position.z);
   const off = Math.max(after(0), after(ctx.reactionTicks)) - swingAt(ctx, self, direction);
   if (Math.abs(off) <= HEAD_STILL) return 0;
   const step = Math.sign(off) * Math.min(1, (Math.abs(off) - HEAD_STILL) / HEAD_EASE);

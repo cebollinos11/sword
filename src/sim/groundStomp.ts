@@ -4,6 +4,7 @@
  * foot's damage; whoever stands on the ground around it is felled by the shock it sends out, as by a cast's (`shock.ts`): no Block helps, a Jump over it does, and it passes over those already
  * lying. Both throw their enemy away from its wielder. Every length of it grows with its wielder's height.
  */
+import * as DMath from '../detMath';
 import { type CastStomp, sizedTuning, type ArenaGeometry, type TuningData } from '../tuning';
 import { groundStompOf, lyingSpot } from './actions/stomp';
 import { felledByShock } from './combat';
@@ -17,7 +18,7 @@ import type { Vec3 } from './vec';
 /** Where the foot of `f`, making `stomp` from where it stands and faces, comes down. */
 export function footfall(f: Pick<FighterState, 'position' | 'facing' | 'size'>, stomp: CastStomp): Vec2 {
   const reach = stomp.reach * (f.size?.height ?? 1);
-  return { x: f.position.x + Math.sin(f.facing) * reach, z: f.position.z + Math.cos(f.facing) * reach };
+  return { x: f.position.x + DMath.sin(f.facing) * reach, z: f.position.z + DMath.cos(f.facing) * reach };
 }
 
 /** How far (m) from where its foot lands `stomp` reaches, made by `f`: under the foot, and with its shock. */
@@ -55,7 +56,7 @@ export function resolveGroundStomps(before: readonly FighterState[], met: readon
     met.forEach((f, j) => {
       if (j === i || f.team === wielder.team || !canBeStruck(f) || f.hp <= 0) return;
       const down = f.action.kind === 'Knockdown';
-      const off = down ? lyingSpot(spot, f).distance : Math.hypot(f.position.x - spot.x, f.position.z - spot.z);
+      const off = down ? lyingSpot(spot, f).distance : DMath.hypot(f.position.x - spot.x, f.position.z - spot.z);
       const under = off <= reaches.foot + sizedTuning(tuning, f.size).fighter.radius && Math.abs(f.y - from.y) < stomp.footHeight;
       if (under) felledByShock(met, out, i, j, { damage: stomp.footDamage, slide, slideTicks }, tuning, emit, delve, seed, share);
       else if (!down && shockReaches(shock, from, f, arena, tuning)) felledByShock(met, out, i, j, shock, tuning, emit, delve, seed, share);

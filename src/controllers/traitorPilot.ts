@@ -3,6 +3,7 @@
  * Soldier it has taken over, it walks to the nearest living party Fighter and, once near, fights with its AI; while it watches, it stands.
  * Its memory is its AI's, plain data in `save`, so Rollback gives the same Intents again.
  */
+import * as DMath from '../detMath';
 import { IDLE_INTENT, inDuel, type Intent, type SimState } from '../sim';
 import type { TuningData } from '../tuning';
 import { aiDifficulty, createAiController, type AiController } from './ai';
@@ -23,7 +24,7 @@ class TraitorPilot implements Controller {
     let bestD = Infinity;
     state.fighters.forEach((f, i) => {
       if (f.team !== 0 || !inDuel(f) || f.death) return;
-      const d = Math.hypot(f.position.x - self.position.x, f.position.z - self.position.z);
+      const d = DMath.hypot(f.position.x - self.position.x, f.position.z - self.position.z);
       if (d < bestD) [best, bestD] = [i, d];
     });
     if (best < 0) return IDLE_INTENT;

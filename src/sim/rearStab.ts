@@ -3,6 +3,7 @@
  * straight back at it (`AttackAction.rear`). Decided here, from the Fighters' positions alone, so every peer agrees; the Controller only
  * says back is held (Intent `back`). Its aim, too: the Fighter turns its back square onto that enemy through the Wind-up (`rearAim`).
  */
+import * as DMath from '../detMath';
 import { weaponByName, type TuningData } from '../tuning';
 import { inDuel } from './duel';
 import type { FighterState } from './state';
@@ -19,16 +20,16 @@ export function rearEnemy(fighters: readonly FighterState[], index: number, tuni
   if (!rear) return undefined;
   const reach = weaponByName(tuning, f.weapon).length + rear.reach;
   // Straight behind the facing (0 faces +z).
-  const bx = -Math.sin(f.facing);
-  const bz = -Math.cos(f.facing);
-  const minCos = Math.cos((rear.cone * Math.PI) / 180);
+  const bx = -DMath.sin(f.facing);
+  const bz = -DMath.cos(f.facing);
+  const minCos = DMath.cos((rear.cone * Math.PI) / 180);
   let nearest = Infinity;
   let found: FighterState | undefined;
   fighters.forEach((o, j) => {
     if (j === index || o.team === f.team || !inDuel(o) || Math.abs(o.y - f.y) > tuning.fighter.height) return;
     const dx = o.position.x - f.position.x;
     const dz = o.position.z - f.position.z;
-    const d = Math.hypot(dx, dz);
+    const d = DMath.hypot(dx, dz);
     if (d - tuning.fighter.radius > reach || d >= nearest || d <= 1e-9 || (dx * bx + dz * bz) / d < minCos) return;
     nearest = d;
     found = o;
@@ -44,5 +45,5 @@ export function rearEnemy(fighters: readonly FighterState[], index: number, tuni
 export function rearAim(fighters: readonly FighterState[], index: number, tuning: TuningData): number {
   const f = fighters[index]!;
   const at = rearEnemy(fighters, index, tuning);
-  return at ? Math.atan2(f.position.x - at.position.x, f.position.z - at.position.z) : f.facing;
+  return at ? DMath.atan2(f.position.x - at.position.x, f.position.z - at.position.z) : f.facing;
 }

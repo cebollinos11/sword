@@ -27,6 +27,7 @@
  *
  * Pure: nothing here mutates its input, and nothing reads anything but the state and the Tuning Data.
  */
+import * as DMath from '../detMath';
 import { deployLayout, squadSizes, type BattleTuning } from '../tuning';
 import { secondsToTicks, TICK_SECONDS } from './constants';
 import type { CrowdFighter, CrowdState } from './crowd';
@@ -90,7 +91,7 @@ const SPOT_REACH = 0.85;
  */
 const columnReach = (battle: BattleTuning): number => {
   const { spacing, size, column } = battle.squad;
-  return Math.hypot(((column.wide - 1) / 2) * spacing, ((Math.ceil(size / column.wide) - 1) / 2) * spacing) + battle.crowd.separation / 2;
+  return DMath.hypot(((column.wide - 1) / 2) * spacing, ((Math.ceil(size / column.wide) - 1) / 2) * spacing) + battle.crowd.separation / 2;
 };
 
 /** How far out (from an Objective's centre) of a circle of `radius` places at `share` of it reach, held in so a whole column stands inside. */
@@ -124,8 +125,8 @@ export function orderSpot(map: BattleMap, target: number, q: number, per: number
   }
   const o = objectives[target]!;
   const reach = spotReach(battle, o.radius, 0.7) * Math.sqrt((k + 0.5) / per);
-  out[0] = o.x + sign * Math.sin(k * GOLDEN) * reach;
-  out[1] = o.z + sign * Math.cos(k * GOLDEN) * reach;
+  out[0] = o.x + sign * DMath.sin(k * GOLDEN) * reach;
+  out[1] = o.z + sign * DMath.cos(k * GOLDEN) * reach;
   if (!map.fields.clearance) return -1;
   const home = layered ? map.field.objectiveSurfaces[target]! : -1;
   /** The Walk Surface a place stands on, walked to from the Objective's centre (-1: none on its level); -1 on a one-level map. */
@@ -140,8 +141,8 @@ export function orderSpot(map: BattleMap, target: number, q: number, per: number
   for (let t = 1; t <= SPOT_TRIES; t++) {
     const j = k + t * per;
     const r = spotReach(battle, o.radius, SPOT_REACH) * Math.sqrt((j + 0.5) / (per * (SPOT_TRIES + 1)));
-    const x = o.x + sign * Math.sin(j * GOLDEN) * r;
-    const z = o.z + sign * Math.cos(j * GOLDEN) * r;
+    const x = o.x + sign * DMath.sin(j * GOLDEN) * r;
+    const z = o.z + sign * DMath.cos(j * GOLDEN) * r;
     const at = on(x, z);
     const clear = room(x, z, at);
     if (clear > best) [best, bx, bz, bs] = [clear, x, z, at];
@@ -178,15 +179,15 @@ export function placeOffset(battle: BattleTuning, shape: number, place: number, 
     f = ((Math.ceil(Math.max(1, living) / narrow) - 1) / 2 - Math.floor(place / narrow)) * spacing;
   } else if (shape === LOOSE) {
     const reach = spacing * loose.spread * Math.sqrt(place + 1);
-    r = Math.sin(place * 2.4) * reach;
-    f = Math.cos(place * 2.4) * reach;
+    r = DMath.sin(place * 2.4) * reach;
+    f = DMath.cos(place * 2.4) * reach;
   } else {
     const wide = shape === LINE ? line.wide : column.wide;
     r = ((place % wide) - (wide - 1) / 2) * spacing;
     f = ((Math.ceil(size / wide) - 1) / 2 - Math.floor(place / wide)) * spacing;
   }
-  const s = Math.sin(heading);
-  const c = Math.cos(heading);
+  const s = DMath.sin(heading);
+  const c = DMath.cos(heading);
   out[0] = r * c + f * s;
   out[1] = -r * s + f * c;
 }
@@ -204,8 +205,8 @@ export const filesFit = (battle: Pick<BattleTuning, 'squad'>, clearance: number)
 export function formationNarrow(battle: BattleTuning, fields: DestinationFields, shape: number, living: number, x: number, z: number, heading: number, surface = -1): number {
   if (!fields.clearance) return 0;
   const { spacing, column, line, loose, narrow } = battle.squad;
-  const s = Math.sin(heading);
-  const c = Math.cos(heading);
+  const s = DMath.sin(heading);
+  const c = DMath.cos(heading);
   let least = Infinity;
   for (let d = 0; d <= narrow.ahead + 1e-9; d += spacing) least = Math.min(least, clearanceAt(fields, x + s * d, z + c * d, surface));
   const fit = filesFit(battle, least);
@@ -272,7 +273,7 @@ export function formationSpot(battle: BattleTuning, map: BattleMap, squads: Squa
   if (map.field.layered) {
     const from = squads.surface[q]!;
     // No block can stand across a line shorter than the anchor's clearance (less a body's half width): then only the Walk Surface is traced.
-    const sure = Math.hypot(ox, oz) + body < clearanceBelow(map.fields, ax, az, from);
+    const sure = DMath.hypot(ox, oz) + body < clearanceBelow(map.fields, ax, az, from);
     for (let t = SPOKE_POINTS; t > 0; t--) {
       const x = ax + (ox * t) / SPOKE_POINTS;
       const z = az + (oz * t) / SPOKE_POINTS;
@@ -287,7 +288,7 @@ export function formationSpot(battle: BattleTuning, map: BattleMap, squads: Squa
     return from;
   }
   if (map.field.blocks.length === 0) return -1;
-  if (Math.hypot(ox, oz) + body < clearanceBelow(map.fields, ax, az)) return -1;
+  if (DMath.hypot(ox, oz) + body < clearanceBelow(map.fields, ax, az)) return -1;
   for (let t = SPOKE_POINTS - 1; t >= 0 && !inSight(map.fields, ax, az, out[0], out[1], body); t--) {
     out[0] = ax + (ox * t) / SPOKE_POINTS;
     out[1] = az + (oz * t) / SPOKE_POINTS;
@@ -480,8 +481,8 @@ export function walkAnchors(battle: BattleTuning, map: BattleMap, team: readonly
     if (speed[q]! === 0) continue;
     const fromX = x[q]!;
     const fromZ = z[q]!;
-    x[q] = Math.max(-half, Math.min(half, x[q]! + Math.sin(heading[q]!) * speed[q]! * TICK_SECONDS));
-    z[q] = Math.max(-half, Math.min(half, z[q]! + Math.cos(heading[q]!) * speed[q]! * TICK_SECONDS));
+    x[q] = Math.max(-half, Math.min(half, x[q]! + DMath.sin(heading[q]!) * speed[q]! * TICK_SECONDS));
+    z[q] = Math.max(-half, Math.min(half, z[q]! + DMath.cos(heading[q]!) * speed[q]! * TICK_SECONDS));
     if (pushOutOfBlocks(map.field, x[q]!, z[q]!, battle.crowd.separation / 2, team[q]!, pushed, fromX, fromZ)) [x[q], z[q]] = pushed;
     // Onto the Walk Surface it walks onto: by the walk rule where there are levels, else the floor under it.
     if (layered) {
@@ -717,9 +718,9 @@ function thinkSquad(s: SquadThink, q: number, d: number): void {
   const inContact = near >= 0;
   s.nextShape[q] = inContact ? LINE : alive < p.looseBelow * p.size ? LOOSE : COLUMN;
   // It walks while its Soldiers keep up and none is engaged; in contact it halts once a Soldier of it fights.
-  const lagging = inCrowd === 0 || Math.hypot(cx - old.x[q]!, cz - old.z[q]!) > p.lag;
+  const lagging = inCrowd === 0 || DMath.hypot(cx - old.x[q]!, cz - old.z[q]!) > p.lag;
   if (inContact) {
-    s.nextAim[q] = Math.atan2(crowd.x[near]! - old.x[q]!, crowd.z[near]! - old.z[q]!);
+    s.nextAim[q] = DMath.atan2(crowd.x[near]! - old.x[q]!, crowd.z[near]! - old.z[q]!);
     nextSpeed[q] = lagging || contact > 0 ? 0 : s.walk * p.speed;
     return;
   }
@@ -807,7 +808,7 @@ function fallBack(s: SquadThink, q: number, d: number, own: number, alive: numbe
   const rallyAt = rally < objectives.length ? objectives[rally]! : map.field.bases[rally - objectives.length]!;
   const dx = rallyAt.x - old.x[q]!;
   const dz = rallyAt.z - old.z[q]!;
-  const toRally = Math.hypot(dx, dz);
+  const toRally = DMath.hypot(dx, dz);
   // At its rally point, another Squad of the Team close by with room: merge into it (nearest first; the lower Squad on a tie).
   let into = -1;
   let intoD = p.mergeRange * p.mergeRange;
@@ -877,7 +878,7 @@ function followOrder(s: SquadThink, q: number, own: number, lagging: boolean): v
   if (old.order[q] === RESPAWN || old.target[q]! >= objectives.length) return;
   const spotOn = orderSpot(map, old.target[q]!, q, s.per, battle, spot);
   // There: near its spot, and on its level (not in the tunnel under a spot on the bridge).
-  if (Math.hypot(spot[0] - old.x[q]!, spot[1] - old.z[q]!) <= 2 * p.spacing && (!layered || spotOn < 0 || sameLevel(field.arena, lv, old.surface[q]!, spotOn, spot[0], spot[1]))) {
+  if (DMath.hypot(spot[0] - old.x[q]!, spot[1] - old.z[q]!) <= 2 * p.spacing && (!layered || spotOn < 0 || sameLevel(field.arena, lv, old.surface[q]!, spotOn, spot[0], spot[1]))) {
     s.nextAim[q] = own === 0 ? 0 : Math.PI;
     return;
   }

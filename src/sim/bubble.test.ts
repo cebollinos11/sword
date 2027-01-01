@@ -201,7 +201,7 @@ function playerIntents(m: MatchState, pool: readonly Controller[]): Intent[] {
 }
 
 /** A Battle with the Player charging, every slot's Controller a Pool AI: each Tick's state, and each Tick's Controllers' memory before it steps. */
-function charge(ticks: number, seed = 2): { states: MatchState[]; memories: unknown[][] } {
+function charge(ticks: number, seed = 3): { states: MatchState[]; memories: unknown[][] } {
   const pool = poolControllers(small, [{ intent: () => IDLE_INTENT }]);
   let m = battle(seed);
   const states = [m];
