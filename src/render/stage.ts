@@ -11,7 +11,9 @@ import { glowMapOf, glowUniforms, type GlowUniforms } from './delverGlow';
 import { LavaLights, lavaPointsOf, type LavaPoint } from './delverLava';
 import { CLUTTER, CLUTTER_SHADE, clutterEnabled, clutterModel, litterOf, clutterOf } from './delverClutter';
 import { cameraSolidsOf, mapModel } from './mapModel';
-import { coolShadows } from './lightSettings';
+import { CombatFlash, type Flash } from './combatFlash';
+import { coolShadows, toneMapping } from './lightSettings';
+import { setToneMap, useToneMap } from './toneMap';
 import { withFighterLight } from './fighterLight';
 import { disposeHalos } from './flameHalos';
 import { type Solid, TorchShade } from './torchShade';
@@ -270,6 +272,8 @@ export class Stage {
   private drawn: THREE.Object3D | null = null;
   /** What stands in its torches' light, if it has any. */
   private shade: TorchShade | undefined;
+  /** The light a fight's flashes throw, on a Delver Floor or in a Duel room. */
+  private readonly flashes = new CombatFlash();
   private arena: string;
   /** The geometry drawn: a new copy under the same name (a regenerated Arena) is drawn again. */
   private geometry: ArenaGeometry;
@@ -298,6 +302,7 @@ export class Stage {
     private tuning: TuningData,
   ) {
     this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    useToneMap(this.renderer);
     this.renderer.domElement.style.imageRendering = 'pixelated';
     container.appendChild(this.renderer.domElement);
 
@@ -333,6 +338,16 @@ export class Stage {
   /** The Doors' leaves as they stand now: the torches' light stops at them (`torchShade`). */
   shadeDoors(leaves: readonly Solid[]): void {
     this.shade?.setLeaves(leaves);
+  }
+
+  /** A blow, a wave or a shell lights up what is round it (`combatFlash`); nothing in a daylight Arena. */
+  flash(flash: Flash): void {
+    if (this.drawn) this.flashes.flash(flash, this.camera.position);
+  }
+
+  /** `seconds` of the Duel went by: its flash dies away. */
+  fadeFlash(seconds: number): void {
+    this.flashes.update(seconds);
   }
 
   get canvas(): HTMLCanvasElement {
@@ -422,6 +437,7 @@ export class Stage {
       this.camera.updateProjectionMatrix();
     }
     bakeSkies(this.renderer);
+    setToneMap(this.renderer, this.glow !== undefined && toneMapping.on);
     withFighterLight(this.glow, () => this.renderer.render(this.scene, this.camera));
   }
 
@@ -455,6 +471,8 @@ export class Stage {
     this.scene.background = setting.background;
     this.scene.fog = setting.fog;
     this.scene.add(setting.root);
+    this.flashes.enter(setting.shade);
+    if (this.drawn) setting.root.add(this.flashes.light);
     this.overlay = colliderView(geometry);
     this.overlayArena = geometry;
     this.overlayJumps = false;

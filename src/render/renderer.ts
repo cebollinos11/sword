@@ -155,6 +155,7 @@ export class Renderer {
     this.whirls = new WhirlwindEffects(this.stage.scene);
     this.effects = new EffectViews(this.stage.scene);
     this.impacts.effects = this.effects;
+    this.impacts.onFlash = this.impacts.fireworks.onFlash = (flash) => this.stage.flash(flash);
     this.daggers.fireworks = this.impacts.fireworks;
     this.impacts.sways = this.sways;
     this.impacts.bloodless = (i) => isBloodless(this.bodyOf(i));
@@ -472,6 +473,7 @@ export class Renderer {
     this.daggers.update(prev, curr, alpha, seconds, poses, arena, world.tuning);
     this.impacts.drip(poses, seconds);
     this.impacts.update(seconds);
+    this.stage.fadeFlash(seconds);
     this.restores.update(seconds);
     // A flail's trail follows its drawn ball (on the simulated one through Release, so it traces what hits).
     // A dual Weapon's trail and whirl follow the sword that swings.

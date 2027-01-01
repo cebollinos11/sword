@@ -17,7 +17,9 @@ import type { WallSegment } from '../tuning';
 
 /** The directions a row holds, and how many lights may have one. */
 export const STEPS = 512;
-export const ROWS = 10;
+export const ROWS = 11;
+/** The row of a fight's flashes (`combatFlash.ts`): the torches have those before it, the lava those after. */
+export const FLASH_ROW = 8;
 /** A solid whose top is this far (m) over the light hides all there is behind it nearly to the roof: the nearest one is enough. */
 const TALL = 2.5;
 /** A solid lower than this (m, foot to top) is a Rail or a kerb: light goes through or over it. */

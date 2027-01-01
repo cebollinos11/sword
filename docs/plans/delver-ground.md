@@ -29,7 +29,9 @@ Soldiers were kept out of lava by its depth: they drop up to 3 m. On a Floor the
 - **Halos** (`flameHalos.ts`): a soft glow round every flame, near or far, one draw call, lighting nothing. A far torch looks lit and the far end stays dark.
 - **Cool shadows**: the crypt's room lights and the lantern went from brown to blue-grey, as bright as before, so the flames' warm light stands out.
 - **Fighters** (`fighterLight.ts`): a faint cool edge, and the baked glow on their bodies.
-- **Settings** (`lightSettings.ts`): Torch Shadows, Torch Halos, Cool Shadows and Fighter Glow, in the Options and the in-game menu, all on by default, each from the next frame. With Torch Shadows off, the torches and the lantern are back at 7 and 3.
+- **Flashes** (`combatFlash.ts`): one light, always there and dark between flashes, for a Block, a Chamber, armour, a wave, a slam or a shell. Walls stop it. The brightest flash has it.
+- **Tone mapping** (`toneMap.ts`): light past half brightness is eased down in its own colour, with a one-step dither against bands. What is darker is untouched.
+- **Settings** (`lightSettings.ts`): Torch Shadows, Torch Halos, Cool Shadows, Fighter Glow, Combat Flashes and Tone Mapping, in the Options and the in-game menu, all on by default, each from the next frame. With Torch Shadows off, the torches and the lantern are back at 7 and 3.
 - **To taste**: `src/render/delverLook.ts` holds `torchGlow`, `lavaGlow`, `torchLight`, `lantern`, `halo`, `rim`, `hazeNear` and `hazeFar`, and the page's address may set them (`?torchGlow=0.3&hazeFar=45`).
 
 ## The AI, found on the way

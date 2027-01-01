@@ -49,7 +49,7 @@ import { goreEnabled, setGoreEnabled } from '../render/gore';
 import { damageNumbersEnabled, setDamageNumbersEnabled } from '../render/damageNumbers';
 import { dustEnabled, setDustEnabled } from '../render/dustfall';
 import { clutterEnabled, setClutterEnabled } from '../render/delverClutter';
-import { coolShadows, fighterGlow, halos, torchShadows, type Toggle } from '../render/lightSettings';
+import { combatFlashes, coolShadows, fighterGlow, halos, toneMapping, torchShadows, type Toggle } from '../render/lightSettings';
 
 const BROKER_STORAGE_KEY = 'sword.broker';
 const BODY_STORAGE_KEY = 'sword.body';
@@ -659,6 +659,8 @@ export class Menu {
       this.lightItem('Torch Halos', halos, 'A soft glow round every flame', 'Bare flames'),
       this.lightItem('Cool Shadows', coolShadows, 'Blue-grey dark beside warm torches', 'Brown dark'),
       this.lightItem('Fighter Glow', fighterGlow, 'Fighters stand out in the dark', 'Fighters lit by torches alone'),
+      this.lightItem('Combat Flashes', combatFlashes, 'Clashing steel lights the room', 'Sparks light nothing'),
+      this.lightItem('Tone Mapping', toneMapping, 'Bright light keeps its colour', 'Bright light burns out flat'),
       this.colliderItem(),
       this.viewConesItem(),
       this.footstepsItem(),

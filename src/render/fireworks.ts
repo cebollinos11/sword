@@ -7,6 +7,7 @@
  * Every spark is a point the graphics card moves by itself: where it began, its launch, its drag and its weight are written once, and its place at any time follows. So a
  * star's tail is only the same star again, born a little later, and a shell that goes off later is one whose stars are not yet born.
  */
+import type { Flash } from './combatFlash';
 import * as THREE from 'three';
 import { groundBelow, type Vec3 } from '../sim';
 import type { ArenaGeometry } from '../tuning';
@@ -196,6 +197,8 @@ export class FireworkEffects {
   private owedFuse = 0;
   /** What its papers come to lie on (none: they fall until they are gone). The Renderer keeps it to the Arena drawn. */
   arena: ArenaGeometry | null = null;
+  /** Told of each shell and muzzle that throws light (none: they light nothing). */
+  onFlash: ((flash: Flash) => void) | null = null;
 
   constructor(scene: THREE.Scene) {
     this.data.setUsage(THREE.DynamicDrawUsage);
@@ -234,6 +237,7 @@ export class FireworkEffects {
 
   /** A shell bursts at `at`. */
   blast(at: Vec3): void {
+    this.onFlash?.({ at, colour: GOLD, power: 34, life: 0.6 });
     for (const s of shellSparks(at)) this.light(s);
     for (let i = 0; i < PAPERS_EACH; i++) {
       const way = somewhere();
@@ -248,6 +252,7 @@ export class FireworkEffects {
 
   /** A rocket leaves the muzzle at `at`, the way `dir` (unit): a tongue of sparks and a cloud of smoke. */
   muzzle(at: Vec3, dir: Vec3): void {
+    this.onFlash?.({ at, colour: GOLD, power: 14, life: 0.2 });
     this.light({ at: off(at, dir, 0.1), v: times(dir, 0), colour: GOLD, life: 0.14, size: 1.7 });
     for (let i = 0; i < 60; i++) {
       const way = new THREE.Vector3(dir.x, dir.y, dir.z).addScaledVector(somewhere(), 0.45).normalize();

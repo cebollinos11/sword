@@ -42,3 +42,7 @@ export const halos = storedToggle('sword.flameHalos');
 export const coolShadows = storedToggle('sword.coolShadows');
 /** A cool edge and the baked glow on Fighters (`fighterLight.ts`). */
 export const fighterGlow = storedToggle('sword.fighterLight');
+/** Steel on steel, waves, slams and shells light up what is round them (`combatFlash.ts`). */
+export const combatFlashes = storedToggle('sword.combatFlashes');
+/** Bright light is eased down to what the screen can show, in its own colour (`toneMap.ts`). */
+export const toneMapping = storedToggle('sword.toneMapping');
