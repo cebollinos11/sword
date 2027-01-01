@@ -79,7 +79,7 @@ describe('speechFor', () => {
     const pained = recorded('female', 'pain', ['voice-female-pain-0']);
     expect(speechFor(hit(0.8), pained)).toMatchObject({ line: 'pain', speaker: 'f1', clips: ['voice-female-pain-0'] });
     expect(speechFor(hit(pained.painMin / 2), pained)).toBeNull();
-    expect(speechFor(hit(0.8), { ...pained, packs: { ...pained.packs, female: { ...pained.packs.female, pain: [] } } })).toBeNull();
+    expect(speechFor(hit(0.8), { ...pained, packs: { ...pained.packs, male: { ...pained.packs.male, pain: [] }, female: { ...pained.packs.female, pain: [] } } })).toBeNull();
   });
 
   it('a Warband calls out with its spotter’s Voice, and a Crowd Soldier’s death cry is quieter and more varied than a Fighter’s', () => {
