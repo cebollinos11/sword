@@ -383,9 +383,9 @@ describe('resolveTroop: a Delver Troop fought in a Duel (docs/plans/enemy-behavi
     for (const tier of [0, delver.tiers + 1, 1.5]) expect(() => resolveTroop(tuning, { prefab: 'Ork Smasher', variant: 'Ork Smasher (Skilled)', tier })).toThrow(/Floor tier is 1 to 3/);
   });
 
-  it('names Variants for the Lobby: the difficulty for a plain one, the name and "(Boss)" for a Boss', () => {
+  it('names Variants for the Lobby: the difficulty for a plain one, the name and "(Boss)" for a Boss, "(Giant)" for a giant', () => {
     const p = delver.troops[uruk]!;
-    expect(p.variants.map((v) => troopLabel(p, v))).toEqual(['Ork Smasher · Skilled', 'Ork Smasher · Ogre']);
+    expect(p.variants.map((v) => troopLabel(p, v))).toEqual(['Ork Smasher · Skilled', 'Ork Smasher · Ogre (Giant)']);
     const warden = delver.troops.find((x) => x.name === 'Warden')!;
     expect(warden.variants.map((v) => troopLabel(warden, v))).toEqual(['Warden · Warden (Boss)']);
     expect(troopLabel(p, { name: 'Ork Captain', difficulty: 'Expert' })).toBe('Ork Smasher · Ork Captain');

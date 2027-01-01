@@ -284,9 +284,9 @@ export interface ResolvedTroop {
   readonly size: Size;
 }
 
-/** How the Lobby names a Variant: "Ork · Skilled" for a plain one with its default name, "Warden · Warden (Boss)", else "Prefab · its name". */
-export function troopLabel(p: Pick<DelverPrefab, 'name'>, v: Pick<DelverVariant, 'name' | 'difficulty' | 'boss'>): string {
-  if (v.boss) return `${p.name} · ${v.name} (Boss)`;
+/** How the Lobby names a Variant: "Ork · Skilled" for a plain one with its default name, "Warden · Warden (Boss)", "Ork Smasher · Ogre (Giant)", else "Prefab · its name". */
+export function troopLabel(p: Pick<DelverPrefab, 'name'>, v: Pick<DelverVariant, 'name' | 'difficulty' | 'boss' | 'giant'>): string {
+  if (v.boss || v.giant) return `${p.name} · ${v.name} (${v.boss ? 'Boss' : 'Giant'})`;
   return `${p.name} · ${v.name === `${p.name} (${v.difficulty})` ? v.difficulty : v.name}`;
 }
 

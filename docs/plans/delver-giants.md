@@ -40,4 +40,6 @@ AI duelists do not play round a giant as a person does, so the ×3 giants' numbe
 
 `npm run dev`, then `/sword/?dev=1&giant=1&atGiant=1&immortal=1&delverStart=7`, Fight. `giant=1` rolls a giant on every Floor (solo only), `atGiant=1` starts in front of it when the Floor has one; not every Floor does. Seeds that do: 13 (Floor 1, Ogre), 2 (Floor 5, Croc Giant), 4 (Floor 7, Iron Giant), 5 (Floor 7, Frost Giant).
 
+In a Duel: `?dev=1`, Duels, More options, and pick one marked "(Giant)" as an AI's Troop (the Floor tier beside it scales its HP).
+
 Known: up close, the camera sees a ×2 giant's belt and not its head.

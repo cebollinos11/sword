@@ -501,7 +501,7 @@ const troopKey = (ref: Pick<TroopRef, 'prefab' | 'variant'>): string => JSON.str
 
 /**
  * The Troops an AI Seat may fight as, in dev mode (docs/plans/enemy-behaviours.md, Stage 0): "(none)", then every Variant of every Prefab of
- * `delver.troops` in order, Boss Variants too ("Ork · Skilled", "Warden · Warden (Boss)"). Each is [select value, label, ref].
+ * `delver.troops` in order, Boss Variants and giants too ("Ork · Skilled", "Warden · Warden (Boss)", "Ork Smasher · Ogre (Giant)"). Each is [select value, label, ref].
  */
 export function troopChoices(tuning: TuningData): readonly (readonly [string, string, TroopRef | null])[] {
   const list: [string, string, TroopRef | null][] = [[NO_TROOP, '(none)', null]];
