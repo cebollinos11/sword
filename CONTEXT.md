@@ -769,7 +769,7 @@ A Jump pressed with left or right alone held (A or D, neither W nor S), from Idl
 _Avoid_: dodge, side flip, roll (a Recovery Roll is made lying down)
 
 **Crouch**:
-Holding C (not Ctrl, which browsers keep for Ctrl+W) lowers the Fighter's hips and hands by `fighter.crouchDepth`, easing at `fighter.crouchSpeed`, with its feet planted. Not an Action: it combines with Attack, Block and Jump, and while crouched a Fighter walks at `fighter.crouchWalkFactor` of its speed.  Walking backwards (relative to facing) is slower: `fighter.backwardWalkFactor`, blended by how backward the move is. Lowered hips and hands mean lowered Hit Zones and blows.
+Holding C (not Ctrl, which browsers keep for Ctrl+W) lowers the Fighter's hips and hands by `fighter.crouchDepth`, easing at `fighter.crouchSpeed`, with its feet planted. Not an Action: it combines with Attack, Block and Jump, and while crouched a Fighter walks at `fighter.crouchWalkFactor` of its speed.  Walking backwards (relative to facing) is slower: `fighter.backwardWalkFactor`, blended by how backward the move is. Lowered hips and hands mean lowered Hit Zones and blows. A Special that goes over a crouched enemy it would have met standing (a hold's reach, a high Crescent Wave, a standing Whirlwind, each turn, a Royal Flush's card) is **Ducked** (event `Ducked`, `src/sim/duck.ts`): once it is past, the one who ducked flashes mint and a quick two-note sound plays there, so both sides see why it missed.
 _Avoid_: Duck, stance (a Crouch is not a Direction)
 
 **Fall**:

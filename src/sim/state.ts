@@ -220,6 +220,8 @@ export interface WhirlwindAction {
    * turn is not met again until the next. Absent until the first contact (so a Whirlwind that meets nobody is as it was before contacts).
    */
   readonly met?: { readonly turn: number; readonly fighters: readonly number[] };
+  /** The enemies its blade is passing over as they duck (`src/sim/duck.ts`). Absent when there are none. */
+  readonly ducking?: readonly number[];
 }
 
 /**
@@ -371,6 +373,8 @@ export interface HolderAction {
   readonly with?: number;
   /** Ticks it has carried its victim; only in Carry. */
   readonly carried?: number;
+  /** The enemies its reach is passing over as they duck (`src/sim/duck.ts`). Absent when there are none. */
+  readonly ducking?: readonly number[];
 }
 
 /** The Fighter that is held: its Holder moves it, and nothing strikes it, until it is thrown or dropped. */
@@ -787,6 +791,8 @@ export interface DaggerState {
   readonly ticks: number;
   /** A wave's (one of a kind with an `arc`: `src/sim/wave.ts`), whose `position` is its middle. Absent for anything thrown. */
   readonly wave?: WaveState;
+  /** The enemies one of a Special's (Tuning Data `projectiles`) is passing over as they duck (`src/sim/duck.ts`). Absent when there are none. */
+  readonly ducking?: readonly number[];
 }
 
 /** A thrown one stuck where it landed, counting down to its explosion (`src/sim/lodged.ts`). Ordered in `SimState.lodged` by when it lodged. */

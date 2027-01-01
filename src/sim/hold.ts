@@ -16,6 +16,7 @@ import { holdMotions, isGiant, sizedTuning, weaponByName, type ArenaGeometry, ty
 import { FALL_ACTION, FALL_MOTION, holdOf, holdTimings, IDLE_ACTION, idleMotionFor, KNOCKDOWN_MOTION, lyingTick, throwsNow } from './actions';
 import { landing } from './air';
 import { resists, rewardKill } from './combat';
+import { ducks, emitDucked, stoodUp, withDucking } from './duck';
 import { inDuel } from './duel';
 import { hurt, type Emit, type SimEvent } from './events';
 import { CROUCHED, footHome } from './gait';
@@ -121,6 +122,23 @@ function missed(f: FighterState & { readonly action: HolderAction }, i: number, 
   return withPose({ ...f, action: { ...f.action, phase: 'Recovery' }, motion: followMotion(own, f.weapon, f.motion, { name: f.motion.name, tick: releaseEnd }) }, tuning);
 }
 
+/** Whether `h` reaches out for someone this Tick. */
+const reachesOut = (h: FighterState): h is FighterState & { readonly action: HolderAction } =>
+  h.action.kind === 'Hold' && h.action.role === 'Holder' && h.action.phase === 'Release' && inDuel(h) && h.hp > 0 && !tipped(h) && !h.hitStop;
+
+/** Once the holds of a Tick have caught whom they catch: whoever crouches under a reach that would have them standing is noted on it, and has Ducked it when it ends with nobody. */
+export function duckHolds(fighters: readonly FighterState[], arena: ArenaGeometry, tuning: TuningData, emit: Emit): readonly FighterState[] {
+  return fighters.map((h) => {
+    const a = h.action;
+    if (a.kind !== 'Hold' || a.role !== 'Holder') return h;
+    const before = a.ducking ?? [];
+    if (a.phase === 'Recovery') for (const i of before) emitDucked(fighters, i, fighters.indexOf(h), tuning, emit);
+    const now = reachesOut(h) ? fighters.flatMap((f, i) => (before.includes(i) || (ducks(f) && catchDistance(h, stoodUp(f), holdOf(a, tuning), arena, tuning) !== null) ? [i] : [])) : a.phase === 'Release' ? before : [];
+    const action = withDucking(a, now);
+    return action === a ? h : { ...h, action };
+  });
+}
+
 /**
  * The holds that catch someone this Tick, once every blow of it has done what it does (`fighters`): a reach that a blow ended catches nobody. All are judged
  * at once, so the order of the Fighters never counts. A Fighter two reach for goes to the nearer (to neither, if as near); one that is itself reached for
@@ -131,7 +149,7 @@ function missed(f: FighterState & { readonly action: HolderAction }, i: number, 
  */
 export function resolveGrabs(fighters: readonly FighterState[], tick: number, arena: ArenaGeometry, tuning: TuningData, emit: Emit, seed: number): readonly FighterState[] {
   const reaching = fighters.flatMap((h, i) => {
-    if (h.action.kind !== 'Hold' || h.action.role !== 'Holder' || h.action.phase !== 'Release' || !inDuel(h) || h.hp <= 0 || tipped(h) || h.hitStop) return [];
+    if (!reachesOut(h)) return [];
     const special = holdOf(h.action, tuning);
     const caught = reachesFor(fighters, h, special, arena, tuning);
     return caught < 0 ? [] : [{ by: i, caught, special, distance: catchDistance(h, fighters[caught]!, special, arena, tuning)! }];
