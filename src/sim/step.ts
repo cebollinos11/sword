@@ -366,7 +366,7 @@ function drive(f: FighterState, action: Action, tuning: TuningData): FighterStat
 }
 
 /**
- * The Slide a Recovery Roll starting this Tick (`action`, the Action after it) carries the Fighter on: `kick.rollDistance` to the side it
+ * The Slide a Recovery Roll starting this Tick (`action`, the Action after it) carries the Fighter on (`rollSlideTo`): the way it
  * rolls, over its roll Motion; undefined on any other Tick.
  */
 function rollSlide(f: FighterState, action: Action, tuning: TuningData): FighterState['slide'] {
@@ -532,7 +532,7 @@ function stepFighter(was: FighterState, index: number, tick: number, intent: Int
     ...(update.action.kind === 'Punch' ? { lastHand: update.action.hand } : update.action.kind === 'Attack' && weaponByName(tuning, f.weapon).grip === 'dual' ? { lastHand: update.action.offHand ? ('left' as const) : ('right' as const) } : lastHand && { lastHand }),
     motion: wheeling ? { ...motion, wheel: wheeling } : motion,
   };
-  // A Recovery Roll carries the body sideways over its Motion, from the Tick it starts.
+  // A Recovery Roll carries the body sideways or back over its Motion, from the Tick it starts.
   const rolled = rollSlide(f, update.action, tuning);
   // A Kick keeps some of the walk it started from, easing to a stop, unless a push (a Shove) already carries the Fighter.
   const carried = sliding?.next ? undefined : kickCarrySlide(f, update.action, walked, tuning);

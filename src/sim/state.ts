@@ -280,8 +280,11 @@ export interface DrawAction {
 /** The phases of a Knockdown, in order: the fall, lying, a Recovery Roll (only if it asks for one while lying), the Get-up. */
 export type KnockdownPhase = 'Falling' | 'Down' | 'Roll' | 'Rising';
 
-/** The side a Recovery Roll rolls to, from the Fighter's own view (its facing). */
+/** A side, from the Fighter's own view (its facing): of a Recovery Roll or a Cartwheel. */
 export type RollSide = 'Left' | 'Right';
+
+/** The way a Recovery Roll goes: to a side, or straight back over the shoulders (away from where the Fighter faces). */
+export type RollWay = RollSide | 'Back';
 
 /**
  * A Knockdown: the Fighter falls flat on its back, lies for `kick.knockdownTicks` (or until it asks for a Recovery Roll) and gets up. It can
@@ -294,8 +297,8 @@ export interface KnockdownAction {
   readonly ticks: number;
   /** The Direction of the guard it is holding (it Blocks like a Block in that Direction), or null when it holds none. */
   readonly guard: Direction | null;
-  /** In the Roll phase, the side it rolls to; absent in every other phase. */
-  readonly side?: RollSide;
+  /** In the Roll phase, the way it rolls; absent in every other phase. */
+  readonly side?: RollWay;
   /** A Wall has slammed it in this Knockdown (`src/sim/wallSlam.ts`): none does again. Absent otherwise. */
   readonly slammed?: true;
 }

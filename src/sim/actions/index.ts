@@ -101,6 +101,6 @@ export { BIND_MOTIONS, bindTicks } from './bind';
 export { BACKFLIP_LAND_MOTION, BACKFLIP_MAX_CROUCH, BACKFLIP_MOTION, backflip } from './backflip';
 export { cartwheel, cartwheelPlayback, cartwheelSide, CARTWHEEL_LAND_MOTION, CARTWHEEL_MOTIONS } from './cartwheel';
 export { fall, FALL_ACTION, FALL_MOTION } from './fall';
-export { GET_UP_MOTION, GUARD_FROM_GET_UP, knockdown, KNOCKDOWN_MOTION, lyingTick, rightOf, ROLL_MIN_LEAN, ROLL_MOTIONS, rollSide, rollSlideTo } from './knockdown';
+export { GET_UP_MOTION, GUARD_FROM_GET_UP, knockdown, KNOCKDOWN_MOTION, lyingTick, rightOf, ROLL_MIN_LEAN, ROLL_MOTIONS, rollWay, rollSlideTo } from './knockdown';
 export { LAND_MOTION, RECOIL_MOTION, STAGGER_MOTION, stagger, staggerMotionName, staggerTicks } from './stagger';
 export type { ActionContext, ActionHandler, ActionStarter, ActionUpdate } from './types';

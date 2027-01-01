@@ -50,6 +50,7 @@ describe('EditorSession', () => {
       'Punch',
       'RearStab',
       'Recoil',
+      'RecoveryRollBack',
       'RecoveryRollLeft',
       'RecoveryRollRight',
       'Right',

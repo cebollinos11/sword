@@ -155,7 +155,7 @@ function quantiseYaw(yaw: number): number {
  *   Space pressed with S held (and not W) asks for a Backflip (sent as `backflip` with the Jump),
  *   with A or D alone held for a Cartwheel to that side (`cartwheel`). S held (and not W) is sent as `back` on
  *   every Tick it is held: an Attack started then, with an enemy behind, is a Rear Stab.
- *   C held crouches (sent on every Tick it is held). A or D held (not both) is sent as `roll`: knocked down and lying, the Fighter makes a Recovery Roll that way. F Kicks: one press is one Kick (sent on one Tick), however long it is held. E throws a dagger: a press starts one Throw,
+ *   C held crouches (sent on every Tick it is held). A or D held (not both), or S held (and not W), is sent as `roll`: knocked down and lying, the Fighter makes a Recovery Roll that way. F Kicks: one press is one Kick (sent on one Tick), however long it is held. E throws a dagger: a press starts one Throw,
  *   and holding E holds its Wind-up (sent as `throwHeld` on every Tick it is held), let go = the dagger leaves the hand.
  *   Q does the Special (sent as `special` on every Tick it is held): held it coils a Whirlwind to the side of the last horizontal gesture, letting go once armed Spins, letting go sooner cancels.
  *   Left Shift Sheathes the Weapon, or Draws it when Sheathed: one press is one toggle (sent on one Tick), however long it is held.
@@ -524,8 +524,8 @@ export class LocalController implements Controller {
     // A held Q with nothing else held keeps the horizontal side, so a Whirlwind that starts once a Block is let go still coils Left or Right.
     if (special && !attack && !block) this.latched = this.horizontal;
     const crouch = this.held.crouch;
-    // Left or right held (not both) asks a knocked-down Fighter for a Recovery Roll that way; the Simulation reads the side from `move`.
-    const roll = this.moving.left !== this.moving.right;
+    // Left or right held (not both), or back (and not forward), asks a knocked-down Fighter for a Recovery Roll that way; the Simulation reads the way from `move`.
+    const roll = this.moving.left !== this.moving.right || (this.moving.back && !this.moving.forward);
     const face = quantiseYaw(this.yawRadians);
     const intent: Intent = { move: this.move(face), direction: this.latched, attack, block, face, pitch: quantisePitch(this.pitchRadians) };
     return { ...intent, ...(jump && { jump }), ...(backflip && { backflip }), ...(back && { back }), ...(cartwheel && { cartwheel }), ...(jumpHeld && { jumpHeld }), ...(crouch && { crouch }), ...(roll && { roll }), ...(kick && { kick }), ...(throwing && { throw: throwing }), ...(throwHeld && { throwHeld }), ...(sheathe && { sheathe }), ...(special && { special }), ...(wield !== undefined && { wield }), ...(wield !== undefined && wieldFor !== undefined && { wieldFor }), ...(place && { place }), ...(combine && { combine }), ...(use && { use }), ...(buy !== undefined && { buy }), ...(buy !== undefined && buyFor !== undefined && { buyFor }), ...(troop !== undefined && { troop }), ...(soldier !== undefined && { soldier }) };
