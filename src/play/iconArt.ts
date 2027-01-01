@@ -825,6 +825,15 @@ export const RELIC_ART: Readonly<Record<string, () => Uint8Array>> = {
     c.part(circle(22, 37, 1.6), GLASS, { shade: 'flat', outline: false, tone: 2 });
     c.part(rect(24, 10, 16, 3), GLASS, { shade: 'flat', tone: 1 });
   }),
+  // A squat, swollen flask of green potion, an arrow up on it: bigger.
+  'potion-giant': draw((c) => {
+    c.part(rect(22, 2, 20, 9), WOOD, { shade: 'round', depth: 3 });
+    const glass = union(rect(21, 10, 22, 12), circle(32, 39, 23));
+    c.part(glass, GLASS, { shade: 'round', depth: 4, tone: 1 });
+    c.part(meet(circle(32, 39, 20.5), rect(0, 26, 64, 38)), GREEN, { shade: 'round', depth: 9, outline: false });
+    c.part(union(poly([[32, 27], [44, 41], [20, 41]]), rect(27, 40, 10, 13)), GOLD, { depth: 2 });
+    c.part(rect(20, 10, 24, 3), GLASS, { shade: 'flat', tone: 1 });
+  }),
   // A parchment map with a dotted route to a red X.
   map: draw((c) => {
     const sheet = poly([[6, 12], [22, 6], [42, 12], [58, 6], [58, 52], [42, 58], [22, 52], [6, 58]]);

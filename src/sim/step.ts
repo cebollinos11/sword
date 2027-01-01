@@ -25,6 +25,8 @@ import { launchWave, waveSent } from './wave';
 import { recoverWeapons } from './disarm';
 import { bindBlocked } from './primed';
 import { endEffects, stepSwitches } from './effect';
+import { evades } from './form';
+import { stepForms } from './transform';
 import { canBeStruck, DUEL_FIGHTING, inDuel, updateDuel } from './duel';
 import type { SimEvent } from './events';
 import { IDLE_INTENT, type Intent } from './intent';
@@ -472,8 +474,10 @@ function stepFighter(was: FighterState, index: number, tick: number, intent: Int
   const rear = intent.attack && intent.back === true && rearEnemy(others, index, tuning) !== undefined;
   let update = updateAction(f, intent, { fighter: index, tick, tuning, arena, emit, others, ...(rear && { rearEnemy: true }) });
   const driven = drive(f, update.action, tuning);
-  const wheel = cartwheelSide(f, intent);
-  if (jumps(f, intent, update.action) && flips(f, intent)) {
+  // A Form may have it do neither a Cartwheel nor a Backflip: it only Jumps then.
+  const nimble = evades(f, tuning);
+  const wheel = nimble && cartwheelSide(f, intent);
+  if (jumps(f, intent, update.action) && nimble && flips(f, intent)) {
     // Whatever Idle would have started this Tick gives way to the Backflip.
     air = flipOff(f.facing, f.y, tuning);
     update = backflip();
@@ -777,15 +781,18 @@ function launched(fighters: readonly FighterState[], i: number, tick: number, tu
  * its team still fighting. Once the Duel is over, Intents are ignored and no
  * more hits land (a Match, #14, starts the next Duel). `doors` are the Doors standing shut on a Delver Floor (docs/plans/doors.md): Walls for this Tick.
  */
-export function step(state: SimState, intents: readonly Intent[], tuning: TuningData, doors: readonly WallSegment[] = []): SimState {
+export function step(begun: SimState, intents: readonly Intent[], tuning: TuningData, doors: readonly WallSegment[] = []): SimState {
   const events: SimEvent[] = [];
   const emit = (e: SimEvent) => void events.push(e);
-  const fighting = state.duel.status === 'Fighting';
-  const tick = state.tick + 1;
+  const fighting = begun.duel.status === 'Fighting';
+  const tick = begun.tick + 1;
   // In a Delve a kill gives a Throwable back only every `delveKills` kills (`rewardKill`).
-  const delve = state.delver !== undefined;
+  const delve = begun.delver !== undefined;
 
-  const arena = withDoors(arenaOf(tuning, state.arena), doors);
+  const arena = withDoors(arenaOf(tuning, begun.arena), doors);
+  // Whoever has a Form is as big this Tick as it has grown by now, through all of it.
+  const formed = stepForms(begun.fighters, tick, arena, tuning, emit);
+  const state = formed === begun.fighters ? begun : { ...begun, fighters: formed };
   let fighters: readonly FighterState[] = settleBodies(
     state.fighters,
     holdBinds(

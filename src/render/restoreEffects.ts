@@ -1,13 +1,13 @@
 /**
  * Heal and revive effects: a Fighter healed (a fire's Rest, a Health Potion, a beaten Boss) is ringed by soft green motes rising off its body over a
  * ring on the floor; a Fighter brought back (`Revived`: a fire, a Boss, a Resurrection Stone) rises in a golden pillar of light with a wider ring, a
- * flash and more motes. Like the audio, render-only: they listen to the Match's events and never touch the Simulation (ADR 0001); which burst each
+ * flash and more motes; one turned into a Form (docs/plans/forms.md) bursts in violet. Like the audio, render-only: they listen to the Match's events and never touch the Simulation (ADR 0001); which burst each
  * event makes is pure, so it is tested headlessly.
  */
 import * as THREE from 'three';
 import type { FighterState, MatchEvent, Vec3 } from '../sim';
 
-export type RestoreKind = 'heal' | 'revive';
+export type RestoreKind = 'heal' | 'revive' | 'form';
 
 /** One burst to draw: its kind, where (the Fighter's feet) and when it was born (s on the effect's own clock). */
 export interface RestoreBurst {
@@ -15,12 +15,13 @@ export interface RestoreBurst {
   readonly at: Vec3;
 }
 
-/** The bursts one Match Tick's events call for, in event order: `Rested` and a Health Potion's `ItemUsed` heal, `Revived` revives. */
+/** The bursts one Match Tick's events call for, in event order: `Rested` and a Health Potion's `ItemUsed` heal, a `transform` Consumable's turns into a Form, `Revived` revives. */
 export function restoreBursts(events: readonly MatchEvent[], fighters: readonly Pick<FighterState, 'position' | 'y'>[]): RestoreBurst[] {
   const out: RestoreBurst[] = [];
   for (const e of events) {
     let kind: RestoreKind;
     if (e.type === 'Rested' || (e.type === 'ItemUsed' && e.effect === 'heal')) kind = 'heal';
+    else if (e.type === 'ItemUsed' && e.effect === 'transform') kind = 'form';
     else if (e.type === 'Revived') kind = 'revive';
     else continue;
     const f = fighters[e.fighter];
@@ -32,6 +33,7 @@ export function restoreBursts(events: readonly MatchEvent[], fighters: readonly 
 /** How each kind looks: its colour, its motes, how long it lasts (s), and its floor ring's final radius (m). */
 export const LOOKS = {
   heal: { colour: 0x6dff9a, motes: 16, life: 1.2, ring: 1.0, rise: 1.7 },
+  form: { colour: 0xb45cff, motes: 32, life: 1.1, ring: 2.2, rise: 3 },
   revive: { colour: 0xffd870, motes: 32, life: 1.8, ring: 1.7, rise: 2.6 },
 } as const satisfies Record<RestoreKind, { colour: number; motes: number; life: number; ring: number; rise: number }>;
 

@@ -5,7 +5,8 @@
  * `place` that touches an equipped slot or drops an item only while its Fighter is Idle on the ground (`canChangeInventory`), so a Weapon swap is never
  * mid-Action, while a `place` inside the bag (or from it to destroy) is never refused for that. Everything here is pure.
  */
-import { combinedGrade, damageMultiplier, destroyXp, effectMultiplier, enchantCap, RELIC_COUNTS, RELIC_GOOD_LOW, RELIC_MULTIPLIERS, THROWING_KNIVES, throwableNames, throwableTuning, weaponByName, strikeWindow, type Grade, type RelicEffect, type RelicEffects, type RelicSight, type TuningData } from '../tuning';
+import { formedMods } from './form';
+import { combinedGrade, damageMultiplier, destroyXp, effectMultiplier, enchantCap, RELIC_COUNTS, RELIC_GOOD_LOW, RELIC_MULTIPLIERS, THROWING_KNIVES, throwableNames, throwableTuning, weaponByName, strikeWindow, type ConsumableTuning, type Grade, type RelicEffect, type RelicEffects, type RelicSight, type TuningData } from '../tuning';
 import { inDuel } from './duel';
 import type { InventoryCombine, InventoryPlace, InventoryRef, SlotArea } from './intent';
 import { daggerCapacity, foldMods, modsOf, NO_MODS, scaleEffects, setMods, withoutThrowable, type Mods, type StoredMods } from './mods';
@@ -195,6 +196,9 @@ export const isKey = (name: string): boolean => KEY_NAMES.includes(name);
 /** The Consumable of Tuning Data named `name`, or undefined when it names none (a Relic, say). */
 export const consumableOf = (tuning: Pick<TuningData, 'consumables'>, name: string): TuningData['consumables'][number] | undefined => tuning.consumables.find((c) => c.name === name);
 
+/** How long (s) a `transform` Consumable of Grade `grade` lasts. */
+export const consumableSeconds = (c: Pick<ConsumableTuning, 'seconds' | 'secondsPerGrade'>, grade: Grade): number => (c.seconds ?? 0) + (c.secondsPerGrade ?? 0) * (grade - 1);
+
 /** The HP a `heal` Consumable of `item`'s Grade holds when full (`hpPerGrade` × Grade); 0 for any other Consumable or Item. */
 export const consumableCapacity = (tuning: Pick<TuningData, 'consumables'>, item: Item): number => {
   const c = consumableOf(tuning, item.name);
@@ -334,8 +338,8 @@ export function inventoryMods(tuning: Pick<TuningData, 'relics' | 'dungeon' | 'w
 }
 
 /** The Mods a Fighter's Punch reads: its own without what the Weapon it is not holding gives. Only a Player's in a Run come from a Weapon; any other Fighter's are its `mods`. */
-export const bareMods = (tuning: Pick<TuningData, 'relics' | 'dungeon' | 'weapons' | 'upgrades'>, f: Pick<FighterState, 'inventory' | 'mods'>): StoredMods =>
-  f.inventory ? inventoryMods(tuning, f.inventory, true) : modsOf(f);
+export const bareMods = (tuning: Pick<TuningData, 'relics' | 'dungeon' | 'weapons' | 'upgrades' | 'forms'>, f: Pick<FighterState, 'inventory' | 'mods' | 'form'>): StoredMods =>
+  f.inventory ? formedMods(inventoryMods(tuning, f.inventory, true), f, tuning) : modsOf(f);
 
 /** The inventory wielding Weapon slot `slot`, or null when it is refused: the slot is empty or already wielded. */
 export function wieldSlot(inv: Inventory, slot: number): Inventory | null {
@@ -377,7 +381,7 @@ export function placeItem(inv: Inventory, place: InventoryPlace, sizes: SlotSize
 export const bagOnly = (place: InventoryPlace): boolean => place.from.kind === 'bag' && (place.to === 'destroy' || (place.to !== 'drop' && place.to.kind === 'bag'));
 
 /**
- * The Fighter holding `inventory`: its wielded Weapon (the pose follows it), and its Mods and max HP from the equipped Relics and the Weapon in hand (`inventoryMods`, `setMods`,
+ * The Fighter holding `inventory`: its wielded Weapon (the pose follows it), and its Mods and max HP from the equipped Relics and the Weapon in hand, with its Form's on top (`inventoryMods`, `formedMods`, `setMods`,
  * the seam: HP kept but never above the new max HP, Throwing Knives moved by the change in `mods.daggers`. Every change of Weapon, a drop, a use and a Floor's start come here, so the Mods follow the Weapon in hand. A Fighter whose Weapon
  * and Relics are the ones it had comes back as it was, inventory aside. With no Weapon it is Sheathed, so it Punches (`unarmed`) and cannot Draw
  * (`weaponless`); its `weapon` stays the last one it held, which only names the Motions it plays. A Weapon it then equips starts in its slot, Sheathed.
@@ -390,7 +394,7 @@ export function holdInventory(f: FighterState, inventory: Inventory, tuning: Tun
   const extra = equippedAmmo(inventory) - equippedAmmo(f.inventory);
   const carried = carryThrowable(f, inventory.throwable?.name, extra, tuning);
   const holding = { ...carried, daggers: carried.daggers - extra, inventory, weapon, sheathed };
-  const modded = inventory.plain ? holding : setMods(holding, inventoryMods(tuning, inventory), inventory.born?.maxHp ?? tuning.fighter.maxHp);
+  const modded = inventory.plain ? holding : setMods(holding, formedMods(inventoryMods(tuning, inventory), f, tuning), inventory.born?.maxHp ?? tuning.fighter.maxHp);
   const armed = withWeaponSpecial(modded, wieldedItem(inventory)?.special, tuning);
   return weapon === f.weapon && sheathed === f.sheathed ? armed : withPose(armed, tuning);
 }

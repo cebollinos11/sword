@@ -14,6 +14,7 @@
  * the other way. It is not invulnerable: it can be hit throughout, and a Hit's push takes over from the roll's. A shield-bearer never rolls while its shield is
  * drawn: it lies its whole `kick.knockdownTicks` (the shield's cost, docs/plans/sword-and-shield.md); Sheathed, it rolls like anyone.
  */
+import { evades } from '../form';
 import { hasShield, weaponMotion, type TuningData } from '../../tuning';
 import { secondsToTicks } from '../constants';
 import type { Intent } from '../intent';
@@ -91,8 +92,8 @@ export const updateKnockdown: ActionHandler<KnockdownAction> = (f, intent, ctx) 
     case 'Down': {
       // In the air, or dragged along by a hook, the time lying waits for the ground.
       if (f.air || f.hookedBy !== undefined) return { action: { ...a, guard: null }, motion: f.motion };
-      // On the ground with its push over, it can roll away instead of lying on; propped up against a Wall (its Wall Lean), or bearing a drawn shield, it cannot.
-      const side = f.slide || (f.motion.wall ?? 0) > 0 || (hasShield(ctx.tuning, f.weapon) && !f.sheathed) ? null : rollSide(f, intent);
+      // On the ground with its push over, it can roll away instead of lying on; propped up against a Wall (its Wall Lean), bearing a drawn shield, or in a Form that does not roll, it cannot.
+      const side = f.slide || (f.motion.wall ?? 0) > 0 || (hasShield(ctx.tuning, f.weapon) && !f.sheathed) || !evades(f, ctx.tuning) ? null : rollSide(f, intent);
       if (side && !rollIsDeadly(f, rollSlideTo(f, side, ctx.tuning), ctx.arena, ctx.tuning)) {
         ctx.emit({ type: 'KnockdownPhase', fighter: ctx.fighter, phase: 'Roll' });
         return { action: { kind: 'Knockdown', phase: 'Roll', ticks: 0, guard: null, side }, motion: { name: ROLL_MOTIONS[side], tick: 0 } };

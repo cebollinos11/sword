@@ -9,7 +9,7 @@ import type { WeaponShield } from '../../tuning/weapon';
 import { secondsToTicks } from '../constants';
 import type { Direction, Intent } from '../intent';
 import { motionBlendTicks } from '../motion';
-import { paceOf, riposteOf } from '../mods';
+import { paceOf, windUpOf } from '../mods';
 import { effectOn } from '../special';
 import { motionTempo, paceTuning, playedSeconds, windUpShift, windUpTuning } from '../tempo';
 import type { Action, AttackAction, AttackPhase, FighterState } from '../state';
@@ -104,9 +104,9 @@ export const windUpCharge = (f: FighterState, charge: number, tuning: TuningData
 
 const fullCharge = (f: FighterState, tuning: TuningData): number => spinUpChargeTicks(weaponByName(tuning, f.weapon));
 
-/** The phases of `f`'s next Attack in `direction`, should it start now: at its effect's pace, whatever pace the Tuning Data it plays by now has. */
+/** The phases of `f`'s next Attack in `direction`, should it start now: at its effect's pace and its Fighter's `windUp` Mod, whatever the Tuning Data it plays by now has. */
 const nextTimings = (f: FighterState, direction: Direction, ctx: ActionContext): AttackTimings =>
-  attackTimings(windUpTuning(paceTuning(ctx.tuning, (effectOn(f, ctx.tuning)?.swingSpeed ?? 1) / paceOf(f)), 1 / riposteOf(f)), f.weapon, direction);
+  attackTimings(windUpTuning(paceTuning(ctx.tuning, (effectOn(f, ctx.tuning)?.swingSpeed ?? 1) / paceOf(f)), (f.mods?.windUp ?? 1) / windUpOf(f)), f.weapon, direction);
 
 /**
  * Whether a shield-bearer whose Block ended on Tick `loweredAt` is still lowering its shield on Tick `tick`, so no Attack starts:

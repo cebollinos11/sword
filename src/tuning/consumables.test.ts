@@ -9,8 +9,9 @@ describe('Consumables Tuning Data (data/consumables.json)', () => {
       { name: 'Health Potion', icon: 'potion', effect: 'heal', hpPerGrade: 100 },
       { name: 'Map', icon: 'map', effect: 'revealFloor' },
       { name: 'Resurrection Stone', icon: 'stone', effect: 'reviveFallen' },
+      { name: 'Embiggening Potion', icon: 'potion-giant', effect: 'transform', form: 'Giant', seconds: 20, secondsPerGrade: 5, lootWeight: 0.5 },
     ]);
-    expect(parseConsumables(tuning.consumables, tuning.relics.map((r) => r.name))).toEqual(tuning.consumables);
+    expect(parseConsumables(tuning.consumables, tuning.relics.map((r) => r.name), Object.keys(tuning.forms))).toEqual(tuning.consumables);
   });
 
   it('refuses an unknown effect, a missing name or icon, a duplicate, and a Relic\'s name', () => {
@@ -30,6 +31,16 @@ describe('Consumables Tuning Data (data/consumables.json)', () => {
     expect(() => parseConsumables(one({ hpPerGrade: 0 }))).toThrow(/consumables\[0\]\.hpPerGrade/);
     expect(() => parseConsumables(one({ hpPerGrade: 2.5 }))).toThrow(/consumables\[0\]\.hpPerGrade/);
     expect(() => parseConsumables(one({ effect: 'revealFloor' }))).toThrow(/hpPerGrade is only for a "heal" effect/);
+  });
+
+  it('needs a known Form and its time for a transform, and refuses them on any other effect', () => {
+    const one = (patch: object) => [{ name: 'Elixir', icon: 'potion', effect: 'transform', form: 'Giant', seconds: 20, secondsPerGrade: 0, ...patch }];
+    const parse = (patch: object) => () => parseConsumables(one(patch), [], ['Giant']);
+    expect(parse({})).not.toThrow();
+    expect(parse({ form: 'Mouse' })).toThrow(/consumables\[0\]\.form: unknown Form "Mouse"/);
+    expect(parse({ seconds: 0 })).toThrow(/consumables\[0\]\.seconds/);
+    expect(parse({ lootWeight: 0 })).toThrow(/consumables\[0\]\.lootWeight/);
+    expect(parse({ effect: 'revealFloor' })).toThrow(/form is only for a "transform" effect/);
   });
 
   it('is optional in raw Tuning Data (none), and refuses one named like a Relic there', () => {

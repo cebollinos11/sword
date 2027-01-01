@@ -87,10 +87,10 @@ export interface RageReadyCue {
 }
 
 /** What a running effect is about, of its flags the one heard: each starts with a sound of its own. */
-export type EffectSound = 'ward' | 'fire' | 'drain' | 'quick';
+export type EffectSound = 'ward' | 'fire' | 'drain' | 'quick' | 'form';
 const effectSound = ({ invulnerable, unblockable, lifeSteal }: EffectFlags): EffectSound => (invulnerable ? 'ward' : unblockable ? 'fire' : lifeSteal !== undefined ? 'drain' : 'quick');
 
-/** A Fighter's timed effect began (`on`: `of` says how it sounds) or is over: a dying fall. */
+/** A Fighter's timed effect, or its Form (`of` 'form'), began (`on`: `of` says how it sounds) or is over: a dying fall. */
 export interface EffectCue extends Placed {
   readonly sound: 'Effect';
   readonly fighter: number;
@@ -908,6 +908,9 @@ export function soundCues(events: readonly SimEvent[], now?: SimState, tuning?: 
         cues.push({ sound: 'Effect', fighter: e.fighter, on: e.on, of: special?.kind === 'effect' ? effectSound(special) : 'quick', at: body(e.fighter) });
         break;
       }
+      case 'Form':
+        cues.push({ sound: 'Effect', fighter: e.fighter, on: false, of: 'form', at: body(e.fighter) });
+        break;
       case 'LifeSteal':
         cues.push({ sound: 'Drain', fighter: e.fighter, at: body(e.fighter) });
         break;
@@ -1046,7 +1049,7 @@ function whirled(now: SimState, i: number, tuning: TuningData): number | undefin
 
 /**
  * The sounds of a Match's own events in one Match Tick: a Duel starting, the Match won, an item combined (where its Player stands), a Fighter healed
- * (`Rested`, or a Health Potion's `ItemUsed`) or revived (`Revived`), one taking up an item (`ItemTaken`), a Prisoner freed (`PrisonerFreed`), a Door opening or shutting (`DoorMoved`), heard from where it stands in `fighters` (at the ears when it is not known).
+ * (`Rested`, or a Health Potion's `ItemUsed`), turned into a Form (`ItemUsed`) or revived (`Revived`), one taking up an item (`ItemTaken`), a Prisoner freed (`PrisonerFreed`), a Door opening or shutting (`DoorMoved`), heard from where it stands in `fighters` (at the ears when it is not known).
  */
 export function matchCues(events: readonly MatchEvent[], fighters: readonly Pick<FighterState, 'position' | 'y'>[] = []): SoundCue[] {
   const cues: SoundCue[] = [];
@@ -1055,6 +1058,7 @@ export function matchCues(events: readonly MatchEvent[], fighters: readonly Pick
     else if (e.type === 'MatchEnd') cues.push({ sound: 'MatchEnd', winner: e.winner });
     else if (e.type === 'ItemCombined') cues.push({ sound: 'Forge', failed: e.result === null, at: e.at });
     else if (e.type === 'Rested' || (e.type === 'ItemUsed' && e.effect === 'heal')) cues.push({ sound: 'Heal', fighter: e.fighter, ...whereStands(fighters[e.fighter]) });
+    else if (e.type === 'ItemUsed' && e.effect === 'transform') cues.push({ sound: 'Effect', fighter: e.fighter, on: true, of: 'form', ...whereStands(fighters[e.fighter]) });
     else if (e.type === 'Revived') cues.push({ sound: 'Revive', fighter: e.fighter, ...whereStands(fighters[e.fighter]) });
     else if (e.type === 'ItemTaken') cues.push({ sound: 'PickUp', fighter: e.fighter, ...whereStands(fighters[e.fighter]) });
     else if (e.type === 'DoorMoved') cues.push({ sound: 'Door', opens: e.opens, at: e.at });
