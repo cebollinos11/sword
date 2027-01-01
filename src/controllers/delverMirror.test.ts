@@ -7,6 +7,8 @@ import { matchMood } from '../audio/musicState';
 import { parseNetMessage, readNetMessage } from '../net/messages';
 import { floorBodies } from '../play/floorBodies';
 import { mirrorHint } from '../play/hud';
+import { partyMarkers } from '../render/minimap';
+import { drawColours } from '../render/renderer';
 import { beforeMirror, IDLE_INTENT, type MatchState } from '../sim';
 import { floorOf } from '../sim/delver';
 import { onlyPrisoner } from '../sim/delver/plan';
@@ -18,6 +20,8 @@ import { stepMatch } from '../sim';
 const tuning = loadTuningData();
 const LINEUP = partyLineup(['Expert']);
 const planOf = (m: MatchState) => floorOf(tuning, m.arena)!.plan;
+/** The Fighters Player 0 would see tagged, were both the party's Fighters Players. */
+const tagged = (m: MatchState) => partyMarkers({ ...m.config, humans: 2, players: [0, 1] }, m.duel, 0).map((p) => p.fighter);
 const mirrorOf = (m: MatchState) => m.delver!.mirror;
 
 /** Floor 5, the Player in the mirror's zone and its AI ally by the doorway's side of the Hall. */
@@ -46,6 +50,7 @@ describe('the magic mirror, with its AIs', () => {
     let m = start();
     expect(mirrorHint(tuning, m, 0)).toBe('Waiting for the party (1 / 2)');
     expect(matchMood(m, tuning)).toBe('mirror');
+    expect(tagged(m)).toEqual([1]);
     ({ m } = play(m, 900, (x) => mirrorOf(x)?.phase === 'Cracking'));
     expect(mirrorOf(m)?.phase).toBe('Cracking');
     expect(matchMood(m, tuning)).toBeNull();
@@ -57,6 +62,11 @@ describe('the magic mirror, with its AIs', () => {
     const bodies = floorBodies(m.duel, 2, ['knight', undefined], () => 'soldier');
     const mine = mirrorOf(m)!.reflections!.find((r) => r.of === 0)!.slot;
     expect(bodies[mine]).toBe('knight');
+    // Each in its original's very colour, and no name tag over the party to tell them apart by.
+    const colours = drawColours(m.duel, tuning.battle.soldier.colours);
+    for (const { slot, of } of mirrorOf(m)!.reflections!) expect(colours[slot]).toBe(colours[of]);
+    expect(colours[0]).not.toBe(colours[1]);
+    expect(tagged(m)).toEqual([]);
     // Hurt ones drink (a Player holds potions from the start); the party stays up.
     m = editFighter(m, mine, (f) => ({ ...f, hp: 30 }));
     const was = m.delver!.pickups.length;
@@ -71,6 +81,7 @@ describe('the magic mirror, with its AIs', () => {
     expect(mirrorOf(end.m)?.phase).toBe('Beaten');
     expect(end.seen.events).toContain('MirrorBeaten');
     expect(matchMood(end.m, tuning)).toBe('calm');
+    expect(tagged(end.m)).toEqual([1]);
     const mineNow = end.m.delver!.pickups.slice(was).filter((p) => p.owner === 0 && p.kind === 'weapon');
     expect(mineNow).toHaveLength(1);
     expect(end.m.delver!.xp).toBeGreaterThan(0);
