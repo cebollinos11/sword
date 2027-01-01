@@ -240,6 +240,18 @@ describe('what a hold catches', () => {
     expect(caught(play({ tracks: [press, ducks(0, tick - 6)] }))).toEqual([[0, 1]]);
   });
 
+  it.each(both)('%s: says so, once, when it was ducked, and never of one caught, out of reach or on its side', (_name, play, tick) => {
+    const ducked = (run: ScriptRun) => of(run, 'Ducked').map((e) => [e.fighter, e.by]);
+    const under = play({ tracks: [press, ducks(0)] });
+    expect(ducked(under)).toEqual([[1, 0]]);
+    expect(of(under, 'Ducked')[0]!.tick).toBe(of(under, 'HoldPhase').find((e) => e.phase === 'Recovery')!.tick);
+    allSound(under);
+    for (const from of [tick - 2, 999]) expect(ducked(play({ tracks: [press, ducks(from)] }))).toEqual([]);
+    expect(ducked(play({ tracks: [press, ducks(0, tick - 6)] }))).toEqual([]);
+    expect(ducked(play({ others: [at(0, 4)], tracks: [press, ducks(0)] }))).toEqual([]);
+    expect(ducked(play({ teams: [0, 0], tracks: [press, ducks(0)] }))).toEqual([]);
+  });
+
   it('the hook: past one crouched, onto one who stands behind', () => {
     expect(caught(hook({ others: [at(0, 1.2), at(0.3, 1.8)], tracks: [press, ducks(0)] }))).toEqual([[0, 2]]);
   });

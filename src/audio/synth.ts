@@ -337,6 +337,8 @@ export class WebAudioPlayer implements SoundPlayer {
         return this.knockdown();
       case 'Resist':
         return this.resist();
+      case 'Ducked':
+        return this.ducked();
       case 'BodyFall':
         return this.bodyFall(cue);
       case 'Footstep':
@@ -1168,6 +1170,15 @@ export class WebAudioPlayer implements SoundPlayer {
     // The shimmer, gliding up a fourth.
     this.tone(out, { type: 'triangle', freq: 1760 * p, to: 2350 * p, glide: 0.12, at: 0.04, dur: 0.45, peak: 0.1, attack: 0.01 });
     this.tone(out, { type: 'sine', freq: 2640 * p, to: 3520 * p, glide: 0.12, at: 0.06, dur: 0.4, peak: 0.06, attack: 0.01 });
+  }
+
+  /** A Special ducked: air rushing over a bent back, then two quick glassy notes a fifth apart. Short and high, clear of the blows' steel and thuds. */
+  private ducked(): void {
+    const out = this.bus(0.2, 1.1);
+    const p = vary(0.02);
+    this.hiss(out, { filter: 'bandpass', freq: 900 * p, to: 3200, q: 1.4, dur: 0.16, peak: 0.5, attack: 0.05 });
+    this.tone(out, { type: 'triangle', freq: 1175 * p, at: 0.05, dur: 0.14, peak: 0.2, attack: 0.004 });
+    this.tone(out, { type: 'triangle', freq: 1760 * p, at: 0.12, dur: 0.26, peak: 0.22, attack: 0.004 });
   }
 
   private bodyFall(cue: BodyFallCue): void {

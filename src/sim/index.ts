@@ -60,7 +60,7 @@ export type {
   WhirlwindPhase,
 } from './state';
 export { ATTACK_PHASES, HOLD_PHASES, WHIRLWIND_PHASES } from './state';
-export type { AttackPhaseEvent, BindEvent, BlockEvent, ChainKnockdownEvent, CastPhaseEvent, ChamberEvent, DeathEvent, DisarmedEvent, EffectEvent, FormEvent, LifeStealEvent, PrimedEvent, DuelEndEvent, FeintEvent, HitEvent, DaggerBlockedEvent, DaggerBouncedEvent, DaggerHitEvent, DaggerStuckEvent, DaggerThrownEvent, DrawnEvent, JumpEvent, KickLandedEvent, KickPhaseEvent, KnockdownPhaseEvent, KnockdownResistedEvent, LandEvent, PoiseEvent, PunchLandedEvent, PunchPhaseEvent, SheathedEvent, ShockHitEvent, ShockwaveEvent, SimEvent, SoldierHitEvent, StaggerEvent, StepEvent, StepPace, WallStrikeEvent, WaveBrokenEvent, WaveChargeEvent, WeaponRecoveredEvent, WhirlwindArmedEvent, WhirlwindPhaseEvent } from './events';
+export type { AttackPhaseEvent, BindEvent, BlockEvent, ChainKnockdownEvent, CastPhaseEvent, ChamberEvent, DeathEvent, DisarmedEvent, EffectEvent, FormEvent, LifeStealEvent, PrimedEvent, DuckedEvent, DuelEndEvent, FeintEvent, HitEvent, DaggerBlockedEvent, DaggerBouncedEvent, DaggerHitEvent, DaggerStuckEvent, DaggerThrownEvent, DrawnEvent, JumpEvent, KickLandedEvent, KickPhaseEvent, KnockdownPhaseEvent, KnockdownResistedEvent, LandEvent, PoiseEvent, PunchLandedEvent, PunchPhaseEvent, SheathedEvent, ShockHitEvent, ShockwaveEvent, SimEvent, SoldierHitEvent, StaggerEvent, StepEvent, StepPace, WallStrikeEvent, WaveBrokenEvent, WaveChargeEvent, WeaponRecoveredEvent, WhirlwindArmedEvent, WhirlwindPhaseEvent } from './events';
 export type { Foot, FootState, GaitState } from './gait';
 export { armoured, poiseLeft } from './poise';
 export { hasRageFor, NO_RAGE, owedRage } from './rage';
