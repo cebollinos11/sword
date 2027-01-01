@@ -45,3 +45,22 @@ describe('a two-handed Weapon stays out of its own Fighter', () => {
       });
   }
 });
+
+describe('a two-handed Wind-up can be read', () => {
+  for (const [weapon, { offHandGrip, attacks = DIRECTIONS }] of Object.entries(tuning.weapons)) {
+    if (!offHandGrip) continue;
+    const windUp = (direction: 'Left' | 'Thrust') => motionPose(tuning, direction, Math.round(tuning.motions[direction]!.markers.windUpEnd! * TICK_RATE), PLACED, weapon);
+    it(`${weapon}: a Left is held out on the left, nowhere near upright as an Overhead is`, () => {
+      const { blade, joints } = windUp('Left');
+      const axis = normalize(sub(blade.tip, blade.hilt));
+      const left = normalize(sub(motionPose(tuning, 'Idle', 0, PLACED).joints.leftHip, motionPose(tuning, 'Idle', 0, PLACED).joints.rightHip));
+      expect(Math.asin(axis.y) * (180 / Math.PI)).toBeLessThan(36);
+      expect(dot(axis, left)).toBeGreaterThan(0.6);
+      expect(dot(sub(blade.tip, joints.head), left)).toBeGreaterThan(0.5);
+    });
+    if (attacks.includes('Thrust'))
+      it(`${weapon}: a Thrust draws the sword hand back behind the middle of the body`, () => {
+        expect(windUp('Thrust').blade.hilt.z).toBeLessThan(0);
+      });
+  }
+});

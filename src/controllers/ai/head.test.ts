@@ -34,8 +34,8 @@ describe('headBand: where the Head of a Weapon with a shaft lands', () => {
     }
   }
 
-  it('at a metre a Halberd lands its shaft in every Direction', () => {
-    for (const direction of DIRECTIONS) expect(lands('Halberd', direction, 1, 1.0), direction).toBe('shaft');
+  it('at a metre a Halberd lands its shaft in every swing, and its Head in a Thrust, drawn back past the hip', () => {
+    for (const direction of DIRECTIONS) expect(lands('Halberd', direction, 1, 1.0), direction).toBe(direction === 'Thrust' ? 'head' : 'shaft');
   });
 
   it('is null for a Weapon whose whole length is its Head, and for the Flail (which has its own rule)', () => {

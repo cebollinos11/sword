@@ -1,9 +1,9 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { arenaOf, createInitialState, duelPlacements, fighterPose, type FighterState } from '../sim';
+import { arenaOf, attack, createInitialState, duelPlacements, fighterPose, hold, runDuel, wait, type FighterState } from '../sim';
 import { loadTuningData } from '../tuning';
 import { restJoints } from './bodyRig';
-import { HEAD_TURN_RATE, HeadLook, headRotation, lookTarget, MAX_HEAD_PITCH, MAX_HEAD_YAW, turnToward } from './headLook';
+import { HEAD_TURN_RATE, HeadLook, HeadLooks, headRotation, lookTarget, MAX_HEAD_PITCH, MAX_HEAD_YAW, turnToward } from './headLook';
 
 const tuning = loadTuningData();
 const rest = restJoints(tuning.skeleton);
@@ -70,13 +70,34 @@ describe('who a Fighter looks at', () => {
     for (const x of [-0.5, 0.5]) expect(turnToward(rest, from(x, 0, -2), true).yaw).toBeCloseTo(-MAX_HEAD_YAW, 9);
   });
 
-  it('is no one while its body carries its head: striking, reeling, spinning or knocked down', () => {
+  it('is no one while its body carries its head: kicking, hurt, spinning or knocked down', () => {
     const doing = (kind: string, phase?: string) => look({ action: { ...duel.fighters[0]!.action, kind, phase, direction: 'Left', cause: 'Hit' } as unknown as FighterState['action'] }, {});
     expect(doing('Attack', 'Wind-up')).toBe(1);
-    expect(doing('Attack', 'Release')).toBe(-1);
+    expect(doing('Kick', 'Release')).toBe(-1);
     expect(doing('Attack', 'Recovery')).toBe(1);
     for (const phase of ['Wind-up', 'Spin', 'Recovery']) expect(doing('Whirlwind', phase)).toBe(-1);
     expect(doing('Knockdown', 'Fall')).toBe(-1);
     expect(doing('Stagger')).toBe(-1);
+  });
+
+  it('is its enemy all through a swing, and while it recoils from a Block or a Chamber', () => {
+    for (const phase of ['Wind-up', 'Release', 'Recovery'] as const) expect(look({ action: { kind: 'Attack', direction: 'Left', phase, landed: false } }, {})).toBe(1);
+    for (const cause of ['Blocked', 'Chambered']) expect(look({ action: { ...duel.fighters[0]!.action, kind: 'Stagger', cause } as unknown as FighterState['action'] }, {})).toBe(1);
+  });
+
+  it('is its enemy when a Block stops a two-handed Left, the torso turned far into it', () => {
+    const run = runDuel(tuning, { distance: 1.7, weapons: ['Halberd', 'Arming Sword'], a: [...attack('Left'), ...wait(60)], b: hold(90, { block: true, direction: 'Right' }) });
+    const at = run.events.find((e) => e.type === 'Block')!.tick;
+    const looks = new HeadLooks();
+    for (let k = 1; k <= at + 15; k++) {
+      const state = run.states[k]!;
+      const poses = state.fighters.map((f) => fighterPose(f, tuning));
+      const turn = looks.step(state, poses, arenaOf(tuning, state.arena), 1 / 60, k)[0]!;
+      if (k <= at) continue;
+      const wanted = turnToward(poses[0]!.joints, poses[1]!.joints.head);
+      expect(Math.abs(wanted.yaw), `Tick ${k - at} after the Block: as far as a neck turns`).toBeLessThanOrEqual(MAX_HEAD_YAW);
+      expect(Math.abs(wanted.yaw)).toBeGreaterThan(MAX_HEAD_YAW / 2);
+      expect(Math.abs(turn.yaw - wanted.yaw), `Tick ${k - at} after the Block`).toBeLessThan((5 * Math.PI) / 180);
+    }
   });
 });

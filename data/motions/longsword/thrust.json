@@ -29,68 +29,68 @@
     {
       "time": 0.25,
       "ease": "easeOut",
-      "hipTurn": -20
+      "hipTurn": 20
     },
     {
       "time": 0.35,
       "ease": "easeOut",
       "rightHand": {
         "position": {
-          "x": -0.175,
-          "y": 1.499,
-          "z": 0.33
+          "x": 0.269,
+          "y": 1.211,
+          "z": -0.058
         },
         "rotation": {
-          "x": 0.5,
-          "y": 5.2,
+          "x": -17.6,
+          "y": -1.6,
           "z": -90
         }
       },
       "torso": {
-        "twist": -43.3,
-        "lean": -7
+        "twist": 51.1,
+        "lean": -11
       },
       "hip": {
         "x": 0,
-        "y": 0.87,
-        "z": -0.06
+        "y": 0.86,
+        "z": -0.13
       },
       "leftHand": {
         "position": {
-          "x": -0.188,
-          "y": 1.5,
-          "z": 0.191
+          "x": 0.273,
+          "y": 1.169,
+          "z": -0.191
         }
       }
     },
     {
       "time": 0.35,
       "ease": "linear",
-      "hipTurn": -20
+      "hipTurn": 20
     },
     {
       "time": 0.45,
       "ease": "easeOut",
-      "hipTurn": -4
+      "hipTurn": 4
     },
     {
-      "time": 0.51,
+      "time": 0.48,
       "ease": "easeOut",
       "rightHand": {
         "position": {
-          "x": -0.018,
-          "y": 1.278,
-          "z": 0.9
+          "x": 0.005,
+          "y": 1.385,
+          "z": 0.882
         },
         "rotation": {
-          "x": 2,
-          "y": 3,
+          "x": 0.5,
+          "y": -5.2,
           "z": -90
         }
       },
       "torso": {
-        "twist": -22,
-        "lean": 20
+        "twist": -12.8,
+        "lean": 16.6
       },
       "hip": {
         "x": 0,
@@ -99,9 +99,9 @@
       },
       "leftHand": {
         "position": {
-          "x": -0.025,
-          "y": 1.283,
-          "z": 0.76
+          "x": 0.018,
+          "y": 1.386,
+          "z": 0.743
         }
       }
     },
@@ -116,7 +116,7 @@
     {
       "time": 0.67,
       "ease": "easeOut",
-      "hipTurn": -5.4
+      "hipTurn": 5.4
     },
     {
       "time": 0.72,
@@ -128,25 +128,25 @@
       "ease": "easeInOut",
       "rightHand": {
         "position": {
-          "x": 0.094,
-          "y": 1.166,
-          "z": 0.505
+          "x": 0.058,
+          "y": 1.165,
+          "z": 0.504
         },
         "rotation": {
-          "x": -22,
+          "x": -22.1,
           "y": -3,
           "z": -40
         }
       },
       "torso": {
-        "twist": 0,
-        "lean": 9
+        "twist": 15.1,
+        "lean": 13.4
       },
       "leftHand": {
         "position": {
-          "x": 0.101,
-          "y": 1.114,
-          "z": 0.375
+          "x": 0.065,
+          "y": 1.112,
+          "z": 0.374
         }
       }
     },
