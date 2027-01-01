@@ -1,10 +1,10 @@
 /**
  * A Delver Floor's Troops (docs/plans/delver.md, Stage 4; docs/plans/delver-troops.md): every Variant of every Prefab of `delver.troops`
- * in order, then each non-Boss Variant again for each distinct elite Relic set (wearing that set too). Pure and derived, cached per `delver`
+ * in order, then each `ordinaryVariant` again for each distinct elite Relic set (wearing that set too). Pure and derived, cached per `delver`
  * object, never state. A Floor's Battle Tuning carries this list as its `troops` (`delverBattle`), so a Floor's Crowd indexes its Troops in
  * it; the Battles' own `battle.troops` are never a Floor's. Which Prefabs a Floor fields is `floorPrefabs`.
  */
-import { eliteRelicSets, fieldedIn, quirkByName, STANDARD_SIZE, THROWING_KNIVES, TROOP_RARITIES, troopRarity, type DelverTuning, type RelicEffects, type Size, type TroopTuning, type TuningData } from '../../tuning';
+import { eliteRelicSets, fieldedIn, ordinaryVariant, quirkByName, STANDARD_SIZE, THROWING_KNIVES, TROOP_RARITIES, troopRarity, type DelverTuning, type RelicEffects, type Size, type TroopTuning, type TuningData } from '../../tuning';
 import type { DelverFloorTuning, DelverPrefab, DelverVariant } from '../../tuning/delver';
 import { runPick } from '../runPick';
 import { relicMods, relicOf } from '../inventory';
@@ -19,7 +19,7 @@ export interface FloorTroops {
   readonly troops: readonly TroopTuning[];
   /** [prefab][variant]: that Variant's Troop. */
   readonly plain: readonly (readonly number[])[];
-  /** [elite set][prefab][variant]: that Variant's Troop wearing the set's Relics too, or -1 for a Boss Variant. */
+  /** [elite set][prefab][variant]: that Variant's Troop wearing the set's Relics too, or -1 for a Boss Variant or a giant. */
   readonly elite: readonly (readonly (readonly number[])[])[];
   /** [tier][elite template]: its Relic set (an index into `elite`). */
   readonly eliteSet: readonly (readonly number[])[];
@@ -83,6 +83,7 @@ function build(delver: DelverTuning): FloorTroops {
       prefab,
       ...(v.tint === undefined ? {} : { tint: v.tint }),
       ...(v.boss ? { boss: true as const } : {}),
+      ...(v.giant ? { giant: true as const } : {}),
     };
   };
   const plain = delver.troops.map((p, i) =>
@@ -95,7 +96,7 @@ function build(delver: DelverTuning): FloorTroops {
   const elite = sets.map((key) =>
     delver.troops.map((p, i) =>
       p.variants.map((v) => {
-        if (v.boss) return -1;
+        if (!ordinaryVariant(v)) return -1;
         // The Variant's own Relics, then the template's it does not already wear: up to 2 * MAX_ENEMY_RELICS, on purpose (an elite stacks both).
         const relics = [...v.relics, ...key.split('\n').filter((r) => !v.relics.includes(r))];
         troops.push(troopOf(p, i, v, relics, true));
@@ -166,11 +167,31 @@ export function floorPrefabs(delver: DelverTuning, seed: number, floor: number):
   return picked.sort((a, b) => a - b);
 }
 
-/** Every Prefab drawn on Floor `floor` of the Run of `seed`: its `floorPrefabs`, and on a Boss Floor its Boss's Prefab too (ascending, each once). Pure. */
+/** The `runPick` salts of a Floor's giant: whether it has one, and which. */
+const GIANT_SALT = 41;
+const GIANT_KIND_SALT = 42;
+
+/** `tuning` with every Floor rolled for a giant (playtests and tests): it still stands only where a great Hall fits it. */
+export function onlyGiant(tuning: TuningData): TuningData {
+  const { giants, ...rest } = tuning.delver;
+  return giants ? { ...tuning, delver: { ...rest, giants: giants.map((g) => ({ ...g, percent: 100 })) } } : tuning;
+}
+
+/** The giant Floor `floor` of the Run of `seed` rolls (docs/plans/delver-giants.md), as its Prefab and its Troop (`floorTroops`), or null. `deployWarbands` stands it where the Floor has room for it. Pure. */
+export function floorGiant(delver: DelverTuning, seed: number, floor: number): { readonly prefab: number; readonly troop: number } | null {
+  const rules = delver.giants?.[tierOf(delver, floor) - 1];
+  if (!rules || runPick(seed, floor, 0, GIANT_SALT, 100) >= rules.percent) return null;
+  const { prefab, variant } = rules.kinds[runPick(seed, floor, 0, GIANT_KIND_SALT, rules.kinds.length)]!;
+  return { prefab, troop: floorTroops(delver).plain[prefab]![variant]! };
+}
+
+/** Every Prefab drawn on Floor `floor` of the Run of `seed`: its `floorPrefabs`, the giant's it rolls (`floorGiant`), and on a Boss Floor its Boss's Prefab too (ascending, each once). Pure. */
 export function floorLooks(delver: DelverTuning, seed: number, floor: number): number[] {
   const looks = floorPrefabs(delver, seed, floor);
   const boss = delver.warbands[tierOf(delver, floor) - 1]?.boss;
   if (boss && isBossFloor(delver, floor) && !looks.includes(boss.prefab)) looks.push(boss.prefab);
+  const giant = floorGiant(delver, seed, floor);
+  if (giant && !looks.includes(giant.prefab)) looks.push(giant.prefab);
   return looks.sort((a, b) => a - b);
 }
 
@@ -263,9 +284,9 @@ export interface ResolvedTroop {
   readonly size: Size;
 }
 
-/** How the Lobby names a Variant: "Ork · Skilled" for a plain one with its default name, "Warden · Warden (Boss)", else "Prefab · its name". */
-export function troopLabel(p: Pick<DelverPrefab, 'name'>, v: Pick<DelverVariant, 'name' | 'difficulty' | 'boss'>): string {
-  if (v.boss) return `${p.name} · ${v.name} (Boss)`;
+/** How the Lobby names a Variant: "Ork · Skilled" for a plain one with its default name, "Warden · Warden (Boss)", "Ork Smasher · Ogre (Giant)", else "Prefab · its name". */
+export function troopLabel(p: Pick<DelverPrefab, 'name'>, v: Pick<DelverVariant, 'name' | 'difficulty' | 'boss' | 'giant'>): string {
+  if (v.boss || v.giant) return `${p.name} · ${v.name} (${v.boss ? 'Boss' : 'Giant'})`;
   return `${p.name} · ${v.name === `${p.name} (${v.difficulty})` ? v.difficulty : v.name}`;
 }
 

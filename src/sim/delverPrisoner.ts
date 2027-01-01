@@ -7,7 +7,7 @@
  * and drops one item per present Player at its exit instead (`cageDrops`). The Companion goes down the Stairs with the party, heals at a fire as a
  * Player does, and is never revived: once it falls it is gone (`RunState.companion` cleared), and a later cage may free another. Pure.
  */
-import { THROWING_KNIVES, type ArenaGeometry, type TuningData } from '../tuning';
+import { ordinaryVariant, THROWING_KNIVES, type ArenaGeometry, type TuningData } from '../tuning';
 import { arenaOf } from './arena';
 import { fieldedPrefabs, floorTroops, tierOf, troopMods, troopSize } from './delver/troops';
 import type { DelverPrisoner, FloorPlan } from './delver/plan';
@@ -47,7 +47,7 @@ export const companionSlot = (config: Pick<MatchConfig, 'teams' | 'traitors'>): 
 
 /**
  * The Prisoner of Floor `floor` of the Run of `seed` (docs/plans/prisoner.md): one of the rare Prefabs the Floor's tier may field (`fieldedPrefabs`, in
- * `delver.troops` order; of all it fields when none is rare), picked by `runPick`, as its Variant of PRISONER_DIFFICULTY (absent: its last non-Boss Variant). An index into the Floor
+ * `delver.troops` order; of all it fields when none is rare), picked by `runPick`, as its Variant of PRISONER_DIFFICULTY (absent: its last `ordinaryVariant`). An index into the Floor
  * Troops (`floorTroops(delver).troops`). Every peer picks the same with nothing sent. Pure.
  */
 export function prisonerTroop(tuning: Pick<TuningData, 'delver'>, seed: number, floor: number): number {
@@ -57,8 +57,8 @@ export function prisonerTroop(tuning: Pick<TuningData, 'delver'>, seed: number, 
   const prefabs = rares.length > 0 ? rares : fielded;
   const prefab = prefabs[runPick(seed, floor, PICK_SLOT, PICK_SALT, prefabs.length)]!;
   const variants = delver.troops[prefab]!.variants;
-  let variant = variants.findIndex((v) => !v.boss && v.difficulty === PRISONER_DIFFICULTY);
-  if (variant < 0) for (let v = 0; v < variants.length; v++) if (!variants[v]!.boss) variant = v;
+  let variant = variants.findIndex((v) => ordinaryVariant(v) && v.difficulty === PRISONER_DIFFICULTY);
+  if (variant < 0) for (let v = 0; v < variants.length; v++) if (ordinaryVariant(variants[v]!)) variant = v;
   return floorTroops(delver).plain[prefab]![variant]!;
 }
 

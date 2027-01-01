@@ -6,7 +6,7 @@
  * its thrower's reward (`rewardKill`), and outside the Simulation step its XP, Run stats, a Battle Player's kill count and its Team's Ticket. On a
  * Delver Floor a Hit on a Soldier of an unaware Warband alerts it, chasing the thrower. Pure.
  */
-import { sizedTuning, type HitZone, type TuningData } from '../tuning';
+import { MAX_GIANT, sizedTuning, type HitZone, type TuningData } from '../tuning';
 import { soldierHeight, type Battlefield } from './battlefield';
 import { flightDamage, rewardKill } from './combat';
 import { soldierSize, troopOf, type CrowdState } from './crowd';
@@ -111,7 +111,7 @@ export function findSoldierContacts(sweeps: readonly DaggerSweep[], crowd: Crowd
   if (sweeps.length === 0) return [];
   const out: SoldierContact[] = [];
   // A Soldier's padded reach is never wider than the biggest body's: a cheap box round each path first.
-  const widest = sizedTuning(tuning, { height: 1.4, thick: 1.4 }).fighter.radius;
+  const widest = sizedTuning(tuning, { height: MAX_GIANT, thick: MAX_GIANT }).fighter.radius;
   sweeps.forEach((sweep, k) => {
     const d = sweep.dagger;
     const kind = kindOf(d, tuning);

@@ -10,7 +10,7 @@
 import { createAiController, type Controller } from '../controllers';
 import { createInitialState, IDLE_INTENT, secondsToTicks, step, TICK_SECONDS, withThrowable, type NavPoint, type SimState } from '../sim';
 import { floorPrefabs, floorTroops, isBossFloor, tierOf } from '../sim/delver';
-import type { ArenaGeometry, TroopTuning, TuningData } from '../tuning';
+import { ordinaryVariant, type ArenaGeometry, type TroopTuning, type TuningData } from '../tuning';
 import type { NavIssue, NavTarget } from './navProbe';
 
 /** How long (s of Simulation) a Troop has to throw in a try, and how many tries (seeds 1 to this) it has. */
@@ -51,7 +51,7 @@ export function floorThrowers(tuning: Pick<TuningData, 'delver'>, seed: number, 
     const variants = delver.troops[p]!.variants;
     let last = -1;
     variants.forEach((v, k) => {
-      if (!v.boss) last = k;
+      if (ordinaryVariant(v)) last = k;
     });
     if (last >= 0) add(p, last);
   }

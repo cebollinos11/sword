@@ -258,7 +258,7 @@ describe('warbandHomes', { timeout: TIMEOUT }, () => {
   it('faces a guard toward the side whose Passage leads to the Hall of least depth', () => {
     const depths = [6, 8, 5, 5, 2, 9];
     // East only: east.
-    expect(warbandHomes(hand([['x', 0, 1]], depths)).posts[0]).toEqual({ x: 3, z: 4, facing: Math.PI / 2, dry: [{ x0: 0, z0: 0, x1: 10, z1: 10 }] });
+    expect(warbandHomes(hand([['x', 0, 1]], depths)).posts[0]).toEqual({ x: 3, z: 4, facing: Math.PI / 2, dry: [{ x0: 0, z0: 0, x1: 10, z1: 10 }], hall: { x0: 0, z0: 0, x1: 10, z1: 10 } });
     // North (5) and east (8): north. North is Passage 'z' with Hall 0 the `a`.
     expect(warbandHomes(hand([['x', 0, 1], ['z', 0, 2]], depths)).posts[0]!.facing).toBe(0);
     // South (5, Hall 3 is `a` of a 'z' Passage) alone: south.

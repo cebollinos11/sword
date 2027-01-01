@@ -37,7 +37,7 @@ export { MAX_FLOOR_TROOPS };
 export { MAX_LOOT_SPOTS, parseDungeon, RANDOM_PICK, type DungeonLoot, type DungeonTuning } from './dungeon';
 import { parseDungeon, RANDOM_PICK, type DungeonTuning } from './dungeon';
 import { MAX_FLOOR_TROOPS, parseDelver, type DelverBoss, type DelverFloorTuning, type DelverNames, type DelverPrefab, type DelverTier, type DelverTuning, type DelverVariant, type TraitorTuning, type WarbandTemplate } from './delver';
-export { eliteRelicSets, fieldedIn, floorTroopCount, MAX_PREFABS, rarityPrefabs, regularPrefab, TROOP_RARITIES, troopRarity, type TroopRarity, type WarbandRow } from './delver';
+export { eliteRelicSets, fieldedIn, floorTroopCount, MAX_PREFABS, ordinaryVariant, rarityPrefabs, regularPrefab, TROOP_RARITIES, troopRarity, type TroopRarity, type WarbandRow } from './delver';
 export { parseDelver, type DelverBoss, type DelverFloorTuning, type DelverNames, type DelverPrefab, type DelverTier, type DelverTuning, type DelverVariant, type TraitorTuning, type WarbandTemplate };
 import { parseRelicEffects, parseRelics, type RelicEffects, type RelicTuning } from './relics';
 import { parseConsumables, type ConsumableTuning } from './consumables';
@@ -61,7 +61,7 @@ import { secondsToTicks, TICK_SECONDS } from '../sim/constants';
 import { array, finiteNumber, nonNegativeNumber, positiveNumber, record, TuningDataError } from './validate';
 
 export { TuningDataError } from './validate';
-export { clampSize, isSize, isStandardSize, MAX_SIZE, MIN_SIZE, SIZE_STEP, sizedTuning, STANDARD_SIZE, storedSize, type Size } from './size';
+export { clampSize, isBodySize, isGiant, isSize, isStandardSize, MAX_DOOR_SIZE, MAX_GIANT, MAX_SIZE, MIN_SIZE, SIZE_STEP, sizedTuning, STANDARD_SIZE, storedSize, type Size } from './size';
 export { GAIT_FIELDS, type GaitTuning } from './gait';
 export { SWAY_FIELDS, type SwayTuning } from './sway';
 export { DEFAULT_VOICE, voiceClips, voiceOf, VOICE_LINES, VOICE_PACKS, type Voice, type VoiceLine, type VoicePack, type VoiceTuning } from './voices';

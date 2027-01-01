@@ -6,7 +6,7 @@
 import type { BattleTuning } from './battle';
 import { RELIC_MULTIPLIERS, type RelicEffects } from './relics';
 import { DEFAULT_STYLE, quirkName } from './style';
-import { isSize, MAX_SIZE, MIN_SIZE, SIZE_STEP, STANDARD_SIZE } from './size';
+import { isBodySize, isGiant, isSize, MAX_GIANT, MAX_SIZE, MIN_SIZE, SIZE_STEP, STANDARD_SIZE } from './size';
 import { array, finiteNumber, record, TuningDataError } from './validate';
 import { parseRooms, type DrawnRoom } from './delverRooms';
 import { FLOOR_THEMES, THEMES, tierTheme, type ThemeName } from '../sim/delver/theme';
@@ -419,6 +419,18 @@ export interface DelverVariant {
   readonly engageReach: number;
   /** A Boss Variant: only a tier's Boss is of it, and it fills no template row. */
   readonly boss?: true;
+  /** A giant (docs/plans/delver-giants.md): taller than a doorway, up to MAX_GIANT. Only a tier's `giants` name it, and it fills no template row. */
+  readonly giant?: true;
+}
+
+/** A tier's giants (docs/plans/delver-giants.md): how often a Floor of it has one, and which. */
+export interface DelverGiants {
+  /** The chance (whole percent, 0 to 100) that a Floor of the tier rolls a giant. It stands only where the Floor has a guarded great Hall that fits it. */
+  readonly percent: number;
+  /** The giant Variants it is one of, as indices: Prefab and Variant there. */
+  readonly kinds: readonly { readonly prefab: number; readonly variant: number }[];
+  /** Their names, as Tuning Data gives them. */
+  readonly troops: readonly string[];
 }
 
 /** A Delver Prefab (docs/plans/delver-troops.md): one Body and one Weapon, one impostor atlas, and its Variants. */
@@ -552,6 +564,8 @@ export interface DelverTuning {
   readonly restEvery?: number;
   /** Each tier's Warband templates, one per tier. */
   readonly warbands: readonly DelverTier[];
+  /** Each tier's giants, one per tier. Absent: no Floor has any. */
+  readonly giants?: readonly DelverGiants[];
   /** The Delver's own Troops (docs/plans/delver-troops.md): Prefabs, each one Body and Weapon with its Variants. The Battles' `battle.troops` are never a Floor's. */
   readonly troops: readonly DelverPrefab[];
   /** How many Prefabs (whole, >= 1) each Floor fields, all different, picked from the Run seed; a Boss Floor's Boss's Prefab comes on top. */
@@ -929,7 +943,10 @@ function parsePrefabs(raw: unknown, battle: Pick<BattleTuning, 'crowd' | 'soldie
       const difficulty = oneOf(v, 'difficulty', w, names.difficulties, 'one of the AI difficulties');
       if (v.boss !== undefined && v.boss !== true && v.boss !== false) fail(`${w}.boss`, 'true, or absent', v.boss);
       const boss = v.boss === true;
-      if (boss && v.name === undefined) fail(`${w}.name`, 'a name (a tier names its Boss Variant)', v.name);
+      if (v.giant !== undefined && v.giant !== true) fail(`${w}.giant`, 'true, or absent', v.giant);
+      const giant = v.giant === true;
+      if (giant && boss) fail(`${w}.giant`, 'absent on a Boss Variant', v.giant);
+      if ((boss || giant) && v.name === undefined) fail(`${w}.name`, 'a name (a tier names its Boss Variant and its giants)', v.name);
       const vname = v.name === undefined ? `${name} (${difficulty})` : text(v, 'name', w);
       if (variantNames.has(vname)) fail(`${w}.name`, 'a name no other Variant has', vname);
       variantNames.add(vname);
@@ -947,7 +964,7 @@ function parsePrefabs(raw: unknown, battle: Pick<BattleTuning, 'crowd' | 'soldie
         name: vname,
         hp: positive(v, 'hp', w),
         difficulty,
-        size: v.size === undefined ? base.size : sizeOf(v.size, `${w}.size`),
+        size: giant ? giantSizeOf(v.size, `${w}.size`) : v.size === undefined ? base.size : sizeOf(v.size, `${w}.size`),
         ...(tint === undefined ? {} : { tint }),
         style: oneOf(v, 'style', w, names.styles, 'one of the AI Styles', base.style),
         relics: v.relics === undefined ? [] : relicList(v.relics, `${w}.relics`, names.relics, 0),
@@ -959,6 +976,7 @@ function parsePrefabs(raw: unknown, battle: Pick<BattleTuning, 'crowd' | 'soldie
         hitChance: v.hitChance === undefined ? base.hitChance : share(v, 'hitChance', w),
         engageReach: v.engageReach === undefined ? base.engageReach : positive(v, 'engageReach', w),
         ...(boss ? { boss: true as const } : {}),
+        ...(giant ? { giant: true as const } : {}),
       };
     });
     return { name, body, weapon, ...(unarmed ? { unarmed: true as const } : {}), minTier, maxTier, ...(theme ? { theme } : {}), rarity, variants };
@@ -972,6 +990,32 @@ function sizeOf(raw: unknown, where: string): [number, number] {
   const a = array(raw, where);
   if (a.length !== 2 || !isSize({ height: a[0], thick: a[1] })) fail(where, `[height, thick], each from ${MIN_SIZE} to ${MAX_SIZE} in steps of ${SIZE_STEP}`, raw);
   return [a[0] as number, a[1] as number];
+}
+
+/** A giant's Size as `[height, thick]`, on SIZE_STEP: too tall for a doorway (`isGiant`), and at most MAX_GIANT. */
+function giantSizeOf(raw: unknown, where: string): [number, number] {
+  const a = array(raw, where);
+  const size = { height: a[0], thick: a[1] };
+  if (a.length !== 2 || !isBodySize(size) || !isGiant(size)) fail(where, `[height, thick] of a giant: taller than a doorway, at most ${MAX_GIANT}, in steps of ${SIZE_STEP}`, raw);
+  return [a[0] as number, a[1] as number];
+}
+
+/** `delver.giants`: one entry per tier, each naming giant Variants of `prefabs`. */
+function parseGiants(raw: unknown, tiers: number, prefabs: readonly DelverPrefab[]): DelverGiants[] {
+  const list = array(raw, 'delver.giants');
+  if (list.length !== tiers) fail('delver.giants', `${tiers} entries (one per tier)`, raw);
+  const all = prefabs.flatMap((p, prefab) => p.variants.flatMap((v, variant) => (v.giant ? [{ name: v.name, prefab, variant }] : [])));
+  return list.map((item, i) => {
+    const where = `delver.giants[${i}]`;
+    const g = record(item, where);
+    const kinds = array(g.troops, `${where}.troops`).map((name, k) => {
+      const found = all.find((v) => v.name === name);
+      if (!found) fail(`${where}.troops[${k}]`, `the name of a giant Variant of delver.troops (${all.map((v) => v.name).join(', ')})`, name);
+      return { prefab: found.prefab, variant: found.variant };
+    });
+    if (kinds.length === 0) fail(`${where}.troops`, 'a non-empty array', g.troops);
+    return { percent: percent(g, 'percent', where), kinds, troops: g.troops as readonly string[] };
+  });
 }
 
 /** `obj.throwable`, one of `throwables` (a Throwable's name; absent: any name), or `fallback` when it is left out. */
@@ -990,8 +1034,11 @@ function specialName(obj: Record<string, unknown>, where: string, specials: read
   return specials ? oneOf(obj, 'special', where, specials, 'one of the Specials') : text(obj, 'special', where);
 }
 
-/** Whether Prefab `p` fills template rows: it has a Variant that is not a Boss's. */
-export const regularPrefab = (p: DelverPrefab): boolean => p.variants.some((v) => !v.boss);
+/** Whether a Variant fills template rows: it is neither a Boss's nor a giant. */
+export const ordinaryVariant = (v: Pick<DelverVariant, 'boss' | 'giant'>): boolean => !v.boss && !v.giant;
+
+/** Whether Prefab `p` fills template rows: it has an `ordinaryVariant`. */
+export const regularPrefab = (p: DelverPrefab): boolean => p.variants.some(ordinaryVariant);
 
 /**
  * Whether Prefab `p` fills template rows on the Floors of tier `tier`, which are of `theme` (`tierTheme`; undefined: of none): it is a
@@ -1023,10 +1070,10 @@ export function eliteRelicSets(delver: Pick<DelverTuning, 'warbands'>): string[]
   return [...new Set(delver.warbands.flatMap((t) => (t.elite ?? []).map((e) => e.relics.join('\n'))))];
 }
 
-/** The number of Troops a Floor's Crowd indexes (`floorTroops`): every Variant, and every non-Boss Variant once more for each distinct elite Relic set. */
+/** The number of Troops a Floor's Crowd indexes (`floorTroops`): every Variant, and every `ordinaryVariant` once more for each distinct elite Relic set. */
 export function floorTroopCount(delver: Pick<DelverTuning, 'troops' | 'warbands'>): number {
   const all = delver.troops.reduce((n, p) => n + p.variants.length, 0);
-  const plain = delver.troops.reduce((n, p) => n + p.variants.filter((v) => !v.boss).length, 0);
+  const plain = delver.troops.reduce((n, p) => n + p.variants.filter(ordinaryVariant).length, 0);
   return all + eliteRelicSets(delver).length * plain;
 }
 
@@ -1119,12 +1166,13 @@ function parseRoster(root: Record<string, unknown>, tiers: number, battle: Pick<
   troops.forEach((p, i) => {
     if (!regularPrefab(p)) return;
     for (const skill of skills)
-      if (!p.variants.some((v) => !v.boss && v.difficulty === skill))
+      if (!p.variants.some((v) => ordinaryVariant(v) && v.difficulty === skill))
         fail(`delver.troops[${i}].variants`, `a non-Boss Variant of every skill a template row names (${skills.join(', ')}); ${p.name} has none of ${skill}`, p.variants.map((v) => v.difficulty));
   });
   const floorTroops = floorTroopCount({ troops, warbands });
-  if (floorTroops > MAX_FLOOR_TROOPS) fail('delver.troops', `at most ${MAX_FLOOR_TROOPS} Floor Troops (every Variant, and each non-Boss Variant again per distinct elite Relic set), got ${floorTroops}`, floorTroops);
-  return { troops, prefabsPerFloor, rarityMix, warbands };
+  if (floorTroops > MAX_FLOOR_TROOPS) fail('delver.troops', `at most ${MAX_FLOOR_TROOPS} Floor Troops (every Variant, and each that is no Boss nor giant again per distinct elite Relic set), got ${floorTroops}`, floorTroops);
+  const giants = root.giants === undefined ? undefined : parseGiants(root.giants, tiers, troops);
+  return { troops, prefabsPerFloor, rarityMix, warbands, giants };
 }
 
 /** Checks that every tier's template rows can be filled on Floors of its theme (`fieldedIn`), once the roster and `delver.floor.themes` are both read. */
@@ -1442,7 +1490,7 @@ export function parseDelver(raw: unknown, fieldSize: number, battle: Pick<Battle
   const { tiers, flowCell } = run;
   const senses = parseSenses(root);
   const fill = parseFill(root, tiers, battle);
-  const { troops, prefabsPerFloor, rarityMix, warbands } = parseRoster(root, tiers, battle, names);
+  const { troops, prefabsPerFloor, rarityMix, warbands, giants } = parseRoster(root, tiers, battle, names);
   const f = record(root.floor, 'delver.floor');
   const w = 'delver.floor';
   const lattice = parseLattice(f, w, fieldSize, flowCell);
@@ -1482,6 +1530,7 @@ export function parseDelver(raw: unknown, fieldSize: number, battle: Pick<Battle
     ...(tierRooms ? { tierRooms } : {}),
     ...(restEvery !== undefined ? { restEvery } : {}),
     warbands,
+    ...(giants ? { giants } : {}),
     troops,
     prefabsPerFloor,
     ...(rarityMix ? { rarityMix } : {}),

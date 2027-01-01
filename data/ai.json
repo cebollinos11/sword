@@ -240,6 +240,7 @@
     "NoThrow": { "ai": { "throwRate": 0, "kite": 0 } },
     "Armored": { "body": { "poise": 3 } },
     "Juggernaut": { "body": { "poise": 5 } },
+    "Giant": { "ai": { "kickRate": 0, "stompRate": 0, "jumpAttackRate": 0, "jumpStep": 0, "jumpEscapeRate": 0, "jumpNav": 0, "duckRate": 0, "rollRate": 0, "cartwheelRate": 0, "cartwheelAttackRate": 0, "cartwheelSolo": 0, "legSweepRate": 0 } },
     "Watchful": { "sight": 160 },
     "Quick": { "body": { "walkSpeed": 1.25, "windUp": 0.85 } },
     "Thrower": { "ai": { "throwRate": { "min": 0.07 }, "throwStanding": { "min": 0.6 } } },

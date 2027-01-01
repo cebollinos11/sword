@@ -12,7 +12,7 @@
  *
  * Nothing touches the held one meanwhile, friend or foe (`canBeStruck`), and it shields nobody: blades pass it by and reach the Holder.
  */
-import { holdMotions, sizedTuning, weaponByName, type ArenaGeometry, type HoldSpecial, type TuningData } from '../tuning';
+import { holdMotions, isGiant, sizedTuning, weaponByName, type ArenaGeometry, type HoldSpecial, type TuningData } from '../tuning';
 import { FALL_ACTION, FALL_MOTION, holdOf, holdTimings, IDLE_ACTION, idleMotionFor, KNOCKDOWN_MOTION, lyingTick, throwsNow } from './actions';
 import { landing } from './air';
 import { resists, rewardKill } from './combat';
@@ -78,8 +78,8 @@ export function holdReach(f: Pick<FighterState, 'weapon' | 'sheathed' | 'size'>,
 export const grabbable = ({ action, crouch, airborne }: { readonly action: FighterState['action']; readonly crouch: number; readonly airborne: boolean }): boolean =>
   (action.kind === 'Knockdown' || airborne || crouch < CROUCHED) && action.kind !== 'Bind' && !(action.kind === 'Hold' && action.with !== undefined);
 
-/** Whether a hold could catch `f` now. (Its place is `catchDistance`'s; armour, a Buckler Rim and the like are asked once it is caught.) */
-export const catchable = (f: FighterState): boolean => inDuel(f) && f.hp > 0 && grabbable({ action: f.action, crouch: f.crouch, airborne: f.air !== undefined });
+/** Whether a hold could catch `f` now (a giant is too big for any). (Its place is `catchDistance`'s; armour, a Buckler Rim and the like are asked once it is caught.) */
+export const catchable = (f: FighterState): boolean => inDuel(f) && f.hp > 0 && !isGiant(f.size) && grabbable({ action: f.action, crouch: f.crouch, airborne: f.air !== undefined });
 
 /** How far off (m) Fighter `f` is for the hold of `h`, or null where it cannot catch it. */
 function catchDistance(h: FighterState, f: FighterState, special: HoldSpecial, arena: ArenaGeometry, tuning: TuningData): number | null {

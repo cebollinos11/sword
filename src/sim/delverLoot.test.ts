@@ -86,10 +86,10 @@ describe('warbandLoot', () => {
 
 describe("a rare enemy's own Weapon (dungeon.loot.ownWeapon)", () => {
   const own = (t: TuningData, percent: number): TuningData => ({ ...t, dungeon: { ...t.dungeon, loot: { ...t.dungeon.loot, ownWeapon: { Fight: percent, Elite: percent, Boss: percent } } } });
-  /** The (kind, Special or null for the kind's own) of every rare armed Soldier of Warband q, or of its Boss alone. */
+  /** The (kind, Special or null for the kind's own) of every rare armed Soldier of Warband q, or of its Boss or giant alone. */
   const wielded = (t: TuningData, crowd: ReturnType<typeof floor>['crowd'], q: number) => {
     const all = crowd.squad.flatMap((s, i) => (s === q ? [t.battle.troops[crowd.troop[i]!]!] : []));
-    const boss = all.filter((x) => x.boss);
+    const boss = all.filter((x) => x.boss || x.giant);
     return (boss.length > 0 ? boss : all.filter((x) => t.delver.troops[x.prefab!]!.rarity === 'rare')).filter((x) => !x.unarmed).map((x) => `${x.weapon} + ${x.special}`);
   };
 

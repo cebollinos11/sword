@@ -16,8 +16,8 @@ const NAMES = {
   relics: flat.relics.map((r) => r.name),
 };
 const parse = (data: unknown) => parseDelver(data, FIELD, flat.battle, NAMES);
-/** And on a small roster of its own (`RAW_ROSTER`), whose Prefabs have a Variant of each skill. */
-const tuning = { ...flat, delver: parse({ ...flat.delver, ...RAW_ROSTER }) };
+/** And on a small roster of its own (`RAW_ROSTER`), whose Prefabs have a Variant of each skill, and no giants. */
+const tuning = { ...flat, delver: parse({ ...flat.delver, ...RAW_ROSTER, giants: undefined }) };
 type Raw = { tiers: unknown; floorsPerTier: unknown; flowCell: unknown; fireRadius: unknown; floor: Record<string, unknown>; [key: string]: unknown };
 /** The file's values as raw data (the parsed form reads back as it is). */
 const raw = (source = tuning): Raw => JSON.parse(JSON.stringify(source.delver)) as Raw;
@@ -61,6 +61,22 @@ const withFloor = (patch: Record<string, unknown>): Raw => {
 };
 
 describe('Delver Tuning Data (data/delver.json)', () => {
+  it('checks `giants` (docs/plans/delver-giants.md): one entry per tier, a percent and giant Variants by name; reads back as it is; absent, none', () => {
+    const { giants, troops } = flat.delver;
+    expect(giants).toHaveLength(flat.delver.tiers);
+    for (const g of giants!) expect(g.kinds.map((k) => troops[k.prefab]!.variants[k.variant]!.name)).toEqual(g.troops);
+    const own = (value: unknown) => () => parse({ ...raw(flat), giants: value });
+    expect(own(giants)().giants).toEqual(giants);
+    expect(own(undefined)().giants).toBeUndefined();
+    const with0 = (patch: object) => giants!.map((g, i) => (i === 0 ? { ...g, ...patch } : g));
+    for (const [bad, at] of [
+      [giants!.slice(1), /delver\.giants/],
+      [with0({ percent: 101 }), /percent/],
+      [with0({ troops: [] }), /non-empty/],
+      [with0({ troops: ['Warden'] }), /giant Variant/],
+    ] as const) expect(own(bad)).toThrow(at);
+  });
+
   it('checks `doors`: absent, a Floor has none', () => {
     const { doors } = bundled.delver;
     expect(doors).toBeDefined();
@@ -75,7 +91,7 @@ describe('Delver Tuning Data (data/delver.json)', () => {
   });
 
   it('the bundled delver parses to the file values', () => {
-    const { warbands, troops, prefabsPerFloor, rarityMix, ...keys } = bundled.delver;
+    const { warbands, troops, prefabsPerFloor, rarityMix, giants: _giants, ...keys } = bundled.delver;
     expect(prefabsPerFloor).toBe(8);
     expect(rarityMix).toEqual({ common: 2, uncommon: 3, rare: 3 });
     expect(keys).toEqual({
@@ -185,7 +201,8 @@ describe('Delver Tuning Data (data/delver.json)', () => {
     const skill = { common: 'Beginner', uncommon: 'Skilled', rare: 'Expert' } as const;
     const special = (p: (typeof bundled.delver.troops)[number]) => (p.unarmed ? undefined : bundled.weapons[p.weapon]!.special);
     for (const p of bundled.delver.troops) {
-      for (const v of p.variants) {
+      // A giant is met by its own roll, not by its Prefab's rarity.
+      for (const v of p.variants.filter((x) => !x.giant)) {
         if (!v.boss) expect(v.difficulty, v.name).toBe(skill[p.rarity!]);
         if (p.rarity === 'rare') {
           // An unarmed one has the bare hands' own, the Suplex, and may name no other.
@@ -774,9 +791,9 @@ describe('Delver Tuning Data (data/delver.json)', () => {
     expect(own(troop({ windUp: 1.5, mods: { damage: 0.6 } }, { windUp: 1.1 }))).toEqual({ damage: 0.6, windUp: 1.1 });
   });
 
-  it('the bundled Troops wind up 1.5 times as long when common, 1.25 when uncommon, and as their Weapon does when rare or a Boss; never an unarmed one', () => {
+  it('the bundled Troops wind up 1.5 times as long when common, 1.25 when uncommon, and as their Weapon does when rare or a Boss; never an unarmed one (a giant names its own)', () => {
     const want = { common: 1.5, uncommon: 1.25, rare: undefined };
-    for (const p of bundled.delver.troops) for (const v of p.variants) expect(v.mods.windUp, v.name).toBe(p.unarmed || v.boss ? undefined : want[p.rarity ?? 'common']);
+    for (const p of bundled.delver.troops) for (const v of p.variants.filter((x) => !x.giant)) expect(v.mods.windUp, v.name).toBe(p.unarmed || v.boss ? undefined : want[p.rarity ?? 'common']);
     const troops = bundled.delver.troops.map((p) => (p.unarmed ? { ...p, windUp: 1.25 } : p));
     expect(() => parse({ ...raw(bundled), troops })).toThrow(/windUp.*unarmed/);
   });
