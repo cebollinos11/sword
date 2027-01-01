@@ -58,7 +58,7 @@ import { TokenBucket } from './stepGate';
 import { INAUDIBLE, placement, UNPLACED, type Ears, type Placement } from './spatial';
 import { effectsVolume } from './volume';
 import { STOCK_CLIPS, stockFile, stockFor, type StockClip, type StockPlay } from './stock';
-import { silencedBy, allVoiceClips, speechFor } from './voices';
+import { silencedBy, allVoiceClips, PainCount, speechFor } from './voices';
 import { DUCKS_STEPS, footstepHearing, stepSound } from './footsteps';
 import { allFootingClips } from '../tuning';
 import { allUiFiles, UI_CLIPS, uiClips, uiFile, type UiClip, type UiCue } from './ui';
@@ -190,6 +190,8 @@ export class WebAudioPlayer implements SoundPlayer {
   /** What each speaker is saying (its level, to fade it out, and when it ends), and when each last cried out in pain. */
   private readonly speaking = new Map<string, { level: GainNode; src: AudioBufferSourceNode; until: number }>();
   private readonly lastPain = new Map<string, number>();
+  /** The painful Hits heard so far, of which only one in every `painEvery` is groaned at. */
+  private readonly painCount = new PainCount();
   /** Each Fighter's Whirlwind charge still sounding, to cut it off (`stopCharge`). */
   private readonly charges = new Map<number, { level: GainNode; src: AudioBufferSourceNode }>();
   /** The clip each voice line's clip list played last (so it is not played twice running), by the list. */
@@ -413,6 +415,7 @@ export class WebAudioPlayer implements SoundPlayer {
       case 'FumaCry':
       case 'PickUp':
       case 'PrisonerFreed':
+      case 'ReviveCry':
       case 'Splatter':
         // A cry, or blood landing, is a recording or nothing: a synthesised one would not pass.
         return;
@@ -429,6 +432,7 @@ export class WebAudioPlayer implements SoundPlayer {
     const voices = this.hearing?.voices;
     const speech = voices && speechFor(cue, voices);
     if (!speech) return false;
+    if (speech.line === 'pain' && !this.painCount.next(voices.painEvery)) return false;
     const ctx = this.ctx!;
     const now = ctx.currentTime;
     const saying = this.speaking.get(speech.speaker);

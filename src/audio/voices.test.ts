@@ -7,7 +7,7 @@ import { BODY_MODELS } from '../render/bodyModel';
 import type { MatchState } from '../sim';
 import type { SoundCue } from './cues';
 import { SimAudio } from './listener';
-import { allVoiceClips, silencedBy, speechFor } from './voices';
+import { allVoiceClips, PainCount, silencedBy, speechFor } from './voices';
 
 const tuning = loadTuningData();
 const voices = tuning.audio.voices;
@@ -47,6 +47,7 @@ describe('Voices (Tuning Data audio.voices)', () => {
     expect(() => parseVoices(withBody({ pack: 'monster', speed: 2 }))).toThrow(/speed/);
     expect(() => parseVoices(withBody({ pack: 'monster', pitch: 0 }))).toThrow(/pitch/);
     expect(() => parseVoices({ ...raw, pickupEvery: 0 })).toThrow(/pickupEvery/);
+    expect(() => parseVoices({ ...raw, painEvery: 1.5 })).toThrow(/painEvery/);
     expect(() => parseVoices({ ...raw, packs: { ...(raw.packs as object), elf: {} } })).toThrow(/elf/);
     expect(() => parseVoices({ ...raw, packs: { ...(raw.packs as object), male: { shout: [] } } })).toThrow(/shout/);
     expect(() => parseVoices({ ...raw, packs: { ...(raw.packs as object), male: { death: ['death-0.mp3'] } } })).toThrow(/clip names/);
@@ -79,7 +80,7 @@ describe('speechFor', () => {
     const pained = recorded('female', 'pain', ['voice-female-pain-0']);
     expect(speechFor(hit(0.8), pained)).toMatchObject({ line: 'pain', speaker: 'f1', clips: ['voice-female-pain-0'] });
     expect(speechFor(hit(pained.painMin / 2), pained)).toBeNull();
-    expect(speechFor(hit(0.8), { ...pained, packs: { ...pained.packs, female: { ...pained.packs.female, pain: [] } } })).toBeNull();
+    expect(speechFor(hit(0.8), { ...pained, packs: { ...pained.packs, male: { ...pained.packs.male, pain: [] }, female: { ...pained.packs.female, pain: [] } } })).toBeNull();
   });
 
   it('a Warband calls out with its spotter’s Voice, and a Crowd Soldier’s death cry is quieter and more varied than a Fighter’s', () => {
@@ -126,6 +127,40 @@ describe('the Fuma, pickup and freed lines', () => {
     expect(spokenAt(11, [take(1)])).toEqual(['PickUp1']);
     expect(spokenAt(12, [{ type: 'PrisonerFreed', fighter: 2, troop: 0 }])).toEqual(['PrisonerFreed2']);
     expect(played[0]).toMatchObject({ body: 'goblin' });
+  });
+});
+
+describe('pain', () => {
+  it('one in every painEvery Hits is groaned at', () => {
+    expect(voices.painEvery).toBe(4);
+    const count = new PainCount();
+    const groaned: number[] = [];
+    for (let hit = 1; hit <= 12; hit++) if (count.next(voices.painEvery)) groaned.push(hit);
+    expect(groaned).toEqual([4, 8, 12]);
+    const all = new PainCount();
+    expect([all.next(1), all.next(1)]).toEqual([true, true]);
+  });
+});
+
+describe('the revive line', () => {
+  it('is said by whoever is back up, in its own Body’s Voice; a pack with no clip borrows the male one', () => {
+    const revive = (clips: Partial<Record<'male' | 'female', string[]>>): VoiceTuning => ({
+      ...voices,
+      packs: { male: { ...voices.packs.male, revive: clips.male ?? [] }, female: { ...voices.packs.female, revive: clips.female ?? [] }, monster: { ...voices.packs.monster, revive: [] } },
+    });
+    const said = (body: string, v: VoiceTuning) => speechFor({ sound: 'ReviveCry', fighter: 1, body }, v);
+    const roger = revive({ male: ['voice-male-revive-0'] });
+    for (const body of ['monk', 'female', 'goblin']) expect(said(body, roger), body).toMatchObject({ line: 'revive', speaker: 'f1', clips: ['voice-male-revive-0'], rate: voiceOf(voices, body).pitch });
+    expect(said('female', revive({ male: ['voice-male-revive-0'], female: ['voice-female-revive-0'] }))!.clips).toEqual(['voice-female-revive-0']);
+    expect(speechFor({ sound: 'Revive', fighter: 1 }, roger)).toBeNull();
+  });
+
+  it('SimAudio gives it the Body of the one revived', () => {
+    const played: SoundCue[] = [];
+    const audio = new SimAudio({ play: (cue) => played.push(cue) }, tuning);
+    audio.setBodies({ fighter: (i) => (i === 1 ? 'goblin' : undefined), soldier: () => undefined });
+    audio.onMatchTick({ tick: 1, events: [{ type: 'Revived', fighter: 1, fire: 0 }], duel: { events: [], fighters: [], arena: 'library' } } as unknown as MatchState);
+    expect(played).toEqual([{ sound: 'Revive', fighter: 1 }, { sound: 'ReviveCry', fighter: 1, body: 'goblin' }]);
   });
 });
 
