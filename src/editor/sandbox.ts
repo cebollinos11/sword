@@ -4,7 +4,7 @@
  * scrubbing, slow motion and overlays (Hit Zones, Blade Sweep, Action/phase).
  * A dropdown picks the script (`SCRIPTS`): the Exchange (attacks, Blocks, Trade),
  * Movement, the Rear Stab (yellow stabs blue behind it), a Kill (yellow swings at blue until it falls, to see the Death Ragdoll and Dismemberment; Direction
- * and distance in the "Kill" folder), the Spin-up (a flail's whirl in each Direction), the Whirlwind (Q: Right, a low Left, a spinning Jump, a steered Spin), the Recovery Roll (kicked down, rolling right then left), an AI vs AI Match (two AI Controllers, difficulty and Style per Fighter
+ * and distance in the "Kill" folder), the Spin-up (a flail's whirl in each Direction), the Whirlwind (Q: Right, a low Left, a spinning Jump, a steered Spin), the Recovery Roll (kicked down, rolling right, left, then back), an AI vs AI Match (two AI Controllers, difficulty and Style per Fighter
  * and seed in the "AI vs AI" folder), a Hold (yellow Suplexes blue, or does the hold its Weapon has: Blocked in vain, then carried and thrown), or Player vs AI (you play yellow with the
  * Local Controller and the game's third-person camera; "Player vs AI" folder).
  * Throw (yellow throws its Throwable at blue: standing, walking, Blocking, then aside into the floor) and Throw at a line (yellow
@@ -315,15 +315,16 @@ function rearStabDuel(tuning: TuningData): SandboxRun {
 
 /**
  * The Recovery Roll: blue walks into yellow's Kick and is knocked down, then holds roll with right (Intent `roll`, `move` to its right) and
- * rolls away as soon as it lies with its push over, rising from the roll. It walks back in, is kicked down again and rolls to its left.
+ * rolls away as soon as it lies with its push over, rising from the roll. It walks back in, is kicked down again and rolls to its left, then once more and rolls
+ * straight back.
  */
 function recoveryRollDuel(tuning: TuningData): SandboxRun {
   const kickNow = hold(1, { kick: true });
-  const a: Track = [...wait(10), ...kickNow, ...wait(170), ...kickNow, ...wait(220)];
+  const a: Track = [...wait(10), ...kickNow, ...wait(170), ...kickNow, ...wait(170), ...kickNow, ...wait(220)];
   const inward = hold(30, { move: { x: 0, z: -0.3 } });
-  // Blue faces -z, so its right is +x.
-  const roll = (x: number): Track => hold(70, { roll: true, move: { x, z: 0 } });
-  const b: Track = [...inward, ...roll(1), ...wait(40), ...hold(38, { move: { x: -1, z: -0.65 } }), ...inward, ...roll(-1), ...wait(150)];
+  // Blue faces -z, so its right is +x and back is +z.
+  const roll = (x: number, z = 0): Track => hold(70, { roll: true, move: { x, z } });
+  const b: Track = [...inward, ...roll(1), ...wait(40), ...hold(38, { move: { x: -1, z: -0.65 } }), ...inward, ...roll(-1), ...wait(40), ...hold(38, { move: { x: 1, z: -0.65 } }), ...inward, ...roll(0, 1), ...wait(150)];
   return scripted(tuning, 1.1, a, b, trackLength(a));
 }
 
@@ -746,7 +747,7 @@ export function startSandbox(container: HTMLElement, loaded: TuningData): void {
   const hear = (t: number) => {
     audio.onTick(t, run.duel(t).events, run.duel(t), tuning);
     impacts.onTick(t, run.duel(t), tuning);
-    shake.onTick(t, run.duel(t).events, 0, run.duel(t).fighters[0]?.position);
+    shake.onTick(t, run.duel(t).events, 0, run.duel(t).fighters[0]?.position, run.duel(t).fighters);
     heard = t;
   };
   pane.addBinding(audio, 'muted', { label: 'mute sound' });
@@ -1077,6 +1078,7 @@ saved ${file} (${result})`),
         if (e.type === 'KnockdownPhase') return `${e.tick} F${e.fighter} Knockdown ${e.phase}`;
         if (e.type === 'Death') return `${e.tick} F${e.fighter} falls (${e.cause})`;
         if (e.type === 'KickLanded') return `${e.tick} Kick ${e.attacker}→${e.defender} ${e.outcome} ${e.zone} −${e.damage.toFixed(1)}`;
+        if (e.type === 'Ducked') return `${e.tick} F${e.fighter} ducks F${e.by}'s Special`;
         if (e.type === 'KnockdownResisted') return `${e.tick} F${e.fighter} keeps its feet (Knockdown resisted)`;
         if (e.type === 'ChainKnockdown') return `${e.tick} Chain F${e.by}→F${e.fighter} Knockdown (from F${e.source}) −${e.damage.toFixed(1)}`;
         if (e.type === 'Block') return `${e.tick} Block ${e.defender} stops ${e.attacker} (${e.direction})`;
@@ -1104,6 +1106,7 @@ saved ${file} (${result})`),
         if (e.type === 'WaveSent') return `${e.tick} F${e.fighter} sends a ${e.low ? 'low' : 'high'} ${e.name} (${e.swing})`;
         if (e.type === 'WaveBroken') return `${e.tick} wave ${e.ended ? 'ends' : 'loses a side'} at (${e.point.x.toFixed(1)}, ${e.point.y.toFixed(1)}, ${e.point.z.toFixed(1)})`;
         if (e.type === 'Effect') return `${e.tick} F${e.fighter} ${e.name} ${e.on ? 'on' : 'off'}`;
+        if (e.type === 'Form') return `${e.tick} F${e.fighter} ${e.name} Form over`;
         if (e.type === 'LifeSteal') return `${e.tick} F${e.fighter} drew ${e.amount.toFixed(1)} HP from F${e.from}`;
         if (e.type === 'RageDenied') return `${e.tick} F${e.fighter} has too little Rage`;
         if (e.type === 'RageReady') return `${e.tick} F${e.fighter} has the Rage for its Special (×${e.charges})`;

@@ -493,9 +493,9 @@ function breakHold(ctx: AiContext, state: SimState, self: FighterState, seen: Si
   const shield = shieldOf(ctx, self) !== undefined;
   const toward = unit({ x: seen.position.x - self.position.x, z: seen.position.z - self.position.z });
   // Walking after it while holding: let it come on under its Block, and Kick it once in range (a mover is knocked
-  // down), letting the Block go for a Tick first.
+  // down, unless a giant), letting the Block go for a Tick first.
   const closing = -(seen.velocity.x * toward.x + seen.velocity.z * toward.z) / (ctx.tuning.fighter.walkSpeed * TICK_SECONDS);
-  if (closing > WALKING_AFTER) {
+  if (closing > WALKING_AFTER && !isGiant(seen.size)) {
     // Where it is by now, carrying on as seen.
     const lead = ctx.reactionTicks;
     const gap = Math.hypot(seen.position.x + seen.velocity.x * lead - self.position.x, seen.position.z + seen.velocity.z * lead - self.position.z);

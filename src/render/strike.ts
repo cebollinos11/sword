@@ -1,7 +1,7 @@
 /**
  * How a blow reads on the struck Fighter's body: a hot flash over its whole body (a Hit) and a shudder of its drawn model along the
  * blow while Hit-stop holds it frozen (a Hit, a dagger's Hit, a Block, a Block Break), or as a Kick lands, which freezes no one. A blow that would have knocked it down but did not (Buckler Rim's
- * `KnockdownResisted`) flashes gold instead of white, and brighter, so its holder sees the Relic work. Like the other impact effects it lives outside the Simulation and
+ * `KnockdownResisted`) flashes gold instead of white, and brighter, so its holder sees the Relic work. One that ducked a Special (`Ducked`) flashes mint. Like the other impact effects it lives outside the Simulation and
  * only listens to its events (ADR 0001): it never moves a Fighter, only where its model is drawn. Timed in Ticks from the blow, so a
  * replay or a rollback draws it the same; only the shudder's wobble runs on wall time, so it moves while the Fighter is frozen.
  */
@@ -18,6 +18,8 @@ interface Strike {
   readonly gold?: boolean;
   /** Armour's Poise soaked it (a `Poise` event, not broken): its flash is drawn steel-blue, not white-hot. */
   readonly soaked?: boolean;
+  /** It ducked a Special (`Ducked`), and nothing struck it: its flash is drawn mint. */
+  readonly ducked?: boolean;
   /** Peak shudder, metres. */
   readonly shudder: number;
   /** Unit horizontal direction the blow travelled (the shudder's axis). */
@@ -32,6 +34,8 @@ export interface StrikeLook {
   readonly gold: boolean;
   /** The blow was soaked by Poise: the flash is drawn in the soak colour. */
   readonly soaked?: boolean;
+  /** It ducked a Special: the flash is drawn mint. */
+  readonly ducked?: boolean;
   readonly offset: Vec3;
 }
 
@@ -42,6 +46,9 @@ const HIT_FLASH = 0.3;
 const HEAVY_FLASH = 0.5;
 /** Body flash at the peak of a resisted Knockdown (gold): brighter than any blow's, so it reads. */
 const RESISTED_FLASH = 0.8;
+/** Body flash of one that ducked a Special (mint), and the Ticks it lasts: about a third of a second, longer than a blow's, as nothing freezes to show it. */
+const DUCKED_FLASH = 0.7;
+const DUCKED_TICKS = 20;
 /** Shudder (m) at its start, for a Hit, a Heavy Blow (or a Block Break) and a Block. */
 const HIT_SHUDDER = 0.035;
 const HEAVY_SHUDDER = 0.06;
@@ -101,6 +108,9 @@ export function strikesOf(tick: number, events: readonly SimEvent[], stop: HitSt
       // It follows its blow's event: the blow's strike turns gold. A blow that left none (a teammate's Kick, a Chain, a Throwable) gets one of its own.
       const blow = out.get(e.fighter);
       out.set(e.fighter, blow ? { ...blow, flash: RESISTED_FLASH, gold: true } : { tick, freeze: stop?.hit ?? NO_FREEZE, flash: RESISTED_FLASH, gold: true, shudder: HIT_SHUDDER, x: 0, z: 0 });
+    } else if (e.type === 'Ducked') {
+      // Any blow on the same Tick keeps its own strike.
+      if (!out.has(e.fighter)) out.set(e.fighter, { tick, freeze: DUCKED_TICKS, flash: DUCKED_FLASH, ducked: true, shudder: 0, x: 0, z: 0 });
     } else if (e.type === 'Poise' && !e.broken) {
       // Armour soaked the Hit just before it (`Hit` or `DaggerHit` comes first): the same strike, flashed in the soak colour.
       const s = out.get(e.fighter);
@@ -128,7 +138,7 @@ export function strikeLook(s: Strike, tick: number, seconds: number): StrikeLook
   // A Block has no blow direction of its own: it rattles sideways and up a little instead.
   const blocky = s.x === 0 && s.z === 0;
   const offset = { x: blocky ? w : s.x * w, y: blocky ? w * 0.3 : 0, z: blocky ? 0 : s.z * w };
-  return flash <= 0 && ring <= 0 ? NO_STRIKE : s.soaked ? { flash, gold: s.gold === true, offset, soaked: true } : { flash, gold: s.gold === true, offset };
+  return flash <= 0 && ring <= 0 ? NO_STRIKE : { flash, gold: s.gold === true, offset, ...(s.soaked && { soaked: true }), ...(s.ducked && { ducked: true }) };
 }
 
 /**

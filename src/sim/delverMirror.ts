@@ -20,7 +20,8 @@ import { traitorSlot } from './delverTraitors';
 import { floorDoors, SHUT_DOOR, type DoorState } from './delver/doors';
 import type { DelverMirror, FloorPlan } from './delver/plan';
 import { inDuel } from './duel';
-import { consumableOf, EXIT_KEY, holdInventory, wieldedItem, type Inventory } from './inventory';
+import { bornSize } from './form';
+import { consumableOf, EXIT_KEY, grows, holdInventory, wieldedItem, type Inventory } from './inventory';
 import type { MatchConfig, MatchEvent } from './match';
 import { daggerCapacity } from './mods';
 import { presentPlayers, stairsCounters, ZONE_HEIGHT } from './party';
@@ -87,11 +88,11 @@ export function mirrorBlocked(plan: FloorPlan, m: DelverMirror, crowd: CrowdStat
 }
 
 /**
- * What a Reflection of a Fighter holding `inv` holds: all it has on, and its healing potions. Its bag, and a belt's other Consumables (a Resurrection
+ * What a Reflection of a Fighter holding `inv` holds: all it has on, its healing potions and those that make it a giant (docs/plans/forms.md). Its bag, and a belt's other Consumables (a Resurrection
  * Stone, a Map), are left out: it has no use for them.
  */
-export function reflectedInventory(tuning: Pick<TuningData, 'consumables'>, inv: Inventory): Inventory {
-  const belt = inv.belt.map((item) => (item && consumableOf(tuning, item.name)?.effect === 'heal' ? item : null));
+export function reflectedInventory(tuning: Pick<TuningData, 'consumables' | 'forms'>, inv: Inventory): Inventory {
+  const belt = inv.belt.map((item) => (item && (consumableOf(tuning, item.name)?.effect === 'heal' || grows(tuning, item.name)) ? item : null));
   while (belt.length > 0 && belt[belt.length - 1] === null) belt.pop();
   return { ...inv, belt, bag: [] };
 }
@@ -102,7 +103,7 @@ const APART = 1.3;
 
 /** The Reflection of Fighter `f`, standing at `at`. `tuning` is the Floor's. */
 function reflection(tuning: TuningData, arena: string, f: FighterState, at: Placement): FighterState {
-  const stood = standingFighter(tuning, arenaOf(tuning, arena), at, f.weapon, 1, f.size);
+  const stood = standingFighter(tuning, arenaOf(tuning, arena), at, f.weapon, 1, bornSize(f));
   const held = f.inventory ? holdInventory(stood, reflectedInventory(tuning, f.inventory), tuning) : { ...stood, maxHp: f.maxHp };
   return { ...held, hp: held.maxHp, daggers: Math.max(0, daggerCapacity(tuning, held)), ...(f.rage ? { rage: { points: f.rage.points } } : {}) };
 }

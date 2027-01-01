@@ -200,9 +200,9 @@
  * every AI decides exactly as it would working it all out alone, so its Intents and its memory are the same either way.
  */
 import { pow } from '../math';
-import { type Action, arenaOf, bubblePlayer, canThrow, createRng, drawnTakeOffShare, type FighterState, IDLE_INTENT, type Intent, jumpArc, jumpIsSafe, type JumpLink, navMesh, poiseLeft, rightOf, roundIn, type RollSide, secondsToTicks, type SimState, TICK_SECONDS, type Vec2, weaponless } from '../sim';
+import { type Action, arenaOf, bubblePlayer, canThrow, createRng, drawnTakeOffShare, type FighterState, IDLE_INTENT, type Intent, jumpArc, jumpIsSafe, type JumpLink, navMesh, poiseLeft, rightOf, roundIn, type RollSide, type RollWay, rollWay, secondsToTicks, type SimState, TICK_SECONDS, type Vec2, weaponless } from '../sim';
 import { arenaTuning } from '../sim/delver';
-import { type AiDifficulty, type AiQuirk, type AiStyle, DEFAULT_STYLE, hasShield, type TuningData } from '../tuning';
+import { type AiDifficulty, type AiQuirk, type AiStyle, DEFAULT_STYLE, hasShield, isGiant, type TuningData } from '../tuning';
 import type { Controller } from './controller';
 import type { AiMemory, Ally, Enemy, Mode, Observation, Sighting, TeamView, Turn } from './ai/types';
 import { DEFEND_LEVEL, HOVER_MARGIN, LEVEL, SWING_IN, THREAT_REACH, ZERO } from './ai/constants';
@@ -427,12 +427,14 @@ export const rollRateTick = (perKnockdown: number, ticks: number): number => (pe
 
 /** Below this share of a unit vector sideways from its facing, its focus is straight ahead or behind: either side rolls away. */
 const ROLL_EITHER = 0.2;
+/** How often it rolls back rather than to a side from a focus straight ahead. */
+const ROLL_BACK = 0.5;
 
 /**
  * Lying knocked down on the ground with its push over, not propped up against a Wall, bearing no shield (a shield-bearer cannot roll): at `rollRateTick` (so that `rollRate` is its chance over a
  * whole Knockdown's time lying), a Recovery Roll away from its focus (the side `away` leans
- * to from its facing; either, picked at random, with its focus straight ahead or behind), onto the other side if that one is not safe ground
- * for the whole roll, and not at all if neither is. Null when it does not roll this Tick. Draws only when it could roll.
+ * to from its facing; with its focus straight ahead, back at ROLL_BACK, else, as with it behind, either side at random), onto the other side if that one is not safe ground
+ * for the whole roll, back if neither is (not with its focus behind), and not at all if none is. Null when it does not roll this Tick. Draws only when it could roll.
  */
 function recoveryRoll(ctx: AiContext, m: Moment): Intent | null {
   const { state, self, away, base } = m;
@@ -441,13 +443,22 @@ function recoveryRoll(ctx: AiContext, m: Moment): Intent | null {
   const right = rightOf(self.facing);
   const lean = away.x * right.x + away.z * right.z;
   const first: RollSide = Math.abs(lean) < ROLL_EITHER ? (random(ctx) < 0.5 ? 'Left' : 'Right') : lean > 0 ? 'Right' : 'Left';
+  const sides: readonly RollWay[] = [first, first === 'Left' ? 'Right' : 'Left'];
+  const behind = { x: -Math.sin(self.facing), z: -Math.cos(self.facing) };
+  const ahead = away.x * behind.x + away.z * behind.z > 0;
+  const ways: readonly RollWay[] = !ahead ? sides : Math.abs(lean) < ROLL_EITHER && random(ctx) < ROLL_BACK ? ['Back', ...sides] : [...sides, 'Back'];
   const { tuning, arena } = world(ctx, state);
-  for (const side of [first, first === 'Left' ? 'Right' : 'Left'] as const) {
-    const dir = side === 'Right' ? right : { x: -right.x, z: -right.z };
-    if (pathIsSafe(arena, tuning, self.position, self.y, dir, tuning.kick.rollDistance)) return { ...base, roll: true, move: dir };
+  const { rollDistance, rollBackDistance } = tuning.kick;
+  for (const way of ways) {
+    const dir = way === 'Back' ? behind : way === 'Right' ? right : { x: -right.x, z: -right.z };
+    if (pathIsSafe(arena, tuning, self.position, self.y, dir, way === 'Back' ? rollBackDistance : rollDistance)) return { ...base, roll: true, move: dir };
   }
   return null;
 }
+
+/** `intent` without its Recovery Roll if keeping off Lava (`edgeKeep`) turned it from a side to back, or from back to a side, off the way it `meant`: it chose that one for where its enemy is. */
+const keepsRoll = (self: FighterState, meant: Intent, intent: Intent): Intent =>
+  intent.roll && (rollWay(self, meant) === 'Back') !== (rollWay(self, intent) === 'Back') ? { ...intent, roll: false } : intent;
 
 /**
  * The others as seen: the enemies (nearest in 3D first; a Battle's Waiting Fighter leaves the Players out, a Floor's does not), its allies
@@ -946,9 +957,18 @@ function newMemory(): Memory {
   };
 }
 
+/** A Tick begins: its draws are the Tick's own, it sees what there is, and it plays as the body it has: while a Form has made it a giant (docs/plans/forms.md), as giants do. */
+function begin(ctx: AiContext, state: SimState, fighter: number): void {
+  const self = state.fighters[fighter]!;
+  ctx.skill = self.form && isGiant(self.size) ? ctx.skills.giant : ctx.skills.own;
+  ctx.rng = tickRng(state, fighter);
+  ctx.view = null;
+  ctx.pinch = null;
+  observe(ctx, state);
+}
+
 class RuleAi implements AiController {
   private readonly ctx: AiContext;
-
   constructor(tuning: TuningData, difficulty: AiDifficulty, style?: AiStyle, quirks: readonly AiQuirk[] = [], walk = false, wary = false) {
     const reactionTicks = secondsToTicks(difficulty.reactionTime);
     const skill = controllerSkill(tuning, difficulty, style, quirks, walk);
@@ -956,7 +976,9 @@ class RuleAi implements AiController {
     const jitterTicks = skill.reactionJitter > 0 ? late : 0;
     const focus = tuning.ai.focusSight;
     const edgeTicks = skill.humanMistakes > 0 && focus !== undefined && focus < (skill.sight ?? tuning.ai.sight ?? 180) ? late : 0;
-    this.ctx = { tuning, skill, reactionTicks, jitterTicks, edgeTicks, wary, rng: createRng(0), memory: newMemory(), holds: undefined, leapFar: undefined, standardLength: undefined, view: null, pinch: null, answers: null };
+    const giant = tuning.ai.quirks.Giant;
+    const skills = { own: skill, giant: giant ? controllerSkill(tuning, difficulty, style, [...quirks, giant], walk) : skill };
+    this.ctx = { tuning, skills, skill, reactionTicks, jitterTicks, edgeTicks, wary, rng: createRng(0), memory: newMemory(), holds: undefined, leapFar: undefined, standardLength: undefined, view: null, pinch: null, answers: null };
   }
 
   /** All of the Controller's memory, as plain data (observations and plans are immutable, so a shallow array copy is enough). */
@@ -1006,27 +1028,22 @@ class RuleAi implements AiController {
    */
   intent(state: SimState, fighter: number): Intent {
     const { ctx } = this;
-    ctx.rng = tickRng(state, fighter);
-    ctx.view = null;
-    ctx.pinch = null;
-    observe(ctx, state);
+    begin(ctx, state, fighter);
     const self = state.fighters[fighter]!;
-    return jumpAtDrawnPace(ctx, self, drawFirst(self, lungeKeep(ctx, state, self, edgeKeep(ctx, state, self, flying(ctx, state, self, holdingJump(ctx, state.tick, self, keepClear(ctx, state.tick, self, decide(ctx, state, fighter)))), true))));
+    const meant = decide(ctx, state, fighter);
+    return keepsRoll(self, meant, jumpAtDrawnPace(ctx, self, drawFirst(self, lungeKeep(ctx, state, self, edgeKeep(ctx, state, self, flying(ctx, state, self, holdingJump(ctx, state.tick, self, keepClear(ctx, state.tick, self, meant))), true)))));
   }
 
   /** Instead of `intent` (a Soldier of a guard that stands on its ground): keep its place, on guard. A Recovery Roll keeps its own way; nothing else moves it off. */
   guard(state: SimState, fighter: number, step: { readonly x: number; readonly z: number; readonly face: number | null }): Intent {
     const { ctx } = this;
-    ctx.rng = tickRng(state, fighter);
-    ctx.view = null;
-    ctx.pinch = null;
-    observe(ctx, state);
+    begin(ctx, state, fighter);
     const self = state.fighters[fighter]!;
     const did = decide(ctx, state, fighter, true);
     const { jump: _, jumpHeld: _h, cartwheel: _c, backflip: _b, ...kept } = did;
     ctx.memory.jumpRun = null;
     ctx.memory.route = null;
-    return lungeKeep(ctx, state, self, edgeKeep(ctx, state, self, did.roll ? did : { ...kept, move: { x: step.x, z: step.z }, face: did.face ?? step.face }, true));
+    return keepsRoll(self, did, lungeKeep(ctx, state, self, edgeKeep(ctx, state, self, did.roll ? did : { ...kept, move: { x: step.x, z: step.z }, face: did.face ?? step.face }, true)));
   }
 
   /**
@@ -1036,10 +1053,7 @@ class RuleAi implements AiController {
    */
   walkTo(state: SimState, fighter: number, to: { readonly x: number; readonly y: number; readonly z: number }, stop: number, shove = false): Intent {
     const { ctx } = this;
-    ctx.rng = tickRng(state, fighter);
-    ctx.view = null;
-    ctx.pinch = null;
-    observe(ctx, state);
+    begin(ctx, state, fighter);
     dropPlans(ctx);
     const self = state.fighters[fighter]!;
     // Disarmed, its Weapon comes first.

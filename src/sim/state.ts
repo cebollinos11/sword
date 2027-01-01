@@ -87,6 +87,11 @@ export interface AttackAction {
    * kept to its end, so the playhead never jumps when the effect ends. Absent at the Weapon's own pace, so other Attacks hash as they always did.
    */
   readonly pace?: number;
+  /**
+   * The `windUp` Mod it goes by, its Fighter's as it began: present only when that changed in the middle of it (a Form begun or over, `transform.ts`), so the
+   * playhead never jumps. Absent otherwise, so other Attacks hash as they always did.
+   */
+  readonly windUp?: number;
   /** Present on a wave's charged swing (`src/sim/wave.ts`), from the press of the Special button to its end. */
   readonly wave?: WaveCharge;
 }
@@ -215,6 +220,8 @@ export interface WhirlwindAction {
    * turn is not met again until the next. Absent until the first contact (so a Whirlwind that meets nobody is as it was before contacts).
    */
   readonly met?: { readonly turn: number; readonly fighters: readonly number[] };
+  /** The enemies its blade is passing over as they duck (`src/sim/duck.ts`). Absent when there are none. */
+  readonly ducking?: readonly number[];
 }
 
 /**
@@ -273,8 +280,11 @@ export interface DrawAction {
 /** The phases of a Knockdown, in order: the fall, lying, a Recovery Roll (only if it asks for one while lying), the Get-up. */
 export type KnockdownPhase = 'Falling' | 'Down' | 'Roll' | 'Rising';
 
-/** The side a Recovery Roll rolls to, from the Fighter's own view (its facing). */
+/** A side, from the Fighter's own view (its facing): of a Recovery Roll or a Cartwheel. */
 export type RollSide = 'Left' | 'Right';
+
+/** The way a Recovery Roll goes: to a side, or straight back over the shoulders (away from where the Fighter faces). */
+export type RollWay = RollSide | 'Back';
 
 /**
  * A Knockdown: the Fighter falls flat on its back, lies for `kick.knockdownTicks` (or until it asks for a Recovery Roll) and gets up. It can
@@ -287,8 +297,8 @@ export interface KnockdownAction {
   readonly ticks: number;
   /** The Direction of the guard it is holding (it Blocks like a Block in that Direction), or null when it holds none. */
   readonly guard: Direction | null;
-  /** In the Roll phase, the side it rolls to; absent in every other phase. */
-  readonly side?: RollSide;
+  /** In the Roll phase, the way it rolls; absent in every other phase. */
+  readonly side?: RollWay;
   /** A Wall has slammed it in this Knockdown (`src/sim/wallSlam.ts`): none does again. Absent otherwise. */
   readonly slammed?: true;
 }
@@ -366,6 +376,8 @@ export interface HolderAction {
   readonly with?: number;
   /** Ticks it has carried its victim; only in Carry. */
   readonly carried?: number;
+  /** The enemies its reach is passing over as they duck (`src/sim/duck.ts`). Absent when there are none. */
+  readonly ducking?: readonly number[];
 }
 
 /** The Fighter that is held: its Holder moves it, and nothing strikes it, until it is thrown or dropped. */
@@ -514,8 +526,15 @@ export interface FighterState {
    * the sword hand's), and for every other Weapon. A Punch sets it too, with any Weapon: the fist it was thrown with (`punchHand`).
    */
   readonly lastHand?: Hand;
-  /** How tall and thick it is, fixed for the Match; absent for the standard body (Tuning Data `sizedTuning` scales everything it affects). */
+  /** How tall and thick it is, fixed for the Match but for a Form's (`form`); absent for the standard body (Tuning Data `sizedTuning` scales everything it affects). */
   readonly size?: Size;
+  /** Present while it has a Form (`src/sim/form.ts`: made a giant by a potion), and while it changes back. Absent otherwise, so every other state hashes as it always did. */
+  readonly form?: FormState;
+  /**
+   * The potion of a Form (a Consumable's name) a promoted Soldier carries from its Troop (docs/plans/forms.md), until it drinks it. It holds no inventory: its
+   * Intent's `use` drinks this, whatever slot it names. Absent on every other Fighter.
+   */
+  readonly potion?: string;
   readonly action: Action;
   /** The Motion animating the current Action and its playhead. */
   readonly motion: MotionPlayback;
@@ -630,6 +649,23 @@ export interface FighterState {
    * and in every Duel and Run, so their state hashes as it always did.
    */
   readonly soldier?: SoldierBinding;
+}
+
+/** The Form a Fighter has (`FighterState.form`). */
+export interface FormState {
+  /** Its name in Tuning Data's `forms`. */
+  readonly name: string;
+  /** The Tick it is over. */
+  readonly until: number;
+  /** The Size its Fighter was born with, which it goes back to; absent for the standard body. */
+  readonly base?: Size;
+  /** Its change of Size under way: the Size it began from (absent for the standard body), and the Tick before it did, moved on by every Tick it had to wait. */
+  readonly from?: Size;
+  readonly since: number;
+  /** The Mods of a Fighter without an inventory to fold them from (a promoted Soldier) as they are without the Form; absent for none. */
+  readonly mods?: StoredMods;
+  /** Present once it is over: its Fighter goes by its rules no more, and is only changing back. */
+  readonly over?: true;
 }
 
 /** A throw still in the air (`FighterState.thrown`). */
@@ -758,6 +794,8 @@ export interface DaggerState {
   readonly ticks: number;
   /** A wave's (one of a kind with an `arc`: `src/sim/wave.ts`), whose `position` is its middle. Absent for anything thrown. */
   readonly wave?: WaveState;
+  /** The enemies one of a Special's (Tuning Data `projectiles`) is passing over as they duck (`src/sim/duck.ts`). Absent when there are none. */
+  readonly ducking?: readonly number[];
 }
 
 /** A thrown one stuck where it landed, counting down to its explosion (`src/sim/lodged.ts`). Ordered in `SimState.lodged` by when it lodged. */

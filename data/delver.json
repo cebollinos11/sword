@@ -30,10 +30,11 @@
   "traitor": { "minDistance": 20, "respawnSeconds": 8, "respawnStep": 4, "respawnMax": 30, "lockSeconds": 4, "startRage": [45, 75, 90] },
   "prefabsPerFloor": 8,
   "rarityMix": { "common": 2, "uncommon": 3, "rare": 3 },
+  "giantPace": { "first": 2, "floors": 3 },
   "giants": [
-    { "percent": 60, "troops": ["Bone Giant", "Ogre"] },
-    { "percent": 70, "troops": ["Ogre", "Croc Giant", "Iron Giant"] },
-    { "percent": 75, "troops": ["Croc Giant", "Iron Giant", "Frost Giant"] }
+    { "percent": 100, "troops": ["Bone Giant", "Ogre"] },
+    { "percent": 100, "troops": ["Ogre", "Croc Giant", "Iron Giant"] },
+    { "percent": 100, "troops": ["Croc Giant", "Iron Giant", "Frost Giant"] }
   ],
   "troops": [
     { "name": "Goblin", "tint": "#c23b22", "body": "goblin", "weapon": "Arming Sword", "size": [0.7, 0.7], "rarity": "common", "windUp": 1.5, "style": "Tricky", "quirks": ["Dumb", "NoThrow", "Dabbler"], "variants": [
@@ -126,7 +127,7 @@
       { "difficulty": "Expert", "hp": 80 }
     ] },
     { "name": "Wizard", "tint": "#8e9096", "body": "wizard", "weapon": "Quarterstaff", "special": "Crescent Wave", "size": [1.15, 0.85], "rarity": "rare", "throwable": "Throwing Knives", "style": "Skirmisher", "quirks": ["Watchful", "Eager"], "mods": { "damage": 0.8 }, "variants": [
-      { "difficulty": "Expert", "hp": 80, "relics": ["Throwable Bandolier"] }
+      { "difficulty": "Expert", "hp": 80, "relics": ["Throwable Bandolier"], "potion": "Embiggening Potion" }
     ] },
     { "name": "Fortune Teller", "tint": "#10b0b0", "body": "seer", "weapon": "Dagger", "special": "Primed Blade", "size": [0.85, 1], "rarity": "rare", "throwable": "Explosive Ace", "style": "Counter", "quirks": ["Watchful", "Eager"], "mods": { "damage": 0.5 }, "variants": [
       { "difficulty": "Expert", "hp": 70 }

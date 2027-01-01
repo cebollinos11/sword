@@ -75,6 +75,7 @@ function build(delver: DelverTuning): FloorTroops {
       // As on a Fighter: the Throwing Knives go unnamed, and carrying none is said.
       ...(v.throwable === undefined ? { noThrowable: true as const } : v.throwable === THROWING_KNIVES ? {} : { throwable: v.throwable }),
       ...(v.special ? { special: v.special } : {}),
+      ...(v.potion ? { potion: v.potion } : {}),
       hp: v.hp,
       damage: v.damage,
       hitChance: v.hitChance,
@@ -171,16 +172,16 @@ export function floorPrefabs(delver: DelverTuning, seed: number, floor: number):
 const GIANT_SALT = 41;
 const GIANT_KIND_SALT = 42;
 
-/** `tuning` with every Floor rolled for a giant (playtests and tests): it still stands only where a great Hall fits it. */
+/** `tuning` with every Floor rolled for a giant, whatever the `giantPace` (playtests and tests): it still stands only where a great Hall fits it. */
 export function onlyGiant(tuning: TuningData): TuningData {
-  const { giants, ...rest } = tuning.delver;
+  const { giants, giantPace: _pace, ...rest } = tuning.delver;
   return giants ? { ...tuning, delver: { ...rest, giants: giants.map((g) => ({ ...g, percent: 100 })) } } : tuning;
 }
 
-/** The giant Floor `floor` of the Run of `seed` rolls (docs/plans/delver-giants.md), as its Prefab and its Troop (`floorTroops`), or null. `deployWarbands` stands it where the Floor has room for it. Pure. */
+/** The giant Floor `floor` of the Run of `seed` rolls (docs/plans/delver-giants.md), as its Prefab and its Troop (`floorTroops`), or null (always before `giantPace.first`). `deployWarbands` stands it where the Floor has room for it and no Floor before has taken its turn. Pure. */
 export function floorGiant(delver: DelverTuning, seed: number, floor: number): { readonly prefab: number; readonly troop: number } | null {
   const rules = delver.giants?.[tierOf(delver, floor) - 1];
-  if (!rules || runPick(seed, floor, 0, GIANT_SALT, 100) >= rules.percent) return null;
+  if (!rules || floor < (delver.giantPace?.first ?? 1) || runPick(seed, floor, 0, GIANT_SALT, 100) >= rules.percent) return null;
   const { prefab, variant } = rules.kinds[runPick(seed, floor, 0, GIANT_KIND_SALT, rules.kinds.length)]!;
   return { prefab, troop: floorTroops(delver).plain[prefab]![variant]! };
 }

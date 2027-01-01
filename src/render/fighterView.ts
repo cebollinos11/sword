@@ -11,6 +11,7 @@ import { ragdollPose } from './ragdoll';
 import { lostWeaponFrame, type LostWeaponFrame } from './lostWeapon';
 import { offSwordIn, sheathedBlade, sheathedPose, sheathedShield } from './sheathed';
 import { chainLinks, FLAIL_LINKS, flailChainOf, linkSpacing, reachOf, rigidBall, sheathedFlail, shaftEnd, shaftLength, type FlailChain } from './flailChain';
+import { whiteOutShader, type WhiteOutUniform } from './whiteOut';
 import { bladeSteel, STEEL_EMISSIVE } from './steel';
 import { EnchantMotes, enchantTextures, enchantTint, glintUniforms, MAX_DRAWN_ENCHANTS, steelGlintPatch, type MoteStyle } from './enchantGlow';
 import { patchShader } from './shaderPatch';
@@ -77,6 +78,8 @@ const HIT_FLASH_COLOUR = new THREE.Color(1, 0.9, 0.78);
 const RESISTED_FLASH_COLOUR = new THREE.Color(1, 0.72, 0.12);
 /** The flash of a Hit armour's Poise soaked: cold steel-blue, so it reads apart from a Hit that Staggers. */
 const SOAK_FLASH_COLOUR = new THREE.Color(0.45, 0.7, 1.25);
+/** The flash of one that ducked a Special: mint, no blow's colour. */
+const DUCKED_FLASH_COLOUR = new THREE.Color(0.2, 1.2, 0.75);
 
 export class FighterView {
   readonly root = new THREE.Group();
@@ -159,6 +162,7 @@ export class FighterView {
     const sphere = new THREE.SphereGeometry(1, 10, 8);
     this.primitive = { material: body, cylinder };
     this.owned.push(body, steel, wood, fittings, chain, cylinder, sphere);
+    for (const m of [steel, wood, fittings, chain]) whiteOutShader(m, this.woundUniforms);
     bodyBloodShader(body, this.woundUniforms);
     this.rest = restFrames(tuning.skeleton);
 
@@ -217,6 +221,7 @@ export class FighterView {
     this.flail.group.add(this.flail.links, this.flail.ball);
     const paint = new THREE.MeshLambertMaterial({ color: colour, vertexColors: true, flatShading: true });
     this.owned.push(paint);
+    whiteOutShader(paint, this.woundUniforms);
     const { face, fittings: rim, steel: boss } = shieldModel();
     this.shield = new THREE.Group();
     this.shield.add(new THREE.Mesh(face, paint), new THREE.Mesh(rim, fittings), new THREE.Mesh(boss, steel));
@@ -256,15 +261,20 @@ export class FighterView {
   }
 
   /**
-   * A blow's look on the body (`strike.ts`): a flash of `look.flash` (0: none, gold for a resisted Knockdown, else white-hot) over the whole body, and the model, Weapon and all,
+   * A blow's look on the body (`strike.ts`): a flash of `look.flash` (0: none, gold for a resisted Knockdown, mint for a Special ducked, else white-hot) over the whole body, and the model, Weapon and all,
    * drawn `look.offset` off its place (the shudder), but for a Weapon that is lost. Drawing only: it never moves the Fighter.
    */
   setStrike(look: StrikeLook): void {
-    const c = look.gold ? RESISTED_FLASH_COLOUR : look.soaked ? SOAK_FLASH_COLOUR : HIT_FLASH_COLOUR;
+    const c = look.gold ? RESISTED_FLASH_COLOUR : look.soaked ? SOAK_FLASH_COLOUR : look.ducked ? DUCKED_FLASH_COLOUR : HIT_FLASH_COLOUR;
     this.woundUniforms.uHitFlash.value.setRGB(c.r * look.flash, c.g * look.flash, c.b * look.flash);
     this.root.position.set(look.offset.x, look.offset.y, look.offset.z);
     if (this.lost) this.armory.position.copy(this.root.position).negate();
     else this.armory.position.set(0, 0, 0);
+  }
+
+  /** How white all of it is, unlit, 0 to 1 (`whiteOut.ts`): a Fighter changing Size. */
+  setWhiteOut(level: number): void {
+    this.woundUniforms.uWhiteOut.value = level;
   }
 
   /**
@@ -456,7 +466,7 @@ export class FighterView {
     }
     if (!this.gore) {
       const bloody = (parent: THREE.Object3D): THREE.Mesh => {
-        const material = bladeBloodMaterial();
+        const material = bladeBloodMaterial(this.woundUniforms);
         this.owned.push(material);
         const mesh = new THREE.Mesh(NOTHING, material);
         parent.add(mesh);
@@ -559,7 +569,7 @@ const marksOn = (mesh: THREE.Mesh): Smears => (mesh.material as THREE.Material).
  * A view's blood material (its own, so its Fighter's dither fade reaches it; the texture is shared). It is worn by the striking mesh itself,
  * drawn once more and only where a mark covers it (across by the mesh's uv, along by its height), so blood lies on whatever shape the Weapon has.
  */
-export function bladeBloodMaterial(): THREE.MeshLambertMaterial {
+export function bladeBloodMaterial(white: WhiteOutUniform = { uWhiteOut: { value: 0 } }): THREE.MeshLambertMaterial {
   const material = new THREE.MeshLambertMaterial({
     color: 0xc8141a,
     emissive: 0x4a0000,
@@ -572,6 +582,7 @@ export function bladeBloodMaterial(): THREE.MeshLambertMaterial {
   });
   const smears: Smears = { uSmears: { value: Array.from({ length: MAX_MARKS }, () => new THREE.Vector4()) }, uSmearCount: { value: 0 } };
   material.userData.smears = smears;
+  whiteOutShader(material, white);
   patchShader(material, 'bladeBlood', (shader) => {
     Object.assign(shader.uniforms, smears, { uSmear: { value: smearTexture() } });
     shader.vertexShader = `varying vec2 vSmear;\n${shader.vertexShader}`.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vSmear = vec2(uv.x, position.y);');

@@ -116,8 +116,8 @@ function bubbleCentres(fighters: readonly FighterState[], players: number, crowd
   return out.length === 0 && alone && inDuel(alone) ? [centre(alone)] : out;
 }
 
-/** Whether a promoted Fighter's Action lets it demote: Idle (standing or walking) on the ground. */
-const demotable = (f: FighterState): boolean => f.action.kind === 'Idle' && !f.air;
+/** Whether a promoted Fighter may demote: Idle (standing or walking) on the ground, and in no Form (a Soldier has none). */
+const demotable = (f: FighterState): boolean => f.action.kind === 'Idle' && !f.air && !f.form;
 
 /**
  * The Bubble (an index into `centres`) nearest whose Player is of Team `team` (`ally`) or of the other Team, or -1 with none. `away(i)` is the
@@ -294,6 +294,9 @@ const asTroop = (f: FighterState, troop: Pick<TroopTuning, 'throwable' | 'noThro
   return troop.noThrowable ? withoutThrowable(bare) : troop.throwable ? withThrowable(bare, troop.throwable, tuning) : bare;
 };
 
+/** The potion of a Form Soldier `s` of `troop` still carries (`FighterState.potion`). */
+const carriedPotion = (troop: Pick<TroopTuning, 'potion'>, crowd: Pick<CrowdState, 'drunk'>, s: number): Pick<FighterState, 'potion'> => (troop.potion && !crowd.drunk?.includes(s) ? { potion: troop.potion } : {});
+
 /** `f`, with its Mods, holding its full count of Throwables (`daggerCapacity`: a Bandolier among its Relics included), as a promoted Soldier starts. */
 const fullyArmed = (f: FighterState, tuning: TuningData): FighterState => ({ ...f, daggers: daggerCapacity(tuning, f) });
 
@@ -308,7 +311,7 @@ export function promotedFighter(tuning: TuningData, arena: string, crowd: CrowdS
   const troop = troopOf(tuning.battle, crowd, s);
   const f = asTroop(standingFighter(tuning, arenaOf(tuning, arena), { position: at, y: soldierHeight(field, crowd.surface[s]!, at.x, at.z), facing: crowd.heading[s]! }, troop.weapon, crowd.team[s]!, size === undefined ? soldierSize(crowd, s) : (size ?? undefined)), troop, tuning);
   const mods = troopModsOf(tuning);
-  return fullyArmed({ ...f, hp: crowd.hp[s]!, maxHp: crowd.maxHp?.[s] ?? troopOf(tuning.battle, crowd, s).hp, ...(mods[crowd.troop[s] ?? 0] ?? mods[0]!) }, tuning);
+  return fullyArmed({ ...f, hp: crowd.hp[s]!, maxHp: crowd.maxHp?.[s] ?? troopOf(tuning.battle, crowd, s).hp, ...(mods[crowd.troop[s] ?? 0] ?? mods[0]!), ...carriedPotion(troop, crowd, s) }, tuning);
 }
 
 /** The Crowd's columns as one step writes them: copied (or, for those only replaced whole, taken as they are) on its first edit. */
@@ -768,7 +771,7 @@ function slotStep(step: BubbleStep, reach: BubbleReach): SlotStep {
   };
   const promote = (s: number, k: number, role: SoldierRole) => {
     const e = edit();
-    e.fighters[k] = { ...fullyArmed({ ...fighterOf(e.crowd, s), ...modded(e.crowd, s) }, tuning), soldier: { index: s, since: tick, role } };
+    e.fighters[k] = { ...fullyArmed({ ...fighterOf(e.crowd, s), ...modded(e.crowd, s) }, tuning), ...carriedPotion(troopOf(tuning.battle, e.crowd, s), e.crowd, s), soldier: { index: s, since: tick, role } };
     e.crowd.slot[s] = k;
   };
   /**

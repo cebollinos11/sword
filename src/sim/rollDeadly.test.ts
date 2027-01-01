@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { aiDifficulty, createAiController, type Controller } from '../controllers';
 import { loadTuningData, parseArena, weaponMotion, type TuningData } from '../tuning';
-import { createInitialState, IDLE_INTENT, KNOCKDOWN_MOTION, ROLL_MOTIONS, secondsToTicks, step, type Intent, type RollSide, type SimState } from './index';
+import { createInitialState, IDLE_INTENT, KNOCKDOWN_MOTION, ROLL_MOTIONS, secondsToTicks, step, type Intent, type RollWay, type SimState } from './index';
 import { rollSlideTo } from './actions';
 import { createRng, nextFloat } from './rng';
 import { rollIsDeadly } from './rollPath';
@@ -32,9 +32,9 @@ const LEFT: Intent = { ...IDLE_INTENT, roll: true, move: { x: -1, z: 0 } };
 const phase = (s: SimState): string => (s.fighters[1]!.action.kind === 'Knockdown' ? s.fighters[1]!.action.phase : s.fighters[1]!.action.kind);
 
 /** Play `ask` until Fighter 1 is up, or dead: whether it rolled, and whether it died. */
-function play(tuning: TuningData, start: SimState, ask: (s: SimState) => Intent): { rolled: RollSide | null; died: boolean } {
+function play(tuning: TuningData, start: SimState, ask: (s: SimState) => Intent): { rolled: RollWay | null; died: boolean } {
   let s = start;
-  let rolled: RollSide | null = null;
+  let rolled: RollWay | null = null;
   for (let k = 0; k < 400; k++) {
     s = step(s, [IDLE_INTENT, ask(s)], tuning);
     const f = s.fighters[1]!;
@@ -54,6 +54,14 @@ describe('a Recovery Roll that would kill', () => {
   ])('never starts toward %s: held all along, it lies its time out and gets up; the other way it rolls', (_, tuning) => {
     expect(play(tuning, lying(tuning), () => RIGHT)).toEqual({ rolled: null, died: false });
     expect(play(tuning, lying(tuning), () => LEFT)).toEqual({ rolled: 'Left', died: false });
+  });
+
+  it('never starts backwards into Lava either, and does onto safe ground', () => {
+    const back = (facing: number): Intent => ({ ...IDLE_INTENT, roll: true, move: { x: -Math.sin(facing), z: -Math.cos(facing) } });
+    const tuning = upTo(1, { lava: true });
+    // Its back to the Lava (at +x), then to the safe side.
+    expect(play(tuning, lying(tuning, -Math.PI / 2), () => back(-Math.PI / 2))).toEqual({ rolled: null, died: false });
+    expect(play(tuning, lying(tuning, Math.PI / 2), () => back(Math.PI / 2))).toEqual({ rolled: 'Back', died: false });
   });
 
   it('may be asked for the other way on the very next Tick', () => {
@@ -94,7 +102,7 @@ describe('a Recovery Roll that would kill', () => {
       const beyond = [{ lava: true }, { water: true }, { abyss: true }, {}][n % 4]!;
       const tuning = upTo(0.2 + random() * 1.8, beyond, random() < 0.5 ? 0 : -random() * 6, random() < 0.3 ? [wallAt(0.5 + random() * 1.5)] : []);
       const start = lying(tuning, random() * 2 * Math.PI, random() < 0.5 ? 2 : undefined);
-      const side: RollSide = random() < 0.5 ? 'Left' : 'Right';
+      const side: RollWay = (['Left', 'Right', 'Back'] as const)[Math.floor(random() * 3)]!;
       const f = start.fighters[1]!;
       const slide = rollSlideTo(f, side, tuning);
       const deadly = rollIsDeadly(f, slide, tuning.arenas[NAME]!, tuning);

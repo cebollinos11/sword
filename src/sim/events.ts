@@ -86,6 +86,15 @@ export interface GrabEvent {
   readonly point: Vec3;
 }
 
+/** Fighter `fighter` ducked a Special of Fighter `by`'s: it went over it crouched, and would have met it standing (`src/sim/duck.ts`). Of a Whirlwind, once a turn. */
+export interface DuckedEvent {
+  readonly type: 'Ducked';
+  readonly fighter: number;
+  readonly by: number;
+  /** World-space point: just over its back. */
+  readonly point: Vec3;
+}
+
 /** A Holder let go of `released`: it threw it, or (`dropped`) its hold was broken and the other is free, unhurt. */
 export interface HoldEndEvent {
   readonly type: 'HoldEnd';
@@ -521,6 +530,14 @@ export interface EffectEvent {
   readonly on: boolean;
 }
 
+/** A Fighter's Form (`src/sim/form.ts`) is over: it changes back from now on. (What gives it one says so: `ItemUsed`.) */
+export interface FormEvent {
+  readonly type: 'Form';
+  readonly fighter: number;
+  readonly name: string;
+  readonly on: false;
+}
+
 /** A Fighter's Hit healed it by an effect's `lifeSteal`: `amount` HP drawn from Fighter `from`, where the blade met it. */
 export interface LifeStealEvent {
   readonly type: 'LifeSteal';
@@ -581,7 +598,7 @@ export interface RageReadyEvent {
  * Everything observable that happened during one Tick, in order. Add new
  * members to this union; consumers switch on `type`.
  */
-export type SimEvent = HookedEvent | HookEndEvent | AttackPhaseEvent | CastPhaseEvent | HoldPhaseEvent | GrabEvent | HoldEndEvent | SlamEvent | WallSlamEvent | ShockwaveEvent | ShockHitEvent | BindEvent | EffectEvent | LifeStealEvent | KickPhaseEvent | PunchPhaseEvent | WhirlwindPhaseEvent | WhirlwindArmedEvent | KnockdownPhaseEvent | DeathEvent | HitEvent | KickLandedEvent | PunchLandedEvent | ChainKnockdownEvent | KnockdownResistedEvent | DaggerThrownEvent | WaveChargeEvent | WaveSentEvent | WaveBrokenEvent | BlastEvent | DaggerStuckEvent | DaggerBouncedEvent | DaggerHitEvent | SoldierHitEvent | DaggerBlockedEvent | BlockEvent | WallStrikeEvent | ChamberEvent | StaggerEvent | PoiseEvent | RageDeniedEvent | RageReadyEvent | FeintEvent | StepEvent | JumpEvent | LandEvent | SheathedEvent | DrawnEvent | DisarmedEvent | PrimedEvent | WeaponRecoveredEvent | DuelEndEvent;
+export type SimEvent = HookedEvent | HookEndEvent | AttackPhaseEvent | CastPhaseEvent | HoldPhaseEvent | GrabEvent | DuckedEvent | HoldEndEvent | SlamEvent | WallSlamEvent | ShockwaveEvent | ShockHitEvent | BindEvent | EffectEvent | FormEvent | LifeStealEvent | KickPhaseEvent | PunchPhaseEvent | WhirlwindPhaseEvent | WhirlwindArmedEvent | KnockdownPhaseEvent | DeathEvent | HitEvent | KickLandedEvent | PunchLandedEvent | ChainKnockdownEvent | KnockdownResistedEvent | DaggerThrownEvent | WaveChargeEvent | WaveSentEvent | WaveBrokenEvent | BlastEvent | DaggerStuckEvent | DaggerBouncedEvent | DaggerHitEvent | SoldierHitEvent | DaggerBlockedEvent | BlockEvent | WallStrikeEvent | ChamberEvent | StaggerEvent | PoiseEvent | RageDeniedEvent | RageReadyEvent | FeintEvent | StepEvent | JumpEvent | LandEvent | SheathedEvent | DrawnEvent | DisarmedEvent | PrimedEvent | WeaponRecoveredEvent | DuelEndEvent;
 
 /** The blow this Tick that last struck Fighter `fighter` (a Hit, Kick, Punch, Throwing Knife, a cast's shock, a throw's Landing, a Wall Slam, or a Chain Knockdown) and whose it was: a Chain Knockdown's is the Fighter's whose blow started it. */
 export function lastBlow(events: readonly SimEvent[], fighter: number): { readonly by: number; readonly blow: SimEvent } | null {
