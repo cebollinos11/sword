@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { loadTuningData } from '../tuning';
-import { attack, runDuel, type SimEvent } from '../sim';
+import { attack, createInitialState, IDLE_INTENT, runDuel, step, type FighterState, type SimEvent } from '../sim';
+import { knockdown } from '../sim/actions';
 import { CameraShake, shakeFor } from './cameraShake';
 
 const tuning = loadTuningData();
@@ -93,6 +94,59 @@ describe('shakeFor', () => {
     const quiet = run.states.flatMap((s) => s.events).filter((e) => e.type !== 'Hit');
     expect(quiet.length).toBeGreaterThan(0);
     for (const me of [0, 1]) expect(shakeFor(quiet, me)).toEqual([]);
+  });
+});
+
+describe('a giant knocked down', () => {
+  const giant = { position: { x: 0, z: 0 }, size: { height: 2, thick: 2 }, action: { kind: 'Knockdown', phase: 'Down', ticks: 0, guard: null } } as unknown as FighterState;
+  const fall: SimEvent[] = [{ type: 'KnockdownPhase', fighter: 0, phase: 'Down' }];
+
+  /** What Fighter 0's camera gets on each Tick as Fighter 1, `tall` times a man and `dist` m off, goes down and gets up. */
+  function felled(tall: number, dist: number, more: Partial<FighterState> = {}) {
+    let s = createInitialState(tuning, 1, [{ position: { x: 0, z: 0 }, facing: 0 }, { position: { x: 0, z: dist }, facing: Math.PI }]);
+    s = { ...s, fighters: s.fighters.map((f, i) => (i === 1 ? { ...f, size: { height: tall, thick: tall }, ...knockdown(), ...more } : f)) };
+    const shakes: { jolt: number; down: boolean; air: boolean }[] = [];
+    for (let k = 0; k < 200; k++) {
+      s = step(s, [IDLE_INTENT, IDLE_INTENT], tuning);
+      const down = s.events.some((e) => e.type === 'KnockdownPhase' && e.phase === 'Down');
+      for (const jolt of shakeFor(s.events, 0, s.fighters[0]!.position, s.fighters)) shakes.push({ jolt, down, air: s.fighters[1]!.air !== undefined });
+    }
+    return shakes;
+  }
+
+  it('shakes once, past a full shake, as its body hits the floor', () => {
+    for (const tall of [2, 3]) {
+      const shakes = felled(tall, 4);
+      expect(shakes).toHaveLength(1);
+      expect(shakes[0]!.down).toBe(true);
+      expect(shakes[0]!.jolt).toBeGreaterThan(1);
+    }
+  });
+
+  it('waits for the floor when it goes down in the air', () => {
+    const shakes = felled(2, 4, { y: 6, air: { vx: 0, vy: 0, vz: 0, launchY: 6, peakY: 6, ticks: 0, jumped: false } });
+    expect(shakes).toHaveLength(1);
+    expect(shakes[0]).toMatchObject({ down: false, air: false });
+  });
+
+  it('fades with distance, and nobody of a man\'s size does it', () => {
+    const from = (x: number) => shakeFor(fall, 1, { x, z: 0 }, [giant])[0] ?? 0;
+    expect(from(20)).toBeGreaterThan(0);
+    expect(from(20)).toBeLessThan(from(4));
+    expect(from(40)).toBe(0);
+    expect(felled(1.4, 4)).toEqual([]);
+  });
+
+  it('sways the camera more than any other shake can, and dies away', () => {
+    const at = { x: 0, z: 0 };
+    const hits: SimEvent[] = Array.from({ length: 5 }, () => ({ type: 'KickLanded', attacker: 0, defender: 1, zone: 'torso', damage: 5, point, outcome: 'Knockdown' }) as SimEvent);
+    const [big, full] = [new CameraShake(), new CameraShake()];
+    big.onTick(1, fall, 1, at, [giant]);
+    full.onTick(1, hits, 1, at, [giant]);
+    for (const s of [big, full]) s.update(0.05);
+    expect(Math.abs(big.offset(1).x)).toBeGreaterThan(1.5 * Math.abs(full.offset(1).x));
+    for (let k = 0; k < 20; k++) big.update(0.05);
+    expect(big.offset(1)).toEqual({ x: 0, y: 0, roll: 0 });
   });
 });
 

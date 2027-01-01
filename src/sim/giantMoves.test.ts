@@ -217,3 +217,18 @@ describe('the same moves in the hands of a man', () => {
     expect(r.me.daggers).toBe(0);
   });
 });
+
+describe('a Kick at a giant', () => {
+  const walking = (): Partial<Intent> => ({ move: { x: 0, z: -1 } });
+
+  it.each(SIZES)('only Shoves one x%d, walking or bearing a shield; a man it knocks down', (tall) => {
+    for (const giant of [HAMMER, 'Sword and Shield']) {
+      const r = play(facing(tall, 1.5, { giant }), 120, walking, kick);
+      expect(r.of('KickLanded')).toMatchObject([{ attacker: 1, defender: 0, outcome: 'Shove' }]);
+      expect(r.states.every((s) => s.fighters[0]!.action.kind !== 'Knockdown')).toBe(true);
+    }
+    const s = facing(tall, 1.5);
+    const man = { ...s, fighters: s.fighters.map(({ size: _, ...f }) => f) };
+    expect(play(man, 120, () => ({ move: { x: 0, z: 1 } }), kick).of('KickLanded')).toMatchObject([{ outcome: 'Knockdown' }]);
+  });
+});
