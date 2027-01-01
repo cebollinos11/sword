@@ -363,7 +363,7 @@ function drive(f: FighterState, action: Action, tuning: TuningData): FighterStat
 }
 
 /**
- * The Slide a Recovery Roll starting this Tick (`action`, the Action after it) carries the Fighter on: `kick.rollDistance` the way it
+ * The Slide a Recovery Roll starting this Tick (`action`, the Action after it) carries the Fighter on (`rollSlideTo`): the way it
  * rolls, over its roll Motion; undefined on any other Tick.
  */
 function rollSlide(f: FighterState, action: Action, tuning: TuningData): FighterState['slide'] {

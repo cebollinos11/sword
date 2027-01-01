@@ -200,7 +200,7 @@
  * every AI decides exactly as it would working it all out alone, so its Intents and its memory are the same either way.
  */
 import { pow } from '../math';
-import { type Action, arenaOf, bubblePlayer, canThrow, createRng, drawnTakeOffShare, type FighterState, IDLE_INTENT, type Intent, jumpArc, jumpIsSafe, type JumpLink, navMesh, poiseLeft, rightOf, roundIn, type RollSide, rollWay, secondsToTicks, type SimState, TICK_SECONDS, type Vec2, weaponless } from '../sim';
+import { type Action, arenaOf, bubblePlayer, canThrow, createRng, drawnTakeOffShare, type FighterState, IDLE_INTENT, type Intent, jumpArc, jumpIsSafe, type JumpLink, navMesh, poiseLeft, rightOf, roundIn, type RollSide, type RollWay, rollWay, secondsToTicks, type SimState, TICK_SECONDS, type Vec2, weaponless } from '../sim';
 import { arenaTuning } from '../sim/delver';
 import { type AiDifficulty, type AiQuirk, type AiStyle, DEFAULT_STYLE, hasShield, type TuningData } from '../tuning';
 import type { Controller } from './controller';
@@ -427,12 +427,14 @@ export const rollRateTick = (perKnockdown: number, ticks: number): number => (pe
 
 /** Below this share of a unit vector sideways from its facing, its focus is straight ahead or behind: either side rolls away. */
 const ROLL_EITHER = 0.2;
+/** How often it rolls back rather than to a side from a focus straight ahead. */
+const ROLL_BACK = 0.5;
 
 /**
  * Lying knocked down on the ground with its push over, not propped up against a Wall, bearing no shield (a shield-bearer cannot roll): at `rollRateTick` (so that `rollRate` is its chance over a
  * whole Knockdown's time lying), a Recovery Roll away from its focus (the side `away` leans
- * to from its facing; either, picked at random, with its focus straight ahead or behind), onto the other side if that one is not safe ground
- * for the whole roll, and not at all if neither is. Null when it does not roll this Tick. Draws only when it could roll.
+ * to from its facing; with its focus straight ahead, back at ROLL_BACK, else, as with it behind, either side at random), onto the other side if that one is not safe ground
+ * for the whole roll, back if neither is (not with its focus behind), and not at all if none is. Null when it does not roll this Tick. Draws only when it could roll.
  */
 function recoveryRoll(ctx: AiContext, m: Moment): Intent | null {
   const { state, self, away, base } = m;
@@ -441,16 +443,22 @@ function recoveryRoll(ctx: AiContext, m: Moment): Intent | null {
   const right = rightOf(self.facing);
   const lean = away.x * right.x + away.z * right.z;
   const first: RollSide = Math.abs(lean) < ROLL_EITHER ? (random(ctx) < 0.5 ? 'Left' : 'Right') : lean > 0 ? 'Right' : 'Left';
+  const sides: readonly RollWay[] = [first, first === 'Left' ? 'Right' : 'Left'];
+  const behind = { x: -Math.sin(self.facing), z: -Math.cos(self.facing) };
+  const ahead = away.x * behind.x + away.z * behind.z > 0;
+  const ways: readonly RollWay[] = !ahead ? sides : Math.abs(lean) < ROLL_EITHER && random(ctx) < ROLL_BACK ? ['Back', ...sides] : [...sides, 'Back'];
   const { tuning, arena } = world(ctx, state);
-  for (const side of [first, first === 'Left' ? 'Right' : 'Left'] as const) {
-    const dir = side === 'Right' ? right : { x: -right.x, z: -right.z };
-    if (pathIsSafe(arena, tuning, self.position, self.y, dir, tuning.kick.rollDistance)) return { ...base, roll: true, move: dir };
+  const { rollDistance, rollBackDistance } = tuning.kick;
+  for (const way of ways) {
+    const dir = way === 'Back' ? behind : way === 'Right' ? right : { x: -right.x, z: -right.z };
+    if (pathIsSafe(arena, tuning, self.position, self.y, dir, way === 'Back' ? rollBackDistance : rollDistance)) return { ...base, roll: true, move: dir };
   }
   return null;
 }
 
-/** `intent` without its Recovery Roll if keeping off Lava (`edgeKeep`) turned that one back: it only looked at the ground, and who stands there, to its sides. */
-const rollsAside = (self: FighterState, intent: Intent): Intent => (rollWay(self, intent) === 'Back' ? { ...intent, roll: false } : intent);
+/** `intent` without its Recovery Roll if keeping off Lava (`edgeKeep`) turned it from a side to back, or from back to a side, off the way it `meant`: it chose that one for where its enemy is. */
+const keepsRoll = (self: FighterState, meant: Intent, intent: Intent): Intent =>
+  intent.roll && (rollWay(self, meant) === 'Back') !== (rollWay(self, intent) === 'Back') ? { ...intent, roll: false } : intent;
 
 /**
  * The others as seen: the enemies (nearest in 3D first; a Battle's Waiting Fighter leaves the Players out, a Floor's does not), its allies
@@ -1014,7 +1022,8 @@ class RuleAi implements AiController {
     ctx.pinch = null;
     observe(ctx, state);
     const self = state.fighters[fighter]!;
-    return rollsAside(self, jumpAtDrawnPace(ctx, self, drawFirst(self, lungeKeep(ctx, state, self, edgeKeep(ctx, state, self, flying(ctx, state, self, holdingJump(ctx, state.tick, self, keepClear(ctx, state.tick, self, decide(ctx, state, fighter)))), true)))));
+    const meant = decide(ctx, state, fighter);
+    return keepsRoll(self, meant, jumpAtDrawnPace(ctx, self, drawFirst(self, lungeKeep(ctx, state, self, edgeKeep(ctx, state, self, flying(ctx, state, self, holdingJump(ctx, state.tick, self, keepClear(ctx, state.tick, self, meant))), true)))));
   }
 
   /** Instead of `intent` (a Soldier of a guard that stands on its ground): keep its place, on guard. A Recovery Roll keeps its own way; nothing else moves it off. */
@@ -1029,7 +1038,7 @@ class RuleAi implements AiController {
     const { jump: _, jumpHeld: _h, cartwheel: _c, backflip: _b, ...kept } = did;
     ctx.memory.jumpRun = null;
     ctx.memory.route = null;
-    return rollsAside(self, lungeKeep(ctx, state, self, edgeKeep(ctx, state, self, did.roll ? did : { ...kept, move: { x: step.x, z: step.z }, face: did.face ?? step.face }, true)));
+    return keepsRoll(self, did, lungeKeep(ctx, state, self, edgeKeep(ctx, state, self, did.roll ? did : { ...kept, move: { x: step.x, z: step.z }, face: did.face ?? step.face }, true)));
   }
 
   /**

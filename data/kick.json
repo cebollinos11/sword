@@ -11,6 +11,7 @@
   "whiffRecovery": 24,
   "legRadius": 0.08,
   "rollDistance": 1.6,
+  "rollBackDistance": 3.2,
   "rollRiseFrom": 0.3,
   "rollBackRiseFrom": 0.55,
   "carryFactor": 1,

@@ -143,7 +143,7 @@ describe('Recovery Roll', () => {
     const up = states[rising]!.fighters[1]!;
     expect(up.motion).toEqual({ name: GET_UP_MOTION, tick: secondsToTicks(kick.rollBackRiseFrom) });
     expect(up.position.x - from.position.x).toBeCloseTo(0, 5);
-    expect(up.position.z - from.position.z).toBeCloseTo(kick.rollDistance, 2);
+    expect(up.position.z - from.position.z).toBeCloseTo(kick.rollBackDistance, 2);
     expect(up.facing).toBe(from.facing);
     expect(states.length).toBe(toIdle(knockedDown(), () => RIGHT).length);
     let over = false;
@@ -154,7 +154,7 @@ describe('Recovery Roll', () => {
       expect(Math.min(...Object.values(joints).map((j) => j.y))).toBeGreaterThan(f.y - 0.08);
       if (joints.pelvis.y > joints.head.y + 0.3) over = true;
       // No jump anywhere, the hand-over to the Get-up included.
-      expect(Math.hypot(joints.pelvis.x - last.pelvis.x, joints.pelvis.y - last.pelvis.y, joints.pelvis.z - last.pelvis.z)).toBeLessThan(0.12);
+      expect(Math.hypot(joints.pelvis.x - last.pelvis.x, joints.pelvis.y - last.pelvis.y, joints.pelvis.z - last.pelvis.z)).toBeLessThan(0.15);
       last = joints;
     }
     expect(over).toBe(true);

@@ -9,7 +9,7 @@
  *
  * A Recovery Roll: lying on the ground with its push over (no Slide) and not propped up against a Wall, a Fighter that asks to roll (Intent `roll`, `move` leaning left,
  * right or back from its facing) rolls over sideways (Roll, the RecoveryRollLeft or RecoveryRollRight Motion) or backwards over its shoulders (RecoveryRollBack), carried
- * `kick.rollDistance` that way by a Slide (`step.ts`), and rises from the end of it: the Get-up from `kick.rollRiseFrom` seconds in (`kick.rollBackRiseFrom` after one back,
+ * `kick.rollDistance` that way (`kick.rollBackDistance` back) by a Slide (`step.ts`), and rises from the end of it: the Get-up from `kick.rollRiseFrom` seconds in (`kick.rollBackRiseFrom` after one back,
  * which ends on its feet in a crouch), so the roll also cuts its time down short.
  * A roll that would kill it by itself (into Lava, Water or an Abyss, or off a ledge it would not survive: `rollIsDeadly`) never starts: it lies on, free to roll
  * another way. It is not invulnerable: it can be hit throughout, and a Hit's push takes over from the roll's. A shield-bearer never rolls while its shield is
@@ -62,12 +62,12 @@ export function leanSide(f: Pick<FighterState, 'facing'>, intent: Intent): RollS
   return lean > 0 ? 'Right' : 'Left';
 }
 
-/** The Slide that carries a Fighter through a Recovery Roll `way`: `kick.rollDistance` that way, over the roll's Motion. */
+/** The Slide that carries a Fighter through a Recovery Roll `way`: `kick.rollDistance` that way (`kick.rollBackDistance` back), over the roll's Motion. */
 export function rollSlideTo(f: Pick<FighterState, 'facing' | 'weapon'>, way: RollWay, tuning: TuningData): Slide {
-  if (way === 'Back') return recoverySlide(-Math.sin(f.facing), -Math.cos(f.facing), f.weapon, ROLL_MOTIONS.Back, tuning);
+  if (way === 'Back') return recoverySlide(-Math.sin(f.facing), -Math.cos(f.facing), tuning.kick.rollBackDistance, f.weapon, ROLL_MOTIONS.Back, tuning);
   const right = rightOf(f.facing);
   const sign = way === 'Left' ? -1 : 1;
-  return recoverySlide(right.x * sign, right.z * sign, f.weapon, ROLL_MOTIONS[way], tuning);
+  return recoverySlide(right.x * sign, right.z * sign, tuning.kick.rollDistance, f.weapon, ROLL_MOTIONS[way], tuning);
 }
 
 /** How far through the Get-up Motion (0 to 1) a Fighter can guard again; falling, lying and before then it holds none. */

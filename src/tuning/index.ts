@@ -321,8 +321,10 @@ export interface KickTuning {
   readonly whiffRecovery: number;
   /** Padding (m) around the kicking leg's segment when it is swept against Hit Zones. */
   readonly legRadius: number;
-  /** How far (m) a Recovery Roll carries a knocked-down Fighter, sideways or back, over its Motion (a Slide). */
+  /** How far (m) a Recovery Roll carries a knocked-down Fighter sideways, over its Motion (a Slide). */
   readonly rollDistance: number;
+  /** How far (m) a Recovery Roll back carries it, over its Motion. */
+  readonly rollBackDistance: number;
   /** Seconds into the GetUp Motion a Recovery Roll hands over at: the roll's last pose is the Get-up's there, so it rises from where it rolled to. */
   readonly rollRiseFrom: number;
   /** The same for a Recovery Roll back, which ends in a crouch on its feet, further into the GetUp Motion. */
@@ -813,7 +815,7 @@ export interface AiDifficulty {
   /**
    * 0..1: chance, over a whole Knockdown's time lying on the ground (`kick.knockdownTicks`), that it makes a Recovery Roll (spread evenly
    * over that time as a chance per Tick, so it rolls sooner or later in it): away from its focus's side,
-   * onto safe ground (no drop, Lava, Water or Wall within `kick.rollDistance`), rising sooner. 0 = it lies its Knockdown out.
+   * onto safe ground (no drop, Lava, Water or Wall within `kick.rollDistance`, or `kick.rollBackDistance` for one back), rising sooner. 0 = it lies its Knockdown out.
    */
   readonly rollRate?: number;
   /**
@@ -1337,6 +1339,7 @@ function parseKick(raw: unknown): KickTuning {
     whiffRecovery: wholeTicks(k, 'whiffRecovery', 'kick'),
     legRadius: positiveNumber(k, 'legRadius', 'kick'),
     rollDistance: positiveNumber(k, 'rollDistance', 'kick'),
+    rollBackDistance: positiveNumber(k, 'rollBackDistance', 'kick'),
     rollRiseFrom: finiteNumber(k, 'rollRiseFrom', 'kick'),
     rollBackRiseFrom: finiteNumber(k, 'rollBackRiseFrom', 'kick'),
     carryFactor: finiteNumber(k, 'carryFactor', 'kick'),
