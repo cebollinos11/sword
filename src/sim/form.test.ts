@@ -1,20 +1,14 @@
-/** Forms (docs/plans/forms.md): the giant a potion makes, and a small one made of data alone. */
+/** Forms (docs/plans/forms.md): the giant one potion makes, and the tiny one the other does. */
 import { describe, expect, it } from 'vitest';
 import { gauntlet, partyLineup } from '../controllers/testFixtures';
 import { parseNetMessage } from '../net/messages';
-import { isGiant, loadTuningData, parseConsumables, type FormTuning, type TuningData } from '../tuning';
-import { parseForms } from '../tuning/forms';
+import { isGiant, loadTuningData, type TuningData } from '../tuning';
 import { arenaOf } from './arena';
 import { flatFloors } from './delver/flat.testdata';
 import { createInitialState, daggerCapacity, fighterTuning, holdInventory, IDLE_INTENT, modsOf, secondsToTicks, specialOf, step, stepMatch, takeForm, type FighterState, type Intent, type MatchState, type SimEvent, type SimState } from './index';
 import { stepForms } from './transform';
 
-const shipped = loadTuningData();
-/** With a small, quick Form and a potion of it beside the shipped one: no more than data. */
-const MOUSE: FormTuning = { scale: 0.5, changeSeconds: 0.5, effects: { windUp: 0.7, walkSpeed: 1.4, damage: 0.6 }, evades: true };
-const forms = parseForms({ ...shipped.forms, Mouse: MOUSE }, Object.keys(shipped.specials.specials));
-const consumables = parseConsumables([...shipped.consumables, { name: 'Shrinking Potion', icon: 'potion', effect: 'transform', form: 'Mouse', seconds: 10, secondsPerGrade: 0 }], [], Object.keys(forms));
-const t: TuningData = flatFloors({ ...shipped, forms, consumables });
+const t: TuningData = flatFloors(loadTuningData());
 const GIANT = t.forms.Giant!;
 const CHANGE = secondsToTicks(GIANT.changeSeconds);
 const POTION = 'Embiggening Potion';
@@ -74,7 +68,7 @@ describe('a Form', () => {
 
   it('gives way to another from the Size it has, and the Size of birth is still the one gone back to', () => {
     const big = play(take(duel(6), 'Giant'), 60);
-    const r = play(take(big.s, 'Mouse', 2), CHANGE);
+    const r = play(take(big.s, 'Tiny', 2), CHANGE);
     expect(r.sizes[0]).toBeGreaterThan(1.8);
     expect(r.me.size).toEqual({ height: 0.5, thick: 0.5 });
     expect(play(r.s, secondsToTicks(2)).me.size).toBeUndefined();
@@ -94,7 +88,7 @@ describe('a Form', () => {
 
   it('neither Backflips nor Cartwheels where its Form says so, but Jumps', () => {
     const big = play(take(duel(6), 'Giant'), CHANGE).s;
-    const small = play(take(duel(6), 'Mouse'), CHANGE).s;
+    const small = play(take(duel(6), 'Tiny'), CHANGE).s;
     const back = () => ({ jump: true, backflip: true });
     expect(play(big, 1, back).me).toMatchObject({ action: { kind: 'Fall' }, air: { jumped: true } });
     expect(play(small, 1, back).me.action.kind).toBe('Backflip');
@@ -183,6 +177,27 @@ describe('the potion of a Form, in a Run', () => {
     const broken = sent(big);
     broken.state.duel.fighters[0].form.until = -1;
     expect(parseNetMessage(broken)).toBeNull();
+  });
+});
+
+describe('the tiny Form', () => {
+  const tiny = play(take(duel(6), 'Tiny'), CHANGE).me;
+
+  it('walks faster on half the legs, and is otherwise as it was: no Mod against it, its own Special and Kick, and every evasion', () => {
+    const walked = (s: SimState) => play(s, 60, () => ({ move: { x: 1, z: 0 } })).me.position.x;
+    const plain = duel(6);
+    expect(walked({ ...plain, fighters: [{ ...tiny, mods: { ...modsOf(tiny), walkSpeed: 1.4 } }, plain.fighters[1]!] })).toBeCloseTo(1.4 * walked(plain), 1);
+    expect(t.forms.Tiny!.effects).toEqual({ walkSpeed: 1.4 });
+    expect(specialOf(tiny, t)).toEqual(specialOf(plain.fighters[0]!, t));
+  });
+
+  it('pays with its reach: it hits whom it stands close to, and misses from where a man hits', () => {
+    const hits = (form: boolean, dist: number) => {
+      const s = form ? play(take(duel(6), 'Tiny'), CHANGE).s : duel(6);
+      const near = { ...s, fighters: s.fighters.map((f, i) => (i === 1 ? { ...f, position: { x: 0, z: dist } } : f)) };
+      return play(near, 150, (k) => ({ attack: k < 2, direction: 'Left' })).events.some((e) => e.type === 'Hit');
+    };
+    expect([hits(false, 1.6), hits(true, 1.6), hits(true, 0.9)]).toEqual([true, false, true]);
   });
 });
 

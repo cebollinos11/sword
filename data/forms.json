@@ -6,5 +6,11 @@
     "effects": { "damage": 1.25, "damageTaken": 0.7, "windUp": 1.5, "walkSpeed": 0.8, "poise": 5 },
     "special": "Hurl",
     "evades": false
+  },
+  "Tiny": {
+    "scale": 0.5,
+    "changeSeconds": 0.5,
+    "effects": { "walkSpeed": 1.4 },
+    "evades": true
   }
 }

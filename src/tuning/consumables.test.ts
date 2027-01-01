@@ -10,6 +10,7 @@ describe('Consumables Tuning Data (data/consumables.json)', () => {
       { name: 'Map', icon: 'map', effect: 'revealFloor' },
       { name: 'Resurrection Stone', icon: 'stone', effect: 'reviveFallen' },
       { name: 'Embiggening Potion', icon: 'potion-giant', effect: 'transform', form: 'Giant', seconds: 20, secondsPerGrade: 5, lootWeight: 0.5 },
+      { name: 'Shrinking Potion', icon: 'potion-tiny', effect: 'transform', form: 'Tiny', seconds: 20, secondsPerGrade: 5, lootWeight: 0.5 },
     ]);
     expect(parseConsumables(tuning.consumables, tuning.relics.map((r) => r.name), Object.keys(tuning.forms))).toEqual(tuning.consumables);
   });

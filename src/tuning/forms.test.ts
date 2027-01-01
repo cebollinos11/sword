@@ -7,7 +7,7 @@ describe('Forms Tuning Data (data/forms.json)', () => {
   const specials = Object.keys(tuning.specials.specials);
 
   it('loads the repo file, and parsing its own output gives it back', () => {
-    expect(Object.keys(tuning.forms)).toEqual(['Giant']);
+    expect(Object.keys(tuning.forms)).toEqual(['Giant', 'Tiny']);
     expect(parseForms(tuning.forms, specials)).toEqual(tuning.forms);
   });
 

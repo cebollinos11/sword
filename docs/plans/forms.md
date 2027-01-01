@@ -1,6 +1,6 @@
-# Forms: the Embiggening Potion, and whatever comes next
+# Forms: the Embiggening and Shrinking Potions
 
-A **Form** turns a Fighter into something else for a while. The first is the Giant, given by the Embiggening Potion, a rare find in a Run.
+A **Form** turns a Fighter into something else for a while. There are two, each given by a potion that is a rare find in a Run: the Giant (Embiggening Potion) and the Tiny (Shrinking Potion).
 
 ## The Giant
 
@@ -13,6 +13,13 @@ Twice your own height and thickness for 20 seconds, and 5 more for each Grade of
 - It carries no more Throwables than before, unlike a born giant.
 - A short Player is made at least 1.7 times a man, so the potion always makes a giant.
 
+## The Tiny
+
+Half your own height and thickness, for as long as the Giant lasts.
+
+- **Gains**: 40% faster walk, and a body half as tall and narrower to hit. It keeps its own Kick, Special and every evasion.
+- **Pays**: its reach, half a man's with the same Weapon, and nothing else: damage, HP, Wind-up and Poise are its own.
+
 ## The rules
 
 - Growing and changing back take half a second each. The effects and the Special come and go at once.
@@ -24,16 +31,11 @@ Twice your own height and thickness for 20 seconds, and 5 more for each Grade of
 - An AI ally drinks it only when its Player has it do so.
 - The HUD counts it down over the Rage bar and flickers for the last 3 seconds.
 
-## Adding one (a Shrinking Potion)
+## Adding one
 
-Two entries of data, no code:
-
-1. `data/forms.json`: `"Mouse": { "scale": 0.5, "changeSeconds": 0.5, "effects": { "windUp": 0.7, "walkSpeed": 1.4, "damage": 0.6 }, "evades": true }`.
-   `effects` are a Relic's (`src/tuning/relics.ts`); `special` and `minHeight` may be left out.
-2. `data/consumables.json`: `{ "name": "Shrinking Potion", "icon": "...", "effect": "transform", "form": "Mouse", "seconds": 20, "secondsPerGrade": 5, "lootWeight": 0.5 }`.
-
-Its icon is drawn in `src/play/iconArt.ts`. `src/sim/form.test.ts` plays such a Form. A body may be as small as 0.35 (`MIN_BODY`), the shortest Player at half its Size.
-How one that small plays (its reach, what Jumps over it) has not been tried.
+Two entries of data, no code: the Form in `data/forms.json` (`effects` are a Relic's, `src/tuning/relics.ts`; `special` and `minHeight` may be left out)
+and the Consumable that gives it in `data/consumables.json` (`"effect": "transform"`). Then its icon in `src/play/iconArt.ts`, its name `potion-...`.
+A body may be as small as 0.35 (`MIN_BODY`), the shortest Player at half its Size.
 
 ## Where it lives
 
@@ -44,4 +46,4 @@ How one that small plays (its reach, what Jumps over it) has not been tried.
 
 ## To try
 
-`npm run dev`, then `/sword/?dev=1&relics=Embiggening Potion&immortal=1`, Fight, and press the belt key of its slot (4). `&giant=1&atGiant=1&delverStart=7` puts a giant in front of you.
+`npm run dev`, then `/sword/?dev=1&relics=Embiggening Potion,Shrinking Potion&immortal=1`, Fight, and press the belt key of its slot (4 or 5). `&giant=1&atGiant=1&delverStart=7` puts a giant in front of you.
