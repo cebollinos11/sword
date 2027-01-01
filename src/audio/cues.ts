@@ -140,7 +140,7 @@ export interface QuakeCue extends Placed {
 export interface GrabCue extends Placed {
   readonly sound: 'Grab';
   readonly fighter: number;
-  readonly by: 'hands' | 'weapon';
+  readonly by: 'hands' | 'weapon' | 'offHand';
 }
 export interface HeaveCue extends Placed {
   readonly sound: 'Heave';
@@ -676,7 +676,7 @@ export function soundCues(events: readonly SimEvent[], now?: SimState, tuning?: 
   const flungBy = (e: { readonly kind?: string; readonly splash?: true }): HitCue['by'] => {
     const { look } = looked(e.kind);
     if (e.splash) return 'Kick';
-    if (look === 'rocket') return 'Hammer';
+    if (look === 'rocket' || look === 'boulder') return 'Hammer';
     return look === 'spear' ? 'Spear' : look === 'fuma' ? 'Fuma' : waves(e.kind) ? 'Edge' : 'Dagger';
   };
   /** Where a Fighter's sounds come from: its chest. */
@@ -829,7 +829,7 @@ export function soundCues(events: readonly SimEvent[], now?: SimState, tuning?: 
         // A Spear, a hook or an explosion knocks its victim down: a new Knockdown thuds (not one already lying, nor the dead, whose fall is their Death).
         const victim = fighter(e.defender);
         const fresh = !victim || (!victim.death && victim.action.kind === 'Knockdown' && victim.action.phase === 'Falling' && victim.action.ticks === 0);
-        if ((look === 'spear' || look === 'hook' || look === 'rocket' || e.splash) && fresh) cues.push({ sound: 'Knockdown', fighter: e.defender, at: body(e.defender) });
+        if ((look === 'spear' || look === 'hook' || look === 'rocket' || look === 'boulder' || e.splash) && fresh) cues.push({ sound: 'Knockdown', fighter: e.defender, at: body(e.defender) });
         break;
       }
       case 'SoldierHit': {
@@ -854,11 +854,11 @@ export function soundCues(events: readonly SimEvent[], now?: SimState, tuning?: 
           break;
         }
         cues.push({ sound: 'Clink', defender: e.defender, ...looked(e.kind), ...shielded(e.defender), at: e.point });
-        // (A rocket goes off on the shield, and a card flutters off: nothing whirrs away.)
-        if (looked(e.kind).look !== 'rocket' && looked(e.kind).look !== 'card') cues.push({ sound: 'Ricochet', defender: e.defender, at: e.point });
+        // (A rocket goes off on the shield, a boulder breaks up, and a card flutters off: nothing whirrs away.)
+        if (looked(e.kind).look !== 'rocket' && looked(e.kind).look !== 'boulder' && looked(e.kind).look !== 'card') cues.push({ sound: 'Ricochet', defender: e.defender, at: e.point });
         break;
       case 'Blast':
-        cues.push({ sound: 'Firework', of: 'burst', at: e.point });
+        cues.push(looked(e.kind).look === 'boulder' ? { sound: 'Quake', fighter: e.thrower, at: e.point } : { sound: 'Firework', of: 'burst', at: e.point });
         break;
       case 'DaggerStuck':
       case 'DaggerBounced': {

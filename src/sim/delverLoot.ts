@@ -61,13 +61,17 @@ export function warbandLoot(tuning: TuningData, crowd: CrowdState, q: number, se
   return items;
 }
 
-/** The Weapons worth dropping of Warband q's Soldiers, fallen or not, in the Crowd's order: its Boss's (or giant's) alone if it has one, else each rare Soldier's (none of an unarmed one's). */
+/** The Weapons worth dropping of Warband q's Soldiers, fallen or not, in the Crowd's order: its Boss's (or giant's) alone if it has one, else each rare Soldier's (none of an unarmed one's). One with a Special only a giant has drops as its kind's other Soldiers bear it. */
 function prizedWeapons(tuning: TuningData, crowd: CrowdState, q: number): Wielded[] {
   const { troops } = floorTroops(tuning.delver);
   const own = crowd.squad.flatMap((s, i) => (s === q ? [troops[crowd.troop[i]!]!] : []));
   const boss = own.find((t) => t.boss || t.giant);
   const prized = boss ? [boss] : own.filter((t) => tuning.delver.troops[t.prefab!]!.rarity === 'rare');
-  return prized.flatMap((t) => (t.unarmed ? [] : [{ weapon: t.weapon, ...(t.special ? { special: t.special } : {}) }]));
+  return prized.flatMap((t) => {
+    if (t.unarmed) return [];
+    const special = t.special && tuning.specials.specials[t.special]!.giantOnly ? tuning.delver.troops[t.prefab!]!.variants.find((v) => !v.giant)?.special : t.special;
+    return [{ weapon: t.weapon, ...(special ? { special } : {}) }];
+  });
 }
 
 /** How far (m) inside a Hall's or Passage's walls a drop lies. */

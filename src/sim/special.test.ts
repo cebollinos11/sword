@@ -134,10 +134,12 @@ const PLAYS: Readonly<Record<SpecialKind, (t: TuningData, weapon: string, cost: 
   // (What it catches, what breaks it and where the bodies go: hold.test.ts.)
   hold: (t, weapon, cost) => {
     const special = t.specials.specials[t.weapons[weapon]!.special!] as HoldSpecial;
+    // (A giant's own: a giant does it, and it reaches further.)
+    const giant = special.giantOnly;
     const { windUpEnd, liftEnd, carry, letGo } = holdTimings(t, weapon, special);
     const seen: SimEvent[] = [];
     // Held from the press on: one press is one hold, and does not throw at once either.
-    let m = run(t, start(t, weapon, cost, 1), windUpEnd + 1, G, IDLE_INTENT, seen);
+    let m = run(t, giant ? set(start(t, weapon, cost, 1.7), { size: { height: 2, thick: 2 } }) : start(t, weapon, cost, 1), windUpEnd + 1, G, IDLE_INTENT, seen);
     expect(me(m).action).toMatchObject({ kind: 'Hold', role: 'Holder', name: special.name, phase: 'Lift', with: 1 });
     expect(m.duel.fighters[1]!.action).toEqual({ kind: 'Hold', role: 'Held', name: special.name, with: 0 });
     expect(me(m).rage!.points).toBe(0);

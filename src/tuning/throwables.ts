@@ -15,8 +15,8 @@ export const THROWING_KNIVES = 'Throwing Knives';
 export const THROWABLE_ON_HIT = ['slow', 'knockdown', 'stagger', 'hook'] as const;
 export type ThrowableOnHit = (typeof THROWABLE_ON_HIT)[number];
 
-/** How a Throwable is drawn and heard (render-only): a small blade spinning end over end, a long shaft flying point first, a big star spinning flat, an iron hook on a rope, a firework rocket shot from a shouldered cannon, a playing card spinning flat (`src/render/cards.ts`). */
-export const THROWABLE_LOOKS = ['dagger', 'spear', 'fuma', 'hook', 'rocket', 'card'] as const;
+/** How a Throwable is drawn and heard (render-only): a small blade spinning end over end, a long shaft flying point first, a big star spinning flat, an iron hook on a rope, a firework rocket shot from a shouldered cannon, a playing card spinning flat (`src/render/cards.ts`), a boulder heaved by a giant. */
+export const THROWABLE_LOOKS = ['dagger', 'spear', 'fuma', 'hook', 'rocket', 'card', 'boulder'] as const;
 export type ThrowableLook = (typeof THROWABLE_LOOKS)[number];
 
 /** What is never carried may also be a crescent of light: one with an `arc`, and only that (`src/render/waveView.ts`). */
@@ -140,6 +140,8 @@ export interface ThrowableTuning extends ProjectileTuning {
   /** The Throw Motion it is thrown with (its Wind-up, Release and Recovery). With a `tether`, what follows its `releaseEnd` marker is the haul, played round and round. */
   readonly motion: string;
   readonly look: ThrowableLook;
+  /** Only a giant carries it (a Delver Variant): nobody else finds, picks or is offered it. */
+  readonly giantOnly?: true;
   /** `onHit` hook, and only that: the rope it is thrown on. */
   readonly tether?: TetherTuning;
   /** Absent: throwing it does not move its thrower. */
@@ -238,8 +240,10 @@ function parseThrowable(raw: unknown, where: string, motions: readonly string[])
   const motion = nonEmptyString(t, 'motion', where);
   if (!motions.includes(motion)) throw new TuningDataError(`${where}.motion: no Motion "${motion}" in data/motions/`);
   if ((flight.onHit === 'hook') !== (t.tether !== undefined)) throw new TuningDataError(`${where}: onHit "hook" and a tether go together`);
+  if (t.giantOnly !== undefined && t.giantOnly !== true) throw new TuningDataError(`${where}.giantOnly must be true, or absent, got ${JSON.stringify(t.giantOnly)}`);
   return {
     count: wholeCount(t, 'count', where),
+    ...(t.giantOnly === true && { giantOnly: true as const }),
     delveKills: delveKillCount(t, where),
     ...flight,
     homingCone: finiteNumber(t, 'homingCone', where),

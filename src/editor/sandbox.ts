@@ -984,7 +984,7 @@ saved ${file} (${result})`),
       audio.seek(ui.tick);
       impacts.seek(ui.tick);
       // What an effect leaves for a while (a shock's wave and cracks) is laid again from the Ticks before, so a scrubbed Tick looks as it did played.
-      for (let t = Math.max(0, ui.tick - MARK_TICKS + 1); t <= ui.tick; t++) effects.onTick(run.duel(t));
+      for (let t = Math.max(0, ui.tick - MARK_TICKS + 1); t <= ui.tick; t++) effects.onTick(run.duel(t), tuning);
       shake.seek(ui.tick);
       heard = ui.tick;
     }

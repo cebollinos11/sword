@@ -1,0 +1,363 @@
+{
+  "name": "HurlHeldLift",
+  "duration": 0.7,
+  "loop": false,
+  "poseKeys": [
+    {
+      "time": 0,
+      "ease": "linear",
+      "rightHand": {
+        "position": {
+          "x": 0.3,
+          "y": 1.2,
+          "z": 0.26
+        },
+        "rotation": {
+          "x": 40,
+          "y": 0,
+          "z": 0
+        }
+      },
+      "torso": {
+        "twist": 0,
+        "lean": 6
+      },
+      "hip": {
+        "x": 0,
+        "y": 0.92,
+        "z": 0
+      },
+      "leftFoot": {
+        "x": -0.13,
+        "z": 0.1
+      },
+      "rightFoot": {
+        "x": 0.13,
+        "z": -0.1
+      },
+      "body": {
+        "tilt": 0,
+        "drop": 0,
+        "pivot": 0.95
+      }
+    },
+    {
+      "time": 0,
+      "ease": "linear",
+      "leftHand": {
+        "position": {
+          "x": -0.083,
+          "y": 1.079,
+          "z": 0.321
+        }
+      }
+    },
+    {
+      "time": 0.033,
+      "ease": "linear",
+      "leftHand": {
+        "position": {
+          "x": -0.113,
+          "y": 1.067,
+          "z": 0.362
+        }
+      }
+    },
+    {
+      "time": 0.067,
+      "ease": "linear",
+      "leftHand": {
+        "position": {
+          "x": -0.155,
+          "y": 1.054,
+          "z": 0.412
+        }
+      }
+    },
+    {
+      "time": 0.1,
+      "ease": "linear",
+      "leftHand": {
+        "position": {
+          "x": -0.189,
+          "y": 1.037,
+          "z": 0.452
+        }
+      }
+    },
+    {
+      "time": 0.133,
+      "ease": "linear",
+      "leftHand": {
+        "position": {
+          "x": -0.211,
+          "y": 1.018,
+          "z": 0.479
+        }
+      }
+    },
+    {
+      "time": 0.167,
+      "ease": "linear",
+      "leftHand": {
+        "position": {
+          "x": -0.22,
+          "y": 1,
+          "z": 0.49
+        }
+      }
+    },
+    {
+      "time": 0.2,
+      "ease": "linear",
+      "leftHand": {
+        "position": {
+          "x": -0.22,
+          "y": 0.985,
+          "z": 0.492
+        }
+      }
+    },
+    {
+      "time": 0.233,
+      "ease": "linear",
+      "leftHand": {
+        "position": {
+          "x": -0.22,
+          "y": 0.974,
+          "z": 0.493
+        }
+      }
+    },
+    {
+      "time": 0.267,
+      "ease": "linear",
+      "leftHand": {
+        "position": {
+          "x": -0.22,
+          "y": 0.967,
+          "z": 0.494
+        }
+      }
+    },
+    {
+      "time": 0.3,
+      "ease": "easeOut",
+      "rightHand": {
+        "position": {
+          "x": 0.5,
+          "y": 1.55,
+          "z": 0.3
+        },
+        "rotation": {
+          "x": 40,
+          "y": 0,
+          "z": 0
+        }
+      },
+      "torso": {
+        "twist": 0,
+        "lean": 30
+      },
+      "hip": {
+        "x": 0,
+        "y": 0.95,
+        "z": 0
+      },
+      "leftFoot": {
+        "x": -0.13,
+        "z": -0.16
+      },
+      "rightFoot": {
+        "x": 0.13,
+        "z": 0.12
+      },
+      "body": {
+        "tilt": 10,
+        "drop": 0,
+        "pivot": 0.95
+      }
+    },
+    {
+      "time": 0.3,
+      "ease": "linear",
+      "leftHand": {
+        "position": {
+          "x": -0.22,
+          "y": 0.965,
+          "z": 0.494
+        }
+      }
+    },
+    {
+      "time": 0.333,
+      "ease": "linear",
+      "leftHand": {
+        "position": {
+          "x": -0.22,
+          "y": 0.966,
+          "z": 0.494
+        }
+      }
+    },
+    {
+      "time": 0.367,
+      "ease": "linear",
+      "leftHand": {
+        "position": {
+          "x": -0.22,
+          "y": 0.97,
+          "z": 0.494
+        }
+      }
+    },
+    {
+      "time": 0.4,
+      "ease": "linear",
+      "leftHand": {
+        "position": {
+          "x": -0.22,
+          "y": 0.976,
+          "z": 0.493
+        }
+      }
+    },
+    {
+      "time": 0.433,
+      "ease": "linear",
+      "leftHand": {
+        "position": {
+          "x": -0.22,
+          "y": 0.983,
+          "z": 0.493
+        }
+      }
+    },
+    {
+      "time": 0.467,
+      "ease": "linear",
+      "leftHand": {
+        "position": {
+          "x": -0.22,
+          "y": 0.991,
+          "z": 0.492
+        }
+      }
+    },
+    {
+      "time": 0.5,
+      "ease": "linear",
+      "leftHand": {
+        "position": {
+          "x": -0.22,
+          "y": 1,
+          "z": 0.491
+        }
+      }
+    },
+    {
+      "time": 0.533,
+      "ease": "linear",
+      "leftHand": {
+        "position": {
+          "x": -0.219,
+          "y": 1.008,
+          "z": 0.49
+        }
+      }
+    },
+    {
+      "time": 0.567,
+      "ease": "linear",
+      "leftHand": {
+        "position": {
+          "x": -0.217,
+          "y": 1.016,
+          "z": 0.486
+        }
+      }
+    },
+    {
+      "time": 0.6,
+      "ease": "linear",
+      "leftHand": {
+        "position": {
+          "x": -0.214,
+          "y": 1.022,
+          "z": 0.483
+        }
+      }
+    },
+    {
+      "time": 0.633,
+      "ease": "linear",
+      "leftHand": {
+        "position": {
+          "x": -0.211,
+          "y": 1.027,
+          "z": 0.479
+        }
+      }
+    },
+    {
+      "time": 0.667,
+      "ease": "linear",
+      "leftHand": {
+        "position": {
+          "x": -0.209,
+          "y": 1.031,
+          "z": 0.476
+        }
+      }
+    },
+    {
+      "time": 0.7,
+      "ease": "easeInOut",
+      "rightHand": {
+        "position": {
+          "x": 0.3,
+          "y": 1.02,
+          "z": 0.42
+        },
+        "rotation": {
+          "x": 40,
+          "y": 0,
+          "z": 0
+        }
+      },
+      "torso": {
+        "twist": 0,
+        "lean": 22
+      },
+      "hip": {
+        "x": 0,
+        "y": 0.95,
+        "z": 0
+      },
+      "leftFoot": {
+        "x": -0.13,
+        "z": 0.22
+      },
+      "rightFoot": {
+        "x": 0.13,
+        "z": -0.16
+      },
+      "body": {
+        "tilt": 0,
+        "drop": 0,
+        "pivot": 0.95
+      }
+    },
+    {
+      "time": 0.7,
+      "ease": "linear",
+      "leftHand": {
+        "position": {
+          "x": -0.208,
+          "y": 1.032,
+          "z": 0.475
+        }
+      }
+    }
+  ]
+}

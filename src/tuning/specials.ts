@@ -15,6 +15,8 @@ interface SpecialBase {
    * (`src/controllers/ai/special.ts`). A Player's uses are spaced by `cost` alone.
    */
   readonly aiRestSeconds: number;
+  /** Only a giant's (a Delver Variant's): no Weapon is found or sold with it, and nobody else is offered it. */
+  readonly giantOnly?: true;
 }
 
 /** The Whirlwind, an Action of its own (`src/sim/actions/whirlwind.ts`); its numbers are data/whirlwind.json's. */
@@ -127,14 +129,14 @@ export interface HoldSpecial extends SpecialBase {
   readonly startCost?: number;
   /** What its Motions' names start with (`holdMotions`). */
   readonly motion: string;
-  /** What the victim is held by: the wielder's two hands, or its Weapon's Head (with none in hand, the hands after all). */
-  readonly by: 'hands' | 'weapon';
+  /** What the victim is held by: the wielder's two hands; its Weapon's Head (with none in hand, the hands after all); or its left hand alone, its Weapon kept in the other. */
+  readonly by: 'hands' | 'weapon' | 'offHand';
   /**
    * Its tell: for this long, as its Wind-up begins, its wielder stands wound up as for a swing from its right, its Weapon lighting up with a sound of its own,
    * before it reaches. Its `Reach` Motion holds that pose as long, within its Wind-up. Absent: none.
    */
   readonly chargeSeconds?: number;
-  /** How far (m) it catches, from the wielder's middle to the victim's. One held by the Weapon catches no further than that Weapon reaches. */
+  /** How far (m) it catches, from the wielder's middle to the victim's. One held by the Weapon catches no further than that Weapon reaches; one by the left hand, that far per unit of its wielder's height. */
   readonly reach: number;
   /** How far (degrees) off its facing, to either side, it catches. */
   readonly arc: number;
@@ -165,8 +167,11 @@ export interface SpecialsTuning {
   readonly specials: Readonly<Record<string, SpecialTuning>>;
 }
 
-/** The Specials a Weapon may have, in file order: every one but the bare hands' (`unarmed`), which is theirs alone. */
-export const weaponSpecialNames = ({ unarmed, specials }: SpecialsTuning): string[] => Object.keys(specials).filter((name) => name !== unarmed);
+/** The Specials a Weapon may have, in file order: every one but the bare hands' (`unarmed`) and a giant's (`giantOnly`), which are theirs alone. */
+export const weaponSpecialNames = ({ unarmed, specials }: SpecialsTuning): string[] => Object.keys(specials).filter((name) => name !== unarmed && !specials[name]!.giantOnly);
+
+/** The Specials only a giant has, in file order. */
+export const giantSpecialNames = ({ specials }: SpecialsTuning): string[] => Object.keys(specials).filter((name) => specials[name]!.giantOnly);
 
 /** The flags of the effect at `where`, at least one; a switch that is off is left out. */
 function effectFlags(s: Record<string, unknown>, where: string): EffectFlags {
@@ -234,7 +239,7 @@ const KINDS: { readonly [K in SpecialKind]: (s: Record<string, unknown>, where: 
   effect: (s, where) => ({ kind: 'effect', seconds: positiveNumber(s, 'seconds', where), ...effectFlags(s, where) }),
   cast: (s, where) => ({ kind: 'cast', ...startCost(s, where), motion: nonEmptyString(s, 'motion', where), walk: share(s, 'walk', where), ...castMoment(s, where) }),
   hold: (s, where) => {
-    if (s.by !== 'hands' && s.by !== 'weapon') throw new TuningDataError(`${where}.by must be "hands" or "weapon", got ${JSON.stringify(s.by)}`);
+    if (s.by !== 'hands' && s.by !== 'weapon' && s.by !== 'offHand') throw new TuningDataError(`${where}.by must be "hands", "weapon" or "offHand", got ${JSON.stringify(s.by)}`);
     const arc = positiveNumber(s, 'arc', where);
     if (arc > 180) throw new TuningDataError(`${where}.arc must be at most 180, got ${arc}`);
     return {
@@ -294,7 +299,8 @@ export function parseSpecials(raw: unknown, maxRage: number): SpecialsTuning {
       const cost = positiveNumber(s, 'cost', where);
       if (cost > maxRage) throw new TuningDataError(`${where}.cost must be at most rage.max (${maxRage}), got ${cost}`);
       if (s.startCost !== undefined && kind !== 'cast' && kind !== 'hold') throw new TuningDataError(`${where}.startCost is only for a cast or a hold`);
-      return [name, { name, cost, aiRestSeconds: nonNegativeNumber(s, 'aiRestSeconds', where), ...KINDS[kind as SpecialKind](s, where) }];
+      if (s.giantOnly !== undefined && s.giantOnly !== true) throw new TuningDataError(`${where}.giantOnly must be true, or absent, got ${JSON.stringify(s.giantOnly)}`);
+      return [name, { name, cost, ...(s.giantOnly === true && { giantOnly: true as const }), aiRestSeconds: nonNegativeNumber(s, 'aiRestSeconds', where), ...KINDS[kind as SpecialKind](s, where) }];
     }),
   );
   return { ...(r.unarmed === undefined ? {} : { unarmed: nonEmptyString(r, 'unarmed', 'specials') }), ...(r.aiDamage === undefined ? {} : { aiDamage: nonNegativeNumber(r, 'aiDamage', 'specials') }), ...(r.aiSeconds === undefined ? {} : { aiSeconds: positiveNumber(r, 'aiSeconds', 'specials') }), specials };

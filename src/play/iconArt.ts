@@ -616,6 +616,14 @@ export const THROWABLE_ART = {
     c.part(fpoly(f, [[19, -9], [24, -9], [24, 9], [19, 9]]), GOLD, { depth: 2 });
     c.part(fpoly(f, [[36, -9], [43, -12], [43, 12], [36, 9]]), GOLD, { depth: 2 });
   }),
+  // A boulder, its faces catching the light, chips breaking off it.
+  boulder: draw((c) => {
+    c.part(poly([[12, 24], [26, 9], [45, 11], [57, 27], [53, 47], [36, 57], [16, 51], [7, 38]]), STONE, { shade: 'round', depth: 8 });
+    c.part(poly([[26, 9], [45, 11], [37, 25], [21, 24]]), STONE, { shade: 'flat', tone: 1 });
+    c.part(poly([[37, 25], [57, 27], [53, 47], [41, 42]]), STONE, { shade: 'flat', tone: -1 });
+    c.part(poly([[3, 10], [10, 7], [12, 14], [6, 17]]), STONE, { depth: 1.5 });
+    c.part(poly([[55, 5], [61, 9], [57, 14]]), STONE, { depth: 1 });
+  }),
   // The ace of hearts, sparks flying off its corner.
   card: draw((c) => {
     for (let i = 0; i < 8; i++) {
@@ -1104,6 +1112,15 @@ export const SPECIAL_ART: Readonly<Record<string, () => Uint8Array>> = {
     c.part(seg(f(0, 0), f(27, 0), 2.4), WOOD, { shade: 'round', depth: 2.5 });
     c.part(union(bend(f(26, 0), f(47, -2), f(41, 13), 3.2, 3), bend(f(41, 13), f(37, 20), f(28, 15), 3, 0.8)), STEEL, { shade: 'round', depth: 3 });
     c.part(seg(f(22, 0), f(28, 0), 3.3), IRON, { shade: 'round' });
+  }),
+  // A huge fist closed round a man, his head and arms out of the top of it, his legs out of the bottom.
+  Hurl: draw((c) => {
+    c.part(union(seg([28, 46], [24, 61], 3.4), seg([36, 46], [42, 60], 3.4)), BLUE, { shade: 'round', depth: 3 });
+    c.part(union(bend([26, 22], [14, 18], [10, 6], 3, 2.4), bend([38, 22], [50, 18], [54, 6], 3, 2.4)), BLUE, { shade: 'round', depth: 3 });
+    c.part(circle(32, 11, 7), BONE, { shade: 'round', depth: 6 });
+    c.part(poly([[12, 28], [50, 24], [54, 46], [16, 50]]), IRON, { shade: 'round', depth: 6 });
+    for (const y of [28, 34, 40, 46]) c.part(seg([16, y], [44, y - 1.5], 3.2), STONE, { shade: 'round', depth: 3 });
+    c.part(bend([52, 46], [50, 30], [38, 24], 4, 3.2), STONE, { shade: 'round', depth: 4, tone: 1 });
   }),
   // A Fighter arching back with another held over its head.
   Suplex: draw((c) => {

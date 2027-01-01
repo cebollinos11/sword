@@ -13,7 +13,7 @@
  * Render only and pure functions of the state, the drawn Tick and the Tick each shock fell on (as `effectView.ts`), so a scrub, a Rollback or a replay draws the same.
  */
 import * as THREE from 'three';
-import { castOf, castTimings, dashOf, groundBelow, hookCharge, secondsToTicks, tetherOf, holdOf, holdTimings, shockRay, slamWaits, TICK_SECONDS, type FighterState, type SimState, type Vec3 } from '../sim';
+import { castOf, castTimings, dashOf, footfall, giantImpact, groundBelow, hookCharge, secondsToTicks, tetherOf, holdOf, holdTimings, shockRay, slamWaits, stompReaches, TICK_SECONDS, type FighterState, type SimState, type Vec3 } from '../sim';
 import type { ArenaGeometry, CastShock, TuningData } from '../tuning';
 import { DASH_COLOUR, FIRE_COLOUR, HOOK_COLOUR, CARD_COLOUR, QUAKE_COLOUR } from './effectColours';
 import { GLOW_ORDER, LIGHT_OVER, scatter, type Mote } from './motes';
@@ -68,6 +68,15 @@ export function castWindUp(f: FighterState | undefined, tick: number, curr: numb
   return Math.min(1, Math.max(0, (f.motion.tick - (slamWaits(f, tuning) ? 0 : curr - tick)) / releaseEnd));
 }
 
+/** A giant winding up its Stomp at drawn Tick `tick` (`curr` being the Tick `f` is of): how far through it is (0 to 1, as the foot lands), and where that will be, once it has stepped in as far as it is going to; null for none. */
+export function stompWindUp(f: FighterState | undefined, tick: number, curr: number, tuning: TuningData): { readonly u: number; readonly at: Pick<FighterState, 'position' | 'y'> } | null {
+  if (!f || f.death || f.action.kind !== 'Kick' || !f.action.giant || f.action.landed) return null;
+  const { slide } = f;
+  const left = slide ? { x: (slide.vx * slide.ticks * TICK_SECONDS) / 2, z: (slide.vz * slide.ticks * TICK_SECONDS) / 2 } : { x: 0, z: 0 };
+  const position = footfall({ ...f, position: { x: f.position.x + left.x, z: f.position.z + left.z } }, tuning);
+  return { u: Math.min(1, Math.max(0, (f.motion.tick - (curr - tick)) / giantImpact(tuning, f.weapon))), at: { position, y: f.y } };
+}
+
 /** The tell of the hold Fighter `f` winds up with its Weapon, at drawn Tick `tick` (`curr` being the Tick `f` is of): its light gathering (`charge`, 0 to 1), then the flare as it is about to reach (1, falling to 0). Null for none. */
 export function holdTell(f: FighterState | undefined, tick: number, curr: number, tuning: TuningData): { readonly charge: number; readonly flare: number } | null {
   if (!f || f.death || f.benched || f.sheathed || f.action.kind !== 'Hold' || f.action.role !== 'Holder' || f.action.phase !== 'Wind-up') return null;
@@ -94,7 +103,7 @@ const GATHERING = 0.25;
 const FIRE_TRAIL = 1.5;
 
 /** The ground under `f`, which it slams: where it stands, or what it is over in a Jump. */
-const groundUnder = (f: FighterState, arena: ArenaGeometry | undefined): Vec3 => ({ x: f.position.x, y: (f.air && arena && groundBelow(arena, f.position.x, f.position.z, f.y)?.y) ?? f.y, z: f.position.z });
+const groundUnder = (f: Pick<FighterState, 'position' | 'y'> & { readonly air?: FighterState['air'] }, arena: ArenaGeometry | undefined): Vec3 => ({ x: f.position.x, y: (f.air && arena && groundBelow(arena, f.position.x, f.position.z, f.y)?.y) ?? f.y, z: f.position.z });
 
 /** Stones a shock throws up all over its ground, `age` seconds after it: each jumps once as the wave passes under it. Where, how it is turned, and how big (0: not up yet, or gone). */
 export function stones(field: readonly (readonly number[])[], from: Vec3, radius: number, age: number): { readonly at: Vec3; readonly turn: number; readonly size: number }[] {
@@ -341,6 +350,8 @@ interface Shook {
   readonly from: Vec3;
   /** The cast it was; absent for a thrown body coming down. */
   readonly name?: string;
+  /** How wide, if its event says (a giant's Stomp, a boulder's blow): else its cast's. */
+  readonly radius?: number;
   field?: readonly (readonly number[])[];
   ground?: Ground;
 }
@@ -362,10 +373,11 @@ export class CastViews {
     this.spare.push(this.make());
   }
 
-  onTick(duel: Pick<SimState, 'tick' | 'events'>): void {
+  onTick(duel: Pick<SimState, 'tick' | 'events'>, tuning?: TuningData): void {
     this.drop((s) => s.tick > duel.tick - MARK_TICKS && s.tick < duel.tick);
     for (const e of duel.events) {
-      if (e.type === 'Shockwave') this.shocks.push({ tick: duel.tick, from: e.from, name: e.name });
+      if (e.type === 'Shockwave') this.shocks.push({ tick: duel.tick, from: e.from, name: e.name, ...(e.radius !== undefined && { radius: e.radius }) });
+      else if (e.type === 'Blast' && tuning?.throwables[e.kind]?.look === 'boulder') this.shocks.push({ tick: duel.tick, from: e.point, radius: tuning.throwables[e.kind]!.blast!.radius });
       // (One that fell out of the Arena lands on nothing.)
       else if (e.type === 'Slam' && (e.damage > 0 || e.absorbed)) this.shocks.push({ tick: duel.tick, from: e.point });
     }
@@ -393,12 +405,14 @@ export class CastViews {
         const along = (m: number): Vec3 => ({ x: c.x + w.x * m, y: c.y + w.y * m, z: c.z + w.z * m });
         motes.push(...chargedBlade([along(-HOOK_RING), along(HOOK_RING)], tick * TICK_SECONDS, fire.flare, fire.charge < 1 ? GATHERING * fire.charge : 1, FIRE));
       }
+      const stomp = pose ? stompWindUp(f, tick, curr.tick, tuning) : null;
+      if (stomp) this.warn(i, stomp.at, arena, { radius: stompReaches(f, tuning).shock }, curr.tick, stomp.u, tuning);
       const u = pose ? castWindUp(f, tick, curr.tick, tuning) : null;
       if (f.action.kind !== 'Cast' || !pose) return;
       const { shock, dash } = castOf(f.action, tuning);
       if (dash) motes.push(...this.dashMotes(prev.fighters[i] ?? f, f, pose, dash.distance, tick, curr.tick, alpha, tuning));
       if (u === null) return;
-      if (shock) this.warn(i, f, shock, curr.tick, u, arena, tuning);
+      if (shock) this.warn(i, f, arena, shock, curr.tick, u, tuning);
       if (shock) motes.push(...gathering(groundUnder(f, arena), pose!.flail?.ball ?? pose!.blade.tip, u, tick * TICK_SECONDS));
     });
     for (let i = curr.fighters.length; i < this.warnings.length; i++) if (this.warnings[i]) this.warnings[i]!.ground.mesh.visible = false;
@@ -407,7 +421,7 @@ export class CastViews {
     for (const s of this.shocks) {
       const age = tick - s.tick;
       const special = s.name === undefined ? undefined : tuning.specials.specials[s.name];
-      const radius = s.name === undefined ? SLAM_RADIUS : special?.kind === 'cast' ? special.shock?.radius : undefined;
+      const radius = s.radius ?? (s.name === undefined ? SLAM_RADIUS : special?.kind === 'cast' ? special.shock?.radius : undefined);
       if (s.ground) s.ground.mesh.visible = false;
       if (radius === undefined || age < 0 || age >= MARK_TICKS) continue;
       s.field ??= shockField(arena, s.from, radius, tuning);
@@ -476,7 +490,7 @@ export class CastViews {
     return [...chargedBlade(blade, tick * TICK_SECONDS, 0, fade, DASH), ...dashTrail(at, f.facing, long * run, fade)];
   }
 
-  private warn(i: number, f: FighterState, shock: CastShock, tick: number, u: number, arena: ArenaGeometry | undefined, tuning: TuningData): void {
+  private warn(i: number, f: Pick<FighterState, 'position' | 'y'>, arena: ArenaGeometry | undefined, shock: Pick<CastShock, 'radius'>, tick: number, u: number, tuning: TuningData): void {
     const w = (this.warnings[i] ??= { ground: this.spare.pop() ?? this.make(), tick: -1 });
     // Its wielder walks on: laid again each Tick.
     if (w.tick !== tick) {

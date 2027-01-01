@@ -126,7 +126,7 @@ function stompedOn(targets: PoseTargets, rest: number): PoseTargets {
 function playedTargets(f: FighterState, tuning: TuningData): PoseTargets {
   const targets = playbackTargets(tuning, f.weapon, f.motion);
   const a = f.action;
-  if (a.kind === 'Kick' && a.stomp && a.landed) return stompedOn(targets, tuning.kick.stompRest);
+  if (a.kind === 'Kick' && a.stomp && a.landed && !a.giant) return stompedOn(targets, tuning.kick.stompRest);
   if (a.kind !== 'Whirlwind' || f.crouch === 0) return targets;
   const blend = motionBlendTicks(tuning);
   const ramp = a.phase === 'Spin' ? Math.min(1, (a.ticks + 1) / blend) : a.phase === 'Recovery' ? Math.max(0, 1 - (a.ticks + 1) / blend) : 0;

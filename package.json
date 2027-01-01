@@ -15,6 +15,7 @@
     "typecheck": "tsc --noEmit",
     "motions:two-handed": "node tools/two-handed-motions/gen.mjs",
     "motions:holds": "node tools/hold-motions/gen.mjs && node tools/shield-motions/gen.mjs",
+    "motions:giants": "node tools/giant-motions/gen.mjs",
     "motions:casts": "node tools/cast-motions/gen.mjs && node tools/shield-motions/gen.mjs",
     "motions:rear-stab": "node tools/rear-stab-motions/gen.mjs && node tools/shield-motions/gen.mjs",
     "quick-check": "node tools/quick-check/quick-check.mjs",

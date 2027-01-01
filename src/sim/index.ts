@@ -71,6 +71,7 @@ export { fuseOf, placeOn, sinceBeat } from './lodged';
 export type { LodgedOn, LodgedState } from './state';
 export { catchable, grabbable, gripOf, holdPoint, holdReach, throwDistance } from './hold';
 export { shockGround, shockRay, shockReaches } from './shock';
+export { footfall, stompReaches } from './giantStomp';
 export { DASH_HEIGHT } from './dash';
 export { absorbs } from './wound';
 export { bindPoint } from './bind';
@@ -124,6 +125,9 @@ export {
   GUARD_FROM_GET_UP,
   KICK_MOTION,
   STOMP_MOTION,
+  GIANT_STOMP_MOTION,
+  giantImpact,
+  kickForm,
   PUNCH_MOTION,
   punchHand,
   punchSlowed,
@@ -134,7 +138,7 @@ export {
   ROLL_MOTIONS,
   rollSide,
   kickTimings,
-  lyingSpot, stompSpot,
+  lyingSpot, stompMeasures, stompSpot,
   lyingTick,
   type KickTimings,
   spinFacing,

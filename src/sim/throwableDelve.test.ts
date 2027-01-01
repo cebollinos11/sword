@@ -211,9 +211,9 @@ describe("Troops' Throwables", () => {
   const troops = floorTroops(repo.delver).troops;
   const named = (name: string) => troops.find((t) => t.name === name)!;
 
-  it('gives the Cutthroat and the Hamster the Fuma, the Halberdier and the Warden the Spear, the Pirate Queen and the Wraith Lord the Hook, the Jester the cannon, the Fortune Teller and the Duelists the ace; every other Troop that throws the Throwing Knives, and none to one that never does (NoThrow)', () => {
+  it('gives the Cutthroat and the Hamster the Fuma, the Halberdier and the Warden the Spear, the Pirate Queen and the Wraith Lord the Hook, the Jester the cannon, the Fortune Teller and the Duelists the ace, the giants the Boulder; every other Troop that throws the Throwing Knives, and none to one that never does (NoThrow)', () => {
     const carrying = troops.filter((t) => t.throwable).map((t) => `${t.name}: ${t.throwable}`);
-    expect(new Set(carrying.map((c) => c.replace(/ \(.*\)(?=:)/, '')))).toEqual(new Set([`Cutthroat: ${FUMA}`, `Hamster: ${FUMA}`, `Halberdier: ${SPEAR}`, `Warden: ${SPEAR}`, 'Pirate Queen: Grappling Hook', 'Wraith Lord: Grappling Hook', 'Jester: Fireworks Cannon', 'Fortune Teller: Explosive Ace', 'Duelist: Explosive Ace', 'Grand Duelist: Explosive Ace']));
+    expect(new Set(carrying.map((c) => c.replace(/ \(.*\)(?=:)/, '')))).toEqual(new Set([`Cutthroat: ${FUMA}`, `Hamster: ${FUMA}`, `Halberdier: ${SPEAR}`, `Warden: ${SPEAR}`, 'Pirate Queen: Grappling Hook', 'Wraith Lord: Grappling Hook', 'Jester: Fireworks Cannon', 'Fortune Teller: Explosive Ace', 'Duelist: Explosive Ace', 'Grand Duelist: Explosive Ace', ...['Bone Giant', 'Ogre', 'Croc Giant', 'Iron Giant', 'Frost Giant'].map((name) => `${name}: Boulder`)]));
     expect(named('Goblin (Beginner)')).toMatchObject({ noThrowable: true });
     expect(named('Sellsword (Skilled)').noThrowable).toBeUndefined();
     for (const t of troops) expect(`${t.name}: ${t.noThrowable === true}`).toBe(`${t.name}: ${(t.quirks ?? []).includes('NoThrow')}`);
@@ -270,6 +270,7 @@ describe('Tuning Data: Throwables on Troops', () => {
     quirks: Object.keys(repo.ai.quirks),
     relics: repo.relics.map((r) => r.name),
     throwables: throwableNames(repo),
+    giantThrowables: ['Boulder'],
   };
   type Raw = { troops: Record<string, unknown>[] };
   const delver = (edit: (troops: Record<string, unknown>[]) => void) => {
@@ -297,6 +298,8 @@ describe('Tuning Data: Throwables on Troops', () => {
   it("refuses an unknown Throwable on a Prefab, a Variant or a Battle Troop, and lets a Variant replace its Prefab's", () => {
     expect(() => delver((t) => (named(t, 'Cutthroat').throwable = 'Boomerang'))).toThrow(/throwable/);
     expect(() => delver((t) => (variants(named(t, 'Ork'))[0]!.throwable = 'Boomerang'))).toThrow(/throwable/);
+    // Nor does anyone but a giant carry a Boulder.
+    expect(() => delver((t) => (variants(named(t, 'Ork'))[0]!.throwable = 'Boulder'))).toThrow(/throwable/);
     expect(() => battle((t) => (t[0]!.throwable = 'Boomerang'))).toThrow(/not a Throwable/);
     const own = delver((t) => (variants(named(t, 'Cutthroat'))[0]!.throwable = SPEAR));
     expect(own.troops.find((p) => p.name === 'Cutthroat')!.variants.map((v) => v.throwable)).toEqual([SPEAR]);

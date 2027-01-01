@@ -1,9 +1,9 @@
 /**
- * Generates the holds' Motions (docs/plans/specials.md, Stage 4): what the Holder and its victim do through Hook and Fling (`Hook...`) and the Suplex (`Suplex...`).
+ * Generates the holds' Motions (docs/plans/specials.md, Stage 4): what the Holder and its victim do through Hook and Fling (`Hook...`), the Suplex (`Suplex...`) and a giant's Hurl (`Hurl...`).
  *
  *   node tools/hold-motions/gen.mjs
  *
- * One set for every Weapon. The Simulation puts the victim's belly in the middle of the Holder's two hands, or at its Weapon's Head, every Tick
+ * One set for every Weapon. The Simulation puts the victim's belly in the middle of the Holder's two hands, or at its Weapon's Head, or in its left hand, every Tick
  * (`src/sim/hold.ts`), so the two never come apart, whatever the Weapon and Sizes: a Holder's Motion says where the victim goes, and the victim's only how it is
  * turned (its `body`) and how its limbs hang. It faces its Holder. The pairs are as long as each other: `Lift` with `HeldLift`, `Throw` with `HeldThrow`.
  *
@@ -149,6 +149,71 @@ motion('SuplexHeldThrow', 0.36, [
   key(0, 'linear', ...DRAPED, across()),
   key(0.16, 'easeOut', arms(0.36, 1.4, 0.5, -0.34, 1.44, 0.5), torso(30), hip(0.95), feet(0.32, 0.2), across()),
   key(0.36, 'easeIn', arms(0.55, 1.5, 0.3, -0.55, 1.45, 0.3), torso(4), hip(0.95), feet(-0.14, 0.2, 0.2), { body: { tilt: 20, drop: 0, pivot: 0.95, roll: 70, side: 80 } }),
+]);
+
+// A giant's Hurl (docs/plans/delver-giants.md): all of it with the left hand, its Weapon kept in the right. Poses are for the standard body, as ever: twice as tall, its
+// hand at 0.55 m closes round a standing man's waist.
+const off = (x, y, z) => ({ leftHand: { position: at(x, y, z) } });
+motion(
+  'HurlReach',
+  1.75,
+  [
+    key(0, 'linear', guard('rightHand', 'leftHand', 'torso', 'hip', 'leftFoot', 'rightFoot')),
+    // The tell: the free arm drawn back and out, open, the body wound up behind it and sinking.
+    key(0.35, 'easeInOut', off(-0.62, 1.2, 0.02), torso(4, -26), hip(0.86, -0.05)),
+    key(0.66, 'linear', off(-0.68, 1.12, -0.12), torso(8, -36), hip(0.8, -0.08)),
+    // Swept down and through, low.
+    key(0.8, 'easeIn', off(-0.12, 0.6, 0.66), torso(42, 8), hip(0.7, 0.14)),
+    key(0.9, 'easeOut', off(0.06, 0.56, 0.62), torso(44, 20), hip(0.68, 0.16)),
+    // A miss closes on nothing and hangs there, bent double.
+    key(1.2, 'easeOut', off(0.02, 0.66, 0.5), torso(38, 14), hip(0.72, 0.1)),
+    key(1.75, 'easeInOut', guard('rightHand', 'leftHand', 'torso', 'hip')),
+  ],
+  { windUpEnd: 0.74, releaseEnd: 0.9 },
+);
+const ALOFT = [off(-0.36, 1.86, 0.1), torso(-6, -14), hip(0.94, -0.02)];
+motion('HurlLift', 0.7, [
+  key(0, 'linear', off(-0.06, 0.58, 0.64), torso(42, 12), hip(0.69, 0.15), feet(0.2, -0.18, 0.16)),
+  key(0.3, 'easeInOut', off(-0.3, 1.15, 0.52), torso(12, -6), hip(0.84, 0.04), feet(0.2, -0.18, 0.16)),
+  key(0.7, 'easeInOut', ...ALOFT, feet(0.18, -0.16, 0.16)),
+]);
+motion(
+  'HurlThrow',
+  1.35,
+  [
+    key(0, 'linear', ...ALOFT, feet(0.18, -0.16, 0.16)),
+    key(0.34, 'easeInOut', off(-0.42, 1.68, -0.32), torso(-14, -40), hip(0.88, -0.1), feet(0.26, -0.24, 0.17)),
+    key(0.5, 'easeIn', off(-0.2, 1.84, 0.34), torso(16, 14), hip(0.9, 0.1), feet(0.28, -0.26, 0.17)),
+    key(0.64, 'easeOut', off(0.08, 1.1, 0.58), torso(36, 34), hip(0.82, 0.16), feet(0.28, -0.26, 0.17)),
+    key(1.35, 'easeInOut', guard('rightHand', 'leftHand', 'torso', 'hip')),
+  ],
+  { releaseEnd: 0.5 },
+);
+// Upright in the fist, arms and legs going.
+const clutched = (tilt = 0) => ({ body: { tilt, drop: 0, pivot: 0.95 } });
+const BEATS_DOWN = [arms(0.3, 1.02, 0.42, -0.36, 1.3, 0.42), torso(22), hip(0.95), feet(0.22, -0.16)];
+motion('HurlHeldLift', 0.7, [
+  key(0, 'linear', arms(0.3, 1.2, 0.26, -0.32, 1.16, 0.26), torso(6), hip(0.92), feet(0.1, -0.1), clutched()),
+  key(0.3, 'easeOut', arms(0.5, 1.55, 0.3, -0.5, 1.5, 0.34), torso(30), hip(0.95), feet(-0.16, 0.12), clutched(10)),
+  key(0.7, 'easeInOut', ...BEATS_DOWN, clutched()),
+]);
+motion(
+  'HurlHeldCarry',
+  0.64,
+  [
+    key(0, 'linear', ...BEATS_DOWN, clutched()),
+    key(0.16, 'easeInOut', arms(0.34, 1.5, 0.34, -0.28, 1.04, 0.44), torso(14), hip(0.95), feet(-0.12, 0.26), clutched(5)),
+    key(0.32, 'easeInOut', arms(0.28, 1.06, 0.44, -0.38, 1.52, 0.32), torso(26), hip(0.95), feet(0.28, -0.14), clutched(-4)),
+    key(0.48, 'easeInOut', arms(0.38, 1.46, 0.36, -0.3, 1.08, 0.42), torso(16), hip(0.95), feet(-0.08, 0.24), clutched(4)),
+    key(0.64, 'easeInOut', ...BEATS_DOWN, clutched()),
+  ],
+  undefined,
+  true,
+);
+motion('HurlHeldThrow', 0.5, [
+  key(0, 'linear', ...BEATS_DOWN, clutched()),
+  key(0.34, 'easeInOut', arms(0.44, 1.6, 0.4, -0.46, 1.6, 0.4), torso(28), hip(0.95), feet(0.26, 0.14), clutched(-24)),
+  key(0.5, 'easeIn', arms(0.55, 1.5, 0.3, -0.55, 1.45, 0.3), torso(4), hip(0.95), feet(-0.14, 0.2, 0.2), clutched(36)),
 ]);
 
 for (const m of motions) {

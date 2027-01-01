@@ -3,12 +3,13 @@
  * Kick it gives one no blow hurts (`shoves`). A Whirlwind is `whirlwind.ts`'s, a running effect answered wherever it swings, Blocks and steps (`specialSeen.ts`).
  * It counts on what anyone who knows the game does (how long a Wind-up it sees still takes), never on more than it sees.
  */
-import { BACKFLIP_MAX_CROUCH, castOf, castTimings, DASH_HEIGHT, type FighterState, groundBelow, holdOf, holdReach, holdTimings, type Intent, nextRound, rightOf, shockReaches, type SimState, TICK_SECONDS, ticksToLand, type Vec2, weaponless } from '../../sim';
+import { BACKFLIP_MAX_CROUCH, castOf, castTimings, DASH_HEIGHT, type FighterState, footfall, giantImpact, groundBelow, holdOf, holdReach, holdTimings, type Intent, nextRound, rightOf, shockReaches, type SimState, stompReaches, TICK_SECONDS, ticksToLand, type Vec2, weaponless } from '../../sim';
 import { atan2Angle } from '../../math';
-import type { CastDash, CastSpecial, HoldSpecial } from '../../tuning';
+import { type CastDash, type CastShock, type CastSpecial, type HoldSpecial, isGiant } from '../../tuning';
 import type { Enemy, Sighting, TeamView } from './types';
 import { DEG, LEVEL, ZERO } from './constants';
-import { type AiContext, blend, chance, swingReach, unit, world } from './context';
+import { type AiContext, blend, chance, inSight, isGiantStomp, swingReach, unit, world } from './context';
+import { answersKick } from './defence';
 import { hazardBehind, retreat, safeMove } from './safety';
 import { wheelIsClear } from './cartwheel';
 import { narrowLine, turnOf } from './team';
@@ -90,7 +91,7 @@ export function answerSpecial(ctx: AiContext, state: SimState, self: FighterStat
       const special = castOf(a, ctx.tuning);
       const left = castTimings(ctx.tuning, o.weapon, special).releaseEnd - o.motionTick - ctx.reactionTicks;
       const slam = special.shock ? slamOf(ctx, t, left) : null;
-      met = (slam && slam.left > 0 ? fromShock(ctx, slam.t, special, slam.left, slam.ground) : null) ?? (special.shots ? fromShots(ctx, t, special, i, left, nextRound(special, castTimings(ctx.tuning, o.weapon, special), o.motionTick + ctx.reactionTicks) !== null) : null) ?? (special.dash ? fromDash(ctx, t, special, special.dash) : null);
+      met = (slam && slam.left > 0 ? fromShock(ctx, slam.t, special.shock!, slam.left, slam.ground) : null) ?? (special.shots ? fromShots(ctx, t, special, i, left, nextRound(special, castTimings(ctx.tuning, o.weapon, special), o.motionTick + ctx.reactionTicks) !== null) : null) ?? (special.dash ? fromDash(ctx, t, special, special.dash) : null);
     } else if (reaching(a) && a.phase !== 'Recovery') met = fromHold(ctx, t, holdOf(a, ctx.tuning));
     if (!met) continue;
     ctx.memory.feintPlan = null;
@@ -104,7 +105,8 @@ export function answerSpecial(ctx: AiContext, state: SimState, self: FighterStat
 /** An Attack begun now that lands on `t.o` within `left` Ticks, or its own Wind-up going on, if that does; null when neither does. */
 export function strikesFirst(ctx: AiContext, t: Threat, left: number): Intent | null {
   const { state, self, o, flat, toward, base, team } = t;
-  if (!t.near || weaponless(self) || self.sheathed || answerTo(ctx, o)?.spare) return null;
+  // (A giant's Poise takes it, and goes on.)
+  if (!t.near || isGiant(o.size) || weaponless(self) || self.sheathed || answerTo(ctx, o)?.spare) return null;
   const reach = swingReach(ctx, self);
   const own = self.action;
   const lands = (direction: Parameters<typeof ownTimings>[2], done: number): boolean => {
@@ -140,9 +142,8 @@ function slamOf(ctx: AiContext, t: Threat, left: number): { readonly t: Threat; 
 }
 
 /** A shock `left` Ticks off, from ground at height `ground`. */
-function fromShock(ctx: AiContext, t: Threat, special: CastSpecial, left: number, ground: number): Intent | null {
+function fromShock(ctx: AiContext, t: Threat, shock: Pick<CastShock, 'radius' | 'height'>, left: number, ground: number): Intent | null {
   const { state, self, o, flat, base } = t;
-  const shock = special.shock!;
   const { tuning, arena } = world(ctx, state);
   if (!shockReaches({ ...shock, radius: shock.radius + CLEAR }, { x: o.position.x, y: ground, z: o.position.z }, self, arena, tuning)) return flat <= shock.radius + 1 ? { ...base, move: ZERO } : null;
   const strike = strikesFirst(ctx, t, left);
@@ -150,6 +151,33 @@ function fromShock(ctx: AiContext, t: Threat, special: CastSpecial, left: number
   if (shock.radius + CLEAR - flat <= backedIn(ctx, left)) return backOff(ctx, t);
   if (left > JUMP_EARLY || left < JUMP_LATE || self.action.kind !== 'Idle') return backOff(ctx, t);
   return chance(ctx, JUMP_RATE) ? { ...base, jump: true } : backOff(ctx, t);
+}
+
+/**
+ * A giant's Stomp coming down near it (`src/sim/giantStomp.ts`), met Idle or in a Block, or in a Wind-up it breaks off, if it answers Kicks (`answersKick`): out from under the foot,
+ * and out of its shock or over it, as a cast's. Null: nothing to answer. The nearest is answered.
+ */
+export function answerStomp(ctx: AiContext, state: SimState, self: FighterState, enemies: readonly Enemy[], aimAt: (o: Sighting, flat: number) => Intent, team: TeamView | null): Intent | null {
+  if (self.air) return null;
+  const own = self.action;
+  const winding = own.kind === 'Attack' && own.phase === 'Wind-up';
+  if (own.kind !== 'Idle' && own.kind !== 'Block' && !winding && own.kind !== 'Punch') return null;
+  for (const { o, i, near } of enemies) {
+    if (!near || !isGiantStomp(o.action) || !inSight(ctx, self, o) || !answersKick(ctx, i)) continue;
+    const left = giantImpact(ctx.tuning, o.weapon) - o.motionTick - ctx.reactionTicks;
+    if (left <= 0) continue;
+    // Where the foot will land, the giant stepping in as it was seen to.
+    const foot = footfall(o, ctx.tuning);
+    const spot = { ...o, position: { x: foot.x + o.velocity.x * ctx.reactionTicks, z: foot.z + o.velocity.z * ctx.reactionTicks } };
+    const to = { x: spot.position.x - self.position.x, z: spot.position.z - self.position.z };
+    const flat = Math.hypot(to.x, to.z);
+    const t: Threat = { state, self, o: spot, near, flat, toward: flat > 1e-6 ? unit(to) : { x: Math.sin(self.facing), z: Math.cos(self.facing) }, base: aimAt(o, Math.hypot(o.position.x - self.position.x, o.position.z - self.position.z)), team };
+    const met = fromShock(ctx, t, { radius: stompReaches(o, ctx.tuning).shock, height: ctx.tuning.giant.stomp.shockHeight }, left, o.y);
+    if (!met) continue;
+    ctx.memory.feintPlan = ctx.memory.attackPlan = null;
+    return winding ? { ...t.base, block: true, direction: own.direction } : met;
+  }
+  return null;
 }
 
 /** A fan of shots `left` Ticks from leaving the hand of `t.o` (Fighter `thrower`; below 0: the first are that long gone), `more` of them still to leave. */

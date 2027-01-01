@@ -4,7 +4,7 @@
  *
  * - **The catch** (`resolveGrabs`): as a Holder reaches out, the nearest enemy before it, within `reach`, on its level with no Wall between. Every hold catches by
  *   one rule (`grabbable`): whoever stands, is in the air or is knocked down, in any phase of it; a Duck gets under it, and no Block stops it. A blow that breaks the reach the same Tick does. So do armour, a Buckler Rim and an invulnerable effect, each in its own way.
- * - **Where the held body is** (`placeHeld`): where the Holder's solved pose has it, every Tick: its waist in the two hands, or on the Weapon's Head. That is a
+ * - **Where the held body is** (`placeHeld`): where the Holder's solved pose has it, every Tick: its waist in the two hands, in the left alone, or on the Weapon's Head. That is a
  *   pure function of the Holder, kept out of Walls and from under ceilings (`placeFor`). It has no walk, collision, ground or Gait of its own.
  * - **The throw** (`placeHeld`): it leaves in a Knockdown in the air, pushed by its thrower (`knockedBy`), so it bowls over whoever it meets as any such body
  *   does. Its Landing is a blow of the thrower's (`resolveSlams`): the fall and the Special's `landDamage` together, once.
@@ -64,9 +64,10 @@ function holderOf(fighters: readonly FighterState[], i: number): Holding | undef
   return isHolding(h) && h.action.with === i ? h : undefined;
 }
 
-/** How far (m) `special` catches in the hands of `f`: its `reach`, or if its Weapon holds, no further than that Weapon gets to. */
+/** How far (m) `special` catches in the hands of `f`: its `reach` (by the left hand alone, for every unit of its height), or if its Weapon holds, no further than that Weapon gets to. */
 export function holdReach(f: Pick<FighterState, 'weapon' | 'sheathed' | 'size'>, special: HoldSpecial, tuning: TuningData): number {
   if (special.by === 'hands') return special.reach;
+  if (special.by === 'offHand') return special.reach * (f.size?.height ?? 1);
   return Math.min(special.reach, ARM_REACH + (f.sheathed ? BARE_REACH : weaponByName(sizedTuning(tuning, f.size), f.weapon).length));
 }
 
@@ -177,9 +178,10 @@ export function resolveGrabs(fighters: readonly FighterState[], tick: number, ar
   return out;
 }
 
-/** Where the Holder `h` holds a body, as its solved pose has it: between its hands, or at its Weapon's Head. */
+/** Where the Holder `h` holds a body, as its solved pose has it: between its hands, in its left one, or at its Weapon's Head. */
 export function holdPoint(h: FighterState, special: HoldSpecial, tuning: TuningData): Vec3 {
   const { joints, blade } = fighterPose(h, tuning);
+  if (special.by === 'offHand') return joints.leftHand;
   return special.by === 'weapon' && !h.sheathed ? lerp(blade.hilt, blade.tip, HOOK_AT) : lerp(joints.leftHand, joints.rightHand, 0.5);
 }
 

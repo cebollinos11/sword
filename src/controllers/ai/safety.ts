@@ -3,7 +3,7 @@
  * `pathIsSafe`), a move turned aside onto safe ground (`safeMove`), keeping off Lava's edge (`edgeKeep`), and stepping
  * round a Fighter in its way (`sidestep`).
  */
-import { type Airborne, type ArcPoint, blockedAt, deadlyGround, type FighterState, groundBelow, inDuel, type Intent, jumpArcFrom, navMesh, navPolygon, type SimState, stompSpot, type Vec2, type Vec3, wallCrossing, wallHit } from '../../sim';
+import { type Airborne, type ArcPoint, blockedAt, deadlyGround, type FighterState, groundBelow, inDuel, type Intent, jumpArcFrom, navMesh, navPolygon, type SimState, stompMeasures, stompSpot, type Vec2, type Vec3, wallCrossing, wallHit } from '../../sim';
 import { parseFloorArena } from '../../sim/delver';
 import { type ArenaGeometry, type TuningData, weaponByName } from '../../tuning';
 import type { Sighting } from './types';
@@ -126,7 +126,7 @@ export function edgeKeep(ctx: AiContext, state: SimState, self: FighterState, in
   if (intent.kick) {
     const aim = intent.face ?? self.facing;
     const lying = stompSpot(self, aim, state.fighters.filter(inDuel), tn, true);
-    const far = (lying ? 2 * tn.kick.stompStep : tn.kick.lungeDistance) + EDGE_KEEP;
+    const far = (lying ? 2 * stompMeasures(self, tn).step : tn.kick.lungeDistance) + EDGE_KEEP;
     const over = (yaw: number): boolean => {
       for (let d = EDGE_KEEP / 2; d < far + 1e-9; d += EDGE_KEEP / 2) if (deadlyAt(self.position.x + Math.sin(yaw) * d, self.position.z + Math.cos(yaw) * d)) return true;
       return false;

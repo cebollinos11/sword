@@ -4,11 +4,11 @@
  * and then a Cartwheel).
  */
 import { type Action, BACKFLIP_MAX_CROUCH, chamberWindowTicks, type DaggerState, type Direction, disarmTicks, type FighterState, type Intent, mirrorDirection, poiseLeft, rightOf, type SimState, throwTimings, TICK_SECONDS, type Vec2, weaponless } from '../../sim';
-import { attackDirection, throwableTuning, weaponByName } from '../../tuning';
+import { attackDirection, isGiant, throwableTuning, weaponByName } from '../../tuning';
 import { atan2Angle } from '../../math';
 import type { DefencePlan, Enemy, Sighting, TeamView, ThrowPlan } from './types';
 import { CHAMBER_AT, CROWD, DEG, HOVER_MARGIN, LEVEL, ZERO } from './constants';
-import { type AiContext, aimedAt, blend, carriedReach, chance, circling, closeStep, inSight, isKickThreat, pick, random, randomDirection, swingReach, unit, thrustReach } from './context';
+import { type AiContext, aimedAt, blend, carriedReach, chance, circling, closeStep, inSight, isGiantStomp, isKickThreat, pick, random, randomDirection, swingReach, unit, thrustReach } from './context';
 import { ownTimings, seenTimings } from './sight';
 import { retreat, safeMove } from './safety';
 import { allyInLine, LINE_CLOSE, LINE_MARGIN, LINE_NARROW, LINE_WIDE, teamRoll } from './team';
@@ -40,6 +40,10 @@ const NO_BLOCK_CHAMBER = 0.3;
  * FLIP_SPREAD Ticks after it saw it and no later than FLIP_LATE after that: walking backward it is only walked down.
  */
 const FLIP_RATE = 0.75;
+/** Off a giant's line it steps round it on foot, at this × its `footwork`, rolled before the Backflip; what does neither Blocks, and is thrown down. */
+const GIANT_ROUND = 0.8;
+/** How much of its step round a giant goes in toward it. */
+const GIANT_IN = 0.15;
 const FLIP_SPREAD = 4;
 const FLIP_LATE = 8;
 
@@ -107,7 +111,7 @@ export function bracesForKick(ctx: AiContext, state: SimState, self: FighterStat
   const seen = ctx.memory.seen.find((o) => o.tick === at);
   const kicker = enemies.find(({ i }) => {
     const o = seen?.fighters[i];
-    if (!o || o.fallen || !isKickThreat(o.action) || Math.abs(o.y - self.y) >= LEVEL) return false;
+    if (!o || o.fallen || isGiantStomp(o.action) || !isKickThreat(o.action) || Math.abs(o.y - self.y) >= LEVEL) return false;
     return Math.hypot(o.position.x - self.position.x, o.position.z - self.position.z) <= KICK_REACH && inSight(ctx, self, o) && kicksAt(ctx, self, o);
   });
   if (!kicker) {
@@ -353,7 +357,8 @@ export function defend(ctx: AiContext, state: SimState, self: FighterState, atta
     return null;
   }
   // No Block stops its blade (`unblockable`), and it has read that: whatever it does, it does not end in one.
-  const noBlock = answerTo(ctx, seen)?.noBlock === true;
+  // (Nor any Block a giant's, without being thrown down: what it did not mean to Block it does not fall back on Blocking either.)
+  const noBlock = answerTo(ctx, seen)?.noBlock === true || (isGiant(seen.size) && ctx.memory.defencePlan!.kind !== 'Block');
   // (Under Hellfire every swing is a full spin: were each Chamber an early one, the first would Disarm it. `disarmRate` says how often.)
   if (atk.charge !== undefined) readSpin(ctx, state, self, seen, flat, meets, team, noBlock ? () => chamberPress(ctx, FULL_SPIN_LATER) : undefined);
   const own = self.action;
@@ -440,10 +445,11 @@ export function takesCover(ctx: AiContext, self: FighterState, enemies: readonly
   return { ...aimAt(swift.o, swift.flat), crouch: true, ...(!(kind === 'Block' && self.action.direction !== 'Overhead') && { block: true, direction: 'Overhead' as const }) };
 }
 
-/** Out of the reach of a blade no Block stops: straight back, a Wind-up of its own let go first (through a Block, from which it is free the Tick after). */
+/** Out of the reach of a blade no Block stops: straight back (round a giant, that turns too slowly to follow and is beside itself once it has swung), a Wind-up of its own let go first (through a Block, from which it is free the Tick after). */
 function stepOut(ctx: AiContext, state: SimState, self: FighterState, seen: Sighting, flat: number, base: Intent): Intent {
   if (self.action.kind === 'Attack' && self.action.phase === 'Wind-up') return { ...base, block: true, direction: self.action.direction };
   const away = flat > 1e-6 ? { x: (self.position.x - seen.position.x) / flat, z: (self.position.z - seen.position.z) / flat } : ZERO;
+  if (isGiant(seen.size)) return { ...base, move: safeMove(ctx, state, self, blend({ x: -away.x, z: -away.z }, GIANT_IN, circling(ctx) >= 0 ? 1 : -1)) };
   return { ...base, move: retreat(ctx, state, self, away) };
 }
 
@@ -534,6 +540,8 @@ function planDefence(ctx: AiContext, state: SimState, self: FighterState, attack
   const shield = shieldOf(ctx, self);
   const answer = answerTo(ctx, seen);
   const noBlock = answer?.noBlock === true;
+  // A giant's blade throws down whoever Blocks it: that saves the wound, but anything else is better.
+  const giant = isGiant(seen.size);
   if (random(ctx) < rate) {
     // Knowing that no Block stops it, its mistake is to be late out of its way, never a Block.
     if (noBlock) return { ...plan('Back'), raiseAt: state.tick + LATE_MIN + Math.floor(random(ctx) * (LATE_SPREAD + 1)) };
@@ -555,14 +563,14 @@ function planDefence(ctx: AiContext, state: SimState, self: FighterState, attack
     if (lead > 6 && chance(ctx, ctx.skill.preempt)) return plan('Outpace');
   }
   // Against a blade no Block stops it Ducks and Chambers more readily (NO_BLOCK_DUCK, NO_BLOCK_CHAMBER), and else steps out of its reach.
-  const eager = noBlock || (answer?.through === true && (atk.direction === 'Left' || atk.direction === 'Right'));
+  const eager = noBlock || giant || (answer?.through === true && (atk.direction === 'Left' || atk.direction === 'Right'));
   // One that swings on without Recovery it Chambers more readily too: there is no other opening.
   const chamberRate = eager || answer?.noOpening ? Math.max(NO_BLOCK_CHAMBER, ctx.skill.chamberRate) : ctx.skill.chamberRate;
   // Out of the reach of it altogether, off one it cannot Block, or cannot see fast enough to (a shield stops that one whatever its Direction).
-  const flips = (): boolean => (noBlock || (answer?.noOpening === true && !shield)) && (own.kind === 'Idle' || own.kind === 'Block') && !self.air && !self.sheathed && self.crouch <= BACKFLIP_MAX_CROUCH && flipIsClear(ctx, state, self) && chance(ctx, FLIP_RATE * ctx.skill.footwork);
-  if (!noBlock && flips()) return plan('Back', meets, state.tick);
+  const flips = (): boolean => (noBlock || giant || (answer?.noOpening === true && !shield)) && (own.kind === 'Idle' || own.kind === 'Block') && !self.air && !self.sheathed && self.crouch <= BACKFLIP_MAX_CROUCH && flipIsClear(ctx, state, self) && chance(ctx, FLIP_RATE * ctx.skill.footwork);
+  if (!noBlock && !giant && flips()) return plan('Back', meets, state.tick);
   // A shield guards a Left or Right already: it never Ducks one.
-  if ((atk.direction === 'Left' || atk.direction === 'Right') && !self.air && (!shield || noBlock) && chance(ctx, eager ? Math.max(NO_BLOCK_DUCK, ctx.skill.duckRate) : ctx.skill.duckRate)) {
+  if ((atk.direction === 'Left' || atk.direction === 'Right') && !self.air && (!shield || noBlock || giant) && chance(ctx, eager ? Math.max(NO_BLOCK_DUCK, ctx.skill.duckRate) : ctx.skill.duckRate)) {
     // Reading the look: never Duck a swing seen coming low (it would hit the Crouch).
     if (!chance(ctx, ctx.skill.lowSwingRead)) return plan('Duck');
     return lowLook(ctx, seen) ? { ...plan('Block'), reads: true } : { ...plan('Duck'), reads: true };
@@ -575,7 +583,9 @@ function planDefence(ctx: AiContext, state: SimState, self: FighterState, attack
     const release = state.tick - ctx.reactionTicks + theirs.windUpEnd - 1 - seen.motionTick;
     if (release + CHAMBER_AT > state.tick && chance(ctx, chamberRate)) return plan('Chamber', meets, Math.max(state.tick + 1, release + chamberPress(ctx)));
   }
-  if (noBlock && flips()) return plan('Back', meets, state.tick + Math.floor(random(ctx) * (FLIP_SPREAD + 1)));
+  // A giant's wind-up is long enough to step round it on foot (`stepOut`).
+  if (giant && chance(ctx, GIANT_ROUND * ctx.skill.footwork)) return plan('Back', meets);
+  if ((noBlock || giant) && flips()) return plan('Back', meets, state.tick + Math.floor(random(ctx) * (FLIP_SPREAD + 1)));
   return plan(noBlock ? 'Back' : 'Block');
 }
 

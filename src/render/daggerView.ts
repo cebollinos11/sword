@@ -36,6 +36,8 @@ import {
   type FumaTilt,
   type SpearEmbed,
   type ThrowableMaterials,
+  boulderHeld,
+  boulderTurn,
 } from './throwableLooks';
 
 /** How what flies is drawn here: every look but a wave's (`waveView.ts`). */
@@ -67,6 +69,8 @@ const TRAIL_STYLES: Readonly<Record<DrawnLook, RibbonStyle>> = {
   fuma: { life: 0.16, tipAlpha: 0.22, innerAlpha: 0.22, colour: new THREE.Color(0xf4f8ff) },
   // (Its sparks and smoke: `fireworks.ts`.)
   rocket: { life: 0.3, tipAlpha: 0.9, innerAlpha: 0.9, colour: new THREE.Color(0xffc050) },
+  // (A faint streak of grit.)
+  boulder: { life: 0.22, tipAlpha: 0.16, innerAlpha: 0.16, colour: new THREE.Color(0xb8b0a4) },
   // A cast's (a Royal Flush): a thin bright line behind it (its light: `castView.ts`).
   card: { life: 0.3, tipAlpha: 0.7, innerAlpha: 0.7, colour: new THREE.Color(CARD_COLOUR) },
 };
@@ -217,10 +221,10 @@ function trailEdge(look: DrawnLook, mesh: THREE.Object3D, velocity?: Vec3): { in
   if (look === 'spear') return { inner: at(0, -0.025, -SPEAR_BUTT), tip: at(0, 0.025, -SPEAR_BUTT) };
   if (look === 'rocket') return { inner: at(-0.045, 0, -0.18), tip: at(0.045, 0, -0.18) };
   if (look === 'hook') return { inner: at(-0.03, 0, 0), tip: at(0.03, 0, 0) };
-  if (look === 'fuma' || look === 'card') {
+  if (look === 'fuma' || look === 'card' || look === 'boulder') {
     const flat = velocity ? Math.hypot(velocity.x, velocity.z) : 0;
     const side = flat > 1e-6 ? { x: velocity!.z / flat, z: -velocity!.x / flat } : { x: 1, z: 0 };
-    const r = look === 'card' ? 0.022 : FUMA_REACH * 0.8;
+    const r = look === 'card' ? 0.022 : look === 'boulder' ? 0.3 : FUMA_REACH * 0.8;
     const p = mesh.position;
     return { inner: { x: p.x - side.x * r, y: p.y, z: p.z - side.z * r }, tip: { x: p.x + side.x * r, y: p.y, z: p.z + side.z * r } };
   }
@@ -410,6 +414,10 @@ export class DaggerViews {
         mesh.quaternion.multiply(spin.setFromAxisAngle(SIDE, spinAngle(d.ticks, a - 1)));
       } else if (look === 'card') orientCard(mesh, v, cardSpin(d.ticks, a - 1));
       else if (look === 'spear' || look === 'hook' || look === 'rocket') orientAlong(mesh, v);
+      else if (look === 'boulder') {
+        // End over end along its way.
+        mesh.quaternion.setFromAxisAngle(UP, Math.atan2(v.x, v.z)).multiply(spin.setFromEuler(boulderTurn((d.ticks + a - 1) * TICK_SECONDS)));
+      }
       else {
         const tilt = flight.tilt;
         orientFuma(mesh, v, fumaSpin(d.ticks, a - 1), tilt && fumaFlightNormal(v, fumaFlightBank((d.ticks + a - 1) * TICK_SECONDS, tilt.bank), tilt));
@@ -500,7 +508,15 @@ export class DaggerViews {
         mesh.position.set(centre.x, centre.y, centre.z);
       } else if (look === 'card') placeFanned(mesh, fannedCard(pose, 0, 1));
       else if (look === 'rocket') this.shoulder(hand, pose, prev.fighters[i] ?? f, f, i, alpha, dt);
-      else {
+      else if (look === 'boulder') {
+        const g = prev.fighters[i] ?? f;
+        const { leftHand } = pose.joints;
+        const size = f.action.kind === 'Throw' ? boulderHeld((curr.tick - 1 - f.action.startTick + alpha) * TICK_SECONDS) : 0;
+        mesh.visible = size > 0;
+        mesh.scale.setScalar(Math.max(0.01, size));
+        mesh.quaternion.setFromAxisAngle(UP, lerpAngle(g.facing, f.facing, alpha)).multiply(spin.setFromEuler(boulderTurn(0)));
+        mesh.position.set(leftHand.x, leftHand.y, leftHand.z);
+      } else {
         const { centre, toward, normal } = heldFuma(pose);
         // Spinning up in the hand through the Wind-up, so its opponent sees the whirl coming.
         const spinUp = f.action.kind === 'Throw' ? fumaWindUpSpin(curr.tick - 1 - f.action.startTick, alpha) : 0;
@@ -564,8 +580,8 @@ export class DaggerViews {
    * where it was nor a `DaggerBlocked` of its thrower's this Tick (those draw themselves).
    */
   private ranOut(was: DaggerState, curr: SimState): boolean {
-    // A rocket goes off wherever it ends.
-    if (this.lookOf(was.kind) === 'rocket' || this.fuse(was.kind) !== undefined) return false;
+    // A rocket goes off wherever it ends, and a boulder shatters.
+    if (this.lookOf(was.kind) === 'rocket' || this.lookOf(was.kind) === 'boulder' || this.fuse(was.kind) !== undefined) return false;
     // A hook drops at the end of its rope, or as its thrower lets go of it, wherever that is.
     if (this.lookOf(was.kind) === 'hook') return !curr.events.some((e) => (e.type === 'DaggerHit' || e.type === 'DaggerBlocked' || e.type === 'SoldierHit' ? e.thrower === was.owner : e.type === 'DaggerStuck' && e.kind === was.kind));
     const max = was.kind !== undefined && this.tuning && (was.kind in this.tuning.throwables || was.kind in this.tuning.projectiles) ? projectileTuning(this.tuning, was.kind).maxTicks : undefined;
@@ -802,7 +818,7 @@ export class DaggerViews {
   }
 
   private deflect(look: DrawnLook, point: Vec3, incoming: Vec3, random: () => number, card = cardAt(point)): void {
-    if (look === 'rocket') return;
+    if (look === 'rocket' || look === 'boulder') return;
     const mesh = this.meshOf(look, card);
     const velocity = deflectVelocity(incoming, random);
     const axis = new THREE.Vector3(random() - 0.5, random() - 0.5, random() - 0.5);
@@ -878,7 +894,7 @@ export class DaggerViews {
   }
 
   private plant(look: DrawnLook, point: Vec3, direction: Vec3): void {
-    if (look === 'rocket') return;
+    if (look === 'rocket' || look === 'boulder') return;
     const mesh = this.meshOf(look, cardAt(point));
     const dir = new THREE.Vector3(direction.x, direction.y, direction.z).normalize();
     if (look === 'dagger') {

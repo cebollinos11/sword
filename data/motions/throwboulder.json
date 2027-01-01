@@ -1,0 +1,175 @@
+{
+  "name": "ThrowBoulder",
+  "duration": 2.1,
+  "loop": false,
+  "markers": {
+    "windUpEnd": 1.35,
+    "releaseEnd": 1.47
+  },
+  "poseKeys": [
+    {
+      "time": 0,
+      "ease": "easeInOut",
+      "rightHand": "idle",
+      "leftHand": "idle",
+      "torso": "idle",
+      "hip": "idle",
+      "leftFoot": "idle",
+      "rightFoot": "idle"
+    },
+    {
+      "time": 0.35,
+      "ease": "easeInOut",
+      "leftHand": {
+        "position": {
+          "x": -0.34,
+          "y": 0.5,
+          "z": 0.5
+        }
+      },
+      "torso": {
+        "twist": 8,
+        "lean": 48
+      },
+      "hip": {
+        "x": 0,
+        "y": 0.66,
+        "z": -0.04
+      },
+      "leftFoot": {
+        "x": -0.16,
+        "z": 0.18
+      },
+      "rightFoot": {
+        "x": 0.16,
+        "z": -0.16
+      }
+    },
+    {
+      "time": 0.5,
+      "ease": "linear",
+      "leftHand": {
+        "position": {
+          "x": -0.34,
+          "y": 0.48,
+          "z": 0.48
+        }
+      },
+      "torso": {
+        "twist": 6,
+        "lean": 48
+      },
+      "hip": {
+        "x": 0,
+        "y": 0.64,
+        "z": -0.05
+      }
+    },
+    {
+      "time": 0.95,
+      "ease": "easeInOut",
+      "leftHand": {
+        "position": {
+          "x": -0.36,
+          "y": 1.84,
+          "z": 0.06
+        }
+      },
+      "torso": {
+        "twist": -12,
+        "lean": -6
+      },
+      "hip": {
+        "x": 0,
+        "y": 0.94,
+        "z": 0
+      },
+      "leftFoot": {
+        "x": -0.16,
+        "z": 0.2
+      },
+      "rightFoot": {
+        "x": 0.16,
+        "z": -0.18
+      }
+    },
+    {
+      "time": 1.35,
+      "ease": "easeInOut",
+      "leftHand": {
+        "position": {
+          "x": -0.38,
+          "y": 1.76,
+          "z": -0.22
+        }
+      },
+      "torso": {
+        "twist": -34,
+        "lean": -14
+      },
+      "hip": {
+        "x": 0,
+        "y": 0.88,
+        "z": -0.1
+      },
+      "leftFoot": {
+        "x": -0.16,
+        "z": 0.26
+      },
+      "rightFoot": {
+        "x": 0.16,
+        "z": -0.26
+      }
+    },
+    {
+      "time": 1.47,
+      "ease": "easeIn",
+      "leftHand": {
+        "position": {
+          "x": -0.2,
+          "y": 1.7,
+          "z": 0.46
+        }
+      },
+      "torso": {
+        "twist": 16,
+        "lean": 20
+      },
+      "hip": {
+        "x": 0,
+        "y": 0.88,
+        "z": 0.1
+      }
+    },
+    {
+      "time": 1.62,
+      "ease": "easeOut",
+      "leftHand": {
+        "position": {
+          "x": 0.06,
+          "y": 1.05,
+          "z": 0.58
+        }
+      },
+      "torso": {
+        "twist": 32,
+        "lean": 36
+      },
+      "hip": {
+        "x": 0,
+        "y": 0.82,
+        "z": 0.16
+      }
+    },
+    {
+      "time": 2.1,
+      "ease": "easeInOut",
+      "rightHand": "idle",
+      "leftHand": "idle",
+      "torso": "idle",
+      "hip": "idle",
+      "leftFoot": "idle",
+      "rightFoot": "idle"
+    }
+  ]
+}

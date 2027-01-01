@@ -154,6 +154,8 @@ export interface KickAction {
   readonly whiff?: number;
   /** Present (true) on a Stomp: a Kick started at an enemy lying in a Knockdown, the foot brought down on it (the `Stomp` Motion). */
   readonly stomp?: true;
+  /** Present (true) on a giant's (`src/sim/giantStomp.ts`), always a Stomp, at whoever is nearest, standing or lying: it shakes the ground where it lands (the `GiantStomp` Motion). */
+  readonly giant?: true;
 }
 
 /** One of a Fighter's hands. */

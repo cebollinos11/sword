@@ -48,7 +48,7 @@ export function shockRay(arena: ArenaGeometry, from: Vec3, x: number, z: number,
 }
 
 /** Whether `shock`, begun at `from`, fells `f` where it is: within its radius, on (or less than its `height` above) the ground it reaches there. */
-export function shockReaches(shock: CastShock, from: Vec3, f: Pick<FighterState, 'position' | 'y'>, arena: ArenaGeometry, tuning: Pick<TuningData, 'fall'>): boolean {
+export function shockReaches(shock: Pick<CastShock, 'radius' | 'height'>, from: Vec3, f: Pick<FighterState, 'position' | 'y'>, arena: ArenaGeometry, tuning: Pick<TuningData, 'fall'>): boolean {
   const { x, z } = f.position;
   if (Math.hypot(x - from.x, z - from.z) > shock.radius) return false;
   const ground = shockGround(arena, from, x, z, tuning);

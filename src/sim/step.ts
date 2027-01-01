@@ -1,9 +1,10 @@
-import { defaultWeaponName, hasShield, projectileTuning, sizedTuning, storedSize, throwableTuning, weaponByName, type ArenaGeometry, type Size, type TuningData, type WallSegment } from '../tuning';
-import { advanceBlockImpact, backflip, kickTimings, stompsOver, stompSpot, castOf, dashOf, roundIn, cartwheel, cartwheelPlayback, cartwheelSide, atRelease, holdOf, holdTimings, ropeOut, BACKFLIP_MAX_CROUCH, fall, spinFacing, IDLE_MOTION, IDLE_ACTION, idleMotionFor, LAND_SOFT_MOTION, SHEATHED_IDLE_MOTION, SHEATHED_RUN_MOTION, updateAction, advancePunchSlow, punchSlowed, rollSlideTo, shieldLowering, sheatheTimings, type ActionUpdate } from './actions';
+import { defaultWeaponName, hasShield, isGiant, projectileTuning, sizedTuning, storedSize, throwableTuning, weaponByName, type ArenaGeometry, type Size, type TuningData, type WallSegment } from '../tuning';
+import { advanceBlockImpact, backflip, kickTimings, stompMeasures, stompsOver, stompSpot, castOf, dashOf, roundIn, cartwheel, cartwheelPlayback, cartwheelSide, atRelease, holdOf, holdTimings, ropeOut, BACKFLIP_MAX_CROUCH, fall, spinFacing, IDLE_MOTION, IDLE_ACTION, idleMotionFor, LAND_SOFT_MOTION, SHEATHED_IDLE_MOTION, SHEATHED_RUN_MOTION, updateAction, advancePunchSlow, punchSlowed, rollSlideTo, shieldLowering, sheatheTimings, type ActionUpdate } from './actions';
 import { advanceSlide, startSlide } from './slide';
 import { resolveChambers } from './chamber';
 import { advanceDaggers, kindOf, launchDagger, launchShots, sightTarget, type DaggerSweep } from './dagger';
 import { fuseOf, lodgeInFighter, lodgeInGround, lodgeInSoldier, stepLodged } from './lodged';
+import { resolveGiantStomps } from './giantStomp';
 import { resolveShocks } from './shock';
 import { resolveDashes } from './dash';
 import { resolveBlasts, type Burst } from './blast';
@@ -189,10 +190,13 @@ function walk(f: FighterState, intent: Intent, tuning: TuningData, drawnPace = f
   }
   const backness = Math.max(0, -(mx * Math.sin(f.facing) + mz * Math.cos(f.facing)) / Math.hypot(mx, mz));
   const backward = 1 - (1 - tuning.fighter.backwardWalkFactor) * backness;
-  const speed = backward * slowFactor(f, tuning) * (drawnPace ? 1 : walkSpeedOf(f)) * (drawnPace ? 1 : 1 + (tuning.fighter.sheathedWalkFactor - 1) * sheathedPace(f, tuning)) * (f.action.kind === 'Stagger' ? RECOIL_WALK_FACTOR : 1) * throwWalk(f, tuning) * blockWalkFactor(f, tuning) * (f.action.kind === 'Whirlwind' && f.action.phase === 'Wind-up' ? tuning.whirlwind.holdWalkFactor : 1) * (f.action.kind === 'Cast' ? castOf(f.action, tuning).walk : f.action.kind === 'Hold' ? holdOf(f.action, tuning).walk : 1) * (1 + (tuning.fighter.crouchWalkFactor - 1) * f.crouch);
+  const speed = backward * slowFactor(f, tuning) * (drawnPace ? 1 : walkSpeedOf(f)) * (drawnPace ? 1 : 1 + (tuning.fighter.sheathedWalkFactor - 1) * sheathedPace(f, tuning)) * (f.action.kind === 'Stagger' ? RECOIL_WALK_FACTOR : 1) * throwWalk(f, tuning) * blockWalkFactor(f, tuning) * (giantSwings(f, f.action) ? tuning.giant.swingWalk : 1) * (f.action.kind === 'Whirlwind' && f.action.phase === 'Wind-up' ? tuning.whirlwind.holdWalkFactor : 1) * (f.action.kind === 'Cast' ? castOf(f.action, tuning).walk : f.action.kind === 'Hold' ? holdOf(f.action, tuning).walk : 1) * (1 + (tuning.fighter.crouchWalkFactor - 1) * f.crouch);
   const d = tuning.fighter.walkSpeed * TICK_SECONDS * speed;
   return { x: f.position.x + mx * d, z: f.position.z + mz * d };
 }
+
+/** Whether `f` is a giant with `action` a swing of its Weapon, until that is spent: it is slow on its feet, and slow to turn (`giant.swingWalk`, `giant.swingTurn`). */
+const giantSwings = (f: FighterState, action: Action): boolean => isGiant(f.size) && action.kind === 'Attack' && action.phase !== 'Recovery';
 
 /** Wrap a yaw into (-π, π]. */
 function wrapYaw(a: number): number {
@@ -205,6 +209,7 @@ function wrapYaw(a: number): number {
  * shorter way round, at most `fighter.turnSpeed` degrees per second, and lands
  * exactly on it. A Staggered Fighter cannot act, so it cannot turn either,
  * one winding up a Rear Stab turns its back onto the enemy behind it (`rearAim`) and strikes the way it then stands,
+ * a giant turns slowly as it winds up a swing, and not at all once it lets it go (`giantSwings`),
  * a kicking Fighter turns only until its leg has swung or landed (`kickAim`), and a Fighter in Knockdown lies (or gets up) facing the way it fell. `action` is the Action it has after this Tick.
  */
 function turn(f: FighterState, intent: Intent, tuning: TuningData, action: Action, others: readonly FighterState[], index: number): number {
@@ -217,11 +222,12 @@ function turn(f: FighterState, intent: Intent, tuning: TuningData, action: Actio
   // A Holder lifts and throws the way it stood as it caught.
   if (action.kind === 'Hold' && holdWalk(action) === 0) return f.facing;
   const rear = action.kind === 'Attack' && action.rear === true;
-  if (rear && action.phase === 'Release') return f.facing;
+  const heavy = giantSwings(f, action);
+  if ((rear || heavy) && action.kind === 'Attack' && action.phase === 'Release') return f.facing;
   const aim = rear && action.phase === 'Wind-up' ? rearAim(others, index, tuning) : (intent.face ?? null); // tolerate Intents built before `face` existed
   if (aim === null || helpless(f)) return f.facing;
   const face = action.kind === 'Kick' ? kickAim(f, aim, others, tuning) : aim;
-  const maxStep = (tuning.fighter.turnSpeed * Math.PI * TICK_SECONDS) / 180;
+  const maxStep = ((heavy ? tuning.giant.swingTurn : tuning.fighter.turnSpeed) * Math.PI * TICK_SECONDS) / 180;
   const delta = wrapYaw(face - f.facing);
   if (Math.abs(delta) <= maxStep) return wrapYaw(face);
   return wrapYaw(f.facing + Math.sign(delta) * maxStep);
@@ -230,10 +236,11 @@ function turn(f: FighterState, intent: Intent, tuning: TuningData, action: Actio
 /**
  * Where a kicking Fighter aiming at yaw `aim` turns to (the Kick's aim assist): at the nearest standing enemy within `kick.assistAngle`
  * of its aim, `kick.assistRange` and its own height, so a Kick keeps up with a strafing target; with none there, its aim as it is. A Stomp turns
- * onto the body it comes down on (`stompSpot`).
+ * onto the body it comes down on (`stompSpot`); a giant's, only until its foot starts down.
  * `others` are last Tick's Fighters (itself among them), so every Fighter is judged alike whatever its place in the order.
  */
 function kickAim(f: FighterState, aim: number, others: readonly FighterState[], tuning: TuningData): number {
+  if (f.action.kind === 'Kick' && f.action.giant && f.action.phase !== 'Wind-up') return f.facing;
   if (f.action.kind === 'Kick' && f.action.stomp) return stompSpot(f, aim, others, tuning)?.bearing ?? aim;
   const { assistAngle, assistRange } = tuning.kick;
   const cone = (assistAngle * Math.PI) / 180;
@@ -394,15 +401,17 @@ function kickLungeSlide(f: FighterState, action: Action, aim: number, others: re
 /**
  * The Slide a Stomp steps in on, as the knee rises, so that the foot comes straight down on the body (`stompSpot`): as far as `kick.stompReach` short of it,
  * at most `kick.stompStep`. Once from its first Tick, over the Wind-up, and again over the Release for a body that was still sliding or rolling away.
- * It may step in over the legs (`stompsOver`): as its Recovery begins it steps back off them, until the two no longer overlap.
+ * (A giant's, once only: who sees it coming may yet get out from under it.) It may step in over the legs (`stompsOver`): as its Recovery begins it steps back off them, until the two no longer overlap.
  */
 function stompStepSlide(f: FighterState, action: KickAction, aim: number, others: readonly FighterState[], tuning: TuningData): FighterState['slide'] {
-  const { windUpEnd, releaseEnd, end } = kickTimings(tuning, f.weapon, true);
+  const { windUpEnd, releaseEnd, end } = kickTimings(tuning, f.weapon, action);
+  const measures = stompMeasures(f, tuning);
   if (action.phase === 'Recovery') return f.action.kind === 'Kick' && f.action.phase === 'Release' ? stepOff(f, others, end - releaseEnd, tuning) : undefined;
   const starts = f.action.kind !== 'Kick';
   if (!starts && (action.phase !== 'Release' || (f.action as KickAction).phase === 'Release')) return undefined;
+  if (!starts && action.giant) return undefined;
   const spot = stompSpot(f, aim, others, tuning);
-  const step = spot ? Math.min(tuning.kick.stompStep, spot.distance - tuning.kick.stompReach) : 0;
+  const step = spot ? Math.min(measures.step, spot.distance - measures.reach) : 0;
   if (!spot || step <= 0) return undefined;
   return startSlide(Math.sin(spot.bearing), Math.cos(spot.bearing), step, Math.max(1, starts ? windUpEnd : releaseEnd - windUpEnd));
 }
@@ -803,7 +812,9 @@ export function step(state: SimState, intents: readonly Intent[], tuning: Tuning
   if (fighting) {
     const contacts = findContacts(state.fighters, fighters, arena, tuning);
     // Whatever ground a cast shakes this Tick shakes under the same Fighters the blades met.
-    const shaken = resolveShocks(state.fighters, fighters, resolveContacts(fighters, contacts, intents, tuning, emit, tick, delve, state.rng.seed), arena, tuning, emit, delve, state.rng.seed);
+    const shocked = resolveShocks(state.fighters, fighters, resolveContacts(fighters, contacts, intents, tuning, emit, tick, delve, state.rng.seed), arena, tuning, emit, delve, state.rng.seed);
+    // And a giant's foot, where it comes down.
+    const shaken = resolveGiantStomps(state.fighters, fighters, shocked, arena, tuning, emit, delve, state.rng.seed);
     // Whoever a cast's dash ran through on its way.
     const struck = resolveDashes(state.fighters, fighters, shaken, arena, tuning, emit, delve, state.rng.seed);
     // An early Chamber locks onto its attacker's blade, to wrench it away, once every contact has done what it does.

@@ -1,7 +1,8 @@
 /**
- * Stomps (`stompRate`): bringing its foot down on its focus while that lies in a Knockdown (`stompDowned`).
+ * Stomps (`stompRate`): bringing its foot down on its focus while that lies in a Knockdown (`stompDowned`). A giant's at one on its feet is `attack.ts`'s (`kicks`).
  */
-import { type FighterState, IDLE_INTENT, type Intent, kickTimings, lyingTick, lyingSpot, type SimState, TICK_SECONDS, type Vec2 } from '../../sim';
+import { type FighterState, IDLE_INTENT, type Intent, kickForm, kickTimings, lyingTick, lyingSpot, stompMeasures, type SimState, TICK_SECONDS, type Vec2 } from '../../sim';
+import { isGiant } from '../../tuning';
 import type { Enemy, Sighting } from './types';
 import { type AiContext, chance, swingReach, unit, world } from './context';
 import { answerTo } from './specialSeen';
@@ -32,13 +33,15 @@ export function stompDowned(ctx: AiContext, state: SimState, self: FighterState,
   const lies = seenTick + liesFor(ctx, target) - state.tick;
   if (lies <= 0) return null;
   const spot = lyingSpot(self.position, target);
-  const walk = Math.max(0, spot.distance - (ctx.tuning.kick.stompRange - STOMP_IN));
-  const { windUpEnd } = kickTimings(ctx.tuning, self.weapon, true);
+  const measures = stompMeasures(self, ctx.tuning);
+  const walk = Math.max(0, spot.distance - (measures.range - STOMP_IN));
+  const { windUpEnd } = kickTimings(ctx.tuning, self.weapon, kickForm(self, true));
   if (Math.ceil(walk / (ctx.tuning.fighter.walkSpeed * TICK_SECONDS)) + windUpEnd > lies) return null;
-  if (enemies.some(({ o, i, flat, level }) => i !== fighter && level && o.action.kind !== 'Knockdown' && flat <= Math.max(ctx.tuning.kick.stompRange, swingReach(ctx, o) + STOMP_CLEAR))) return null;
+  // (A giant's shakes off whoever stands near.)
+  if (!isGiant(self.size) && enemies.some(({ o, i, flat, level }) => i !== fighter && level && o.action.kind !== 'Knockdown' && flat <= Math.max(measures.range, swingReach(ctx, o) + STOMP_CLEAR))) return null;
   const toward: Vec2 = unit({ x: Math.sin(spot.bearing), z: Math.cos(spot.bearing) });
   const { tuning, arena } = world(ctx, state);
-  if (!pathIsSafe(arena, tuning, self.position, self.y, toward, Math.max(0, spot.distance - tuning.kick.stompReach))) return null;
+  if (!pathIsSafe(arena, tuning, self.position, self.y, toward, Math.max(0, spot.distance - measures.reach))) return null;
 
   const rolled = ctx.memory.stomp;
   if (!rolled || rolled.fighter !== fighter || state.tick > rolled.until) ctx.memory.stomp = { fighter, until: state.tick + lies, go: chance(ctx, ctx.skill.stompRate) };

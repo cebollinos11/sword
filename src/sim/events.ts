@@ -53,6 +53,8 @@ export interface ShockwaveEvent {
   readonly fighter: number;
   readonly name: string;
   readonly from: Vec3;
+  /** How wide (m) it runs: a giant's Stomp's (`giantStomp.ts`), which is no cast (its `name`, `GIANT_STOMP_MOTION`). */
+  readonly radius?: number;
 }
 
 /** A cast's shock reached an enemy standing on the ground: its damage and a Knockdown (or a Stagger, for one that kept its feet: `KnockdownResistedEvent`). */

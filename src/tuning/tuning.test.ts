@@ -19,6 +19,7 @@ function goodRaw() {
     chamber: { windowSeconds: 0.15, disarmSeconds: 0.05 },
     disarm: { flightSeconds: 0.6, arcHeight: 1.2, distance: 5, primedDistance: 5, shoulderAngle: 150, bind: { lockSeconds: 0.15, wrenchSeconds: 0.3, followSeconds: 0.2, radius: 0.25, arcHeight: 2, pushDistance: 0.7, pushSeconds: 0.3 }, reach: 0.6, returnSeconds: 10 },
     punch: { damage: 10, fistRadius: 0.07, slowSeconds: 0.35, restSeconds: 1 },
+    giant: { hitSlide: 1.6, blockedSlide: 1.1, slideTicks: 30, swingWalk: 0.25, swingTurn: 70, stomp: { range: 2.1, step: 0.9, reach: 0.78, footRadius: 0.28, footDamage: 32, footHeight: 0.5, shockRadius: 0.9, shockDamage: 12, shockHeight: 0.5, slide: 1.2 } },
     kick: { knockdownDamage: 5, shoveDamage: 1, knockdownSlide: 2.5, shoveSlide: 0.3, knockdownSlideTicks: 24, shoveSlideTicks: 6, knockdownTicks: 60, wallSlamDamage: 10, wallSlamSpeed: 3, whiffRecovery: 24, legRadius: 0.08, rollDistance: 1.6, rollRiseFrom: 0.3, carryFactor: 1, carrySlideTicks: 10, lungeDistance: 0.2, lungeTicks: 10, assistAngle: 20, assistRange: 2, stompDamage: 10, stompRange: 2, stompStep: 1, stompReach: 0.8, stompRest: 0.3 },
     whirlwind: { armSeconds: 1, holdWalkFactor: 0.4, turns: 5, turnSeconds: 0.3, driveSpeed: 3, steerSpeed: 90, damageFactor: 0.5, knockdownSlide: 1.5, knockdownSlideTicks: 24, blockSlide: 0.4, blockSlideTicks: 8, allySlide: 0.5, allySlideTicks: 12, recoverySeconds: 0.5, unavailableWeapons: [] as string[] },
     specials: { specials: { Whirlwind: { kind: 'whirlwind', cost: 50, aiRestSeconds: 10 } } },
@@ -221,6 +222,7 @@ describe('Tuning Data', () => {
         'Royal Flush': { name: 'Royal Flush', kind: 'cast', cost: 50, aiRestSeconds: 12, motion: 'FanThrow', walk: 0.6, shots: { projectile: 'Playing Card', count: 5, spread: 60, rounds: 3, roundTicks: 23 } },
         'Hook and Fling': { name: 'Hook and Fling', kind: 'hold', cost: 50, startCost: 10, aiRestSeconds: 12, motion: 'Hook', by: 'weapon', chargeSeconds: 0.2, reach: 2.2, arc: 35, lunge: 0, walk: 0.4, carrySeconds: 0, throwForward: -4, throwUp: 2, landDamage: 60 },
         Suplex: { name: 'Suplex', kind: 'hold', cost: 50, startCost: 10, aiRestSeconds: 12, motion: 'Suplex', by: 'hands', reach: 1.1, arc: 45, lunge: 0.5, walk: 0.35, carrySeconds: 3, throwForward: 5, throwUp: 3, landDamage: 60 },
+        Hurl: { name: 'Hurl', kind: 'hold', cost: 50, startCost: 10, aiRestSeconds: 9, giantOnly: true, motion: 'Hurl', by: 'offHand', reach: 0.95, arc: 50, lunge: 0.8, walk: 0.3, carrySeconds: 1.5, throwForward: 8, throwUp: 2, landDamage: 50 },
         Fleche: { name: 'Fleche', kind: 'cast', cost: 50, aiRestSeconds: 12, motion: 'Fleche', walk: 0.3, dash: { distance: 5, damage: 60, halfWidth: 0.6, reach: 1 } },
       },
     });

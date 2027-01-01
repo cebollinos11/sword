@@ -5,7 +5,7 @@
  */
 import { castOf, castTimings, DASH_HEIGHT, effectOn, type FighterState, grabbable, hasRageFor, holdReach, holdTimings, type Intent, jumpArc, jumpIsSafe, roundIn, secondsToTicks, shockReaches, type SimState, specialOf, TICK_SECONDS, type Vec2, type Vec3, weaponless } from '../../sim';
 import { atan2Angle } from '../../math';
-import { type CastDash, type CastSpecial, type EffectSpecial, type HoldSpecial, projectileTuning, type SpecialTuning, spinUpChargeTicks, type WaveSpecial, weaponByName } from '../../tuning';
+import { type CastDash, type CastSpecial, type EffectSpecial, type HoldSpecial, isGiant, projectileTuning, type SpecialTuning, spinUpChargeTicks, type WaveSpecial, weaponByName } from '../../tuning';
 import type { Ally, Enemy, Sighting, TeamView } from './types';
 import { DEG, SWING_IN, ZERO } from './constants';
 import { type AiContext, aimedAt, chance, isThreat, random, swingReach, world } from './context';
@@ -174,7 +174,8 @@ function grabWorth(ctx: AiContext, f: Fight, special: HoldSpecial): number {
   const step = special.walk * ctx.tuning.fighter.walkSpeed * TICK_SECONDS * windUpEnd;
   const by = dist + Math.max(0, along(o, toward)) * (ctx.reactionTicks + windUpEnd) - step;
   if (by > holdReach(self, special, ctx.tuning) + special.lunge - 0.1) return 0;
-  if (special.throwForward >= 0) return holdWorth(open, false);
+  // (A giant snatches at whoever is in its reach: what it throws down gets up again next to it.)
+  if (special.throwForward >= 0) return holdWorth(open || isGiant(self.size), false);
   const landing = landingOf(ctx, state, self, special, toward, 0, enemies.filter((e) => e.o !== o), mates);
   return throwScore(landing) < 0 && landing.mates > 0 ? 0 : holdWorth(open, landing.deadly);
 }

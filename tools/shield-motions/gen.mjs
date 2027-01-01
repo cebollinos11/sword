@@ -134,6 +134,7 @@ const CARRIED = {
   BindWrench: 'bindwrench', BindCaught: 'bindcaught',
   Earthshaker: 'earthshaker', Fleche: 'fleche',
   HookReach: 'hookreach', HookLift: 'hooklift', HookThrow: 'hookthrow', HookHeldLift: 'hookheldlift', HookHeldThrow: 'hookheldthrow',
+  HurlHeldLift: 'hurlheldlift', HurlHeldCarry: 'hurlheldcarry', HurlHeldThrow: 'hurlheldthrow',
   SuplexHeldLift: 'suplexheldlift', SuplexHeldCarry: 'suplexheldcarry', SuplexHeldThrow: 'suplexheldthrow',
   Kick: 'kick', Stomp: 'stomp', Recoil: 'recoil', Stagger: 'stagger', StaggerLeft: 'staggerleft', StaggerRight: 'staggerright', StaggerOverhead: 'staggeroverhead',
   StaggerThrust: 'staggerthrust', Fall: 'fall', Land: 'land', LandSoft: 'landsoft', Backflip: 'backflip', BackflipLand: 'backflipland',

@@ -204,9 +204,9 @@ export class EffectViews {
   }
 
   /** The Duel state a Tick produced, once each (as `ImpactEffects.onTick`). */
-  onTick(duel: Pick<SimState, 'tick' | 'events'>): void {
+  onTick(duel: Pick<SimState, 'tick' | 'events'>, tuning?: TuningData): void {
     this.heals = this.heals.filter((h) => h.tick > duel.tick - DRAIN_TICKS && h.tick < duel.tick);
-    this.casts.onTick(duel);
+    this.casts.onTick(duel, tuning);
     this.waves.onTick(duel);
     for (const e of duel.events) if (e.type === 'LifeSteal') this.heals.push({ tick: duel.tick, by: e.fighter, amount: e.amount, point: e.point });
   }
