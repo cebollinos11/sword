@@ -12,9 +12,9 @@
  *   torso: [twist, lean]    hip: [x, y, z]    lf / rf: foot plants [x, z]    hipTurn: degrees
  * One of `patches` gives `c` and, for `aim`, d: Weapon direction (any length), e: where the edge should face ('guard': as on guard).
  *
- * The long Weapons' butts reach 0.35 m behind the off hand, so the shaft can only point where the chest has turned enough to let the butt
- * pass beside it: from about 25 degrees to the right of where the chest faces round to 140. So the torso leads every swing round, a cut from the
- * right brakes in front on the left (the arms cannot cross), and one from the left starts upright over the left shoulder.
+ * The long Weapons' butts reach 0.35 m behind the off hand, so the shaft cannot point straight where the chest faces: the butt would be in the
+ * belly. It lies across the chest, held out before it, or the butt passes beside a flank. A Wind-up holds it low and out to the side its cut
+ * comes from (within about 30 degrees of level, so no side swing reads as an Overhead), and the torso leads every swing round.
  */
 const FEET = { lf: [-0.12, 0.12], rf: [0.14, -0.12] };
 /** What a special's last Pose Key gives back to the guard. */
@@ -87,8 +87,8 @@ const longsword = {
       { t: 0.9, c: [-0.06, 1.1, 0.36], aim: [-50, 25, -40], torso: [-18, 9] },
     ]),
     attack('Left', -24, [
-      { t: 0.16, ease: 'easeIn', c: [-0.08, 1.26, 0.32], aim: [-50, 72, 50], torso: [-22, 0] },
-      { t: 0.35, ease: 'easeOut', c: [-0.27, 1.47, 0.04], aim: [-118, 38, 90], torso: [-46, -5], hip: [-0.03, 0.92, -0.03] },
+      { t: 0.16, ease: 'easeIn', c: [-0.12, 1.24, 0.34], aim: [-58, 42, 50], torso: [-28, 0] },
+      { t: 0.35, ease: 'easeOut', c: [-0.3, 1.38, 0.12], aim: [-128, 20, 90], torso: [-56, -4], hip: [-0.03, 0.92, -0.03] },
       { t: 0.47, ease: 'easeIn', path: 'arc', c: [-0.02, 1.36, 0.46], aim: [-10, 5, 90], torso: [12, 9], hip: [0, 0.9, 0.03] },
       { t: 0.6, ease: 'linear', path: 'arc', c: [0.32, 1.27, 0.33], aim: [74, 0, 90], torso: [34, 11], hip: [0.02, 0.88, 0.05] },
       { t: 0.72, ease: 'easeOut', path: 'arc', c: [0.38, 1.18, 0.22], aim: [96, -5, 80], torso: [42, 14], hip: [0.03, 0.85, 0.04] },
@@ -123,13 +123,13 @@ const halberd = {
       { t: 0.9, rear: [-0.2, 1.1, 0.16], aim: [-8, 12, -40], torso: [-44, 12] },
     ]),
     attack('Left', -24, [
-      { t: 0.17, ease: 'easeIn', rear: [-0.334, 1.095, 0.306], aim: [-17.5, 85.3, 45], torso: [-32.6, 5.5] },
-      { t: 0.35, ease: 'easeOut', rear: [-0.164, 1.22, 0.188], aim: [-83.9, 62.6, 90], torso: [-51.9, -1.9], hip: [-0.03, 0.9, -0.04] },
+      { t: 0.17, ease: 'easeIn', rear: [-0.378, 1.071, 0.317], aim: [-35, 64, 45], torso: [-52.5, 18] },
+      { t: 0.35, ease: 'easeOut', rear: [-0.1, 1.29, 0.34], aim: [-118, 22, 90], torso: [-42, 12], hip: [-0.03, 0.9, -0.04] },
       { t: 0.42, torso: [-58, 0] },
-      { t: 0.44, ease: 'easeIn', rear: [0.06, 1.4, 0.39], aim: [-65, 46, 90] },
-      { t: 0.48, ease: 'linear', path: 'arc', rear: [-0.45, 1.16, 0.19], aim: [17, 9, 90], torso: [-38, 16.8], hip: [0, 0.88, 0.05] },
-      { t: 0.54, ease: 'linear', path: 'arc', rear: [-0.35, 1.22, 0.3], aim: [47, 20, 90], torso: [14, 10.1] },
-      { t: 0.6, ease: 'linear', path: 'arc', rear: [-0.11, 1.19, 0.33], aim: [83, -5, 90], torso: [22, 13.2], hip: [0.02, 0.85, 0.06] },
+      { t: 0.44, ease: 'easeIn', rear: [-0.03, 1.65, 0.27], aim: [-84, -4, 90] },
+      { t: 0.48, ease: 'linear', path: 'arc', rear: [-0.53, 1.02, 0.17], aim: [23, 15, 90], torso: [-63, 9.7], hip: [0, 0.88, 0.05] },
+      { t: 0.54, ease: 'linear', path: 'arc', rear: [-0.32, 1.28, 0.2], aim: [45, 34, 90], torso: [-4, 12.7] },
+      { t: 0.6, ease: 'linear', path: 'arc', rear: [-0.19, 1.1, 0.26], aim: [89, 4, 90], torso: [21, 14.6], hip: [0.02, 0.85, 0.06] },
       { t: 0.72, ease: 'easeOut', path: 'arc', rear: [-0.067, 1.106, 0.364], aim: [97.9, -10.3, 80], torso: [44, 15.2], hip: [0.03, 0.84, 0.05] },
     ]),
     attack('Thrust', -20, [
@@ -200,13 +200,13 @@ const hammer = {
       { t: 0.95, rear: [-0.1, 1.14, 0.36], aim: [50, 52, -30], torso: [-12, 7] },
     ]),
     attack('Left', -26, [
-      { t: 0.18, ease: 'easeIn', rear: [-0.14, 1.14, 0.38], aim: [20, 78, 40], torso: [-18, 2] },
-      { t: 0.35, ease: 'easeOut', rear: [-0.17, 1.14, 0.3], aim: [-100, 50, 90], torso: [-60, -4], hip: [-0.05, 0.88, -0.06] },
+      { t: 0.18, ease: 'easeIn', rear: [-0.141, 1.243, 0.389], aim: [-25.9, 50.2, 45], torso: [-39, 18] },
+      { t: 0.35, ease: 'easeOut', rear: [-0.095, 1.31, 0.25], aim: [-117, 26, 90], torso: [-40.8, 0.2], hip: [-0.05, 0.88, -0.06] },
       { t: 0.42, torso: [-58, 0] },
-      { t: 0.44, ease: 'easeIn', rear: [-0.2, 1.18, 0.34], aim: [-69, 23, 90] },
-      { t: 0.48, ease: 'linear', path: 'arc', rear: [-0.26, 1.25, 0.18], aim: [-16, 10, 90], torso: [-36, 8], hip: [-0.01, 0.86, 0.05] },
-      { t: 0.54, ease: 'linear', path: 'arc', rear: [-0.09, 1.24, 0.29], aim: [68, 11, 90], torso: [6, 10] },
-      { t: 0.6, ease: 'linear', path: 'arc', rear: [-0.08, 1.16, 0.37], aim: [104, 2, 90], torso: [34, 12], hip: [0.04, 0.82, 0.07] },
+      { t: 0.44, ease: 'easeIn', rear: [-0.13, 1.28, 0.4], aim: [-110, 47, 90] },
+      { t: 0.48, ease: 'linear', path: 'arc', rear: [-0.49, 1.15, 0.01], aim: [20, 11, 90], torso: [-43, 3.1], hip: [-0.01, 0.86, 0.05] },
+      { t: 0.54, ease: 'linear', path: 'arc', rear: [-0.07, 1.24, 0.28], aim: [68, 20, 90], torso: [-26, 10.4] },
+      { t: 0.6, ease: 'linear', path: 'arc', rear: [-0.06, 1.09, 0.29], aim: [119, 7, 90], torso: [18, 12], hip: [0.04, 0.82, 0.07] },
       { t: 0.74, ease: 'easeOut', path: 'arc', rear: [0.02, 1.14, 0.36], aim: [112, 4, 70], torso: [56, 12], hip: [0.05, 0.81, 0.05] },
     ]),
     // The Thrust: the head driven straight out like a ram.
@@ -257,13 +257,13 @@ const quarterstaff = {
       { t: 0.9, rear: [-0.2, 1.08, 0.28], aim: [22, 40, -40], torso: [-26, 4] },
     ]),
     attack('Left', -22, [
-      { t: 0.17, ease: 'easeIn', rear: [-0.334, 1.095, 0.306], aim: [-17.5, 85.3, 45], torso: [-32.6, 5.5] },
-      { t: 0.35, ease: 'easeOut', rear: [-0.164, 1.22, 0.188], aim: [-83.9, 62.6, 90], torso: [-51.9, -1.9], hip: [-0.02, 0.92, -0.03] },
+      { t: 0.17, ease: 'easeIn', rear: [-0.303, 1.115, 0.327], aim: [-41.1, 52.3, 45], torso: [-58.8, 18] },
+      { t: 0.35, ease: 'easeOut', rear: [-0.079, 1.313, 0.343], aim: [-119.3, 18.9, 90], torso: [-37.7, 14], hip: [-0.02, 0.92, -0.03] },
       { t: 0.42, torso: [-58, 0] },
-      { t: 0.44, ease: 'easeIn', rear: [0.16, 1.43, 0.41], aim: [-53, 50, 90] },
-      { t: 0.48, ease: 'linear', path: 'arc', rear: [-0.51, 1.24, 0.2], aim: [9, 9, 90], torso: [-46, 16.8], hip: [0, 0.9, 0.04] },
-      { t: 0.54, ease: 'linear', path: 'arc', rear: [-0.37, 1.27, 0.31], aim: [51, 32, 90], torso: [21, 10.1] },
-      { t: 0.6, ease: 'linear', path: 'arc', rear: [-0.16, 1.16, 0.26], aim: [85, -1, 90], torso: [27, 13.2], hip: [0.02, 0.89, 0.05] },
+      { t: 0.44, ease: 'easeIn', rear: [0.06, 1.62, 0.23], aim: [-67, -7, 90] },
+      { t: 0.48, ease: 'linear', path: 'arc', rear: [-0.49, 1.11, 0.22], aim: [9, 7, 90], torso: [-73, 9.7], hip: [0, 0.9, 0.04] },
+      { t: 0.54, ease: 'linear', path: 'arc', rear: [-0.35, 1.28, 0.26], aim: [47, 37, 90], torso: [2, 12.7] },
+      { t: 0.6, ease: 'linear', path: 'arc', rear: [-0.16, 1.14, 0.21], aim: [84, 3, 90], torso: [19, 14.6], hip: [0.02, 0.89, 0.05] },
       { t: 0.72, ease: 'easeOut', path: 'arc', rear: [-0.06, 1.16, 0.38], aim: [100, 6, 80], torso: [44, 8], hip: [0.02, 0.88, 0.04] },
     ]),
     attack('Thrust', -20, [
@@ -299,13 +299,13 @@ const flail = {
       { t: 0.9, rear: [-0.14, 1.08, 0.32], aim: [10, 40, -40], torso: [-26, 8] },
     ]),
     attack('Left', -24, [
-      { t: 0.17, ease: 'easeIn', rear: [-0.14, 1.14, 0.38], aim: [0, 84, 45], torso: [-22, 1] },
-      { t: 0.35, ease: 'easeOut', rear: [-0.16, 1.24, 0.3], aim: [-100, 58, 90], torso: [-52, -7], hip: [-0.03, 0.92, -0.04] },
+      { t: 0.17, ease: 'easeIn', rear: [-0.143, 1.086, 0.314], aim: [-58.7, 34.6, 45], torso: [-47.7, 18] },
+      { t: 0.35, ease: 'easeOut', rear: [0.006, 1.415, 0.288], aim: [-112, 24.1, 90], torso: [-39.5, -0.3], hip: [-0.03, 0.92, -0.04] },
       { t: 0.42, torso: [-58, 0] },
-      { t: 0.44, ease: 'easeIn', rear: [-0.3, 1.28, 0.31], aim: [-55, 57, 90] },
-      { t: 0.48, ease: 'linear', path: 'arc', rear: [-0.24, 1.31, 0.11], aim: [21, 8, 90], torso: [-28, 8], hip: [0, 0.89, 0.05] },
-      { t: 0.54, ease: 'linear', path: 'arc', rear: [-0.2, 1.31, 0.3], aim: [48, -2, 90], torso: [0, 10] },
-      { t: 0.6, ease: 'linear', path: 'arc', rear: [-0.09, 1.14, 0.33], aim: [77, 6, 90], torso: [34, 12], hip: [0.02, 0.86, 0.06] },
+      { t: 0.44, ease: 'easeIn', rear: [-0.18, 1.13, 0.34], aim: [-76, 49, 90] },
+      { t: 0.48, ease: 'linear', path: 'arc', rear: [-0.25, 1.23, 0.23], aim: [15, 6, 90], torso: [-59, 12.8], hip: [0, 0.89, 0.05] },
+      { t: 0.54, ease: 'linear', path: 'arc', rear: [-0.2, 1.31, 0.3], aim: [50, 13, 90], torso: [-4, 10.4] },
+      { t: 0.6, ease: 'linear', path: 'arc', rear: [-0.19, 1.07, 0.28], aim: [80, 9, 90], torso: [22, 12], hip: [0.02, 0.86, 0.06] },
       { t: 0.72, ease: 'easeOut', path: 'arc', rear: [-0.02, 1.16, 0.36], aim: [102, -6, 80], torso: [46, 14], hip: [0.03, 0.85, 0.05] },
     ]),
     block('Overhead', { rear: [-0.23, 1.74, 0.25], aim: [88, 3, 0], torso: [0, 2], hip: [0, 0.865, -0.02] }),

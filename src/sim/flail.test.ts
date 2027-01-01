@@ -210,15 +210,15 @@ describe('the Spin-up', () => {
     expect(hitRun.states[hit.tick]!.fighters[1]!.action.kind).toBe('Knockdown');
     expect(moved(hitRun)).toBeCloseTo(flail.heavyBlow.knockdownSlide, 1);
 
-    // A Block is Heavy only where the ball meets the Blocking blade: from about 1.9 to 2.1 m for a Left (closer, the shaft does).
-    const blockRun = swingAt(tuning, 'Left', FULL + 10, 2.0, true);
+    // A Block is Heavy only where the ball meets the Blocking blade: from about 2.05 to 2.3 m for a Left (closer, the shaft does).
+    const blockRun = swingAt(tuning, 'Left', FULL + 10, 2.1, true);
     const block = firstOf(blockRun, 'Block');
     expect(block).toMatchObject({ heavy: true });
     expect(blockRun.states[block.tick]!.fighters[1]!.action.kind).toBe('Block');
     expect(blockRun.events.filter((e) => e.type === 'Hit')).toEqual([]);
     expect(moved(blockRun)).toBeCloseTo(flail.heavyBlow.blockSlide, 2);
 
-    const quickBlock = swingAt(tuning, 'Left', 1, 2.0, true);
+    const quickBlock = swingAt(tuning, 'Left', 1, 2.1, true);
     expect(firstOf(quickBlock, 'Block')).toMatchObject({ heavy: false });
     expect(moved(quickBlock)).toBeLessThan(1e-9);
   });
@@ -291,7 +291,7 @@ describe('the Spin-up', () => {
 
   it('a state saved mid-spin restores and re-simulates to the same hash (Rollback)', () => {
     const tracks: Track[] = [[...attack('Left', FULL + 20), ...wait(40)], [...wait(30), ...hold(150, { block: true, direction: 'Right' })]];
-    const initial = createInitialState(tuning, 3, placements(2.0), [FLAIL, 'Arming Sword']);
+    const initial = createInitialState(tuning, 3, placements(2.1), [FLAIL, 'Arming Sword']);
     const straight = runScript(tuning, initial, tracks, 220);
     const mid = straight.states[60]!;
     expect((mid.fighters[0] as FighterState).action).toMatchObject({ kind: 'Attack', phase: 'Wind-up', charge: 59 });
