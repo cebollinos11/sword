@@ -101,6 +101,7 @@
   "voices": {
     "painGap": 0.7,
     "painMin": 0.1,
+    "painEvery": 4,
     "pickupEvery": 4,
     "levels": {
       "spotted": 1.2,

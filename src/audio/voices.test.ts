@@ -7,7 +7,7 @@ import { BODY_MODELS } from '../render/bodyModel';
 import type { MatchState } from '../sim';
 import type { SoundCue } from './cues';
 import { SimAudio } from './listener';
-import { allVoiceClips, silencedBy, speechFor } from './voices';
+import { allVoiceClips, PainCount, silencedBy, speechFor } from './voices';
 
 const tuning = loadTuningData();
 const voices = tuning.audio.voices;
@@ -47,6 +47,7 @@ describe('Voices (Tuning Data audio.voices)', () => {
     expect(() => parseVoices(withBody({ pack: 'monster', speed: 2 }))).toThrow(/speed/);
     expect(() => parseVoices(withBody({ pack: 'monster', pitch: 0 }))).toThrow(/pitch/);
     expect(() => parseVoices({ ...raw, pickupEvery: 0 })).toThrow(/pickupEvery/);
+    expect(() => parseVoices({ ...raw, painEvery: 1.5 })).toThrow(/painEvery/);
     expect(() => parseVoices({ ...raw, packs: { ...(raw.packs as object), elf: {} } })).toThrow(/elf/);
     expect(() => parseVoices({ ...raw, packs: { ...(raw.packs as object), male: { shout: [] } } })).toThrow(/shout/);
     expect(() => parseVoices({ ...raw, packs: { ...(raw.packs as object), male: { death: ['death-0.mp3'] } } })).toThrow(/clip names/);
@@ -126,6 +127,18 @@ describe('the Fuma, pickup and freed lines', () => {
     expect(spokenAt(11, [take(1)])).toEqual(['PickUp1']);
     expect(spokenAt(12, [{ type: 'PrisonerFreed', fighter: 2, troop: 0 }])).toEqual(['PrisonerFreed2']);
     expect(played[0]).toMatchObject({ body: 'goblin' });
+  });
+});
+
+describe('pain', () => {
+  it('one in every painEvery Hits is groaned at', () => {
+    expect(voices.painEvery).toBe(4);
+    const count = new PainCount();
+    const groaned: number[] = [];
+    for (let hit = 1; hit <= 12; hit++) if (count.next(voices.painEvery)) groaned.push(hit);
+    expect(groaned).toEqual([4, 8, 12]);
+    const all = new PainCount();
+    expect([all.next(1), all.next(1)]).toEqual([true, true]);
   });
 });
 

@@ -94,6 +94,16 @@ export function speechFor(cue: SoundCue, voices: VoiceTuning): Speech | null {
   return { line, speaker, clips, rate: voice.pitch, jitter: jitter ?? d.jitter, level: level * voices.levels[line] * voice.volume, wet: d.wet };
 }
 
+/** Counts the painful Hits in earshot, whoever they hurt, to let one in every `audio.voices.painEvery` be groaned at. */
+export class PainCount {
+  private hits = 0;
+  /** Counts one more; whether it is one to groan at (the `every`th, twice that, …). */
+  next(every: number): boolean {
+    this.hits = (this.hits + 1) % every;
+    return this.hits === 0;
+  }
+}
+
 /** Every clip any pack plays, once each, to load up front. */
 export function allVoiceClips(voices: VoiceTuning): string[] {
   return [...new Set(Object.values(voices.packs).flatMap((pack) => Object.values(pack).flat()))];

@@ -33,6 +33,7 @@ Every Fighter cried out in the same voice: the goblin, the vampiress and the tem
     recorded. A line with no clips in any pack is not heard at all.
   - `bodies.<body>` is `{ pack, pitch?, volume? }`. A Body not listed speaks male at pitch 1.
   - `levels.<line>` is how loud each line plays. `painMin` is the weakest Hit (0 to 1, the Hit sound's strength) that draws a groan.
+    Only one in every `painEvery` of those Hits is groaned at, counted over everyone in earshot together.
     `painGap` is the seconds before the same Fighter can groan again. `pickupEvery` is how many items a Fighter takes up per `pickup` line.
 - **Who is speaking:** `SimAudio` fills in each voiced cue's `body` from what the game draws (`SimAudio.setBodies`, set in `game.ts`).
   - A Fighter's Body comes from `Renderer.bodyOf`, so an AI's random Body speaks as it looks.
