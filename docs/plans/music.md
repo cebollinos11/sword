@@ -17,9 +17,11 @@ A Run has no music. Three tracks will tell the player, without looking, whether 
   also counts.
 - **Boss** starts when the Boss Warband (`rank === BOSS`) is alerted, and ends when the whole Boss Warband is wiped, which is when the Stairs
   gate opens. While it plays it overrides combat, even if a plain Warband is also chasing.
-- **Priority:** boss > combat > mirror > calm.
+- **Priority:** boss > mirrorFight > combat > mirror > calm.
 - **Mirror** (2027-01-01, `docs/plans/mirror.md`): while a Player is in the Mirror Hall before its mirror bursts. Its track (`tracks.mirror`, `mirror.flac`) is optional:
   without one `calm` plays.
+- **Mirror fight** (2027-01-01): while the Reflections stand. Its track (`tracks.mirrorFight`, `mirror-fight.flac`) is optional too: without one `combat` plays. While the mirror cracks, before it, there is no
+  music at all: the Hall's song is cut, its sounds are heard alone, and the fight's song comes in whole as the glass bursts. With the last Reflection down the music goes back at once, with no `calmAfter`.
 - **Transitions:** a crossfade of about 2 s. `calm` resumes where it left off; `combat` and `boss` start from the beginning each time.
 - **Volume:** two independent sliders. The present "Volume" slider (today a master over everything) becomes **Sound Effects**: it scales
   effects, footsteps and voices only. A new **Music** slider scales only the music. Each slider is 0 to 100% and remembered.

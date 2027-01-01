@@ -46,10 +46,13 @@ describe('the magic mirror, with its AIs', () => {
     let m = start();
     expect(mirrorHint(tuning, m, 0)).toBe('Waiting for the party (1 / 2)');
     expect(matchMood(m, tuning)).toBe('mirror');
+    ({ m } = play(m, 900, (x) => mirrorOf(x)?.phase === 'Cracking'));
+    expect(mirrorOf(m)?.phase).toBe('Cracking');
+    expect(matchMood(m, tuning)).toBeNull();
     ({ m } = play(m, 900, (x) => mirrorOf(x)?.phase === 'Burst'));
     expect(mirrorOf(m)?.phase).toBe('Burst');
     expect(beforeMirror(planOf(m).markers.mirror!, m.duel.fighters[1]!)).toBe(true);
-    expect(matchMood(m, tuning)).toBe('combat');
+    expect(matchMood(m, tuning)).toBe('mirrorFight');
     expect(mirrorHint(tuning, m, 0)).toBe('The door is locked: 2 reflections left');
     const bodies = floorBodies(m.duel, 2, ['knight', undefined], () => 'soldier');
     const mine = mirrorOf(m)!.reflections!.find((r) => r.of === 0)!.slot;
@@ -67,6 +70,7 @@ describe('the magic mirror, with its AIs', () => {
     });
     expect(mirrorOf(end.m)?.phase).toBe('Beaten');
     expect(end.seen.events).toContain('MirrorBeaten');
+    expect(matchMood(end.m, tuning)).toBe('calm');
     const mineNow = end.m.delver!.pickups.slice(was).filter((p) => p.owner === 0 && p.kind === 'weapon');
     expect(mineNow).toHaveLength(1);
     expect(end.m.delver!.xp).toBeGreaterThan(0);

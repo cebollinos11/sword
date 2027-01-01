@@ -31,9 +31,11 @@
 - **Reward**: a present Player's copy drops the Weapon that Player was wielding, just as it was, for that Player alone. An AI ally's or the Companion's drops nothing. A fallen Player has no copy, so no reward.
 
 ## Its music
-`src/audio/musicState.ts` calls for the mood `mirror` while a Player is in the Mirror Hall with the mirror whole or cracking, and `combat` against the Reflections. Without a `mirror` track `calm` plays instead.
+`src/audio/musicState.ts` calls for the mood `mirror` while a Player is in the Mirror Hall with the mirror whole, for none while it cracks (the song is cut, and only the glass is heard), and for `mirrorFight`, at once, against the Reflections; with the last one down the usual music comes back at once. Without these tracks `calm` and `combat` play instead.
 
 The track is `public/music/mirror.flac`, the user's song (2027-01-01; its tags call it "zombietombs", 2013), 62 s, `gapless`. It came as an OGG at -37.9 LUFS, so it was raised 14.9 dB, to the other tracks' loudness, and saved as FLAC.
+
+The fight's is `public/music/mirror-fight.flac`, also the user's ("85_Emerge"), 112 s, `gapless`, loaded while a Player stands in the Hall. It came as an OGG at -10.1 LUFS and was lowered 13 dB.
 
 ## To try it
 `npm run dev`, then `/sword/?dev=1&delverStart=5&atMirror=1`, Delver, Fight: the party starts a step short of the zone. Add `&immortal=1` to only watch.
