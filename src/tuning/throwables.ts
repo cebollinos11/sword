@@ -140,8 +140,6 @@ export interface ThrowableTuning extends ProjectileTuning {
   /** The Throw Motion it is thrown with (its Wind-up, Release and Recovery). With a `tether`, what follows its `releaseEnd` marker is the haul, played round and round. */
   readonly motion: string;
   readonly look: ThrowableLook;
-  /** Only a giant carries it (a Delver Variant): nobody else finds, picks or is offered it. */
-  readonly giantOnly?: true;
   /** `onHit` hook, and only that: the rope it is thrown on. */
   readonly tether?: TetherTuning;
   /** Absent: throwing it does not move its thrower. */
@@ -240,10 +238,8 @@ function parseThrowable(raw: unknown, where: string, motions: readonly string[])
   const motion = nonEmptyString(t, 'motion', where);
   if (!motions.includes(motion)) throw new TuningDataError(`${where}.motion: no Motion "${motion}" in data/motions/`);
   if ((flight.onHit === 'hook') !== (t.tether !== undefined)) throw new TuningDataError(`${where}: onHit "hook" and a tether go together`);
-  if (t.giantOnly !== undefined && t.giantOnly !== true) throw new TuningDataError(`${where}.giantOnly must be true, or absent, got ${JSON.stringify(t.giantOnly)}`);
   return {
     count: wholeCount(t, 'count', where),
-    ...(t.giantOnly === true && { giantOnly: true as const }),
     delveKills: delveKillCount(t, where),
     ...flight,
     homingCone: finiteNumber(t, 'homingCone', where),

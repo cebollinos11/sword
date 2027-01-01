@@ -1,4 +1,4 @@
-import { defaultWeaponName, hasShield, holdMotions, weaponByName, type TuningData, type WeaponTuning } from '../tuning';
+import { defaultWeaponName, hasShield, holdMotions, slamsDown, weaponByName, type TuningData, type WeaponTuning } from '../tuning';
 import { applyBlockImpact, applyGuard, castOf, castTimings, holdOf, holdTimings, isDual, offHandFree, SHEATHED_IDLE_MOTION, whirlwindLastTick, whirlwindLowMotion } from './actions';
 import { footPitch, footPose, hipShift, toLocal } from './gait';
 import { carryShare, lerpTargets, motionBlendTicks, motionTargets, playbackTargets, type PoseTargets } from './motion';
@@ -162,7 +162,7 @@ function aimShare(f: FighterState, tuning: TuningData): number {
   }
   if (a.kind !== 'Cast') return 1;
   const cast = castOf(a, tuning);
-  if (!cast.shock) return 1;
+  if (!slamsDown(cast)) return 1;
   const blend = motionBlendTicks(tuning);
   const { tick } = f.motion;
   return Math.max(0, 1 - Math.min(tick + 1, castTimings(tuning, f.weapon, cast).end - tick) / blend);

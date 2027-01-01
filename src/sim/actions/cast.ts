@@ -1,12 +1,12 @@
 /**
  * The Cast Action (docs/plans/specials.md, kind `cast`): Wind-up → Release → Recovery, driven by the Motion its Special names (`CastSpecial.motion`) and its
  * `windUpEnd` and `releaseEnd` markers, as a Kick is. Its moment is the first Tick of Recovery, as the playhead reaches `releaseEnd`: the ground is shaken
- * (`shock`, `src/sim/shock.ts`), its projectiles leave the off hand (`shots`, `launchShots`), or both. Shots in several `rounds` go on leaving through the Recovery, and
+ * (`shock`, `src/sim/shock.ts`), its projectiles leave the off hand (`shots`, `launchShots`), or its foot comes down (`stomp`, `src/sim/groundStomp.ts`). Shots in several `rounds` go on leaving through the Recovery, and
  * what breaks the cast off stops those still to come. What a cast does is all in its data, so any Weapon can have any.
  *
  * One with a `dash` (the Flèche) spends its Release running its wielder straight ahead, its facing held (`dashOf`, `src/sim/dash.ts`): on the ground, or falling as it goes in a Jump (`fly`, `step.ts`).
  *
- * It starts from where a Whirlwind does: Idle, or the Fall of a Jump. One with a shock slams as
+ * It starts from where a Whirlwind does: Idle, or the Fall of a Jump. One with a shock, or a Stomp, slams as
  * its Fighter lands (`slamTick`): in the air the Weapon stays raised until the ground is near, and it comes down on it; landing sooner than it is raised, the Wind-up just
  * goes on, so it always gives its whole warning. One
  * press is one cast (`specialHeld`), and a button already held starts it as soon as it can. It is committed: attack, block, kick, throw, sheathe, jump and
@@ -15,7 +15,7 @@
  * Its Rage is paid as it starts (`stepRage`), or a part of it (`startCost`) and the rest at its moment; what is paid is gone if it is broken off: by a Stagger, a Knockdown, a Bind or a Disarm, or by walking off a ledge. What Staggers
  * nobody does not break it: a Shove, a Punch, a Hit that Poise soaks or an invulnerable effect takes.
  */
-import { weaponMotion, type CastDash, type CastSpecial, type TuningData } from '../../tuning';
+import { slamsDown, weaponMotion, type CastDash, type CastSpecial, type TuningData } from '../../tuning';
 import { ticksToLand } from '../air';
 import { secondsToTicks } from '../constants';
 import { groundBelow } from '../ground';
@@ -110,7 +110,7 @@ export function slamWaits(f: Pick<FighterState, 'action' | 'air' | 'motion' | 'w
   if (f.action.kind !== 'Cast' || !f.air?.jumped) return false;
   const special = castOf(f.action, tuning);
   const { windUpEnd, releaseEnd } = castTimings(tuning, f.weapon, special);
-  return special.shock !== undefined && (f.motion.tick === windUpEnd - 1 || f.motion.tick === releaseEnd - 1);
+  return slamsDown(special) && (f.motion.tick === windUpEnd - 1 || f.motion.tick === releaseEnd - 1);
 }
 
 export const updateCast: ActionHandler<CastAction> = (f, intent, ctx) => {
@@ -118,7 +118,7 @@ export const updateCast: ActionHandler<CastAction> = (f, intent, ctx) => {
   const t = castTimings(ctx.tuning, f.weapon, special);
   // Until the last of its shots leave the hand they follow the Player's latest sight, as a Throw's does.
   const a = intent.sight && nextRound(special, t, f.motion.tick + 1) !== null ? { ...f.action, sight: intent.sight } : f.action;
-  const tick = special.shock ? slamTick(f, f.motion.tick + 1, t, ctx) : f.motion.tick + 1;
+  const tick = slamsDown(special) ? slamTick(f, f.motion.tick + 1, t, ctx) : f.motion.tick + 1;
   switch (a.phase) {
     case 'Wind-up':
       return enter(a, tick >= t.windUpEnd ? 'Release' : 'Wind-up', tick, f, ctx);

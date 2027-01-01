@@ -485,9 +485,6 @@ export interface DelverNames {
   /** `ai.quirks`' names (absent: none). */
   readonly quirks?: readonly string[];
   readonly relics: readonly string[];
-  /** The Throwables and Specials only a giant Variant may name (`giantOnly`). */
-  readonly giantThrowables?: readonly string[];
-  readonly giantSpecials?: readonly string[];
   /** Every Throwable's name (`throwableNames`; absent: not checked). */
   readonly throwables?: readonly string[];
   /** Every Special's name (absent: not checked). */
@@ -956,8 +953,8 @@ function parsePrefabs(raw: unknown, battle: Pick<BattleTuning, 'crowd' | 'soldie
       const quirks = v.quirks === undefined ? base.quirks : quirkList(v.quirks, `${w}.quirks`, names.quirks ?? []);
       // Common Prefabs never throw: a Variant of one without NoThrow is refused, so a new one cannot throw by mistake. A Boss Variant is no common Soldier, nor is a giant.
       if (rarity === 'common' && !boss && !giant && (names.quirks ?? []).includes(NO_THROW) && !quirks.includes(NO_THROW)) fail(`${w}.quirks`, `the ${NO_THROW} Quirk (a common Prefab's Soldiers never throw)`, quirks);
-      const throwable = throwableOf(v, w, names.throwables && [...names.throwables, ...((giant && names.giantThrowables) || [])], base.throwable);
-      const special = specialName(v, w, names.specials && [...names.specials, ...((giant && names.giantSpecials) || [])], unarmed) ?? base.special;
+      const throwable = throwableOf(v, w, names.throwables, base.throwable);
+      const special = specialName(v, w, names.specials, unarmed) ?? base.special;
       if (unarmed && v.windUp !== undefined) fail(`${w}.windUp`, 'absent (the Prefab is unarmed)', v.windUp);
       const mods = v.mods === undefined ? base.mods : soldierMods(v.mods, `${w}.mods`);
       // Its own `windUp`, else the one its own Mods name, else its Prefab's: Mods of its own do not drop it.

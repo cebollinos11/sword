@@ -12,7 +12,7 @@ import { relicWords } from './loot';
 import { daggerCapacity } from './runBuilds';
 
 /** What the sheet reads of Tuning Data. */
-export type SheetTuning = Pick<TuningData, 'relics' | 'dungeon' | 'weapons' | 'upgrades' | 'dagger' | 'throwables' | 'fighter' | 'kick' | 'punch'>;
+export type SheetTuning = Pick<TuningData, 'relics' | 'dungeon' | 'weapons' | 'upgrades' | 'dagger' | 'throwables' | 'giant' | 'fighter' | 'kick' | 'punch'>;
 
 /** One thing that changes the Fighter's Mods: its name as the sheet says it, and its effects as they fold (scaled by its Grade). */
 export interface ModSource {

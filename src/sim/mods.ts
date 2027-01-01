@@ -3,7 +3,7 @@
  * these numbers (a Hit, a Throwing Knife, a Kick, a Block Impact, max HP, heals) reads the Fighter's own `mods`.
  */
 import { pow } from '../math';
-import { sizedTuning, throwableTuning, THROWING_KNIVES, type TuningData } from '../tuning';
+import { isGiant, sizedTuning, throwableTuning, THROWING_KNIVES, type TuningData } from '../tuning';
 import { PACE_MODS, RELIC_ADDITIONS, RELIC_COUNTS, RELIC_EFFECTS, RELIC_GOOD_LOW, RELIC_MULTIPLIERS, SCALED_LIMITS, SPARSE_MODS, type RelicEffect, type RelicEffects } from '../tuning/relics';
 import type { FighterState } from './state';
 import { paceTuning, windUpTuning } from './tempo';
@@ -115,15 +115,16 @@ export const modsOf = (f: Pick<FighterState, 'mods'>): StoredMods => f.mods ?? N
 
 /**
  * How many Throwables a Fighter holds at most, and starts a Duel with: its Throwable's `count` (the Throwing Knives' `dagger.count`) and its
- * `mods.daggers` (Bandolier: one more of whatever it carries). A shield-bearer carries them too, though it Throws only while Sheathed (`canThrow`).
+ * `mods.daggers` (Bandolier: one more of whatever it carries); a giant, `giant.moreThrowables` more. A shield-bearer carries them too, though it Throws only while Sheathed (`canThrow`).
  */
-export const daggerCapacity = (tuning: Pick<TuningData, 'dagger' | 'throwables'>, f: Pick<FighterState, 'mods' | 'throwable'>): number => throwableTuning(tuning, f.throwable).count + modsOf(f).daggers;
+export const daggerCapacity = (tuning: Pick<TuningData, 'dagger' | 'throwables' | 'giant'>, f: Pick<FighterState, 'mods' | 'throwable' | 'size'>): number =>
+  throwableTuning(tuning, f.throwable).count + modsOf(f).daggers + (isGiant(f.size) ? tuning.giant.moreThrowables : 0);
 
 /**
  * `f` carrying Throwable `kind` (a name of Tuning Data's; the Throwing Knives leave `throwable` absent), with a full count of it
  * (`daggerCapacity`). For a Fighter made for a Duel or a Floor; a Run's swap keeps the count left instead (docs/plans/throwables.md).
  */
-export function withThrowable(f: FighterState, kind: string, tuning: Pick<TuningData, 'dagger' | 'throwables'>): FighterState {
+export function withThrowable(f: FighterState, kind: string, tuning: Pick<TuningData, 'dagger' | 'throwables' | 'giant'>): FighterState {
   const { throwable: _old, noThrowable: _none, ...rest } = f;
   const carried: FighterState = kind === THROWING_KNIVES ? rest : { ...rest, throwable: throwableTuning(tuning, kind) && kind };
   return { ...carried, daggers: daggerCapacity(tuning, carried) };

@@ -2,6 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { DAGGER_RULES } from './throwables';
 import { DEFAULT_DISMEMBER, loadTuningData, motionFileName, parseMotion, parseTuningData, throwableNames, quirkByName, quirkName, serializeMotion, styleEntry, styleParts, TuningDataError } from './index';
 
+/** What a giant's Kick is, in that set. */
+const STOMP = { kind: 'cast', cost: 30, aiRestSeconds: 8, motion: 'GroundStomp', walk: 0, stomp: { range: 2, step: 1, reach: 0.8, footRadius: 0.3, footDamage: 30, footHeight: 0.5, shockRadius: 1, shockDamage: 10, shockHeight: 0.5, slide: 1, slideTicks: 30 } };
+
 /** A minimal valid raw Tuning Data set (independent of the repo files). */
 function goodRaw() {
   return {
@@ -19,10 +22,10 @@ function goodRaw() {
     chamber: { windowSeconds: 0.15, disarmSeconds: 0.05 },
     disarm: { flightSeconds: 0.6, arcHeight: 1.2, distance: 5, primedDistance: 5, shoulderAngle: 150, bind: { lockSeconds: 0.15, wrenchSeconds: 0.3, followSeconds: 0.2, radius: 0.25, arcHeight: 2, pushDistance: 0.7, pushSeconds: 0.3 }, reach: 0.6, returnSeconds: 10 },
     punch: { damage: 10, fistRadius: 0.07, slowSeconds: 0.35, restSeconds: 1 },
-    giant: { hitSlide: 1.6, blockedSlide: 1.1, slideTicks: 30, swingWalk: 0.25, swingTurn: 70, stomp: { range: 2.1, step: 0.9, reach: 0.78, footRadius: 0.28, footDamage: 32, footHeight: 0.5, shockRadius: 0.9, shockDamage: 12, shockHeight: 0.5, slide: 1.2 } },
+    giant: { hitSlide: 1.6, blockedSlide: 1.1, slideTicks: 30, swingWalk: 0.25, swingTurn: 70, stomp: 'Stomp', moreThrowables: 0 },
     kick: { knockdownDamage: 5, shoveDamage: 1, knockdownSlide: 2.5, shoveSlide: 0.3, knockdownSlideTicks: 24, shoveSlideTicks: 6, knockdownTicks: 60, wallSlamDamage: 10, wallSlamSpeed: 3, whiffRecovery: 24, legRadius: 0.08, rollDistance: 1.6, rollRiseFrom: 0.3, carryFactor: 1, carrySlideTicks: 10, lungeDistance: 0.2, lungeTicks: 10, assistAngle: 20, assistRange: 2, stompDamage: 10, stompRange: 2, stompStep: 1, stompReach: 0.8, stompRest: 0.3 },
     whirlwind: { armSeconds: 1, holdWalkFactor: 0.4, turns: 5, turnSeconds: 0.3, driveSpeed: 3, steerSpeed: 90, damageFactor: 0.5, knockdownSlide: 1.5, knockdownSlideTicks: 24, blockSlide: 0.4, blockSlideTicks: 8, allySlide: 0.5, allySlideTicks: 12, recoverySeconds: 0.5, unavailableWeapons: [] as string[] },
-    specials: { specials: { Whirlwind: { kind: 'whirlwind', cost: 50, aiRestSeconds: 10 } } },
+    specials: { specials: { Whirlwind: { kind: 'whirlwind', cost: 50, aiRestSeconds: 10 }, Stomp: STOMP } },
     rage: { max: 100, gains: { kill: 4, chamber: 2, hit: 1, block: 1, light: 0.5, damageTaken: 0.2 }, floorKeeps: 0.5 },
     dagger: { count: 3, speed: 18, gravity: 9.8, loft: 4, homingCone: 25, homingRange: 20, homingTurn: 60, radius: 0.04, maxTicks: 90, damage: 5, slowFactor: 0.6, slowTicks: 180, throwWalkFactor: 1, maxHoldTicks: 120, blockImpact: 0.3 },
     block: { facingHalfAngle: 60, bladeRadius: 0.05, impactDistance: 0.12, impactTilt: 15, impactLean: 5, impactFrequency: 4, impactDuration: 0.2, correctionWindow: 0.15, walkCarry: 0.5 },
@@ -92,6 +95,7 @@ function goodRaw() {
         loop: true,
         poseKeys: [{ time: 0, ease: 'linear', hip: { x: 0, y: 0.9, z: 0 } }],
       },
+      { name: 'GroundStomp', duration: 1, markers: { windUpEnd: 0.4, releaseEnd: 0.5 }, poseKeys: [{ time: 0, ease: 'linear', hip: { x: 0, y: 0.9, z: 0 } }] },
     ],
   };
 }
@@ -222,7 +226,8 @@ describe('Tuning Data', () => {
         'Royal Flush': { name: 'Royal Flush', kind: 'cast', cost: 50, aiRestSeconds: 12, motion: 'FanThrow', walk: 0.6, shots: { projectile: 'Playing Card', count: 5, spread: 60, rounds: 3, roundTicks: 23 } },
         'Hook and Fling': { name: 'Hook and Fling', kind: 'hold', cost: 50, startCost: 10, aiRestSeconds: 12, motion: 'Hook', by: 'weapon', chargeSeconds: 0.2, reach: 2.2, arc: 35, lunge: 0, walk: 0.4, carrySeconds: 0, throwForward: -4, throwUp: 2, landDamage: 60 },
         Suplex: { name: 'Suplex', kind: 'hold', cost: 50, startCost: 10, aiRestSeconds: 12, motion: 'Suplex', by: 'hands', reach: 1.1, arc: 45, lunge: 0.5, walk: 0.35, carrySeconds: 3, throwForward: 5, throwUp: 3, landDamage: 60 },
-        Hurl: { name: 'Hurl', kind: 'hold', cost: 50, startCost: 10, aiRestSeconds: 9, giantOnly: true, motion: 'Hurl', by: 'offHand', reach: 0.95, arc: 50, lunge: 0.8, walk: 0.3, carrySeconds: 1.5, throwForward: 8, throwUp: 2, landDamage: 50 },
+        Stomp: { name: 'Stomp', kind: 'cast', cost: 30, startCost: 10, aiRestSeconds: 8, motion: 'GroundStomp', walk: 0, stomp: { range: 2.1, step: 0.9, reach: 0.78, footRadius: 0.28, footDamage: 32, footHeight: 0.5, shockRadius: 0.9, shockDamage: 12, shockHeight: 0.5, slide: 1.2, slideTicks: 30 } },
+        Hurl: { name: 'Hurl', kind: 'hold', cost: 50, startCost: 10, aiRestSeconds: 9, motion: 'Hurl', by: 'offHand', reach: 0.95, arc: 50, lunge: 0.8, walk: 0.3, carrySeconds: 1.5, throwForward: 8, throwUp: 2, landDamage: 50 },
         Fleche: { name: 'Fleche', kind: 'cast', cost: 50, aiRestSeconds: 12, motion: 'Fleche', walk: 0.3, dash: { distance: 5, damage: 60, halfWidth: 0.6, reach: 1 } },
       },
     });
@@ -239,7 +244,7 @@ describe('Tuning Data', () => {
       'Twin Swords': 'Flurry',
     });
     const good = goodRaw();
-    const specials = (whirl: object, more: object = {}) => ({ ...good, specials: { ...more, specials: { Whirlwind: { kind: 'whirlwind', cost: 50, aiRestSeconds: 10, ...whirl } } } });
+    const specials = (whirl: object, more: object = {}) => ({ ...good, specials: { ...more, specials: { Whirlwind: { kind: 'whirlwind', cost: 50, aiRestSeconds: 10, ...whirl }, Stomp: STOMP } } });
     expect(() => parseTuningData({ ...good, specials: undefined })).toThrow(/specials/);
     expect(() => parseTuningData(specials({ cost: 101 }))).toThrow(/specials\.Whirlwind\.cost must be at most rage\.max/);
     expect(() => parseTuningData(specials({ cost: 0 }))).toThrow(/specials\.Whirlwind\.cost/);
@@ -248,10 +253,19 @@ describe('Tuning Data', () => {
     expect(() => parseTuningData(specials({ kind: 'spin' }))).toThrow(/specials\.Whirlwind\.kind must be one of whirlwind, primed, wave, effect, cast, hold/);
     // A name nobody defines, and one whose Motions are missing (this set has none of the Whirlwind's), for a Weapon and for bare hands.
     const armed = (special: string) => ({ ...good, weapons: [{ ...good.weapons[0]!, special }] });
-    expect(() => parseTuningData(armed('Nope'))).toThrow(/weapons\/Sword\.special must be one of Whirlwind, got "Nope"/);
+    expect(() => parseTuningData(armed('Nope'))).toThrow(/weapons\/Sword\.special must be one of Whirlwind, Stomp, got "Nope"/);
     expect(() => parseTuningData(armed('Whirlwind'))).toThrow(/weapons\/Sword\.special: the Whirlwind plays the Motion "WhirlwindHoldLeft"/);
-    expect(() => parseTuningData(specials({}, { unarmed: 'Nope' }))).toThrow(/specials\.unarmed must be one of Whirlwind, got "Nope"/);
+    expect(() => parseTuningData(specials({}, { unarmed: 'Nope' }))).toThrow(/specials\.unarmed must be one of Whirlwind, Stomp, got "Nope"/);
     expect(() => parseTuningData(specials({}, { unarmed: 'Whirlwind' }))).toThrow(/specials\.unarmed: the Whirlwind plays the Motion/);
+  });
+
+  it("rejects a bad Stomp, and a giant's Kick that is none", () => {
+    const t = loadTuningData();
+    const raw = (stomp: object, giant: object = {}) => ({ ...t, weapons: Object.values(t.weapons), motions: Object.values(t.motions), motionOverrides: {}, giant: { ...t.giant, ...giant }, specials: { specials: { ...t.specials.specials, Test: { ...STOMP, stomp: { ...STOMP.stomp, ...stomp } } } } });
+    expect(parseTuningData(raw({}, { stomp: 'Test' })).specials.specials.Test).toEqual({ name: 'Test', ...STOMP });
+    for (const [key, value] of [['range', 0], ['step', -1], ['reach', 0], ['footDamage', -1], ['shockRadius', 0], ['slideTicks', 1.5]] as const) expect(() => parseTuningData(raw({ [key]: value })), key).toThrow(new RegExp(`Test\\.stomp\\.${key}`));
+    for (const stomp of ['Nope', 'Earthshaker', 'Hurl']) expect(() => parseTuningData(raw({}, { stomp })), stomp).toThrow(/giant\.stomp must be a cast with a stomp/);
+    expect(() => parseTuningData(raw({}, { moreThrowables: 0.5 }))).toThrow(/giant\.moreThrowables/);
   });
 
   it('rejects a bad hold', () => {
@@ -276,7 +290,7 @@ describe('Tuning Data', () => {
     for (const startCost of [0, 10, 50]) expect(parseTuningData(raw({ shock, startCost })).specials.specials.Test).toMatchObject({ startCost });
     for (const startCost of [-1, 51, '10']) expect(() => parseTuningData(raw({ shock, startCost }))).toThrow(/Test\.startCost/);
     expect(() => parseTuningData(raw({ kind: 'primed', startCost: 10 }))).toThrow(/Test\.startCost is only for a cast or a hold/);
-    expect(() => parseTuningData(raw({}))).toThrow(/Test must do something: a shock, shots or both/);
+    expect(() => parseTuningData(raw({}))).toThrow(/Test must do something: a shock, shots, a stomp or a dash/);
     expect(() => parseTuningData(raw({ shock, walk: 1.5 }))).toThrow(/Test\.walk must be at most 1/);
     expect(() => parseTuningData(raw({ shock: { ...shock, height: 0 } }))).toThrow(/Test\.shock\.height/);
     expect(() => parseTuningData(raw({ shock: { ...shock, slideTicks: 1.5 } }))).toThrow(/Test\.shock\.slideTicks must be a whole number/);
@@ -296,7 +310,7 @@ describe('Tuning Data', () => {
     const t = loadTuningData();
     const card = t.projectiles['Playing Card']!;
     expect(card).toMatchObject({ damage: 20, homingCone: 12, homingRange: 12, homingTurn: 60, onHit: 'slow', slow: { factor: 0.6, ticks: 90 }, perVictim: 1, look: 'card' });
-    expect(throwableNames(t)).toEqual(['Throwing Knives', 'Throwing Spear', 'Fuma Shuriken', 'Grappling Hook', 'Fireworks Cannon', 'Explosive Ace']);
+    expect(throwableNames(t)).toEqual(['Throwing Knives', 'Throwing Spear', 'Fuma Shuriken', 'Grappling Hook', 'Fireworks Cannon', 'Explosive Ace', 'Boulder']);
     const raw = (projectiles: object) => ({ ...t, weapons: Object.values(t.weapons), motions: Object.values(t.motions), motionOverrides: {}, projectiles });
     const crescent = t.projectiles.Crescent!;
     const bad = (more: object) => () => parseTuningData(raw({ Crescent: crescent, 'Playing Card': { ...card, ...more } }));

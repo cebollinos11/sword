@@ -3,7 +3,7 @@
  * `playFeint`), when it swings (`beatOf`, `goesFor`), and Kicks (`kicks`).
  */
 import { type Action, type Direction, effectOn, type FighterState, type Intent, mirrorDirection, type SimState, stompMeasures, stompReaches, TICK_SECONDS, type Vec2 } from '../../sim';
-import { isGiant } from '../../tuning';
+import { giantStomp, isGiant } from '../../tuning';
 import type { Ally, Beat, Enemy, Sighting, TeamView } from './types';
 import { LUNGE_POKE, SWING_IN, SWING_IN_HOLD, THRUST_REACH, ZERO } from './constants';
 import { type AiContext, attacksOf, blend, chance, circling, closeStep, defenceless, guardOf, lungeReach, pick, random, randomAttack, swingReach, thrustReach } from './context';
@@ -96,16 +96,16 @@ export function kicks(ctx: AiContext, state: SimState, self: FighterState, targe
   return random(ctx) < Math.min(1, kickRate * (1 - mistakeRate) * behind * turtle);
 }
 
-/** A giant Stomps at an enemy on its feet from no further than this share of how far off it picks whom it comes down on (`giant.stomp.range`): what it sees is a Reaction Time old. */
+/** A giant Stomps at an enemy on its feet from no further than this share of how far off it picks whom it comes down on (its Stomp's `range`): what it sees is a Reaction Time old. */
 const TRAMPLE_IN = 0.85;
 
 /**
- * Whether a giant Stomps this Tick (its Kick: `src/sim/giantStomp.ts`) at `target`, on its feet: at `kickRate`, moving or not, as many times as readily as there are
+ * Whether a giant Stomps this Tick (its Kick: `src/sim/groundStomp.ts`) at `target`, on its feet: at `kickRate`, moving or not, as many times as readily as there are
  * `enemies` its shock would reach. Nothing is its `mistakeRate`'s here: a Stomp misses often enough. Draws only with `target` in range.
  */
 function tramples(ctx: AiContext, self: FighterState, target: Sighting, dist: number, enemies: readonly Enemy[]): boolean {
   if (ctx.skill.kickRate <= 0 || target.airborne || target.action.kind === 'Knockdown' || dist > stompMeasures(self, ctx.tuning).range * TRAMPLE_IN) return false;
-  const reach = stompReaches(self, ctx.tuning).shock;
+  const reach = stompReaches(self, giantStomp(ctx.tuning).stomp).shock;
   const near = enemies.filter(({ o, level }) => level && o.action.kind !== 'Knockdown' && Math.hypot(o.position.x - target.position.x, o.position.z - target.position.z) <= reach).length;
   return chance(ctx, Math.min(1, ctx.skill.kickRate * Math.max(1, near)));
 }

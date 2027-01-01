@@ -15,8 +15,6 @@ interface SpecialBase {
    * (`src/controllers/ai/special.ts`). A Player's uses are spaced by `cost` alone.
    */
   readonly aiRestSeconds: number;
-  /** Only a giant's (a Delver Variant's): no Weapon is found or sold with it, and nobody else is offered it. */
-  readonly giantOnly?: true;
 }
 
 /** The Whirlwind, an Action of its own (`src/sim/actions/whirlwind.ts`); its numbers are data/whirlwind.json's. */
@@ -78,6 +76,31 @@ export interface CastShock {
 }
 
 /**
+ * A cast's Stomp (`src/sim/groundStomp.ts`), which is what a giant's Kick is too (`giant.stomp`): its wielder steps in at the nearest enemy in front, standing or lying, and brings a foot down. Whoever
+ * is under it is crushed, and whoever stands round it felled by the shock it sends out. Lengths in metres are for the standard body, and grow with its wielder's height; the two heights do not.
+ */
+export interface CastStomp {
+  /** How far away (along the ground) an enemy, standing or lying, is stepped at. */
+  readonly range: number;
+  /** The furthest it steps in as the knee rises. */
+  readonly step: number;
+  /** How far ahead of it the foot comes down (where its Motion puts it). */
+  readonly reach: number;
+  /** An enemy whose body comes within this of where the foot lands is under it... */
+  readonly footRadius: number;
+  readonly footDamage: number;
+  /** ...unless its feet are this high off the ground. */
+  readonly footHeight: number;
+  /** The shock the foot sends out, from where it lands: how far, its damage, and how high a Jump must be to clear it. */
+  readonly shockRadius: number;
+  readonly shockDamage: number;
+  readonly shockHeight: number;
+  /** How far, and over how many Ticks, either throws whom it fells. */
+  readonly slide: number;
+  readonly slideTicks: number;
+}
+
+/**
  * A cast's shots: `count` of `projectile` (data/projectiles.json) at once, at even angles across `spread` degrees about its wielder's aim; and with `rounds`, as many
  * again every `roundTicks` Ticks until that many rounds have left, each where its wielder aims by then.
  */
@@ -104,8 +127,8 @@ export interface CastDash {
 }
 
 /**
- * A cast (`src/sim/actions/cast.ts`): an Action of its own that plays `motion`, whose `releaseEnd` marker is the moment its `shock` and `shots` happen (either,
- * or both); one with a `dash` has it on the way there, through the Release. It costs its Rage as it starts, or a part of it (`startCost`) and the rest at that moment (a dash: as it sets off).
+ * A cast (`src/sim/actions/cast.ts`): an Action of its own that plays `motion`, whose `releaseEnd` marker is the moment its `shock`, `shots` or `stomp` happen (any
+ * of them); one with a `dash` has it on the way there, through the Release. It costs its Rage as it starts, or a part of it (`startCost`) and the rest at that moment (a dash: as it sets off).
  */
 export interface CastSpecial extends SpecialBase {
   readonly kind: 'cast';
@@ -117,7 +140,11 @@ export interface CastSpecial extends SpecialBase {
   readonly shock?: CastShock;
   readonly shots?: CastShots;
   readonly dash?: CastDash;
+  readonly stomp?: CastStomp;
 }
+
+/** A cast that is a Stomp. */
+export type StompSpecial = CastSpecial & { readonly stomp: CastStomp };
 
 /**
  * A hold (`src/sim/hold.ts`): its wielder reaches out, and the enemy it catches (by one rule for every hold: `grabbable`) is lifted, carried or not, and thrown. It costs its Rage as it catches someone,
@@ -167,11 +194,11 @@ export interface SpecialsTuning {
   readonly specials: Readonly<Record<string, SpecialTuning>>;
 }
 
-/** The Specials a Weapon may have, in file order: every one but the bare hands' (`unarmed`) and a giant's (`giantOnly`), which are theirs alone. */
-export const weaponSpecialNames = ({ unarmed, specials }: SpecialsTuning): string[] => Object.keys(specials).filter((name) => name !== unarmed && !specials[name]!.giantOnly);
+/** Whether `special` comes down on the ground, by its shock or its foot: begun in a Jump, its moment is the landing. */
+export const slamsDown = (special: Pick<CastSpecial, 'shock' | 'stomp'>): boolean => special.shock !== undefined || special.stomp !== undefined;
 
-/** The Specials only a giant has, in file order. */
-export const giantSpecialNames = ({ specials }: SpecialsTuning): string[] => Object.keys(specials).filter((name) => specials[name]!.giantOnly);
+/** The Specials a Weapon may have, in file order: every one but the bare hands' (`unarmed`), which is theirs alone. */
+export const weaponSpecialNames = ({ unarmed, specials }: SpecialsTuning): string[] => Object.keys(specials).filter((name) => name !== unarmed);
 
 /** The flags of the effect at `where`, at least one; a switch that is off is left out. */
 function effectFlags(s: Record<string, unknown>, where: string): EffectFlags {
@@ -199,10 +226,10 @@ function share(obj: Record<string, unknown>, key: string, where: string): number
   return v;
 }
 
-/** What the cast at `where` does: at its moment a shock, shots or both, and on the way to it a dash. */
-function castMoment(s: Record<string, unknown>, where: string): Pick<CastSpecial, 'shock' | 'shots' | 'dash'> {
-  if (s.shock === undefined && s.shots === undefined && s.dash === undefined) throw new TuningDataError(`${where} must do something: a shock, shots or both, or a dash`);
-  const parts: { shock?: CastShock; shots?: CastShots; dash?: CastDash } = {};
+/** What the cast at `where` does: at its moment a shock, shots, a Stomp or several, and on the way to it a dash. */
+function castMoment(s: Record<string, unknown>, where: string): Pick<CastSpecial, 'shock' | 'shots' | 'dash' | 'stomp'> {
+  if (s.shock === undefined && s.shots === undefined && s.dash === undefined && s.stomp === undefined) throw new TuningDataError(`${where} must do something: a shock, shots, a stomp or a dash`);
+  const parts: { shock?: CastShock; shots?: CastShots; dash?: CastDash; stomp?: CastStomp } = {};
   if (s.dash !== undefined) {
     const at = `${where}.dash`;
     const k = record(s.dash, at);
@@ -212,6 +239,23 @@ function castMoment(s: Record<string, unknown>, where: string): Pick<CastSpecial
     const at = `${where}.shock`;
     const k = record(s.shock, at);
     parts.shock = { radius: positiveNumber(k, 'radius', at), damage: nonNegativeNumber(k, 'damage', at), height: positiveNumber(k, 'height', at), slide: positiveNumber(k, 'slide', at), slideTicks: wholeNumber(k, 'slideTicks', at) };
+  }
+  if (s.stomp !== undefined) {
+    const at = `${where}.stomp`;
+    const k = record(s.stomp, at);
+    parts.stomp = {
+      range: positiveNumber(k, 'range', at),
+      step: nonNegativeNumber(k, 'step', at),
+      reach: positiveNumber(k, 'reach', at),
+      footRadius: positiveNumber(k, 'footRadius', at),
+      footDamage: nonNegativeNumber(k, 'footDamage', at),
+      footHeight: positiveNumber(k, 'footHeight', at),
+      shockRadius: positiveNumber(k, 'shockRadius', at),
+      shockDamage: nonNegativeNumber(k, 'shockDamage', at),
+      shockHeight: positiveNumber(k, 'shockHeight', at),
+      slide: positiveNumber(k, 'slide', at),
+      slideTicks: wholeNumber(k, 'slideTicks', at),
+    };
   }
   if (s.shots !== undefined) {
     const at = `${where}.shots`;
@@ -299,8 +343,7 @@ export function parseSpecials(raw: unknown, maxRage: number): SpecialsTuning {
       const cost = positiveNumber(s, 'cost', where);
       if (cost > maxRage) throw new TuningDataError(`${where}.cost must be at most rage.max (${maxRage}), got ${cost}`);
       if (s.startCost !== undefined && kind !== 'cast' && kind !== 'hold') throw new TuningDataError(`${where}.startCost is only for a cast or a hold`);
-      if (s.giantOnly !== undefined && s.giantOnly !== true) throw new TuningDataError(`${where}.giantOnly must be true, or absent, got ${JSON.stringify(s.giantOnly)}`);
-      return [name, { name, cost, ...(s.giantOnly === true && { giantOnly: true as const }), aiRestSeconds: nonNegativeNumber(s, 'aiRestSeconds', where), ...KINDS[kind as SpecialKind](s, where) }];
+      return [name, { name, cost, aiRestSeconds: nonNegativeNumber(s, 'aiRestSeconds', where), ...KINDS[kind as SpecialKind](s, where) }];
     }),
   );
   return { ...(r.unarmed === undefined ? {} : { unarmed: nonEmptyString(r, 'unarmed', 'specials') }), ...(r.aiDamage === undefined ? {} : { aiDamage: nonNegativeNumber(r, 'aiDamage', 'specials') }), ...(r.aiSeconds === undefined ? {} : { aiSeconds: positiveNumber(r, 'aiSeconds', 'specials') }), specials };

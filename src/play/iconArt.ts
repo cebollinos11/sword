@@ -1087,6 +1087,19 @@ export const SPECIAL_ART: Readonly<Record<string, () => Uint8Array>> = {
     c.part(poly([[5, 9], [10, 11], [7, 15]]), WOOD, { depth: 1, tone: 1 });
     c.part(poly([[59, 9], [54, 11], [57, 15]]), WOOD, { depth: 1, tone: 1 });
   }),
+  // A great boot coming down, the ground cracked and thrown up under it.
+  Stomp: draw((c) => {
+    c.part(poly([[6, 50], [58, 50], [50, 61], [14, 61]]), FIRE, { shade: 'flat', tone: 1 });
+    c.part(poly([[1, 46], [18, 51], [14, 62], [1, 62]]), STONE, { depth: 2.5 });
+    c.part(poly([[63, 46], [46, 51], [50, 62], [63, 62]]), STONE, { depth: 2.5 });
+    c.part(poly([[23, 52], [31, 54], [29, 62], [19, 62]]), STONE, { depth: 2, tone: -1 });
+    c.part(poly([[42, 52], [34, 54], [33, 62], [46, 62]]), STONE, { depth: 2, tone: -1 });
+    c.part(poly([[19, 2], [37, 2], [37, 26], [54, 35], [56, 44], [17, 44]]), WOOD, { shade: 'round', depth: 5 });
+    c.part(poly([[15, 43], [57, 43], [57, 50], [15, 50]]), IRON, { depth: 2 });
+    c.part(poly([[17, 2], [39, 2], [39, 10], [17, 10]]), IRON, { depth: 2 });
+    c.part(poly([[3, 30], [9, 27], [12, 33], [6, 37]]), STONE, { depth: 1.5, tone: 1 });
+    c.part(poly([[61, 26], [55, 23], [52, 29], [58, 33]]), STONE, { depth: 1.5, tone: 1 });
+  }),
   // A rapier's point through a ring, the streaks of its rush behind it.
   Fleche: draw((c) => {
     const f = frame(6, 58, DIAG);

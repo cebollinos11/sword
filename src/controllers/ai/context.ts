@@ -91,7 +91,7 @@ export const isThreat = (a: Action): a is Extract<Action, { kind: 'Attack' }> =>
 /** Is this visible Action a Kick whose leg can still land (Wind-up or Release)? */
 export const isKickThreat = (a: Action): boolean => a.kind === 'Kick' && a.phase !== 'Recovery';
 
-/** Is this visible Action a giant's Stomp (`src/sim/giantStomp.ts`) whose foot is still to land? Standing still is no answer to it, as it is to a Kick. */
+/** Is this visible Action a giant's Kick, the Stomp (`src/sim/groundStomp.ts`), whose foot is still to land? Standing still is no answer to it, as it is to a Kick. */
 export const isGiantStomp = (a: Action): boolean => a.kind === 'Kick' && a.giant === true && !a.landed;
 
 /** Is this visible Action a Punch whose fist can still land (Wind-up or Release)? No Block stops one. */

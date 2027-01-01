@@ -52,8 +52,8 @@ Status: done, all six Stages built.
 | `effect` | Turns on a set of flags for `seconds`. No Action, so it can be pressed mid-swing | Flurry, Life Link, Aegis, Hellfire |
 | `primed` | Switches on; the next Block of a blade catches it | Primed Blade |
 | `wave` | Held, winds up a right swing; let go once armed, it sends its projectile flying | Crescent Wave |
-| `cast` | An Action: Wind-up, one moment where it happens (or a dash through the Release), Recovery | Earthshaker, Royal Flush, Flèche |
-| `hold` | An Action that catches a Fighter, moves it and throws it | Hook and Fling, Suplex |
+| `cast` | An Action: Wind-up, one moment where it happens (or a dash through the Release), Recovery | Earthshaker, Royal Flush, Flèche, Stomp |
+| `hold` | An Action that catches a Fighter, moves it and throws it | Hook and Fling, Suplex, Hurl |
 
    The Whirlwind stays the Action it is, as a sixth kind.
 

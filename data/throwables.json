@@ -127,8 +127,8 @@
     }
   },
   "Boulder": {
-    "giantOnly": true,
-    "count": 8,
+    "count": 1,
+    "delveKills": 6,
     "speed": 14,
     "gravity": 9.8,
     "loft": 0,

@@ -11,10 +11,11 @@
     "Aegis": { "kind": "effect", "cost": 50, "aiRestSeconds": 16, "seconds": 8, "invulnerable": true },
     "Hellfire": { "kind": "effect", "cost": 50, "aiRestSeconds": 20, "seconds": 16, "unblockable": true, "fullSpinUp": true },
     "Earthshaker": { "kind": "cast", "cost": 50, "startCost": 10, "aiRestSeconds": 12, "motion": "Earthshaker", "walk": 0.4, "shock": { "radius": 4, "damage": 60, "height": 0.5, "slide": 1.5, "slideTicks": 24 } },
+    "Stomp": { "kind": "cast", "cost": 30, "startCost": 10, "aiRestSeconds": 8, "motion": "GroundStomp", "walk": 0, "stomp": { "range": 2.1, "step": 0.9, "reach": 0.78, "footRadius": 0.28, "footDamage": 32, "footHeight": 0.5, "shockRadius": 0.9, "shockDamage": 12, "shockHeight": 0.5, "slide": 1.2, "slideTicks": 30 } },
     "Fleche": { "kind": "cast", "cost": 50, "aiRestSeconds": 12, "motion": "Fleche", "walk": 0.3, "dash": { "distance": 5, "damage": 60, "halfWidth": 0.6, "reach": 1 } },
     "Royal Flush": { "kind": "cast", "cost": 50, "aiRestSeconds": 12, "motion": "FanThrow", "walk": 0.6, "shots": { "projectile": "Playing Card", "count": 5, "spread": 60, "rounds": 3, "roundTicks": 23 } },
     "Hook and Fling": { "kind": "hold", "cost": 50, "startCost": 10, "aiRestSeconds": 12, "motion": "Hook", "by": "weapon", "chargeSeconds": 0.2, "reach": 2.2, "arc": 35, "lunge": 0, "walk": 0.4, "carrySeconds": 0, "throwForward": -4, "throwUp": 2, "landDamage": 60 },
     "Suplex": { "kind": "hold", "cost": 50, "startCost": 10, "aiRestSeconds": 12, "motion": "Suplex", "by": "hands", "reach": 1.1, "arc": 45, "lunge": 0.5, "walk": 0.35, "carrySeconds": 3, "throwForward": 5, "throwUp": 3, "landDamage": 60 },
-    "Hurl": { "kind": "hold", "cost": 50, "startCost": 10, "aiRestSeconds": 9, "giantOnly": true, "motion": "Hurl", "by": "offHand", "reach": 0.95, "arc": 50, "lunge": 0.8, "walk": 0.3, "carrySeconds": 1.5, "throwForward": 8, "throwUp": 2, "landDamage": 50 }
+    "Hurl": { "kind": "hold", "cost": 50, "startCost": 10, "aiRestSeconds": 9, "motion": "Hurl", "by": "offHand", "reach": 0.95, "arc": 50, "lunge": 0.8, "walk": 0.3, "carrySeconds": 1.5, "throwForward": 8, "throwUp": 2, "landDamage": 50 }
   }
 }

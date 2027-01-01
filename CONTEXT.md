@@ -219,9 +219,9 @@ _Avoid_: Strike, boot
 A Kick started with an enemy lying in a Knockdown (falling, down or rolling, not getting up) as the nearest enemy within `kick.assistAngle` of the aim and `kick.stompRange` of its body (`stompSpot`, `src/sim/actions/stomp.ts`): the same Action (`KickAction.stomp`) with its own Motion (`Stomp`). The knee comes up high, the Fighter steps in (up to `kick.stompStep`, over the legs if need be: the two bodies pass through each other meanwhile) and the foot comes down on the body, then it steps back off. It deals `kick.stompDamage` (by the same Relics as a Kick) and neither pushes nor changes the Knockdown; a Recovery Roll gets out from under it. One that misses is as open as any Kick that misses. An AI Fighter goes for it at its difficulty's `stompRate` (a Beginner never, a Skilled one very rarely, an Expert sometimes; more in some Styles).
 _Avoid_: Curb stomp, ground kick, finisher
 
-**Giant's Stomp**:
-What a Giant's Kick always is (`KickAction.giant`, `src/sim/giantStomp.ts`), at an enemy standing or lying: slow, the foot coming down where a ring on the ground shows, on whoever is under it, with a shock that fells whoever stands round it. No Block stops it; a Jump in time clears it.
-_Avoid_: Earthshaker (a cast), quake
+**Ground Stomp** (on screen, the Special "Stomp"):
+A cast any Weapon may have (`data/specials.json`, `stomp`; `src/sim/groundStomp.ts`), and what a Giant's Kick always is (`KickAction.giant`): its wielder steps in at the nearest enemy, standing or lying, and the foot comes down slowly where a ring on the ground shows, on whoever is under it, with a shock that fells whoever stands round it. No Block stops it; a Jump in time clears it. Its reach grows with its wielder's height.
+_Avoid_: Giant's Stomp, Earthshaker (another cast), quake, Stomp alone (a Kick at one lying down)
 
 **Shove**:
 The outcome of a Kick on a Fighter who gave no movement input on the contact Tick (Idle, Attacking and Blocking all count), or who is already in Knockdown (and was not Stomped): 1 damage and a short Slide. It does not interrupt the victim's Action.
@@ -553,7 +553,7 @@ One version of a Prefab: everything about a Delver Soldier that is not drawn (it
 _Avoid_: Level, rank (rank is a Warband's)
 
 **Giant**:
-A Variant 2 or 3 times the standard body's Size (`giant`; docs/plans/delver-giants.md): the Bone Giant, the Ogre, the Croc Giant, the Iron Giant and the Frost Giant. Some Floors roll one (`delver.giants`, a percent and the giants of each tier); it then stands guard alone in one great Hall, in the place of a plain guard Warband. It fits through no door, so it never leaves its Hall, and it cannot be held or hooked. It has more HP for each party Fighter after the first, and drops what an elite Warband does. Its blows throw whoever they hit far away, every Block of one breaks (**Block Break**), its Kick is a **Giant's Stomp**, and it alone has the Boulder (a Throwable that breaks up where it lands) and the Hurl (a Special: a hold by its left hand, its Weapon kept in the right).
+A Variant 2 or 3 times the standard body's Size (`giant`; docs/plans/delver-giants.md): the Bone Giant, the Ogre, the Croc Giant, the Iron Giant and the Frost Giant. Some Floors roll one (`delver.giants`, a percent and the giants of each tier); it then stands guard alone in one great Hall, in the place of a plain guard Warband. It fits through no door, so it never leaves its Hall, and it cannot be held or hooked. It has more HP for each party Fighter after the first, and drops what an elite Warband does. Its blows throw whoever they hit far away, every Block of one breaks (**Block Break**), its Kick is a **Ground Stomp**, its Throwable the Boulder (one that breaks up where it lands), of which it carries 8, and its Special the Hurl (a hold by the left hand, the Weapon kept in the right). Anyone may have all three.
 _Avoid_: Boss (a tier's), elite, ogre (one of them)
 
 

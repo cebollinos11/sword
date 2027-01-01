@@ -4,16 +4,6 @@
   "slideTicks": 30,
   "swingWalk": 0.25,
   "swingTurn": 70,
-  "stomp": {
-    "range": 2.1,
-    "step": 0.9,
-    "reach": 0.78,
-    "footRadius": 0.28,
-    "footDamage": 32,
-    "footHeight": 0.5,
-    "shockRadius": 0.9,
-    "shockDamage": 12,
-    "shockHeight": 0.5,
-    "slide": 1.2
-  }
+  "stomp": "Stomp",
+  "moreThrowables": 7
 }

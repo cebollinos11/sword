@@ -26,11 +26,18 @@ Every distance is per unit of the giant's height, so a ×3 giant's are 1.5 times
 - **A hit** is always a Heavy Blow: it knocks down and throws the victim 1.6 (3.2 m from a ×2 giant, 4.8 m from a ×3).
 - **A Block** saves the damage only: every Block breaks, a shield's too, and throws the blocker 1.1. So step round it, Duck, Chamber or Backflip.
 - **The price**: a long wind-up (0.9 to 1.1 s, each Variant's `windUp`), a quarter of its walk while it swings (`swingWalk`), a slow turn as it winds up (`swingTurn`) and none once it lets go. Without these, a swing could hardly be dodged: a scripted opponent that circles was hit by 54 to 93% of them, and is now hit by 22 to 41%.
-- **Stomp** (`src/sim/giantStomp.ts`): what its Kick always is, at one standing or lying, with its own slow Motion (`GiantStomp`; `npm run motions:giants`). The foot does 32 damage; a shock round it, 0.9 wide, does 12. Both knock down and no Block helps. A ring on the ground shows where it will land. It steps in once and stops turning as the foot starts down; a Jump in time clears foot and shock.
-- **Boulder** (`data/throwables.json`, `giantOnly`): wrenched from the ground, heaved overhead and hurled (40 damage). Only a shield stops it. It breaks up where it lands and knocks down whoever is within 1.8 m (15 damage).
-- **Hurl** (`data/specials.json`, `giantOnly`): its Special. It snatches up an enemy in its left hand, Blocking or not, carries it and throws it about 5 m. A hold by the hands (the Suplex) needs the Weapon put away; this one (`by: "offHand"`) takes only the free hand, so the Weapon stays in the right. Duck under it or step out of reach; wounding the giant makes it let go. It takes the place of the Earthshaker and Whirlwind some giants had.
-- A Boulder and a Hurl never drop: a giant's Weapon drops with the Special its kind's other Soldiers have.
-- Protocol 115.
+- **Stomp**: what its Kick always is, free, at one standing or lying. It is the Special of that name (`giant.stomp`, see below), at the giant's size.
+- **Boulder**: the Throwable below. A giant carries 8 where anyone else carries 1 (`giant.moreThrowables`).
+- **Hurl**: its Special, below. It takes the place of the Earthshaker and Whirlwind some giants had.
+
+### The three moves are anyone's
+
+Since 2027-01-01 they are data like any other, so any Weapon, Troop or player may have them, and they drop, are offered in the menus and are used and answered by every AI.
+
+- **Stomp** (`data/specials.json`, 30 Rage: 10 as it starts, 20 as the foot lands): a cast with a `stomp` (`src/sim/groundStomp.ts`), with its own slow Motion (`GroundStomp`; `npm run motions:giants`). It steps in once at the nearest enemy in front, standing or lying, and stops turning as the foot starts down. The foot does 32 damage; a shock round it, 0.9 m wide, does 12. Both knock down and no Block helps. A ring on the ground shows where it will land; a Jump in time clears foot and shock. Begun in a Jump it lands with its wielder. Its lengths are for the standard body and grow with its wielder's height. An AI's does half the damage, as every Special of an AI's; a giant's Kick does all of it.
+- **Boulder** (`data/throwables.json`): wrenched from the ground, heaved overhead and hurled (40 damage). Only a shield stops it. It breaks up where it lands and knocks down whoever is within 1.8 m (15 damage), its thrower too. One is carried; in a Delve 6 kills give it back.
+- **Hurl** (`data/specials.json`, 50 Rage: 10 as it starts, 40 as it catches someone): it snatches up an enemy with the left hand, Blocking or not, carries it overhead and throws it about 5 m. A hold by the hands (the Suplex) needs the Weapon put away; this one (`by: "offHand"`) takes only the left hand, so the Weapon stays in the right. Its reach grows with its wielder's height. Duck under it or step out of reach; wounding its wielder makes it let go. Nobody can catch a giant.
+- Protocol 116.
 
 ## Balance
 

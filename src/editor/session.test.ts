@@ -28,7 +28,7 @@ describe('EditorSession', () => {
       'Fleche',
       'GetUp',
       'GetUpWall',
-      'GiantStomp',
+      'GroundStomp',
       'HookHeldLift',
       'HookHeldThrow',
       'HookLift',

@@ -189,11 +189,11 @@ describe('a Fighter swapping Throwables in a Run', () => {
 });
 
 describe('Throwables as loot', () => {
-  it('drops a Throwing Spear, a Fuma Shuriken, a Grappling Hook, a Fireworks Cannon an Explosive Ace or the Throwing Knives by the Throwable weight, each with a Grade', () => {
+  it('drops a Throwing Spear, a Fuma Shuriken, a Grappling Hook, a Fireworks Cannon, an Explosive Ace, a Boulder or the Throwing Knives by the Throwable weight, each with a Grade', () => {
     const only: TuningData = { ...repo, dungeon: { ...repo.dungeon, loot: { ...repo.dungeon.loot, weights: { Relic: 0, Weapon: 0, Consumable: 0, Potion: 0, Throwable: 1 } } } };
     const picks = Array.from({ length: 60 }, (_, k) => pickItemAt(only, 7, 3, k, [], { tier: 3, rank: 'Fight' }));
     expect(new Set(picks.map((p) => p.kind))).toEqual(new Set(['throwable']));
-    expect(new Set(picks.map((p) => p.item.name))).toEqual(new Set([KNIVES, SPEAR, FUMA, 'Grappling Hook', 'Fireworks Cannon', 'Explosive Ace']));
+    expect(new Set(picks.map((p) => p.item.name))).toEqual(new Set([KNIVES, SPEAR, FUMA, 'Grappling Hook', 'Fireworks Cannon', 'Explosive Ace', 'Boulder']));
     expect(picks.some((p) => p.item.grade !== 1)).toBe(true);
     const none: TuningData = { ...repo, dungeon: { ...repo.dungeon, loot: { ...repo.dungeon.loot, weights: { ...repo.dungeon.loot.weights, Throwable: 0 } } } };
     expect(Array.from({ length: 200 }, (_, k) => pickItemAt(none, 7, 3, k, [], { tier: 1, rank: 'Fight' })).some((p) => p.kind === 'throwable')).toBe(false);
@@ -270,7 +270,6 @@ describe('Tuning Data: Throwables on Troops', () => {
     quirks: Object.keys(repo.ai.quirks),
     relics: repo.relics.map((r) => r.name),
     throwables: throwableNames(repo),
-    giantThrowables: ['Boulder'],
   };
   type Raw = { troops: Record<string, unknown>[] };
   const delver = (edit: (troops: Record<string, unknown>[]) => void) => {
@@ -298,8 +297,6 @@ describe('Tuning Data: Throwables on Troops', () => {
   it("refuses an unknown Throwable on a Prefab, a Variant or a Battle Troop, and lets a Variant replace its Prefab's", () => {
     expect(() => delver((t) => (named(t, 'Cutthroat').throwable = 'Boomerang'))).toThrow(/throwable/);
     expect(() => delver((t) => (variants(named(t, 'Ork'))[0]!.throwable = 'Boomerang'))).toThrow(/throwable/);
-    // Nor does anyone but a giant carry a Boulder.
-    expect(() => delver((t) => (variants(named(t, 'Ork'))[0]!.throwable = 'Boulder'))).toThrow(/throwable/);
     expect(() => battle((t) => (t[0]!.throwable = 'Boomerang'))).toThrow(/not a Throwable/);
     const own = delver((t) => (variants(named(t, 'Cutthroat'))[0]!.throwable = SPEAR));
     expect(own.troops.find((p) => p.name === 'Cutthroat')!.variants.map((v) => v.throwable)).toEqual([SPEAR]);

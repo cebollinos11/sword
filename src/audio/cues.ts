@@ -811,7 +811,7 @@ export function soundCues(events: readonly SimEvent[], now?: SimState, tuning?: 
       }
       case 'CastPhase': {
         const special = tuning?.specials.specials[e.name];
-        if (e.phase === 'Wind-up' && special?.kind === 'cast') cues.push({ sound: 'Cast', fighter: e.fighter, of: special.dash ? 'dash' : special.shock ? 'shock' : 'shots', at: body(e.fighter) });
+        if (e.phase === 'Wind-up' && special?.kind === 'cast') cues.push({ sound: 'Cast', fighter: e.fighter, of: special.dash ? 'dash' : special.shock || special.stomp ? 'shock' : 'shots', at: body(e.fighter) });
         if (e.phase === 'Release' && special?.kind === 'cast' && special.dash) cues.push({ sound: 'Cast', fighter: e.fighter, of: 'dashed', at: body(e.fighter) });
         break;
       }

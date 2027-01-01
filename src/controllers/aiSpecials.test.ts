@@ -91,6 +91,14 @@ describe('an AI uses its Special when the moment is right', () => {
     expect(usesIt('Earthshaker', [{ x: 0, z: 11.5 }], blocks, { ticks: 40 })).toBe(false);
   });
 
+  it('a Stomp at one in a Block or lying down, never at one out of its reach', () => {
+    expect(usesIt('Stomp', [{ x: 0, z: 1.5 }], blocks)).toBe(true);
+    expect(usesIt('Stomp', [{ x: 0, z: 9 }], blocks, { ticks: 40 })).toBe(false);
+    const t = armed('Stomp');
+    const run = runControllers(t, scene(t, [{ x: 0, z: 1.5 }]), [createAiController(t, calm()), blocks], 240);
+    expect(run.events.some((e) => e.type === 'ShockHit' && e.attacker === 0 && e.defender === 1)).toBe(true);
+  });
+
   /** What an AI with an Earthshaker does about one in a Block at `z`: its first cast, whether begun in the air, and whom it fells. */
   const slam = (z: number, seed: number) => {
     const t = armed('Earthshaker');
@@ -258,6 +266,7 @@ function caught(special: string, read: number, type: SimEvent['type'], dist: num
 describe('an AI answers the Specials it sees', () => {
   it.each([
     ['Earthshaker', 'ShockHit', 2],
+    ['Stomp', 'ShockHit', 1.6],
     ['Royal Flush', 'DaggerHit', 3],
     ['Hook and Fling', 'Grab', 1.7],
     ['Suplex', 'Grab', 1.3],

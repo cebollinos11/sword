@@ -1,11 +1,10 @@
 {
-  "name": "GiantStomp",
+  "name": "GroundStomp",
   "duration": 2.04,
   "loop": false,
   "markers": {
     "windUpEnd": 0.782,
-    "impact": 0.942,
-    "releaseEnd": 1.05
+    "releaseEnd": 0.942
   },
   "poseKeys": [
     {

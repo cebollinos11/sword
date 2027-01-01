@@ -47,13 +47,13 @@ export interface CastPhaseEvent {
   readonly phase: AttackPhase;
 }
 
-/** A cast shook the ground at `from`, its wielder's feet (`src/sim/shock.ts`): once, whoever it fells. Each it reached has a `ShockHit` after it. */
+/** A cast shook the ground at `from`, its wielder's feet (`src/sim/shock.ts`), or where its foot came down (`src/sim/groundStomp.ts`; a giant's Kick too, by the Stomp's name): once, whoever it fells. Each it reached has a `ShockHit` after it. */
 export interface ShockwaveEvent {
   readonly type: 'Shockwave';
   readonly fighter: number;
   readonly name: string;
   readonly from: Vec3;
-  /** How wide (m) it runs: a giant's Stomp's (`giantStomp.ts`), which is no cast (its `name`, `GIANT_STOMP_MOTION`). */
+  /** How wide (m) it runs: a Stomp's, which grows with its wielder. Absent: as its cast's `shock` says. */
   readonly radius?: number;
 }
 

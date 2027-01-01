@@ -15,7 +15,7 @@ const STOMP_IN = 0.2;
 const STOMP_CLEAR = 0.5;
 
 /** Ticks `o`, as it was seen, still lay before it got up of itself; 0 when it was getting up, rolling away or in the air. */
-function liesFor(ctx: AiContext, o: Sighting): number {
+export function liesFor(ctx: AiContext, o: Sighting): number {
   const a = o.action;
   if (a.kind !== 'Knockdown' || o.airborne) return 0;
   const { knockdownTicks } = ctx.tuning.kick;

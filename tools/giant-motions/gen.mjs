@@ -1,6 +1,6 @@
 /**
- * Generates a giant's own Motions (docs/plans/delver-giants.md): the Throw of its Boulder (`ThrowBoulder`), and its Stomp (`GiantStomp`), for every Weapon, out of the Stomp everyone else makes: the same poses, played slower, and the
- * knee a little higher.
+ * Generates the Motions that came with the giants (docs/plans/delver-giants.md), which anyone may play: the Throw of a Boulder (`ThrowBoulder`), and the Stomp that shakes the ground (`GroundStomp`), for every Weapon, out of
+ * the one a Kick is at an enemy lying down (`Stomp`): the same poses, played slower, and the knee a little higher. Its moment (`releaseEnd`) is the foot's landing.
  *
  *   node tools/giant-motions/gen.mjs
  *
@@ -29,15 +29,15 @@ const slowed = (t) => round(Math.min(t, DOWN) * RISE + Math.max(0, Math.min(t, I
 const stomps = [MOTIONS, ...readdirSync(MOTIONS, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => resolve(MOTIONS, d.name))].filter((dir) => existsSync(resolve(dir, 'stomp.json')));
 for (const dir of stomps) {
   const stomp = JSON.parse(readFileSync(resolve(dir, 'stomp.json'), 'utf8'));
-  const { windUpEnd, releaseEnd } = stomp.markers;
-  const giant = {
-    name: 'GiantStomp',
+  const { windUpEnd } = stomp.markers;
+  const ground = {
+    name: 'GroundStomp',
     duration: slowed(stomp.duration),
     loop: false,
-    markers: { windUpEnd: slowed(windUpEnd), impact: slowed(IMPACT), releaseEnd: slowed(releaseEnd) },
+    markers: { windUpEnd: slowed(windUpEnd), releaseEnd: slowed(IMPACT) },
     poseKeys: stomp.poseKeys.map((k) => ({ ...k, time: slowed(k.time), ...(k.kickFoot && k.time > 0.2 && k.time <= DOWN && { kickFoot: { ...k.kickFoot, y: round(k.kickFoot.y + LIFT) } }) })),
   };
-  writeFileSync(resolve(dir, 'giantstomp.json'), `${JSON.stringify(giant, null, 2)}\n`);
+  writeFileSync(resolve(dir, 'groundstomp.json'), `${JSON.stringify(ground, null, 2)}\n`);
 }
 
 // The Boulder's Throw: stooped to wrench it out of the ground with the left hand, heaved up overhead and held there, then hurled. The Weapon stays in the right.
@@ -63,4 +63,4 @@ const boulder = {
   ],
 };
 writeFileSync(resolve(MOTIONS, 'throwboulder.json'), `${JSON.stringify(boulder, null, 2)}\n`);
-console.log(`ThrowBoulder written, and GiantStomp written for ${stomps.length} Weapon sets`);
+console.log(`ThrowBoulder written, and GroundStomp written for ${stomps.length} Weapon sets`);
