@@ -52,7 +52,10 @@ export interface Memory {
 /** One AI Controller's context: what it plays by, this Tick's generator, and its memory. */
 export interface AiContext {
   readonly tuning: TuningData;
-  readonly skill: Skill;
+  /** Its own Skill, and that with `ai.quirks.Giant` on top, which it plays while a Form has made it a giant. */
+  readonly skills: { readonly own: Skill; readonly giant: Skill };
+  /** The one it plays this Tick. */
+  skill: Skill;
   readonly reactionTicks: number;
   /** The most Ticks late it may notice an Attack (`reactionJitter`): half its Reaction Time, at most JITTER_MAX, or 0 without the knob. */
   readonly jitterTicks: number;

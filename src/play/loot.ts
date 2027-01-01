@@ -2,7 +2,7 @@
  * Placeholder presentation of loot (docs/plans/dungeon.md, Stage 2; Stage 3 brings the art): the text the inventory screen shows for a
  * Relic or a Consumable. Everything here is pure and render only.
  */
-import type { ConsumableEffect, RelicEffect, RelicEffects, RelicSight, WeaponTuning } from '../tuning';
+import type { ConsumableEffect, FormTuning, RelicEffect, RelicEffects, RelicSight, WeaponTuning } from '../tuning';
 import type { Item } from '../sim';
 import { gradedName } from '../render/gradeColours';
 
@@ -74,7 +74,7 @@ export const weaponTrait = (weapon: Pick<WeaponTuning, 'heavyBlow' | 'special'>)
   [specialLine(weapon.special), weapon.heavyBlow.legSweep && weapon.heavyBlow.speed > 0 ? 'Leg sweep: a left or right swing to the legs knocks down' : ''].filter(Boolean).join(' · ');
 
 /** What each Consumable effect does, in words. */
-const CONSUMABLE_WORDS: Readonly<Record<Exclude<ConsumableEffect, 'heal'>, string>> = {
+const CONSUMABLE_WORDS: Readonly<Record<Exclude<ConsumableEffect, 'heal' | 'transform'>, string>> = {
   revealFloor: 'reveal the whole Floor on the map',
   reviveFallen: 'bring back every fallen ally',
 };
@@ -83,8 +83,12 @@ const CONSUMABLE_WORDS: Readonly<Record<Exclude<ConsumableEffect, 'heal'>, strin
  * A Consumable's effect in words, so it reads apart from a Relic's: a heal drinks up to `capacity` HP (its Grade's, docs/plans/potion-tiers.md),
  * the rest "Use once".
  */
-export const consumableWords = (effect: ConsumableEffect, capacity = 0): string =>
+export const consumableWords = (effect: Exclude<ConsumableEffect, 'transform'>, capacity = 0): string =>
   effect === 'heal' ? `Drink: heals up to ${capacity} HP` : `Use once: ${CONSUMABLE_WORDS[effect]}`;
+
+/** What a `transform` Consumable does, in words: its Form (docs/plans/forms.md) for `seconds`. */
+export const formWords = ({ scale, effects, special, evades }: FormTuning, seconds: number): string =>
+  [`Drink: ${scale}× your size for ${seconds} s`, relicWords(effects), special && `your Special is the ${special}`, !evades && 'no rolls, Cartwheels or Backflips'].filter(Boolean).join(', ');
 
 /** An enchanted Weapon's sockets in words (docs/plans/item-grades.md, "Weapon Relic sockets"): `count` used of `cap` ("3/7 Relics", "1/1 Relic"). */
 export const relicCount = (count: number, cap: number): string => `${count}/${cap} Relic${cap === 1 ? '' : 's'}`;

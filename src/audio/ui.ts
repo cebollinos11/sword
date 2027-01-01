@@ -91,7 +91,7 @@ export function itemSound(kind: ItemKind, icon?: string): ItemSound {
     case 'key':
       return 'metal';
     case 'consumable':
-      return icon === 'potion' ? 'potion' : icon === 'map' ? 'page' : 'gem';
+      return icon?.startsWith('potion') ? 'potion' : icon === 'map' ? 'page' : 'gem';
   }
 }
 
@@ -165,6 +165,7 @@ export function uiClips(cue: UiCue): UiPlay[] {
     case 'use':
       switch (cue.effect) {
         case 'heal':
+        case 'transform':
           return [play('ui-drink')];
         case 'revealFloor':
           return [play('ui-page', 1, { variant: 0 })];

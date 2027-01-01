@@ -267,6 +267,8 @@ export interface TroopTuning {
   readonly noThrowable?: true;
   /** The Special (a name of data/specials.json) a promoted Soldier's Weapon has in place of its kind's. Absent: its kind's. */
   readonly special?: string;
+  /** A Delver Floor's Troop only: the potion of a Form (a Consumable's name) its Fighter carries, and drinks once (docs/plans/forms.md). */
+  readonly potion?: string;
   /** A Delver Floor's Boss Troop only. */
   readonly boss?: true;
   /** A Delver Floor's giant only (docs/plans/delver-giants.md). */

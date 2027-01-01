@@ -115,10 +115,10 @@ export const modsOf = (f: Pick<FighterState, 'mods'>): StoredMods => f.mods ?? N
 
 /**
  * How many Throwables a Fighter holds at most, and starts a Duel with: its Throwable's `count` (the Throwing Knives' `dagger.count`) and its
- * `mods.daggers` (Bandolier: one more of whatever it carries); a giant, `giant.moreThrowables` more. A shield-bearer carries them too, though it Throws only while Sheathed (`canThrow`).
+ * `mods.daggers` (Bandolier: one more of whatever it carries); a giant, `giant.moreThrowables` more (not one only made a giant by its Form). A shield-bearer carries them too, though it Throws only while Sheathed (`canThrow`).
  */
-export const daggerCapacity = (tuning: Pick<TuningData, 'dagger' | 'throwables' | 'giant'>, f: Pick<FighterState, 'mods' | 'throwable' | 'size'>): number =>
-  throwableTuning(tuning, f.throwable).count + modsOf(f).daggers + (isGiant(f.size) ? tuning.giant.moreThrowables : 0);
+export const daggerCapacity = (tuning: Pick<TuningData, 'dagger' | 'throwables' | 'giant'>, f: Pick<FighterState, 'mods' | 'throwable' | 'size' | 'form'>): number =>
+  throwableTuning(tuning, f.throwable).count + modsOf(f).daggers + (isGiant(f.size) && !f.form ? tuning.giant.moreThrowables : 0);
 
 /**
  * `f` carrying Throwable `kind` (a name of Tuning Data's; the Throwing Knives leave `throwable` absent), with a full count of it
@@ -140,7 +140,10 @@ export function withoutThrowable(f: FighterState): FighterState {
 export const walkSpeedOf = (f: Pick<FighterState, 'mods'>): number => f.mods?.walkSpeed ?? 1;
 
 /** The factor a Fighter's Attack Wind-up lasts (its `windUp` Mod, and the Attack's own if it is a Riposte: `AttackAction.riposte`; 1 without either), on top of its Weapon's own `tempo.windUp`. */
-export const windUpOf = (f: Pick<FighterState, 'mods' | 'action'>): number => (f.mods?.windUp ?? 1) * riposteOf(f);
+export const windUpOf = (f: Pick<FighterState, 'mods' | 'action'>): number => swingWindUpOf(f) * riposteOf(f);
+
+/** The `windUp` Mod the Attack `f` is making goes by (`AttackAction.windUp`), else its Fighter's: what its next one will. */
+export const swingWindUpOf = (f: Pick<FighterState, 'mods' | 'action'>): number => (f.action.kind === 'Attack' ? f.action.windUp : undefined) ?? f.mods?.windUp ?? 1;
 
 /** How long the Wind-up of the Attack `f` is making lasts for being a Riposte (`AttackAction.riposte`; 1 for any other Attack or Action). */
 export const riposteOf = (f: Pick<FighterState, 'action'>): number => (f.action.kind === 'Attack' ? (f.action.riposte ?? 1) : 1);

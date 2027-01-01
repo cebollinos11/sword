@@ -87,6 +87,11 @@ export interface AttackAction {
    * kept to its end, so the playhead never jumps when the effect ends. Absent at the Weapon's own pace, so other Attacks hash as they always did.
    */
   readonly pace?: number;
+  /**
+   * The `windUp` Mod it goes by, its Fighter's as it began: present only when that changed in the middle of it (a Form begun or over, `transform.ts`), so the
+   * playhead never jumps. Absent otherwise, so other Attacks hash as they always did.
+   */
+  readonly windUp?: number;
   /** Present on a wave's charged swing (`src/sim/wave.ts`), from the press of the Special button to its end. */
   readonly wave?: WaveCharge;
 }
@@ -514,8 +519,15 @@ export interface FighterState {
    * the sword hand's), and for every other Weapon. A Punch sets it too, with any Weapon: the fist it was thrown with (`punchHand`).
    */
   readonly lastHand?: Hand;
-  /** How tall and thick it is, fixed for the Match; absent for the standard body (Tuning Data `sizedTuning` scales everything it affects). */
+  /** How tall and thick it is, fixed for the Match but for a Form's (`form`); absent for the standard body (Tuning Data `sizedTuning` scales everything it affects). */
   readonly size?: Size;
+  /** Present while it has a Form (`src/sim/form.ts`: made a giant by a potion), and while it changes back. Absent otherwise, so every other state hashes as it always did. */
+  readonly form?: FormState;
+  /**
+   * The potion of a Form (a Consumable's name) a promoted Soldier carries from its Troop (docs/plans/forms.md), until it drinks it. It holds no inventory: its
+   * Intent's `use` drinks this, whatever slot it names. Absent on every other Fighter.
+   */
+  readonly potion?: string;
   readonly action: Action;
   /** The Motion animating the current Action and its playhead. */
   readonly motion: MotionPlayback;
@@ -630,6 +642,23 @@ export interface FighterState {
    * and in every Duel and Run, so their state hashes as it always did.
    */
   readonly soldier?: SoldierBinding;
+}
+
+/** The Form a Fighter has (`FighterState.form`). */
+export interface FormState {
+  /** Its name in Tuning Data's `forms`. */
+  readonly name: string;
+  /** The Tick it is over. */
+  readonly until: number;
+  /** The Size its Fighter was born with, which it goes back to; absent for the standard body. */
+  readonly base?: Size;
+  /** Its change of Size under way: the Size it began from (absent for the standard body), and the Tick before it did, moved on by every Tick it had to wait. */
+  readonly from?: Size;
+  readonly since: number;
+  /** The Mods of a Fighter without an inventory to fold them from (a promoted Soldier) as they are without the Form; absent for none. */
+  readonly mods?: StoredMods;
+  /** Present once it is over: its Fighter goes by its rules no more, and is only changing back. */
+  readonly over?: true;
 }
 
 /** A throw still in the air (`FighterState.thrown`). */

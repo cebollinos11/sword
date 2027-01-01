@@ -3,10 +3,11 @@
  * none asks for a Weapon by name. And the Special it has switched on (`FighterState.special`), by name.
  */
 import { specialByName, weaponByName, type EffectSpecial, type PrimedSpecial, type SpecialKind, type SpecialTuning, type TuningData } from '../tuning';
+import { formOn } from './form';
 import { specialPowerOf } from './mods';
 import type { FighterState } from './state';
 
-type SpecialsData = Pick<TuningData, 'weapons' | 'specials'>;
+export type SpecialsData = Pick<TuningData, 'weapons' | 'specials' | 'forms'>;
 
 /** The Special of `f`'s Weapon, in its hand or not: its own (`FighterState.weaponSpecial`), else its kind's; null when it has none. */
 export function weaponSpecial(f: Pick<FighterState, 'weapon' | 'weaponSpecial'>, tuning: SpecialsData): SpecialTuning | null {
@@ -15,12 +16,14 @@ export function weaponSpecial(f: Pick<FighterState, 'weapon' | 'weaponSpecial'>,
 }
 
 /**
- * The Special `f` has now, or null for none: its Weapon's, or with no Weapon in hand (Sheathed, which a Weaponless or Disarmed Fighter always is)
+ * The Special `f` has now, or null for none: its Form's (`form.ts`), when that has one; else its Weapon's, or with no Weapon in hand (Sheathed, which a Weaponless or Disarmed Fighter always is)
  * the bare hands' (`specials.unarmed`). While the Tuning Data names none for bare hands, its Weapon's counts on: the Fighter cannot start one that
  * needs the Weapon, but its Rage is saved for it and shown by it.
  */
-export function specialOf(f: Pick<FighterState, 'weapon' | 'weaponSpecial' | 'sheathed'>, tuning: SpecialsData): SpecialTuning | null {
+export function specialOf(f: Pick<FighterState, 'weapon' | 'weaponSpecial' | 'sheathed' | 'form'>, tuning: SpecialsData): SpecialTuning | null {
   const { unarmed } = tuning.specials;
+  const formed = formOn(f, tuning)?.special;
+  if (formed !== undefined) return specialByName(tuning, formed);
   return f.sheathed && unarmed !== undefined ? specialByName(tuning, unarmed) : weaponSpecial(f, tuning);
 }
 

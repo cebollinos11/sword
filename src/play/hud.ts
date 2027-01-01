@@ -18,6 +18,7 @@ import { ammoWords, BELT_KEY_LABELS, itemLabel, itemSpecial, hpLeftWords, pickup
 import { daggerCapacity, playerName, type RunBuild } from './runBuilds';
 import { disarmedLine, showLine } from './disarmedLine';
 import { ChargeRing } from './chargeRing';
+import { FormBar } from './formBar';
 import { RageBar } from './rageBar';
 import { runTime, statsText } from './statsText';
 import { BattlePanel, battleSites, battleStatusLine } from './battleHud';
@@ -466,6 +467,7 @@ export class Hud {
   private poiseFlashTick = -1;
   /** The local Player's Rage and Special, at the bottom centre. */
   private readonly rage = new RageBar();
+  private readonly form = new FormBar();
   /** What the bars were built for; they are rebuilt when it changes. */
   private built = '';
   /** The Tuning Data the Match is played with (`HudView.tuning`), for the labels; null: the HUD's own. */
@@ -541,7 +543,7 @@ export class Hud {
     this.belt.hidden = true;
     // The fade between Floors goes over the letterbox, the HP bars and the crosshair (the next Floor's
     // banner, the menu button and the results screen stay over it).
-    this.root.append(this.pickupLayer, ...bars, this.top, this.cornerMap, this.belt, this.rage.root, this.stats, this.devLine, this.disarmed, this.crosshair, this.charge.root, this.map.el, this.fade, this.descent, this.banner, this.menu, this.mapButton, this.results);
+    this.root.append(this.pickupLayer, ...bars, this.top, this.cornerMap, this.belt, this.rage.root, this.form.root, this.stats, this.devLine, this.disarmed, this.crosshair, this.charge.root, this.map.el, this.fade, this.descent, this.banner, this.menu, this.mapButton, this.results);
     this.root.hidden = true;
     container.append(this.root);
   }
@@ -734,6 +736,7 @@ export class Hud {
     this.charge.update(mine, this.matchTuning ?? this.tuning);
     this.updatePoise(match, me);
     this.rage.update(mine, this.matchTuning ?? this.tuning, match.duel.tick);
+    this.form.update(mine, this.matchTuning ?? this.tuning, match.duel.tick);
     const tuning = this.matchTuning ?? this.tuning;
     const battle = match.config.format === 'Battle';
     this.battle.update(battle ? match : null, tuning.battle, myTeam);

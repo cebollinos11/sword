@@ -122,6 +122,8 @@ export interface CrowdState {
   readonly maxHp?: readonly number[];
   /** The Warbands' brains, entry q for Squad q; present only on a Delver Run's Floor, where Squads are Warbands. Absent in a Battle. */
   readonly warbands?: WarbandState;
+  /** The Soldiers whose Troop carries a potion of a Form (`TroopTuning.potion`) that have drunk it, in the order they did: none has another. Absent for none. */
+  readonly drunk?: readonly number[];
 }
 
 /**
@@ -705,7 +707,7 @@ export function stepCrowd(crowd: CrowdState, tick: number, battle: BattleTuning,
   // A Floor has no Objectives, Tickets, Commanders or Rout: its Warbands' brain steps the Squads, and nothing respawns.
   const { rout, objectives, ordered, tickets } = !crowd.rout && !brain ? battleRules(s, living, hit) : { rout: crowd.rout, objectives: crowd.objectives, ordered: stepped.squads, tickets: hit };
   const next: CrowdState = { x, z, surface, vx, vz, heading, hp, team, target, engage, alive: living, slot, sizeHeight: crowd.sizeHeight, sizeThick: crowd.sizeThick, troop: crowd.troop, look: crowd.look, squad, place, squads: ordered, objectives, tickets, rng: s.rng(), rout, players: crowd.players };
-  return brain ? { ...next, ...(crowd.maxHp ? { maxHp: crowd.maxHp } : {}), warbands: s.thought!.warbands } : next;
+  return brain ? { ...next, ...(crowd.maxHp ? { maxHp: crowd.maxHp } : {}), ...(crowd.drunk ? { drunk: crowd.drunk } : {}), warbands: s.thought!.warbands } : next;
 }
 
 /** `stepCrowd`'s set-up: the Squads step (or the brain thinks), the columns are copied, respawns stand, and the rings, grid and scratch are made ready. */
