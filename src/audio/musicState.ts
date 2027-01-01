@@ -1,10 +1,11 @@
 /**
- * Which of a Delver Run's three tracks should play (docs/plans/music.md): `boss` while the Boss Warband is alerted and not yet wiped, else
- * `combat` while a Warband with a living Soldier chases the party or a traitor's Fighter is near it, else `calm`. Audio only: read from the
+ * Which of a Delver Run's tracks should play (docs/plans/music.md): `boss` while the Boss Warband is alerted and not yet wiped, else
+ * `combat` while a Warband with a living Soldier chases the party, or a traitor's Fighter is near it, `mirrorFight` while the magic mirror's Reflections stand, `mirror` while
+ * a Player is in the Mirror Hall with its mirror whole (docs/plans/mirror.md; none while it cracks), else `calm`. Audio only: read from the
  * Match state each frame, never part of it, so each peer works it out for itself and nothing is sent.
  */
-import { BOSS, CHASE, inDuel, warbandUnaware, type CrowdState, type FighterState, type MatchState } from '../sim';
-import { arenaTuning } from '../sim/delver';
+import { BOSS, CHASE, inDuel, presentPlayers, warbandUnaware, type CrowdState, type FighterState, type MatchState } from '../sim';
+import { arenaTuning, floorOf } from '../sim/delver';
 import type { BattleTuning, MusicMood, MusicTuning, TuningData } from '../tuning';
 
 /** What the mood is read from: the Run's wiped Warbands, the Floor's Crowd and Fighters. */
@@ -34,20 +35,36 @@ export function sceneMood(scene: MusicScene, battle: BattleTuning, traitorRange:
   return 'calm';
 }
 
-/** The mood a Match calls for, at once: null outside a Run, or once it is over (the results screen); `calm` on the Stairs' fade. Pure. */
+/** The mood a Match calls for, at once: null outside a Run, once it is over (the results screen) or while the magic mirror cracks; `calm` on the Stairs' fade. Pure. */
 export function matchMood(match: MatchState, tuning: TuningData): MusicMood | null {
   const run = match.delver;
   if (!run || match.status.status !== 'InProgress') return null;
   if (run.phase !== 'Exploring') return 'calm';
+  // The magic mirror cracks with no music: only its own sounds are heard until it bursts.
+  if (run.mirror?.phase === 'Cracking') return null;
+  const mirror = mirrorMood(match, tuning);
   const scene: MusicScene = { wiped: run.wiped, crowd: match.duel.crowd, fighters: match.duel.fighters };
-  return sceneMood(scene, arenaTuning(tuning, match.arena).battle, tuning.audio.music.traitorRange);
+  const mood = sceneMood(scene, arenaTuning(tuning, match.arena).battle, tuning.audio.music.traitorRange);
+  return mirror && RANK[mirror] > RANK[mood] ? mirror : mood;
 }
 
-const RANK: Readonly<Record<MusicMood, number>> = { calm: 0, combat: 1, boss: 2 };
+/** What the magic mirror calls for (docs/plans/mirror.md), or null: `mirrorFight` against its Reflections, `mirror` with a Player in its Hall before that. */
+function mirrorMood({ delver, duel, config, arena }: MatchState, tuning: TuningData): MusicMood | null {
+  const phase = delver!.mirror?.phase ?? 'Whole';
+  if (phase === 'Burst') return 'mirrorFight';
+  const plan = floorOf(tuning, arena)?.plan;
+  const mirror = plan?.markers.mirror;
+  if (phase === 'Beaten' || !mirror) return null;
+  const { x0, x1, z0, z1 } = plan.halls[mirror.hall]!.rect;
+  const within = (f: FighterState) => inDuel(f) && f.position.x >= x0 && f.position.x <= x1 && f.position.z >= z0 && f.position.z <= z1;
+  return presentPlayers(config, delver!.away).some((i) => within(duel.fighters[i]!)) ? 'mirror' : null;
+}
+
+const RANK: Readonly<Record<MusicMood, number>> = { calm: 0, mirror: 1, combat: 2, mirrorFight: 3, boss: 4 };
 
 /**
  * The mood the music plays, from the mood called for each frame: a fiercer one (or null, no music) at once; a calmer one only once it has been
- * called for `calmAfter` seconds running, so a Warband losing sight of the party for a moment does not flip the track.
+ * called for `calmAfter` seconds running, so a Warband losing sight of the party for a moment does not flip the track. The Reflections' fight ends for good with the last of them: what follows plays at once.
  */
 export class MusicDirector {
   private mood: MusicMood | null = null;
@@ -64,7 +81,7 @@ export class MusicDirector {
       return this.mood;
     }
     this.calmerSince ??= now;
-    if (now - this.calmerSince >= this.tuning.calmAfter) {
+    if (this.mood === 'mirrorFight' || now - this.calmerSince >= this.tuning.calmAfter) {
       this.mood = called;
       this.calmerSince = null;
     }

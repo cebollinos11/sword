@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { CameraCollider } from './cameraCollider';
-import { arenaOf, fighterPose, swingingBlade, type Layout, type MatchEvent, type Pickup, type SimState, type Vec3 } from '../sim';
+import { reflectionAt, arenaOf, fighterPose, swingingBlade, type Layout, type MatchEvent, type Pickup, type SimState, type Vec3 } from '../sim';
 import { sizedTuning, weaponByName, type TroopTuning, type TuningData } from '../tuning';
 import { BlobShadows } from './blobShadow';
 import { closeCameraFade, inHoldWith, PARTNER_FADE } from './closeCamera';
@@ -12,6 +12,7 @@ import { LostWeaponMark } from './lostWeaponMark';
 import { PickupFlights } from './pickupFlights';
 import { pickupIconHeight, PickupMarks } from './pickupMarks';
 import { ITEM_HEIGHT, type PickupView } from './pickupView';
+import { WhiteOuts } from './whiteOut';
 import { drawnPose, fighterColours, FighterView, type DrawnPose } from './fighterView';
 import { FlailSwing } from './flailSwing';
 import { HeadLooks } from './headLook';
@@ -48,7 +49,7 @@ function heldSoldiers(slot: readonly number[]): Map<number, number> {
 /**
  * Every Fighter's colour in `state`. A Battle's Fighters wear their Team's soldier colour (`soldierColours`); a Delver Run's keep
  * the Duel's colours for the party (Team 0, shaded by place) and a promoted Soldier of the Warbands wears Team 1's soldier colour,
- * as its impostor does; any other state has the Duel's.
+ * as its impostor does; a Reflection (docs/plans/mirror.md) wears its original's very shade; any other state has the Duel's.
  */
 export function drawColours(state: Pick<SimState, 'crowd' | 'delver' | 'fighters'>, soldierColours: readonly number[], troops?: readonly Pick<TroopTuning, 'tint'>[]): number[] {
   if (!state.crowd) return fighterColours(state.fighters.map((f) => f.team));
@@ -59,6 +60,8 @@ export function drawColours(state: Pick<SimState, 'crowd' | 'delver' | 'fighters
   const held = troops ? heldSoldiers(crowd.slot) : undefined;
   return state.fighters.map((f, i) => {
     if (f.team === 0) return duel[i]!;
+    const original = reflectionAt(state.delver?.mirror, i);
+    if (original) return duel[original.of]!;
     const s = held?.get(i);
     const tint = s === undefined ? undefined : troops?.[crowd.troop[s] ?? 0]?.tint;
     return tint ?? soldierColours[f.team] ?? 0xffffff;
@@ -121,6 +124,8 @@ export class Renderer {
   private readonly heads = new HeadLooks();
   /** Each Fighter's body leaning, breathing and jolted on top of its Motions (drawing only). */
   private readonly sways = new BodySways();
+  /** How white each Fighter changing Size is drawn (docs/plans/forms.md). */
+  private readonly whiteOuts = new WhiteOuts();
   /** Compiles ahead what the scene may come to draw (`warmUp`); null until first asked. */
   private warm: ShaderWarmUp | null = null;
   /** Scratch for `toScreen`. */
@@ -427,7 +432,9 @@ export class Renderer {
         return;
       }
       const other = this.others[i];
-      const picked = i === this.player.fighter ? this.player.body : other !== undefined && isBody(other) ? other : undefined;
+      // A Reflection (docs/plans/mirror.md) is drawn in the very Body its original is, an AI ally's random one too.
+      const original = reflectionAt(curr.delver?.mirror, i);
+      const picked = i === this.player.fighter ? this.player.body : ((original && this.views[original.of]?.body) ?? (other !== undefined && isBody(other) ? other : undefined));
       const chosen = picked !== undefined;
       // A fallen Fighter keeps the Body it fell in (a Run's Companion's Troop is no longer named once it falls).
       const body = this.forced ?? picked ?? (slot && (!slot.chosen || f.death) ? slot.body : randomBody());
@@ -447,6 +454,7 @@ export class Renderer {
       slot.view.setGrade(wieldedGrade(f));
       slot.view.setEnchants(wieldedStyles(f, this.tuning), now / 1000);
       slot.view.update(pose, weaponByName(sizedTuning(this.tuning, f.size), f.weapon), f.size, pose.pieces);
+      slot.view.setWhiteOut(this.whiteOuts.step(i, f, tick, world.tuning));
       slot.view.setStrike(this.impacts.strikes.lookOf(i, tick, now / 1000));
     });
     // A smaller Match than the last one: hide the Fighters it does not have.

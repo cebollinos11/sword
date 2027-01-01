@@ -9,7 +9,7 @@ import { atLeast, dropBase, dropBonusRow, throwableNames, weaponSpecialNames, ty
 import { runPick } from './runPick';
 import { inDuel } from './duel';
 import { presentPlayers, standsWithin } from './party';
-import { addItem, canChangeInventory, holdInventory, slotSizes, withEnchants, type Dropped, type Item } from './inventory';
+import { addItem, canChangeInventory, consumableOf, holdInventory, slotSizes, withEnchants, type Dropped, type Item } from './inventory';
 import type { MatchConfig } from './match';
 import type { FighterState } from './state';
 
@@ -77,10 +77,17 @@ export const pickupVisibleTo = (p: Pick<Pickup, 'owner' | 'taken'>, player: numb
 /** Whether a Fighter stands on `at`: within PICKUP_RADIUS across the ground, within ZONE_HEIGHT over it. */
 const standsOn = (at: PickupAt, f: Pick<FighterState, 'position' | 'y'>): boolean => standsWithin(at, PICKUP_RADIUS, f);
 
+/** One of `names` (at least one), by its weight (`weightOf`), `share` (0 to below 1) of the way along them all. */
+function weighted(names: readonly string[], weightOf: (name: string) => number, share: number): string {
+  const at = share * names.reduce((sum, n) => sum + weightOf(n), 0);
+  let edge = 0;
+  return names.find((n) => at < (edge += weightOf(n))) ?? names[names.length - 1]!;
+}
+
 /**
  * The item for pick slot `slot` of Floor `floor` (the caller's one number for a source, an index and a k: `delverLoot.ts`'s `lootSlot`): a Relic,
  * a Consumable, a Potion (a `heal` Consumable, by its own weight), a Weapon or a Throwable by `dungeon.loot.weights` (that order along the pick, so a Tuning Data without a Consumable or Throwable weight picks as before
- * they were), then a name, both by `runPick` on (Run seed, Floor, slot); every Weapon of the roster (file order) is in the pool, and every Throwable
+ * they were), then a name (a Consumable's by its `lootWeight`), both by `runPick` on (Run seed, Floor, slot); every Weapon of the roster (file order) is in the pool, and every Throwable
  * (`throwableNames`: the Throwing Knives, then data/throwables.json's order; docs/plans/throwables.md, Stage 5). A Weapon's, Relic's, Consumable's or Throwable's Grade is then `rollGrade` for `source` (a Consumable's Grade sets how much it holds, docs/plans/potion-tiers.md). Names in `avoid` (the items already picked for this Player's set)
  * are skipped while others remain. A kind with no names (no Relics, say) is never picked while another has some.
  */
@@ -98,19 +105,11 @@ export function pickItemAt(tuning: TuningData, seed: number, floor: number, slot
   const choices = live.length > 0 ? live : pools.filter(([kind, , names]) => names.length > 0 && kind !== 'throwable');
   const total = live.length > 0 ? live.reduce((sum, [, weight]) => sum + weight, 0) : 0;
   const u = (runPick(seed, floor, slot, SALT.kind, 0x1_0000_0000) / 0x1_0000_0000) * total;
-  let pick = choices[choices.length - 1]!;
   let edge = 0;
-  for (const choice of choices) {
-    edge += choice[1];
-    if (u < edge) {
-      pick = choice;
-      break;
-    }
-  }
-  const [kind, , names] = pick;
+  const [kind, , names] = choices.find(([, weight]) => u < (edge += weight)) ?? choices[choices.length - 1]!;
   const fresh = names.filter((n) => !avoid.some((a) => a.kind === kind && a.item.name === n));
   const from = fresh.length > 0 ? fresh : names;
-  const name = from[runPick(seed, floor, slot, SALT[kind], from.length)]!;
+  const name = kind === 'consumable' ? weighted(from, (n) => consumableOf(tuning, n)?.lootWeight ?? 1, runPick(seed, floor, slot, SALT[kind], 0x1_0000_0000) / 0x1_0000_0000) : from[runPick(seed, floor, slot, SALT[kind], from.length)]!;
   const item: Item = { name, grade: rollGrade(tuning.dungeon.loot.grade, seed, floor, slot, source) };
   return { kind, item: kind === 'weapon' ? withLootSpecial(tuning, seed, floor, slot, withLootEnchant(tuning, seed, floor, slot, source, item)) : item };
 }

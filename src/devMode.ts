@@ -145,14 +145,15 @@ export function devImmortal(search: string = location.search, hash: string = loc
  * Dev mode only (docs/plans/delver-xp.md, Stage 3): `xp=N` starts a solo Delver Run with N XP earned (`playerVsAi`'s `xp`), and `atFire=1` stands the
  * player's Fighter at the start Floor's first Rest fire (`atFire`; with `delverStart` on an even Floor), so the Upgrades tab can be tried and
  * screenshotted without fighting to a fire. `atCage=1` stands it in front of the start Floor's Prisoner Hall's cage instead (docs/plans/prisoner.md;
- * with `prisoner=1&delverStart=2`, say), and `atGiant=1` a few metres in front of its giant, when it has one (docs/plans/delver-giants.md; with `giant=1`). A playtest harness: it edits the Run's start state once, offline; the Simulation's rules and the Tuning
+ * with `prisoner=1&delverStart=2`, say), and `atGiant=1` a few metres in front of its giant, when it has one (docs/plans/delver-giants.md; with `giant=1`). `atMirror=1` stands the party just short of the
+ * zone before its magic mirror (docs/plans/mirror.md; with `delverStart=5`). A playtest harness: it edits the Run's start state once, offline; the Simulation's rules and the Tuning
  * are untouched. Nothing without `dev=1`.
  */
-export function devRunXp(search: string = location.search, hash: string = location.hash): { xp?: number; atFire?: boolean; atCage?: boolean; atGiant?: boolean } {
+export function devRunXp(search: string = location.search, hash: string = location.hash): { xp?: number; atFire?: boolean; atCage?: boolean; atGiant?: boolean; atMirror?: boolean } {
   if (!devMode(search, hash)) return {};
   const params = query(search, hash);
   const xp = whole(params, 'xp', 0);
-  return { ...(xp !== null && { xp }), ...(params.get('atFire') === '1' && { atFire: true }), ...(params.get('atCage') === '1' && { atCage: true }), ...(params.get('atGiant') === '1' && { atGiant: true }) };
+  return { ...(xp !== null && { xp }), ...(params.get('atFire') === '1' && { atFire: true }), ...(params.get('atCage') === '1' && { atCage: true }), ...(params.get('atGiant') === '1' && { atGiant: true }), ...(params.get('atMirror') === '1' && { atMirror: true }) };
 }
 
 /**

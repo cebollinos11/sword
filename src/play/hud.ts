@@ -1,5 +1,5 @@
 import { itemName } from './loot';
-import { companionSlot, poiseLeft, poiseOf, slotSizes, descendTicks, fireAt, gateOpen, inDuel, inStairs, presentPlayers, PRISONER_DIFFICULTY, runPlayers, secondsToTicks, stairsBlocked, stairsCounters, TICK_SECONDS, traitorOf, upgradeRank, xpSpent, type FighterState, type Item, type MatchState, type SimEvent } from '../sim';
+import { beforeMirror, mirrorBlocked, companionSlot, poiseLeft, poiseOf, slotSizes, descendTicks, fireAt, gateOpen, inDuel, inStairs, presentPlayers, PRISONER_DIFFICULTY, runPlayers, secondsToTicks, stairsBlocked, stairsCounters, TICK_SECONDS, traitorOf, upgradeRank, xpSpent, type FighterState, type Item, type MatchState, type SimEvent } from '../sim';
 import { arenaTuning, floorOf, floorTroops } from '../sim/delver';
 import { BOSS } from '../sim/warband';
 import { isBossFloor, tierOf } from '../sim/delver/troops';
@@ -18,6 +18,7 @@ import { ammoWords, BELT_KEY_LABELS, itemLabel, itemSpecial, hpLeftWords, pickup
 import { daggerCapacity, playerName, type RunBuild } from './runBuilds';
 import { disarmedLine, showLine } from './disarmedLine';
 import { ChargeRing } from './chargeRing';
+import { FormBar } from './formBar';
 import { RageBar } from './rageBar';
 import { runTime, statsText } from './statsText';
 import { BattlePanel, battleSites, battleStatusLine } from './battleHud';
@@ -236,6 +237,29 @@ export function stairsHint(tuning: TuningData, match: MatchState, me: number): s
   return there < counting.length ? `Waiting for the party (${there} / ${counting.length})` : null;
 }
 
+/**
+ * What the local Fighter `me` is told in the Mirror Hall (docs/plans/mirror.md), or null: before the whole mirror, what it waits for (enemies near, or how
+ * many of the living party stand in its zone); locked in with the Reflections, how many are left. Pure; render only.
+ */
+export function mirrorHint(tuning: TuningData, match: MatchState, me: number): string | null {
+  const run = match.delver;
+  const self = match.duel.fighters[me];
+  if (!run || !match.duel.crowd || run.phase !== 'Exploring' || match.status.status !== 'InProgress' || !self) return null;
+  const phase = run.mirror?.phase ?? 'Whole';
+  if (phase === 'Burst') {
+    const left = (run.mirror!.reflections ?? []).filter(({ slot }) => !match.duel.fighters[slot]!.death).length;
+    return `The door is locked: ${left} ${left === 1 ? 'reflection' : 'reflections'} left`;
+  }
+  if (phase !== 'Whole' || self.team !== 0 || !inDuel(self)) return null;
+  const plan = floorOf(tuning, match.arena)?.plan;
+  const mirror = plan?.markers.mirror;
+  if (!plan || !mirror || !beforeMirror(mirror, self)) return null;
+  if (mirrorBlocked(plan, mirror, match.duel.crowd, match.duel.fighters)) return 'Enemies near: the mirror waits';
+  const counting = stairsCounters(match.config, match.duel.fighters, run.away);
+  const there = counting.filter((i) => beforeMirror(mirror, match.duel.fighters[i]!)).length;
+  return there < counting.length ? `Waiting for the party (${there} / ${counting.length})` : 'The mirror stirs…';
+}
+
 /** A Run's end in one line (the Lobby's note after it): verdict, Floor reached, Warbands and Bosses beaten, time and seed. */
 export function runResultLine(r: RunResult): string {
   return [r.victory ? 'Victory' : 'Defeat', `Floor ${r.reached} / ${r.floors}`, `Warbands ${r.warbands}`, ...bossesPart(r), runTime(r.seconds), `Run seed ${r.seed}`].join(' · ');
@@ -443,6 +467,7 @@ export class Hud {
   private poiseFlashTick = -1;
   /** The local Player's Rage and Special, at the bottom centre. */
   private readonly rage = new RageBar();
+  private readonly form = new FormBar();
   /** What the bars were built for; they are rebuilt when it changes. */
   private built = '';
   /** The Tuning Data the Match is played with (`HudView.tuning`), for the labels; null: the HUD's own. */
@@ -518,7 +543,7 @@ export class Hud {
     this.belt.hidden = true;
     // The fade between Floors goes over the letterbox, the HP bars and the crosshair (the next Floor's
     // banner, the menu button and the results screen stay over it).
-    this.root.append(this.pickupLayer, ...bars, this.top, this.cornerMap, this.belt, this.rage.root, this.stats, this.devLine, this.disarmed, this.crosshair, this.charge.root, this.map.el, this.fade, this.descent, this.banner, this.menu, this.mapButton, this.results);
+    this.root.append(this.pickupLayer, ...bars, this.top, this.cornerMap, this.belt, this.rage.root, this.form.root, this.stats, this.devLine, this.disarmed, this.crosshair, this.charge.root, this.map.el, this.fade, this.descent, this.banner, this.menu, this.mapButton, this.results);
     this.root.hidden = true;
     container.append(this.root);
   }
@@ -711,6 +736,7 @@ export class Hud {
     this.charge.update(mine, this.matchTuning ?? this.tuning);
     this.updatePoise(match, me);
     this.rage.update(mine, this.matchTuning ?? this.tuning, match.duel.tick);
+    this.form.update(mine, this.matchTuning ?? this.tuning, match.duel.tick);
     const tuning = this.matchTuning ?? this.tuning;
     const battle = match.config.format === 'Battle';
     this.battle.update(battle ? match : null, tuning.battle, myTeam);
@@ -719,7 +745,7 @@ export class Hud {
     this.score.textContent = match.delver ? delverScore(tuning.delver, match.delver.floor, match.delver.floors, xpBalance(match, tuning, me)) : `${match.score[myTeam] ?? 0} – ${match.score[1 - myTeam] ?? 0}`;
     this.hint.hidden = match.status.status === 'Over' || !canSpendXp(match, tuning, me);
     this.mapButton.hidden = !match.delver && !battle;
-    const hint = match.delver ? stairsHint(tuning, match, me) : null;
+    const hint = match.delver ? (stairsHint(tuning, match, me) ?? mirrorHint(tuning, match, me)) : null;
     this.stairs.hidden = hint === null;
     if (hint !== null && this.stairs.textContent !== hint) this.stairs.textContent = hint;
     showLine(this.disarmed, disarmedLine(match, me));

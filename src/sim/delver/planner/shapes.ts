@@ -25,7 +25,7 @@ import { SALT } from './salt';
  * Free Brushes, Stage 11c: and, with a weight of its own, a cavern: a rock and a nook walked into each corner (`walkCavern`), held as the octagon is.
  */
 export function shapeHalls(b: FloorBuilder): void {
-  const { t, tier, halls, galleryOf, featureOf, lavaOf, cageOf, plannedPassages, half, pick, byWeight, hy } = b;
+  const { t, tier, halls, galleryOf, featureOf, lavaOf, cageOf, frameOf, plannedPassages, half, pick, byWeight, hy } = b;
   const n = halls.length;
   b.hallShape = new Array<HallShape>(n).fill('rect');
   const hallShape = b.hallShape;
@@ -301,6 +301,11 @@ export function shapeHalls(b: FloorBuilder): void {
     const cage = cageOf[h];
     if (cage) {
       hallSolids[h] = [cage.cage];
+      return;
+    }
+    // So is a Mirror Hall (docs/plans/mirror.md), its one solid the mirror's frame.
+    if (frameOf[h]) {
+      hallSolids[h] = [frameOf[h].frame];
       return;
     }
     const f = featureOf[h];

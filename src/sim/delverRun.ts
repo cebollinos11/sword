@@ -29,8 +29,10 @@ import { onPiece, pullIn } from './delver/geometry';
 import type { Rect } from '../map/source';
 import { runSeed } from './dungeon';
 import { inDuel } from './duel';
+import { bornSize } from './form';
+import { canTransform, takeForm } from './transform';
 import { stairsCounters, stairsTicksNeeded, presentPlayers, runPlayers, standsWithin, ZONE_HEIGHT } from './party';
-import { canChangeInventory, canUseConsumable, consumableHp, consumableOf, holdInventory, keepConsumable, spendConsumable, startingInventory, STARTING_CONSUMABLE, upgradeRank, useCombine, moveItems, withStartingRelics, wieldedWeapon, xpSpent } from './inventory';
+import { canChangeInventory, canUseConsumable, consumableHp, consumableOf, consumableSeconds, holdInventory, keepConsumable, spendConsumable, startingInventory, STARTING_CONSUMABLE, upgradeRank, useCombine, moveItems, withStartingRelics, wieldedWeapon, xpSpent } from './inventory';
 import type { Intent } from './intent';
 import type { MatchConfig, MatchEvent, MatchState } from './match';
 import { daggerCapacity, NO_MODS, setMods } from './mods';
@@ -41,7 +43,8 @@ import { createInitialState, standingFighter, step } from './step';
 import { countTraitorKills, freshTraitors, heldSoldiers, reservedSlots, stepTraitors, traitorOf, traitorsOnFloor, type TraitorState } from './delverTraitors';
 import { cageDrops, cageExit, companionFighter, companionSlot, companionStands, prisonerTroop, type CageState, type CompanionState } from './delverPrisoner';
 import { aiTakeKeys, atCage, dropFallenKeys, keyHolderAt, keyPickup, spendKey } from './delverKeys';
-import { CELL_KEY, EXIT_KEY } from './inventory';
+import { CELL_KEY, EXIT_KEY, gradeOneItem } from './inventory';
+import { mirrorDoor, mirrorLocks, reflectionAt, stepMirror, type MirrorState } from './delverMirror';
 import { dropAll, manageAllies, managesAlly } from './allyItems';
 import { dropSpots } from './delverLoot';
 
@@ -116,6 +119,8 @@ export interface RunState {
    * Absent on a Floor with none. Mirrored on `SimDelver.doors` (the same array).
    */
   readonly doors?: readonly DoorState[];
+  /** The Floor's magic mirror (docs/plans/mirror.md); absent while it is whole with nobody before it, and on each new Floor. Mirrored on `SimDelver.mirror` (the same object). */
+  readonly mirror?: MirrorState;
 }
 
 /** One kill's XP (`killXp`): what it earned and where the fallen Fighter lay. */
@@ -138,6 +143,8 @@ export interface KillTick {
   /** The Boss Soldier's Crowd index, or -1. */
   readonly boss: number;
   readonly traitors: readonly TraitorState[] | undefined;
+  /** The Floor's magic mirror: its Reflections (docs/plans/mirror.md) earn as an elite's Soldiers do. */
+  readonly mirror?: MirrorState;
 }
 
 /**
@@ -150,7 +157,7 @@ export interface KillTick {
 export function killXp(
   tuning: Pick<TuningData, 'upgrades' | 'delver'>,
   config: Pick<MatchConfig, 'teams' | 'traitors'>,
-  { floor, events, before, after, crowd, boss, traitors }: KillTick,
+  { floor, events, before, after, crowd, boss, traitors, mirror }: KillTick,
 ): XpGain[] {
   const out: XpGain[] = [];
   const { kill, tier } = tuning.upgrades.xp;
@@ -172,7 +179,7 @@ export function killXp(
     const record = j >= 0 ? traitors?.[j] : undefined;
     const soldier = record ? record.soldier : (f.soldier?.index ?? -1);
     const band = record ? record.warband : soldier >= 0 ? (crowd.squad[soldier] ?? -1) : -1;
-    const amount = kill[rankOf(soldier, band)] * factor;
+    const amount = kill[reflectionAt(mirror, e.fighter) ? 'Elite' : rankOf(soldier, band)] * factor;
     if (amount <= 0) continue;
     const lay = after[e.fighter] ?? f;
     out.push({ amount, at: { x: lay.position.x, y: lay.y, z: lay.position.z } });
@@ -402,7 +409,7 @@ function reviveFallen(
       const at = fit({ x: point.x + REVIVE_DX[j % 4]!, z: point.z + REVIVE_DZ[j % 4]! });
       j++;
       const weapon = (f.inventory && wieldedWeapon(f.inventory)) ?? f.weapon;
-      const fresh = standingFighter(t, arena, { position: at, y: point.y, facing: f.facing }, weapon, 0, f.size);
+      const fresh = standingFighter(t, arena, { position: at, y: point.y, facing: f.facing }, weapon, 0, bornSize(f));
       const armed = f.inventory ? refilled(holdInventory(fresh, f.inventory, t), t) : setMods(fresh, NO_MODS, t.fighter.maxHp);
       events.push({ type: 'Revived', fighter: i, fire });
       return { ...armed, hp: hpShare * armed.maxHp, ...(f.rage ? { rage: f.rage } : {}) };
@@ -448,12 +455,26 @@ export function reviveFit(plan: FloorPlan, x: number, z: number): (at: { readonl
   };
 }
 
+/** `duel` with Fighter `i`, a promoted Soldier, having drunk the potion of a Form its Troop carries (`FighterState.potion`), if it may: its Soldier has no other. */
+function drinkCarried(duel: SimState, i: number, t: TuningData, events: MatchEvent[]): SimState {
+  const { potion, ...f } = duel.fighters[i]!;
+  const consumable = consumableOf(t, potion!);
+  if (!consumable?.form || !inDuel(f) || f.hp <= 0 || !canTransform(f)) return duel;
+  const item = gradeOneItem(consumable.name);
+  const grown = takeForm(f, consumable.form, consumableSeconds(consumable, item.grade), duel.tick, t);
+  events.push({ type: 'ItemUsed', fighter: i, item, effect: consumable.effect });
+  const { crowd } = duel;
+  const fighters = duel.fighters.map((g, k) => (k === i ? grown : g));
+  return { ...duel, fighters, ...(crowd && f.soldier ? { crowd: { ...crowd, drunk: [...(crowd.drunk ?? []), f.soldier.index] } } : {}) };
+}
+
 /**
  * The Consumables used this Tick (docs/plans/delver.md, Stage 10): each Fighter with an inventory whose Intent has `use`, in index order, that still fights
  * and lives (`canUseConsumable`: in any Action, in the air too), uses the Consumable in that belt or bag slot: its effect at once, the item gone from the slot (but a potion with HP left),
  * and `ItemUsed`. A Player's `use` that names an AI ally's slot (`InventoryRef.of`) is that ally's use (`managesAlly`). A use that would do nothing is refused and keeps the item: a Health Potion at full HP, a Map on a Floor all revealed, a Resurrection Stone
  * with no Team 0 Fighter fallen. `heal` drinks what its user is missing (rounded up to whole HP), up to what the potion holds (`consumableHp`): the rest stays in the slot, at
  * its HP left (docs/plans/potion-tiers.md); `revealFloor` reveals the whole Floor for the party (`fullReveal`);
+ * `transform` gives its user its Form (`transform.ts`; refused in a Knockdown, a Bind or a hold; a promoted Soldier with no inventory drinks the one its Troop carries, `drinkCarried`);
  * `reviveFallen` brings every fallen Team 0 Fighter back round its user at `dungeon.revive` of max HP, each kept inside its user's Hall rect or Passage
  * piece (REVIVE_MARGIN from the edges); in a Hall with lava, inside the rect of the Hall's floor at least `LAVA_KEEP` from its lava (`lavaDry`) nearest the spot (the first on a tie) instead, so no one rises on or beside lava. Pure; the same Duel and Run when nothing is used.
  */
@@ -475,20 +496,23 @@ export function useConsumables(
     if (ref?.of !== undefined && !managesAlly(config, duel.fighters, by, ref.of, run.away)) continue;
     const i = ref?.of ?? by;
     const f = duel.fighters[i]!;
+    if (ref !== undefined && f.potion !== undefined && !f.inventory) duel = drinkCarried(duel, i, t, events);
     if (ref === undefined || !f.inventory || !canUseConsumable(f)) continue;
     const spent = spendConsumable(f.inventory, ref, t);
     if (!spent) continue;
-    const { effect } = consumableOf(t, spent.item.name)!;
+    const consumable = consumableOf(t, spent.item.name)!;
+    const { effect } = consumable;
     const full = effect === 'revealFloor' ? fullReveal(plan) : null;
     if (effect === 'heal' && f.hp >= f.maxHp) continue;
     if (full && full.every((w, k) => w === (next.revealed[k] ?? 0))) continue;
     if (effect === 'reviveFallen' && !partyFallen(duel.fighters, party)) continue;
+    if (effect === 'transform' && !canTransform(f)) continue;
     // A heal drinks only what is missing, in whole HP (a Fighter's HP is fractional, a potion's `hp` never), so no sliver of a potion is left; one with HP left stays in its slot.
     const drink = effect === 'heal' ? Math.min(Math.ceil(f.maxHp - f.hp), consumableHp(t, spent.item)) : 0;
     const left = effect === 'heal' ? consumableHp(t, spent.item) - drink : 0;
     const kept = effect === 'heal' && left > 0 ? keepConsumable(spent.inventory, ref, { ...spent.item, hp: left }) : spent.inventory;
     const held = holdInventory(f, kept, t);
-    duel = { ...duel, fighters: duel.fighters.map((g, k) => (k === i ? (effect === 'heal' ? { ...held, hp: Math.min(held.maxHp, f.hp + drink) } : held) : g)) };
+    duel = { ...duel, fighters: duel.fighters.map((g, k) => (k === i ? (effect === 'heal' ? { ...held, hp: Math.min(held.maxHp, f.hp + drink) } : effect === 'transform' ? takeForm(held, consumable.form!, consumableSeconds(consumable, spent.item.grade), duel.tick, t) : held) : g)) };
     events.push({ type: 'ItemUsed', fighter: i, item: spent.item, effect });
     if (full) next = { ...next, revealed: full };
     if (effect === 'reviveFallen') {
@@ -510,6 +534,7 @@ function mirrored(run: RunState): SimDelver {
     ...(run.companion === undefined ? {} : { companion: run.companion }),
     ...(run.unlocked === undefined ? {} : { unlocked: run.unlocked }),
     ...(run.doors === undefined ? {} : { doors: run.doors }),
+    ...(run.mirror === undefined ? {} : { mirror: run.mirror }),
   };
 }
 
@@ -627,7 +652,7 @@ export function stepDelver(match: MatchState, run: RunState, intents: readonly I
   if (stats !== next.stats) next = { ...next, stats };
   // The Controllers see the Floor's phase and who has left.
   const view = mirrored(next);
-  if (duel.delver?.phase !== view.phase || duel.delver?.away?.join() !== view.away?.join() || duel.delver?.pickups !== view.pickups || duel.delver?.traitors !== view.traitors || duel.delver?.companion !== view.companion || duel.delver?.unlocked !== view.unlocked || duel.delver?.doors !== view.doors) duel = { ...duel, delver: view };
+  if (duel.delver?.phase !== view.phase || duel.delver?.away?.join() !== view.away?.join() || duel.delver?.pickups !== view.pickups || duel.delver?.traitors !== view.traitors || duel.delver?.companion !== view.companion || duel.delver?.unlocked !== view.unlocked || duel.delver?.doors !== view.doors || duel.delver?.mirror !== view.mirror) duel = { ...duel, delver: view };
   return { ...match, tick, score: s.score, duel, nextDuelTick: s.nextDuelTick, status: s.status, events, delver: next };
 }
 
@@ -683,7 +708,8 @@ function floorStep(match: MatchState, run: RunState, intents: readonly Intent[],
   if (traitors) ({ duel: start, records: traitors } = stepTraitors(start, traitors, config, t0, runSeed(config.arena), run.floor, intents));
   // The Companion's slot is kept for it all Run (docs/plans/prisoner.md), as the traitors' are. With the whole party down it has the one Bubble,
   // so the enemies on it still promote and it can fight its way to the Stairs (else a chase it cannot fight keeps them shut for ever).
-  const reserved = [...reservedSlots(config, traitors), companionSlot(config)];
+  // While the party is locked in with the magic mirror (docs/plans/mirror.md) nobody is promoted: every slot is.
+  const reserved = mirrorLocks(run.mirror) ? start.fighters.map((_, i) => i) : [...reservedSlots(config, traitors), companionSlot(config)];
   const lone = run.companion ? companionSlot(config) : -1;
   const bubbled = stepBubbles(start, k, start.tick + 1, t0, intents, bossHold(floorOf(tuning, start.arena)!.plan, start.crowd!, start.fighters, config, run.away), reserved, lone);
   // The Doors as the last Tick left them: those shut are Walls to bodies, blades, Throwables and the Warbands' eyes.
@@ -697,7 +723,7 @@ function floorStep(match: MatchState, run: RunState, intents: readonly Intent[],
   const counted = countStats(run.stats, duel.events, [], bubbled.fighters, bossIndex, bubbled.crowd!.team);
   // The kills' XP, shared by the party (docs/plans/delver-xp.md).
   let xp = run.xp;
-  for (const gain of killXp(tuning, config, { floor: run.floor, events: duel.events, before: bubbled.fighters, after: duel.fighters, crowd: bubbled.crowd!, boss: bossIndex, traitors })) {
+  for (const gain of killXp(tuning, config, { floor: run.floor, events: duel.events, before: bubbled.fighters, after: duel.fighters, crowd: bubbled.crowd!, boss: bossIndex, traitors, mirror: run.mirror })) {
     xp += gain.amount;
     events.push({ type: 'XpGained', amount: gain.amount, total: xp, at: gain.at });
   }
@@ -716,6 +742,7 @@ function floorStep(match: MatchState, run: RunState, intents: readonly Intent[],
       radius: t0.fighter.radius,
       level: t0.battle.levels.height,
       soldierY: (i) => soldierHeight(map.field, crowd!.surface[i]!, crowd!.x[i]!, crowd!.z[i]!),
+      ...(mirrorLocks(run.mirror) ? { locked: mirrorDoor(plan, tuning) } : {}),
     });
     if (moved !== run.doors) next = { ...next, doors: moved };
     moved.forEach(({ ticks: n }, d) => {
@@ -752,7 +779,7 @@ interface ExploredFloor {
   readonly arena: ReturnType<typeof arenaOf>;
 }
 
-/** An Exploring Tick after the Floor's step, in order: the Reveal, the Warbands wiped, the fallen's Keys and a fallen Companion's gear, the cage, the items, the Stairs' lock, the fires, the Stairs. */
+/** An Exploring Tick after the Floor's step, in order: the Reveal, the Warbands wiped, the fallen's Keys and a fallen Companion's gear, the cage, the magic mirror, the items, the Stairs' lock, the fires, the Stairs. */
 function explore(s: DelverStep): void {
   const floor = floorOf(s.tuning, s.duel.arena)!;
   const { plan } = floor;
@@ -763,6 +790,7 @@ function explore(s: DelverStep): void {
   dropKeys(s, at);
   dropFallenGear(s, at);
   openCage(s, at);
+  breakMirror(s, at);
   useItems(s, at);
   unlockStairs(s, at);
   restAtFires(s, at);
@@ -899,6 +927,17 @@ function openCage(s: DelverStep, { plan, t, arena }: ExploredFloor): void {
   s.duel = { ...s.duel, fighters: s.duel.fighters.map((f, i) => (i === slot ? companionFighter(t, s.duel.arena, troop, cageExit(pr)) : f)) };
   s.next = { ...s.next, cage: 'Opened', companion };
   events.push({ type: 'PrisonerFreed', fighter: slot, troop, at });
+}
+
+/** The magic mirror (docs/plans/mirror.md): the party before it, its cracking, the Reflections and what they drop (`stepMirror`). */
+function breakMirror(s: DelverStep, { plan, t }: ExploredFloor): void {
+  const { mirror, doors, pickups, away } = s.next;
+  const at = { duel: s.duel, mirror, doors, pickups };
+  const now = stepMirror(at, s.match.duel.fighters, { tuning: t, config: s.config, plan, away, events: s.events });
+  if (now === at) return;
+  s.duel = now.duel;
+  const { mirror: _was, ...run } = s.next;
+  s.next = { ...run, pickups: now.pickups, ...(now.doors ? { doors: now.doors } : {}), ...(now.mirror ? { mirror: now.mirror } : {}) };
 }
 
 /** The party's items: the Inventory's wields, moves, drops and destroys, the combines, the Upgrades bought, the Consumables used, then the pickups taken. */

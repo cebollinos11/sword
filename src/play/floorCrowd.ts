@@ -11,7 +11,7 @@
  * Render only: it reads the state and never changes an outcome.
  */
 import type * as THREE from 'three';
-import { battlefieldHeight, battlefieldOf, soldierHeight, type Heightfield, type SimState } from '../sim';
+import { reflectionAt, battlefieldHeight, battlefieldOf, soldierHeight, type Heightfield, type SimState } from '../sim';
 import { arenaTuning, deployWarbands, floorArenaName, floorLooks, floorOf, floorTroops, parseFloorArena } from '../sim/delver';
 import { weaponByName, type BattleTuning, type TuningData } from '../tuning';
 import { blobTexture } from '../render/blobShadow';
@@ -312,7 +312,8 @@ export class FloorCrowd {
     // The Companion's (docs/plans/prisoner.md), a Team 0 Fighter in play in a Pool slot, standing or fallen, is whole as the party is.
     const held = traitorSlots(state, this.party);
     const ally = (k: number) => state.fighters[k]?.team === 0 && !state.fighters[k]!.benched;
-    this.stage.setFades((k) => (k < this.party || held.has(k) || ally(k) ? 1 : this.swap.modelFade(k)));
+    // So is a Reflection (docs/plans/mirror.md): it was never an impostor.
+    this.stage.setFades((k) => (k < this.party || held.has(k) || ally(k) || reflectionAt(state.delver?.mirror, k) ? 1 : this.swap.modelFade(k)));
     // A new Floor's Crowd is another length.
     if (this.fades.length !== crowd.x.length) this.fades = new Float32Array(crowd.x.length);
     const army = this.tuning.battle.armySize;

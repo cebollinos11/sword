@@ -1,7 +1,7 @@
 /**
  * Size: how tall and how thick a Fighter is, as multipliers on the standard body (1 is the standard). Height stretches the Skeleton's
  * bones, the Weapon and the Fighter's collision height; thickness widens the body, its Hit Zones and its collision radius. Stats (HP,
- * speed, Jump, damage) are untouched. A Fighter's Size is fixed for the Match.
+ * speed, Jump, damage) are untouched. A Fighter's Size is fixed for the Match, but while it has a Form (`src/sim/form.ts`).
  */
 import type { TuningData } from './index';
 
@@ -14,6 +14,8 @@ export const MIN_SIZE = 0.70;
 export const MAX_SIZE = 1.4;
 /** The biggest a giant is (docs/plans/delver-giants.md): a Delver Variant only, never a Player's pick nor a Battle Soldier's draw. */
 export const MAX_GIANT = 3;
+/** The smallest any body is: a Form's only (data/forms.json), of the smallest Player at half its Size. */
+export const MIN_BODY = MIN_SIZE / 2;
 /** The tallest body that walks through a doorway: a lintel stands `DOOR_HEIGHT` (3 m, map/source.ts) over its floor, and the standard body is 1.8 m. */
 export const MAX_DOOR_SIZE = 1.65;
 /** Sizes are multiples of this, so they cross the wire and hash exactly. */
@@ -21,24 +23,24 @@ export const SIZE_STEP = 0.05;
 
 export const STANDARD_SIZE: Size = { height: 1, thick: 1 };
 
-const snap = (v: number, max = MAX_SIZE): number => {
+const snap = (v: number, max = MAX_SIZE, min = MIN_SIZE): number => {
   const n = Number.isFinite(v) ? v : 1;
-  const stepped = Math.round(Math.min(max, Math.max(MIN_SIZE, n)) / SIZE_STEP);
+  const stepped = Math.round(Math.min(max, Math.max(min, n)) / SIZE_STEP);
   return Math.round(stepped * SIZE_STEP * 100) / 100;
 };
 
 /** A Size clamped to the range a Player may pick from and snapped to the step. */
 export const clampSize = (s: Size): Size => ({ height: snap(s.height), thick: snap(s.thick) });
 
-/** A Size clamped to the range any body may have (a giant's too) and snapped to the step. */
-const clampBody = (s: Size): Size => ({ height: snap(s.height, MAX_GIANT), thick: snap(s.thick, MAX_GIANT) });
+/** A Size clamped to the range any body may have (a giant's too, and a Form's) and snapped to the step. */
+export const clampBody = (s: Size): Size => ({ height: snap(s.height, MAX_GIANT, MIN_BODY), thick: snap(s.thick, MAX_GIANT, MIN_BODY) });
 
 /** Whether a body of Size `s` is a giant: too tall for any doorway, so it never leaves the Hall it stands in, and too big to be held or hooked. */
 export const isGiant = (s: Size | undefined): boolean => s !== undefined && s.height > MAX_DOOR_SIZE;
 
 export const isStandardSize = (s: Size | undefined): boolean => s === undefined || (s.height === 1 && s.thick === 1);
 
-/** The Size to store on a Fighter: clamped (to a giant's range), and absent for the standard one (so a standard Fighter's state is unchanged). */
+/** The Size to store on a Fighter: clamped (to any body's range), and absent for the standard one (so a standard Fighter's state is unchanged). */
 export const storedSize = (s: Size | undefined): Size | undefined => {
   if (s === undefined) return undefined;
   const c = clampBody(s);

@@ -306,7 +306,7 @@ export class WebAudioPlayer implements SoundPlayer {
       case 'RageReady':
         return this.rageReady(cue.charges);
       case 'Effect':
-        return cue.on ? this.effectStart(cue.of) : this.effectEnd();
+        return cue.on || cue.of === 'grow' || cue.of === 'shrink' ? this.effectStart(cue.of) : this.effectEnd();
       case 'Cast':
         return cue.of === 'shock' ? this.groan() : cue.of === 'hook' ? this.hookTell() : cue.of === 'dash' ? this.dashTell() : cue.of === 'dashed' ? this.dashOff() : this.fanOut();
       case 'Quake':
@@ -397,6 +397,8 @@ export class WebAudioPlayer implements SoundPlayer {
         return this.forgeStrike(cue.power);
       case 'ForgeRestart':
         return this.forgeRestart(cue.lost);
+      case 'Mirror':
+        return this.mirror(cue.bursts);
       case 'Heal':
         return this.heal();
       case 'Revive':
@@ -840,6 +842,15 @@ export class WebAudioPlayer implements SoundPlayer {
       for (const at of [0, 0.17]) this.tone(out, { type: 'sine', freq: 78, to: 42, at, dur: 0.2, peak: at ? 0.65 : 0.9, attack: 0.006 });
       this.tone(out, { type: 'sawtooth', freq: 110, to: 147, glide: 0.5, at: 0.1, dur: 0.7, peak: 0.08, attack: 0.2 });
       this.hiss(out, { filter: 'bandpass', freq: 1400, to: 320, q: 3, dur: 0.55, peak: 0.3, attack: 0.3 });
+    } else if (of === 'shrink') {
+      // The same flesh drawn in: a squeak that slides up, thin and quick.
+      this.tone(out, { type: 'triangle', freq: 330, to: 990, glide: 0.35, dur: 0.5, peak: 0.25, attack: 0.03 });
+      this.hiss(out, { filter: 'bandpass', freq: 900, to: 3600, q: 2, dur: 0.45, peak: 0.35, attack: 0.15, flutter: 24 });
+    } else if (of === 'grow') {
+      // Flesh and bone swelling: a low creak that slides, over a rumble.
+      this.tone(out, { type: 'sawtooth', freq: 62, to: 124, glide: 0.5, dur: 0.75, peak: 0.16, attack: 0.08 });
+      this.tone(out, { type: 'sine', freq: 48, to: 96, glide: 0.5, dur: 0.8, peak: 0.8, attack: 0.05 });
+      this.hiss(out, { filter: 'lowpass', freq: 180, to: 900, q: 1.2, dur: 0.7, peak: 0.6, attack: 0.25, flutter: 18 });
     } else {
       this.hiss(out, { filter: 'bandpass', freq: 500, to: 3800, q: 2, dur: 0.5, peak: 0.6, attack: 0.3 });
       for (const [k, freq] of [880, 1175, 1568].entries()) this.tone(out, { type: 'triangle', freq, at: 0.08 * k, dur: 0.16, peak: 0.14, attack: 0.004 });
@@ -1606,6 +1617,25 @@ export class WebAudioPlayer implements SoundPlayer {
     }
     this.tone(out, { freq: 120 * vary(0.06), to: 48, dur: 0.22, peak: 0.7, attack: 0.002 });
     this.hiss(out, { filter: 'bandpass', freq: 620, q: 1.5, dur: 0.09, peak: 0.6, attack: 0.001 });
+  }
+
+  /** A magic mirror cracking: ticks of splitting glass, ever closer, over a rising hum; or bursting: a boom, a crash, and its shards ringing down. */
+  private mirror(bursts: boolean): void {
+    const out = this.bus(0.6, 0.95);
+    if (!bursts) {
+      this.tone(out, { freq: 70, to: 150, dur: 2.3, peak: 0.35, attack: 1.9 });
+      this.tone(out, { freq: 211, to: 430, dur: 2.3, peak: 0.08, attack: 1.9 });
+      for (let k = 0; k < 14; k++) {
+        const at = 2.2 * (1 - (1 - k / 14) ** 1.7);
+        this.hiss(out, { filter: 'highpass', freq: 3800 * vary(0.3), q: 1.2, at, dur: 0.05, peak: 0.25 + 0.03 * k, attack: 0.001 });
+        this.ring(out, { base: 2600 * vary(0.3), partials: STEEL.slice(0, 2), at, peak: 0.05, decay: 0.16 });
+      }
+      return;
+    }
+    this.tone(out, { freq: 95, to: 32, dur: 0.9, peak: 0.95, attack: 0.002 });
+    this.hiss(out, { filter: 'highpass', freq: 2400, q: 0.6, dur: 0.5, peak: 0.95, attack: 0.001, flutter: 40 });
+    this.hiss(out, { filter: 'bandpass', freq: 5200, to: 2600, q: 0.9, at: 0.03, dur: 0.9, peak: 0.5, attack: 0.002, flutter: 27 });
+    for (let k = 0; k < 22; k++) this.ring(out, { base: 3000 * vary(0.45), partials: STEEL.slice(0, 2), at: 0.08 + 1.5 * Math.random() ** 1.6, peak: 0.07 * Math.random() + 0.02, decay: 0.3 });
   }
 
   /** Two items combined: a hammer on an anvil, then a shimmer rising (made) or a crack and a falling thud (both lost). */

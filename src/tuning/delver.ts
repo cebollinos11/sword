@@ -164,6 +164,8 @@ export interface DelverFloorTuning {
   readonly setPieces: DelverSetPiecesTuning;
   /** The Prisoner Hall (docs/plans/prisoner.md). */
   readonly prisoners: DelverPrisonersTuning;
+  /** The Mirror Hall (docs/plans/mirror.md). Absent: no Floor holds one. */
+  readonly mirror?: DelverMirrorTuning;
   /** The drawn rooms (docs/plans/delver.md, Stage 7g): `data/delver/rooms/*.json` in file order, the set-piece kind `room`'s pool. [] for none. */
   readonly drawnRooms: readonly DrawnRoom[];
   /**
@@ -196,6 +198,21 @@ export interface GalleryPiece {
  * Set pieces (docs/plans/delver.md, Stage 7f): a Lava Bridge (`cross`), an Uphill Room or a Spiral Stair in a Hall where it fits, picked before every
  * other feature. `percent` all 0 makes every Floor as 7d's (no set piece, no pick made).
  */
+/** The Mirror Hall (docs/plans/mirror.md): a dead end with a magic mirror that breaks into copies of the party. */
+export interface DelverMirrorTuning {
+  /** The Floors that always hold one, and so no Prisoner Hall (never the first or a Boss Floor). */
+  readonly floors: readonly number[];
+  /** How long (s) the whole living party stands before the mirror until it starts to crack. */
+  readonly standSeconds: number;
+  /** How long (s) it cracks, the Door locked, before it bursts and the copies step out. */
+  readonly crackSeconds: number;
+  /** How long (s) the copies then stand still. */
+  readonly wakeSeconds: number;
+  /** The AI the copies play: a difficulty and a Style of the Tuning Data's. */
+  readonly difficulty: string;
+  readonly style: string;
+}
+
 /** The Prisoner Hall (docs/plans/prisoner.md): a side Hall with a cage against one wall. */
 export interface DelverPrisonersTuning {
   /**
@@ -411,6 +428,8 @@ export interface DelverVariant {
    * which replaces its Prefab's, or its Prefab's. Absent: its kind's. An unarmed Prefab has none.
    */
   readonly special?: string;
+  /** The potion of a Form (docs/plans/forms.md; a `transform` Consumable's name) its promoted Fighter carries, and drinks once. Absent: none. */
+  readonly potion?: string;
   /** A promoted Soldier's Mods, as a Relic's multipliers (default `battle.soldier.mods`), with its own or its Prefab's `windUp` in the data among them. */
   readonly mods: RelicEffects;
   /** Its Crowd stats (default the Crowd's own): a blow's damage, its chance and the engage reach. */
@@ -495,6 +514,8 @@ export interface DelverNames {
   readonly throwables?: readonly string[];
   /** Every Special's name (absent: not checked). */
   readonly specials?: readonly string[];
+  /** Every `transform` Consumable's name (absent: not checked). */
+  readonly potions?: readonly string[];
 }
 
 /** The Quirk every common Prefab's Variants must have (docs/plans/throwables.md: common Prefabs never throw), where `ai.quirks` has it. */
@@ -623,6 +644,25 @@ function parseDoors(v: unknown): DelverDoorTuning | undefined {
   const fight = finiteNumber(t, 'fight', w);
   if (fight < near) fail(`${w}.fight`, `at least near (${near})`, fight);
   return { percent: { boss: percent('boss'), prize: percent('prize'), rest: percent('rest'), plain: percent('plain') }, openSeconds: positive(t, 'openSeconds', w), holdSeconds: positive(t, 'holdSeconds', w), near, fight };
+}
+
+/** `delver.floor.mirror` (docs/plans/mirror.md), or nothing when Tuning Data has none. */
+function parseMirror(v: unknown, names: DelverNames): { mirror?: DelverMirrorTuning } {
+  if (v === undefined) return {};
+  const w = 'delver.floor.mirror';
+  const t = record(v, w);
+  const floors = array(t.floors, `${w}.floors`).map((n, k) => {
+    if (typeof n !== 'number' || !Number.isInteger(n) || n < 2) fail(`${w}.floors[${k}]`, 'a whole Floor from 2', n);
+    return n as number;
+  });
+  const oneOf = (key: 'difficulty' | 'style', list: readonly string[]): string => {
+    const name = t[key];
+    if (typeof name !== 'string' || !list.includes(name)) fail(`${w}.${key}`, `one of ${list.join(', ')}`, name);
+    return name as string;
+  };
+  const difficulty = oneOf('difficulty', names.difficulties);
+  const style = oneOf('style', names.styles);
+  return { mirror: { floors, standSeconds: positive(t, 'standSeconds', w), crackSeconds: positive(t, 'crackSeconds', w), wakeSeconds: nonNegative(t, 'wakeSeconds', w), difficulty, style } };
 }
 
 /** How a guard Warband wanders round its post while it guards (`delver.wander`; docs/plans/delver.md, Stage 3). */
@@ -979,6 +1019,7 @@ function parsePrefabs(raw: unknown, battle: Pick<BattleTuning, 'crowd' | 'soldie
         ...(quirks.length > 0 ? { quirks } : {}),
         ...(throwable === undefined ? {} : { throwable }),
         ...(special === undefined ? {} : { special }),
+        ...(v.potion === undefined ? {} : { potion: names.potions ? oneOf(v, 'potion', w, names.potions, 'the potion of a Form') : text(v, 'potion', w) }),
         mods: withWindUp(mods, windUp, v, w),
         damage: v.damage === undefined ? base.damage : pair(v.damage, `${w}.damage`),
         hitChance: v.hitChance === undefined ? base.hitChance : share(v, 'hitChance', w),
@@ -1547,6 +1588,6 @@ export function parseDelver(raw: unknown, fieldSize: number, battle: Pick<Battle
     traitor: parseTraitor(root.traitor),
     wander: parseWander(root.wander),
     ...(root.doors === undefined ? {} : { doors: parseDoors(root.doors)! }),
-    floor: { cols, rows, rooms, gaps, halfSize, minPassage, passage, ...route, levels, galleries, features, turnPercent, ...angled, ...skeleton, ...heights, ...pairs, ...edges, ...posts, great, shapes, pillars, lava, setPieces, prisoners, drawnRooms, ...themed },
+    floor: { cols, rows, rooms, gaps, halfSize, minPassage, passage, ...route, levels, galleries, features, turnPercent, ...angled, ...skeleton, ...heights, ...pairs, ...edges, ...posts, great, shapes, pillars, lava, setPieces, prisoners, ...parseMirror(f.mirror, names), drawnRooms, ...themed },
   };
 }

@@ -128,7 +128,7 @@ export class SimAudio {
     if (!this.reach(match.tick)) return;
     this.fighters = match.duel.fighters;
     const tuning = floorTuning ?? this.tuning;
-    const own = this.thinPickUps(matchCues(match.events, match.duel.fighters), tuning?.audio.voices.pickupEvery ?? 1);
+    const own = this.thinPickUps(matchCues(match.events, match.duel.fighters, tuning), tuning?.audio.voices.pickupEvery ?? 1);
     const won = own.filter((c) => c.sound === 'MatchEnd');
     const walls = this.wallsOf(match.duel.arena, tuning);
     const steps = tuning?.audio.steps;

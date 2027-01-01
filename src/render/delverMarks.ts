@@ -5,6 +5,7 @@ import { gateOpen } from '../sim/delverRun';
 import { fireState, RestFire, type FireState } from './restFire';
 import { pedestalRings, StairsStandIn } from './delverStandIns';
 import { PrisonerCage, type CageView } from './prisonerCage';
+import { MagicMirror, type MirrorView } from './magicMirror';
 import { DoorsView } from './doorView';
 import { fittingsOf } from './themeLook';
 import type { GlowUniforms } from './delverGlow';
@@ -53,6 +54,8 @@ export interface DelverMarksView {
   readonly fireRadius: number;
   /** The Floor's Prisoner Hall's cage (docs/plans/prisoner.md); absent: none. */
   readonly cage?: CageView;
+  /** The Floor's magic mirror (docs/plans/mirror.md); absent: none. */
+  readonly mirror?: MirrorView;
   /** The Floor's Doors (docs/plans/doors.md) and the Run's state of each; absent: none. */
   readonly doors?: { readonly plan: readonly FloorDoor[]; readonly state: readonly DoorState[] };
 }
@@ -81,6 +84,8 @@ export class DelverMarks {
   private sink = 0;
   /** The Prisoner Hall's cage (`PrisonerCage`), or null on a Floor with none. */
   private cage: PrisonerCage | null = null;
+  /** The Floor's magic mirror, or null on a Floor with none. */
+  private mirror: MagicMirror | null = null;
   /** The Floor's Doors, or null on a Floor with none. */
   private doors: DoorsView | null = null;
   private readonly owned: { dispose(): void }[] = [];
@@ -99,6 +104,8 @@ export class DelverMarks {
     // (The cage is built on the first view that has one: its Prisoner's Body is the plan's, so it never changes on a Floor.)
     if (view.cage && !this.cage) this.buildCage(view.plan, view.cage);
     if (view.cage) this.cage?.setLook(view.cage.look);
+    if (view.mirror && !this.mirror) this.root.add((this.mirror = new MagicMirror(view.mirror, view.plan.halls[view.mirror.mirror.hall]!.top)).root);
+    if (view.mirror) this.mirror?.setView(view.mirror);
     if (view.doors && !this.doors) this.root.add((this.doors = new DoorsView(view.doors.plan, view.doors.state, glow, fittingsOf(view.plan.theme))).root);
     if (view.doors) this.doors?.setState(view.doors.state);
     this.gateState = gate;
@@ -119,6 +126,7 @@ export class DelverMarks {
     for (const fire of this.fires) fire.animate(seconds);
     this.stairs?.animate(seconds);
     this.cage?.animate(seconds);
+    this.mirror?.animate(seconds);
     this.doors?.animate(seconds);
     this.sink = gateSink(this.sink, this.gateState, seconds);
     this.showGate();
@@ -146,6 +154,8 @@ export class DelverMarks {
     this.stairs = null;
     this.cage?.dispose();
     this.cage = null;
+    this.mirror?.dispose();
+    this.mirror = null;
     this.doors?.dispose();
     this.doors = null;
     this.rings = [];

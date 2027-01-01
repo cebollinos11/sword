@@ -4,13 +4,13 @@
  * on a drag now (`canPlace`). Pure and render only (ADR 0001): the screen (`inventoryScreen.ts`) draws it, and a drag becomes the Local Controller's `place`.
  */
 import { isThrowableItem } from '../sim/inventory';
-import { bagOnly, EXIT_KEY, isKey, fits, buyRefusal, canChangeSlots, canUseConsumable, consumableCapacity, consumableHp, consumableOf, potionPour, combineWindow, combineItems, combineRefusal, enchantParts, enchantsOf, mainSlot, specialChoice, inDuel, isEnchant, itemAt, itemKind, placeItem, slotSizes, TICK_RATE, upgradeEffects, upgradeRank, wieldedItem, xpSpent, type BuyRefusal, type DelverPhase, type CombineRefusal, type FighterState, type InventoryCombine, type InventoryPlace, type InventoryRef, type Item, type ItemKind, type MatchState, type SlotArea } from '../sim';
+import { canTransform, consumableSeconds, formByName, bagOnly, EXIT_KEY, isKey, fits, buyRefusal, canChangeSlots, canUseConsumable, consumableCapacity, consumableHp, consumableOf, potionPour, combineWindow, combineItems, combineRefusal, enchantParts, enchantsOf, mainSlot, specialChoice, inDuel, isEnchant, itemAt, itemKind, placeItem, slotSizes, TICK_RATE, upgradeEffects, upgradeRank, wieldedItem, xpSpent, type BuyRefusal, type DelverPhase, type CombineRefusal, type FighterState, type InventoryCombine, type InventoryPlace, type InventoryRef, type Item, type ItemKind, type MatchState, type SlotArea } from '../sim';
 import { floorOf } from '../sim/delver';
 import { fullReveal } from '../sim/delver/reveal';
 import { foldMods, scaleEffects } from '../sim/mods';
 import { damageMultiplier, effectMultiplier, enchantCap, RELIC_MULTIPLIERS, throwableTuning, weaponByName, type ConsumableEffect, type Grade, type TuningData, type UpgradeTuning } from '../tuning';
 import { itemIcon, specialIcon, upgradeIcon } from './icons';
-import { consumableWords, relicCount, relicWords, sightWords, specialWords, weaponTrait } from './loot';
+import { consumableWords, formWords, relicCount, relicWords, sightWords, specialWords, weaponTrait } from './loot';
 import { gradedName } from '../render/gradeColours';
 
 /** One action: its label, whether the Simulation would act on it now, and the reason when it would not (the Upgrades tab's Buy). */
@@ -110,6 +110,7 @@ export function consumableLock(f: FighterState, effect: ConsumableEffect, delver
   if (effect === 'heal' && f.hp >= f.maxHp) return 'Already at full HP';
   if (effect === 'revealFloor' && delver.mapped) return 'Floor already mapped';
   if (effect === 'reviveFallen' && !delver.fallen) return 'Nobody has fallen';
+  if (effect === 'transform' && !canTransform(f)) return 'Get free first';
   return null;
 }
 
@@ -131,7 +132,7 @@ export function inventoryLock(f: FighterState, delver?: DelverContext, slots: Pa
 }
 
 /** What `itemInfo` reads of Tuning Data. */
-type ItemTuning = Pick<TuningData, 'relics' | 'consumables' | 'dungeon' | 'weapons' | 'dagger' | 'throwables'>;
+type ItemTuning = Pick<TuningData, 'relics' | 'consumables' | 'forms' | 'dungeon' | 'weapons' | 'dagger' | 'throwables'>;
 
 /**
  * What a Throwable does, in words, for the inventory and a pickup (the Lobby's line says it per Duel, `throwableLine`): how many it carries, what a
@@ -216,7 +217,7 @@ export function itemInfo(tuning: ItemTuning, kind: ItemKind, name: string, grade
     return { kind: 'Weapon', label, damage: weapon.damage, realDamage, trait: weaponTrait({ ...weapon, special: move }), ...(move !== undefined && { special: move }), words: [relicWords(own), damage].filter(Boolean).join(', '), enchants: lines };
   }
   const consumable = tuning.consumables.find((c) => c.name === name);
-  if (consumable) return { kind: 'Consumable', label, damage: null, realDamage: null, words: consumableWords(consumable.effect, consumableCapacity(tuning, { name, grade })), enchants: [] };
+  if (consumable) return { kind: 'Consumable', label, damage: null, realDamage: null, words: consumable.effect === 'transform' ? formWords(formByName(tuning, consumable.form!), consumableSeconds(consumable, grade)) : consumableWords(consumable.effect, consumableCapacity(tuning, { name, grade })), enchants: [] };
   const relic = tuning.relics.find((r) => r.name === name);
   const words = relic ? [relicWords(scaleEffects(relic.effects, effectMultiplier(grades, grade))), sightWords(relic.sees)].filter(Boolean).join(', ') : '';
   return { kind: 'Relic', label, damage: null, realDamage: null, words, enchants: [] };
@@ -275,7 +276,7 @@ function itemView(tuning: ItemTuning, kind: ItemKind, item: Item, marked: boolea
  */
 export function inventoryView(
   fighter: FighterState | undefined,
-  tuning: Pick<TuningData, 'relics' | 'consumables' | 'dungeon' | 'dagger' | 'throwables' | 'weapons' | 'upgrades'>,
+  tuning: Pick<TuningData, 'relics' | 'consumables' | 'forms' | 'dungeon' | 'dagger' | 'throwables' | 'weapons' | 'upgrades'>,
   delver?: DelverContext,
   ally?: number,
 ): InventoryView | null {
@@ -302,12 +303,13 @@ export function inventoryView(
         if (item.hp !== undefined) notes.push(hpLeftWords(tuning, { ...item, hp: item.hp }));
       }
       if (isAlly && kind === 'weapon' && slot !== inv.weapon) notes.push('Right-click: take it in hand');
-      if (kind === 'bag' && k !== 'consumable') notes.push('Carried: drag it to an equipped slot to use it');
+      if (kind === 'bag' && k === 'relic') notes.push('Not equipped, so it does nothing yet: drag it to a Relic slot');
+      else if (kind === 'bag' && k !== 'consumable') notes.push('Carried: drag it to an equipped slot to use it');
       return { ...base, item: itemView(tuning, k, item, kind === 'weapon' && slot === inv.weapon, notes, inv.plain) };
     });
 
   const weapons = slots('weapon', inv.weapons, sizes.weapons, (k) => `${k === 0 ? 'Main' : k === 1 ? 'Secondary' : 'Weapon'}${keyed(WIELD_KEY_LABELS[k])}`);
-  const relics = slots('relic', inv.relics, sizes.relics, () => 'Relic');
+  const relics = slots('relic', inv.relics, sizes.relics, (k) => (inv.relics[k] ? 'Equipped' : 'Empty'));
   const throwable = slots('throwable', [inv.throwable ?? null], 1, () => 'Ranged')[0]!;
   const belt = slots('belt', inv.belt, sizes.belt, (k) => `Belt${keyed(BELT_KEY_LABELS[k])}`);
   const bag = slots('bag', inv.bag, sizes.bag, () => '');
@@ -323,6 +325,16 @@ export function inventoryView(
     lock,
   };
 }
+
+/** The empty equipped slot that takes the item in bag slot `slot` of `view`, for its Equip button; null for a Consumable (used, not equipped), an empty slot or no room. Pure. */
+export function freeSlotFor(view: InventoryView, slot: number): InventoryRef | null {
+  const kind = view.bag[slot]?.item?.kind;
+  if (kind === undefined || kind === 'consumable') return null;
+  return [...view.weapons, ...view.relics, view.throwable].find((s) => s.accepts === kind && !s.item)?.ref ?? null;
+}
+
+/** Whether a Relic lies in the bag of `view` while a Relic slot is empty: the screen then points at both, as a carried Relic does nothing. Pure. */
+export const relicWaits = (view: InventoryView): boolean => view.bag.some((s, k) => s.item?.kind === 'relic' && freeSlotFor(view, k) !== null);
 
 /**
  * Whether the Simulation would act on `place` now for `fighter`: the move itself (`placeItem`), and, unless it stays in the bag (`bagOnly`), that the Fighter

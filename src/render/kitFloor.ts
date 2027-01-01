@@ -6,6 +6,7 @@
 import type { DraftMap } from '../map/compile';
 import { inEnclosure, type BlockBrush, type Brush, type EnclosureBrush, type Rect } from '../map/source';
 import { floorCages } from './floorCages';
+import { solidId } from '../sim/delver/source';
 import type { FloorDoor } from '../sim/delver/doors';
 import type { DelverHallKind, FloorPlan } from '../sim/delver/plan';
 import type { ThemeName } from '../sim/delver/theme';
@@ -84,6 +85,8 @@ export interface KitFloor {
 export function kitFloorOf(plan: FloorPlan, brushes: readonly Brush[], draft: DraftMap, doors: readonly FloorDoor[], keep: KitFloor['keep'], dressed: { has(hall: number): boolean }): KitFloor {
   const m = plan.markers;
   const cages = floorCages(plan);
+  const mirror = plan.markers.mirror;
+  const pier = mirror && solidId(plan.halls[mirror.hall]!, 0);
   const { zone } = m.stairs;
   return {
     theme: plan.theme ?? 'castle',
@@ -106,10 +109,11 @@ export function kitFloorOf(plan: FloorPlan, brushes: readonly Brush[], draft: Dr
       };
     }),
     // A Prisoner's cage is drawn as a cage, not as the Block it is: nothing is fitted to that Block. (The castle's kit still does, and stays as it is.)
-    brushes: dressesRooms(plan.theme) ? brushes.filter((b) => !cages.has(b.id)) : brushes,
+    // Nor to a magic mirror's pier, in any theme: the mirror is all that hangs on it.
+    brushes: dressesRooms(plan.theme) || pier ? brushes.filter((b) => b.id !== pier && !(dressesRooms(plan.theme) && cages.has(b.id))) : brushes,
     draft,
     keep,
-    bare: [...m.spawns, ...m.fires, ...m.pedestals, ...(m.caches ?? []), ...(m.boss ? [m.boss] : []), { x: (zone.x0 + zone.x1) / 2, z: (zone.z0 + zone.z1) / 2 }, ...(m.prisoners ?? []).map((p) => ({ x: (p.cage.x0 + p.cage.x1) / 2, z: (p.cage.z0 + p.cage.z1) / 2 }))],
+    bare: [...m.spawns, ...m.fires, ...m.pedestals, ...(m.caches ?? []), ...(m.boss ? [m.boss] : []), { x: (zone.x0 + zone.x1) / 2, z: (zone.z0 + zone.z1) / 2 }, ...[...(m.prisoners ?? []), ...(m.mirror ? [{ cage: m.mirror.frame }] : [])].map((p) => ({ x: (p.cage.x0 + p.cage.x1) / 2, z: (p.cage.z0 + p.cage.z1) / 2 }))],
     doors,
   };
 }

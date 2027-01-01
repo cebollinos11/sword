@@ -65,13 +65,14 @@ const NONE: readonly FloorDoor[] = [];
 function chance(kind: DelverHallKind, rules: DelverDoorTuning): number | null {
   if (kind === 'Entrance') return null;
   if (kind === 'Boss') return rules.percent.boss;
+  if (kind === 'Mirror') return 100;
   if (kind === 'Treasure' || kind === 'Prisoner') return rules.percent.prize;
   return kind === 'Rest' ? rules.percent.rest : rules.percent.plain;
 }
 
 /**
  * The Doors of Floor `plan`, in Passage order: at most one a Passage, only a flat one 3 m wide at the Door's end, at the end of the Hall likelier to have one
- * (`b`'s on a tie). The Boss Hall's Passage goes by the Boss Hall's chance alone, its Door at that Hall, and need be flat only there. None without `rules`, or on the Set Piece Gallery's Floors. Kept by plan; never state.
+ * (`b`'s on a tie). The Boss Hall's Passage goes by the Boss Hall's chance alone, its Door at that Hall, and need be flat only there; the Mirror Hall's has one always, likewise. None without `rules`, or on the Set Piece Gallery's Floors. Kept by plan; never state.
  */
 export function floorDoors(plan: FloorPlan, rules: DelverDoorTuning | undefined): readonly FloorDoor[] {
   if (!rules || plan.gallery) return NONE;
@@ -81,7 +82,7 @@ export function floorDoors(plan: FloorPlan, rules: DelverDoorTuning | undefined)
     const a = chance(plan.halls[p.a]!.kind, rules);
     const b = chance(plan.halls[p.b]!.kind, rules);
     if (a === null || b === null) return [];
-    const [bossA, bossB] = [p.a, p.b].map((h) => plan.halls[h]!.kind === 'Boss');
+    const [bossA, bossB] = [p.a, p.b].map((h) => plan.halls[h]!.kind === 'Boss' || plan.halls[h]!.kind === 'Mirror');
     const boss = bossA || bossB;
     if ((!boss && p.ya !== p.yb) || runPick(plan.seed, plan.floor, n, SALT_DOOR, 100) >= (bossA ? a : bossB ? b : Math.max(a, b))) return [];
     const atB = boss ? !!bossB : b >= a;
@@ -117,6 +118,8 @@ export interface DoorTick {
   readonly level: number;
   /** The height (m) of the floor Soldier `i` of the Crowd stands on. */
   readonly soldierY: (i: number) => number;
+  /** The Door that is locked (docs/plans/mirror.md), if any: shut, it stays shut whoever pushes. */
+  readonly locked?: number;
 }
 
 /** How far (m) (x, z) is from segment `w`, seen from above. */
@@ -158,6 +161,7 @@ export function stepDoors(doors: readonly FloorDoor[], state: readonly DoorState
   const next = doors.map(({ wall, swing }, k): DoorState => {
     const door = state[k] ?? SHUT_DOOR;
     const was = door.ticks;
+    if (k === tick.locked) return SHUT_DOOR;
     if (was < 0) return { ...door, ticks: was === -1 ? hold : was + 1 };
     const here = (y: number) => Math.abs(y - wall.bottom) < level;
     const standing = fighters.flatMap((f, i) => (inDuel(f) && f.hp > 0 && here(f.y) ? [{ f, i, d: apart(wall, f.position.x, f.position.z) }] : []));

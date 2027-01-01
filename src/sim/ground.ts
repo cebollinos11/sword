@@ -223,6 +223,23 @@ export function blockedAt(arena: ArenaGeometry, x: number, z: number, y: number,
 }
 
 /**
+ * Whether a body standing at `y` at `p` has room over its head to be as tall and wide as `now` has it: no Walk Surface stands in the way
+ * (`blockedAt`), and no Wall that hangs over it (a doorway's lintel). A Wall beside it only pushes it aside (`pushOutOfWalls`).
+ */
+export function headroom(arena: ArenaGeometry, p: Vec2, y: number, now: TuningData): boolean {
+  if (blockedAt(arena, p.x, p.z, y, now)) return false;
+  const { radius, height } = now.fighter;
+  const over = (w: WallSegment): boolean => {
+    if (w.bottom <= y + now.fall.stepUp || w.bottom >= y + height) return false;
+    const [ex, ez] = [w.b.x - w.a.x, w.b.z - w.a.z];
+    const len2 = ex * ex + ez * ez;
+    const t = len2 === 0 ? 0 : Math.min(1, Math.max(0, ((p.x - w.a.x) * ex + (p.z - w.a.z) * ez) / len2));
+    return Math.hypot(p.x - w.a.x - ex * t, p.z - w.a.z - ez * t) < radius;
+  };
+  return !arena.walls.some(over) && !arena.doors?.some(over);
+}
+
+/**
  * The Walk Surface a body rising from feet at `fromY` to `toY` at (x, z) bumps its head on: the lowest one there
  * between its last top and its new top (`fighter.height` above the feet) and more than a step (`fall.stepUp`)
  * above its new feet. A Walk Surface is solid from below. Null when nothing is overhead.
