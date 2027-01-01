@@ -31,7 +31,7 @@
       "leftHand": {
         "position": {
           "x": 0.073,
-          "y": 0.92,
+          "y": 0.919,
           "z": 0.301
         }
       },
@@ -59,31 +59,8 @@
       }
     },
     {
-      "time": 0.483,
-      "ease": "easeIn",
-      "rightHand": {
-        "position": {
-          "x": 0.192,
-          "y": 1.049,
-          "z": 0.306
-        },
-        "rotation": {
-          "x": -42.8,
-          "y": 72.3,
-          "z": -60.2
-        }
-      },
-      "leftHand": {
-        "position": {
-          "x": 0.094,
-          "y": 0.954,
-          "z": 0.275
-        }
-      }
-    },
-    {
       "time": 0.5,
-      "ease": "easeOut",
+      "ease": "easeInOut",
       "rightHand": "idle",
       "leftHand": "idle",
       "torso": "idle",

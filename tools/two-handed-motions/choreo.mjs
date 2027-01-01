@@ -1,265 +1,319 @@
 /**
  * Two-handed choreography, turned into Motion override files by gen.mjs (see there). Fighter-local: x right, y up, z forward.
  *
- * A Weapon lists `motions` (written whole), `patches` (a default Motion with only its hands replaced, keyed by the
- * times of its Pose Keys that set them) and `copies` (another Weapon's override written as it is, by Motion name). A Pose Key: t (s), ease, path, idle (channels linked to the guard), and
- *   c: grip centre, midway between the hands    d: Weapon direction, hands → tip (any length)
- *   rear: the off (rear) hand instead of c, for a Weapon levered about it
- *   e: where the edge should face (squared to the Weapon; default down)
- *   near: Euler components to stay near, e.g. { y: 150 } to bring a cut round the right rather than the left
- *   torso: [twist, lean]    hip: [x, y, z]    lf / rf: foot plants [x, z]
+ * A Weapon lists `motions` (written whole: its guard, Attacks and Blocks, each its own), `patches` (a default Motion with only its hands
+ * replaced, keyed by the times of its Pose Keys that set them) and `copies` (another Weapon's override written as it is, by Motion name).
+ *
+ * A Pose Key of `motions`: t (s), ease, path, idle (channels linked to the guard), and
+ *   rear: the off (rear) hand, or c: grip centre, midway between the hands
+ *   aim: [yaw, pitch, roll] of the Weapon, hands to tip: yaw + to the right, pitch + up (past 90: over the head and down behind it), roll
+ *        -90 for an edge leading to the left (a cut from the right), 90 to the right, 0 down. These are the Euler angles the game blends one by
+ *        one, so neighbouring Pose Keys (and the guard, which every other Motion blends with) keep to nearby numbers
+ *   torso: [twist, lean]    hip: [x, y, z]    lf / rf: foot plants [x, z]    hipTurn: degrees
+ * One of `patches` gives `c` and, for `aim`, d: Weapon direction (any length), e: where the edge should face ('guard': as on guard).
+ *
+ * The long Weapons' butts reach 0.35 m behind the off hand, so the shaft can only point where the chest has turned enough to let the butt
+ * pass beside it: from about 25 degrees to the right of where the chest faces round to 140. So the torso leads every swing round, a cut from the
+ * right brakes in front on the left (the arms cannot cross), and one from the left starts upright over the left shoulder.
  */
 const FEET = { lf: [-0.12, 0.12], rf: [0.14, -0.12] };
+/** What a special's last Pose Key gives back to the guard. */
+const HELD = ['rightHand', 'leftHand', 'torso', 'hip'];
 const ALL = ['rightHand', 'leftHand', 'torso', 'hip', 'leftFoot', 'rightFoot'];
-const UPPER = ['rightHand', 'leftHand', 'torso', 'hip'];
 
+/** A breathing guard: `key` on guard, sinking by `sink` and back. */
+const guard = ({ rear, c, hip, ...key }, sink = 0.018) => {
+  const down = (p) => p && [p[0], p[1] - sink, p[2]];
+  return {
+    name: 'Idle', duration: 2, loop: true,
+    keys: [{ t: 0, rear, c, hip, ...key, ...FEET }, { t: 1, rear: down(rear), c: down(c), aim: key.aim, hip: down(hip) }, { t: 2, rear, c, aim: key.aim, hip }],
+  };
+};
+
+/**
+ * What the hips and lead foot do under an Attack (docs/plans/animation-polish.md, Stage 7): coil by `coil` degrees with the torso, come
+ * through before it, and step in and back.
+ */
+const body = (coil, { end = 1.1, step = 0.35, through = -0.65, by = 0.5 } = {}) => [
+  { t: 0, ease: 'linear', idle: ALL, hipTurn: 0 },
+  { t: 0.05, ease: 'linear', lf: [-0.13, step] },
+  { t: 0.25, ease: 'easeOut', hipTurn: coil },
+  { t: 0.35, ease: 'linear', hipTurn: coil },
+  { t: by, ease: by < 0.5 ? 'easeOut' : 'easeInOut', hipTurn: coil * through },
+  { t: 0.67, ease: 'easeOut', hipTurn: coil * through * 1.35 },
+  { t: end - 0.38, ease: 'linear', lf: [-0.13, step] },
+  { t: end - 0.28, ease: 'linear', idle: ['leftFoot'] },
+  { t: end - 0.14, hipTurn: 0 },
+  { t: end - 0.12, idle: ['hip'] },
+  { t: end - 0.05, idle: ['torso'] },
+  { t: end, idle: ['rightHand', 'leftHand'] },
+];
+const SWING = { duration: 1.1, markers: { windUpEnd: 0.35, releaseEnd: 0.6 } };
+const THRUST = { duration: 1, markers: { windUpEnd: 0.35, releaseEnd: 0.45 } };
+/** A Thrust's hips come square fast and stay there: they drive the point out, and the torso follows. */
+const DRIVE = { through: 0.2, by: 0.45 };
+const attack = (name, coil, keys, options) => ({ name, ...(name === 'Thrust' ? THRUST : SWING), keys: [...keys, ...body(coil, { end: name === 'Thrust' ? 1 : 1.1, ...options })].sort((a, b) => a.t - b.t) });
+
+/** A Block: up past where it guards by a couple of centimetres, the hips dipping under it, then settled on `rest` (blockSettle.test.ts). */
+const block = (direction, rest, lift = [0, 0.012, 0.028]) => {
+  const past = (p) => p && p.map((v, i) => v + lift[i]);
+  const hip = rest.hip ?? [0, 0.865, -0.025];
+  return {
+    name: `Block${direction}`, duration: 0.35,
+    keys: [
+      { t: 0, ease: 'linear', idle: ALL },
+      { t: 0.15, ease: 'easeOut', ...rest, rear: past(rest.rear), c: past(rest.c), torso: [rest.torso[0] * 1.15, rest.torso[1] + 2], hip: [hip[0], hip[1] - 0.022, hip[2] - 0.012] },
+      { t: 0.35, ease: 'easeInOut', ...rest, hip },
+    ],
+  };
+};
+
+// The Longsword: a swordsman's. The hilt at the right hip, the point at the opponent's face (the plough); cuts that swing wide round
+// from either shoulder with the arms opening into them, a wrath cut from behind the head, and a Thrust out of the ox, the hilt beside the face.
 const longsword = {
   motions: [
-    {
-      name: 'Idle', duration: 2, loop: true,
-      keys: [
-        { t: 0, c: [0.06, 1.04, 0.28], d: [-0.1, 0.55, 0.83], torso: [10, 2], hip: [0, 0.9, 0], ...FEET },
-        { t: 1, c: [0.06, 1.025, 0.275], d: [-0.1, 0.53, 0.84], hip: [0, 0.885, 0] },
-        { t: 2, c: [0.06, 1.04, 0.28], d: [-0.1, 0.55, 0.83], hip: [0, 0.9, 0] },
-      ],
-    },
-    {
-      name: 'Overhead', duration: 1.1, markers: { windUpEnd: 0.35, releaseEnd: 0.6 },
-      keys: [
-        { t: 0, ease: 'linear', idle: ALL },
-        { t: 0.35, ease: 'easeOut', c: [0.03, 1.78, 0.02], d: [0, 0.5, -0.87], e: [0, 1, 0.5], torso: [5, -8], hip: [0, 0.92, -0.05] },
-        { t: 0.48, ease: 'easeIn', path: 'arc', c: [0.03, 1.48, 0.48], d: [0, 0.1, 1], torso: [-3, 12], hip: [0, 0.88, 0.06] },
-        { t: 0.6, ease: 'easeOut', path: 'arc', c: [0.02, 1.12, 0.5], d: [0, -0.55, 0.83], torso: [-5, 22], hip: [0, 0.84, 0.1] },
-        { t: 0.75, ease: 'easeOut', path: 'arc', c: [0.0, 0.98, 0.38], d: [-0.25, -0.8, 0.5], torso: [-10, 24], hip: [0, 0.83, 0.08] },
-        { t: 1.1, ease: 'easeInOut', idle: UPPER },
-      ],
-    },
-    {
-      name: 'Right', duration: 1.1, markers: { windUpEnd: 0.35, releaseEnd: 0.6 },
-      keys: [
-        { t: 0, ease: 'linear', idle: ALL },
-        { t: 0.17, ease: 'easeIn', c: [0.16, 1.3, 0.26], d: [0.15, 0.95, 0.1], e: [0.6, 0, -0.8], torso: [25, 0] },
-        { t: 0.35, ease: 'easeOut', c: [0.3, 1.5, -0.02], d: [0.35, 0.5, -0.8], e: [0.8, -0.3, 0.3], near: { x: -30, y: 150 }, torso: [40, -5], hip: [0.03, 0.91, -0.05] },
-        { t: 0.42, ease: 'easeIn', path: 'arc', c: [0.28, 1.45, 0.22], d: [0.95, 0.15, 0.2], e: [0.3, 0, 1], torso: [25, 4], hip: [0.02, 0.9, 0] },
-        { t: 0.5, ease: 'linear', path: 'arc', c: [0.1, 1.32, 0.45], d: [0, -0.1, 1], e: [-1, -0.2, 0], torso: [0, 10], hip: [0, 0.88, 0.06] },
-        { t: 0.6, ease: 'easeOut', path: 'arc', c: [-0.12, 1.15, 0.42], d: [-0.85, -0.3, 0.45], e: [-0.4, -0.3, -0.9], torso: [-30, 14], hip: [-0.02, 0.86, 0.07] },
-        { t: 0.75, ease: 'easeOut', path: 'arc', c: [-0.22, 1.0, 0.25], d: [-0.75, -0.45, -0.2], e: [-0.2, -0.3, -1], torso: [-40, 16], hip: [-0.03, 0.85, 0.05] },
-        { t: 1.1, ease: 'easeInOut', idle: UPPER },
-      ],
-    },
-    {
-      name: 'Left', duration: 1.1, markers: { windUpEnd: 0.35, releaseEnd: 0.6 },
-      keys: [
-        { t: 0, ease: 'linear', idle: ALL },
-        { t: 0.17, ease: 'easeIn', c: [-0.12, 1.32, 0.18], d: [-0.15, 0.95, 0.1], e: [-0.6, 0, -0.8], torso: [-25, 0] },
-        { t: 0.35, ease: 'easeOut', c: [-0.24, 1.5, 0.0], d: [-0.35, 0.5, -0.8], e: [-0.8, -0.3, 0.3], near: { x: -30, y: -150 }, torso: [-40, -5], hip: [-0.03, 0.91, -0.05] },
-        { t: 0.42, ease: 'easeIn', path: 'arc', c: [-0.2, 1.45, 0.25], d: [-0.95, 0.15, 0.2], e: [-0.3, 0, 1], torso: [-25, 4], hip: [-0.02, 0.9, 0] },
-        { t: 0.5, ease: 'linear', path: 'arc', c: [0.0, 1.32, 0.45], d: [0.05, -0.1, 1], e: [1, -0.2, 0], torso: [0, 10], hip: [0, 0.88, 0.06] },
-        { t: 0.6, ease: 'easeOut', path: 'arc', c: [0.2, 1.15, 0.42], d: [0.85, -0.3, 0.45], e: [0.4, -0.3, -0.9], torso: [30, 14], hip: [0.02, 0.86, 0.07] },
-        { t: 0.75, ease: 'easeOut', path: 'arc', c: [0.28, 1.0, 0.22], d: [0.75, -0.45, -0.25], e: [0.2, -0.3, -1], torso: [40, 16], hip: [0.03, 0.85, 0.05] },
-        { t: 1.1, ease: 'easeInOut', idle: UPPER },
-      ],
-    },
-    {
-      name: 'Thrust', duration: 1, markers: { windUpEnd: 0.35, releaseEnd: 0.45 },
-      keys: [
-        { t: 0, ease: 'linear', idle: ALL },
-        { t: 0.35, ease: 'easeOut', c: [0.22, 1.25, 0.05], d: [-0.12, 0.08, 1], torso: [30, -6], hip: [0, 0.87, -0.06] },
-        { t: 0.45, ease: 'easeIn', c: [0.06, 1.3, 0.7], d: [-0.03, 0, 1], torso: [-12, 14], hip: [0, 0.86, 0.18] },
-        { t: 0.57, ease: 'easeOut', c: [0.05, 1.28, 0.74], d: [-0.03, -0.02, 1], torso: [-15, 18], hip: [0, 0.84, 0.2] },
-        { t: 1, ease: 'easeInOut', idle: UPPER },
-      ],
-    },
-    {
-      name: 'BlockOverhead', duration: 0.15,
-      keys: [
-        { t: 0, ease: 'linear', idle: ALL },
-        { t: 0.15, ease: 'easeOut', c: [0.04, 1.72, 0.3], d: [1, 0.15, 0.12], e: [0, 1, 0], torso: [0, -5], hip: [0, 0.88, 0] },
-      ],
-    },
-    {
-      name: 'BlockRight', duration: 0.15,
-      keys: [
-        { t: 0, ease: 'linear', idle: ALL },
-        { t: 0.15, ease: 'easeOut', c: [0.26, 1.2, 0.35], d: [0.15, 0.95, 0.2], e: [1, 0, 0], torso: [20, 0], hip: [0, 0.88, 0] },
-      ],
-    },
-    {
-      name: 'BlockLeft', duration: 0.15,
-      keys: [
-        { t: 0, ease: 'linear', idle: ALL },
-        { t: 0.15, ease: 'easeOut', c: [-0.2, 1.2, 0.35], d: [-0.15, 0.95, 0.2], e: [-1, 0, 0], torso: [-20, 0], hip: [0, 0.88, 0] },
-      ],
-    },
-    {
-      name: 'BlockThrust', duration: 0.15,
-      keys: [
-        { t: 0, ease: 'linear', idle: ALL },
-        { t: 0.15, ease: 'easeOut', c: [0.05, 1.15, 0.4], d: [-0.35, 0.75, 0.55], e: [-1, 0, 0], torso: [5, 5], hip: [0, 0.88, 0] },
-      ],
-    },
+    guard({ c: [0.12, 1.08, 0.35], aim: [-10, 38, 0], torso: [14, 3], hip: [0, 0.9, 0] }),
+    attack('Overhead', 20, [
+      { t: 0.35, ease: 'easeOut', c: [0.13, 1.7, 0.03], aim: [-12, 148, 0], torso: [45, -8], hip: [0, 0.93, -0.03] },
+      { t: 0.57, ease: 'easeIn', path: 'arc', c: [-0.02, 1.3, 0.48], aim: [4, -4, 4], torso: [-22, 12], hip: [0, 0.87, 0.06] },
+      { t: 0.6, ease: 'linear', path: 'arc', c: [-0.1, 1.06, 0.42], aim: [12, -32, 8], torso: [-36, 18], hip: [0, 0.85, 0.08] },
+      { t: 0.7, ease: 'easeOut', path: 'arc', c: [-0.15, 1.0, 0.38], aim: [14, -48, 9], torso: [-34, 22], hip: [0, 0.835, 0.08] },
+    ]),
+    attack('Right', 24, [
+      { t: 0.35, ease: 'easeOut', c: [0.33, 1.46, 0.02], aim: [122, 35, -90], torso: [42, -5], hip: [0.03, 0.92, -0.03] },
+      { t: 0.48, ease: 'easeIn', path: 'arc', c: [0.12, 1.36, 0.46], aim: [8, 4, -90], torso: [0, 9], hip: [0, 0.9, 0.03] },
+      { t: 0.6, ease: 'linear', path: 'arc', c: [-0.22, 1.28, 0.38], aim: [-80, 0, -90], torso: [-38, 12], hip: [-0.02, 0.88, 0.05] },
+      { t: 0.72, ease: 'easeOut', path: 'arc', c: [-0.3, 1.18, 0.24], aim: [-104, -6, -80], torso: [-50, 15], hip: [-0.03, 0.85, 0.04] },
+      { t: 0.9, c: [-0.06, 1.1, 0.36], aim: [-50, 25, -40], torso: [-18, 9] },
+    ]),
+    attack('Left', -24, [
+      { t: 0.16, ease: 'easeIn', c: [-0.08, 1.26, 0.32], aim: [-50, 72, 50], torso: [-22, 0] },
+      { t: 0.35, ease: 'easeOut', c: [-0.27, 1.47, 0.04], aim: [-118, 38, 90], torso: [-46, -5], hip: [-0.03, 0.92, -0.03] },
+      { t: 0.47, ease: 'easeIn', path: 'arc', c: [-0.02, 1.36, 0.46], aim: [-10, 5, 90], torso: [12, 9], hip: [0, 0.9, 0.03] },
+      { t: 0.6, ease: 'linear', path: 'arc', c: [0.32, 1.27, 0.33], aim: [74, 0, 90], torso: [34, 11], hip: [0.02, 0.88, 0.05] },
+      { t: 0.72, ease: 'easeOut', path: 'arc', c: [0.38, 1.18, 0.22], aim: [96, -5, 80], torso: [42, 14], hip: [0.03, 0.85, 0.04] },
+    ]),
+    attack('Thrust', -20, [
+      { t: 0.35, ease: 'easeOut', c: [-0.1, 1.5, 0.16], aim: [4, -8, -90], torso: [-44, -3], hip: [0, 0.87, -0.06] },
+      { t: 0.51, ease: 'easeOut', c: [0.01, 1.28, 0.83], aim: [3, -2, -90], torso: [-22, 20], hip: [0, 0.83, 0.2] },
+      { t: 0.74, c: [0.06, 1.14, 0.44], aim: [-3, 22, -40], torso: [0, 9] },
+    ], { ...DRIVE }),
   ],
 };
 
-
-// The Halberd: hands 0.6 m apart, the sword (front) hand nearer the head. The rear (off) hand stays near the belly as the
-// pivot and the shaft levers about it; the body turns the front hand round.
+// The Halberd: a soldier's. Low and bladed behind the couched shaft, the butt at the left hip and the head at the opponent; hews levered
+// about the rear hand with the whole back in them, and a long low lunge.
 const halberd = {
   motions: [
+    guard({ rear: [-0.23, 0.99, 0.13], aim: [14, 34, 0], torso: [-28, 9], hip: [0, 0.865, 0.02] }),
+    attack('Overhead', 20, [
+      { t: 0.14, ease: 'easeIn', rear: [-0.2, 1.16, 0.34], aim: [4, 76, 0], torso: [-6, 2] },
+      { t: 0.35, ease: 'easeOut', rear: [-0.1, 1.34, 0.33], aim: [-35, 122, 0], torso: [32, -8], hip: [0, 0.93, -0.04] },
+      { t: 0.49, ease: 'easeIn', rear: [-0.18, 1.3, 0.34], aim: [-14, 72, 0] },
+      { t: 0.57, ease: 'linear', path: 'arc', rear: [-0.15, 1.24, 0.24], aim: [10, -16, 0], torso: [-28, 10], hip: [0, 0.88, 0.06] },
+      { t: 0.6, ease: 'linear', path: 'arc', rear: [-0.16, 1.12, 0.28], aim: [11, -30, 0], torso: [-34, 20], hip: [0, 0.83, 0.1] },
+      { t: 0.7, ease: 'easeOut', path: 'arc', rear: [-0.17, 1.12, 0.26], aim: [12, -38, 0], torso: [-36, 23], hip: [0, 0.82, 0.1] },
+      { t: 0.9, rear: [-0.24, 1.05, 0.18], aim: [12, 8, 0], torso: [-32, 15] },
+    ]),
+    attack('Right', 24, [
+      { t: 0.35, ease: 'easeOut', rear: [0.0, 1.2, 0.35], aim: [128, 26, -90], torso: [46, -5], hip: [0.03, 0.9, -0.04] },
+      { t: 0.49, ease: 'easeIn', path: 'arc', rear: [-0.24, 1.22, 0.1], aim: [-8, 8, -90], torso: [-34, 9], hip: [0, 0.88, 0.05] },
+      { t: 0.6, ease: 'linear', path: 'arc', rear: [-0.1, 1.22, 0.16], aim: [-30, -14, -90], torso: [-62, 14], hip: [-0.02, 0.85, 0.08] },
+      { t: 0.72, ease: 'easeOut', path: 'arc', rear: [-0.09, 1.2, 0.14], aim: [-38, -22, -80], torso: [-68, 16], hip: [-0.02, 0.84, 0.08] },
+      { t: 0.9, rear: [-0.2, 1.1, 0.16], aim: [-8, 12, -40], torso: [-44, 12] },
+    ]),
+    attack('Left', -24, [
+      { t: 0.17, ease: 'easeIn', rear: [-0.334, 1.095, 0.306], aim: [-17.5, 85.3, 45], torso: [-32.6, 5.5] },
+      { t: 0.35, ease: 'easeOut', rear: [-0.164, 1.22, 0.188], aim: [-83.9, 62.6, 90], torso: [-51.9, -1.9], hip: [-0.03, 0.9, -0.04] },
+      { t: 0.42, torso: [-58, 0] },
+      { t: 0.44, ease: 'easeIn', rear: [0.06, 1.4, 0.39], aim: [-65, 46, 90] },
+      { t: 0.48, ease: 'linear', path: 'arc', rear: [-0.45, 1.16, 0.19], aim: [17, 9, 90], torso: [-38, 16.8], hip: [0, 0.88, 0.05] },
+      { t: 0.54, ease: 'linear', path: 'arc', rear: [-0.35, 1.22, 0.3], aim: [47, 20, 90], torso: [14, 10.1] },
+      { t: 0.6, ease: 'linear', path: 'arc', rear: [-0.11, 1.19, 0.33], aim: [83, -5, 90], torso: [22, 13.2], hip: [0.02, 0.85, 0.06] },
+      { t: 0.72, ease: 'easeOut', path: 'arc', rear: [-0.067, 1.106, 0.364], aim: [97.9, -10.3, 80], torso: [44, 15.2], hip: [0.03, 0.84, 0.05] },
+    ]),
+    attack('Thrust', -20, [
+      { t: 0.35, ease: 'easeOut', rear: [-0.28, 1.14, 0.0], aim: [8, 6, -30], torso: [-56, -2], hip: [0, 0.86, -0.1] },
+      { t: 0.51, ease: 'easeOut', rear: [-0.2, 1.2, 0.46], aim: [8, 2, -30], torso: [-42, 22], hip: [0, 0.81, 0.22] },
+    ], { ...DRIVE, step: 0.45 }),
+    // Its own special, the Hook and Fling: couched and driven out as the Thrust is, drawn in, and the catch heaved up on the shaft and over the head.
     {
-      name: 'Idle', duration: 2, loop: true,
-      keys: [
-        // The rear hand rests at the front of the left hip; from there, in reach of the front hand, the shaft points
-        // forward and a little right, the head at chest height.
-        { t: 0, rear: [-0.18, 1.0, 0.16], d: [0.4, 0.35, 0.85], e: [0, -1, 0], torso: [-25, 8], hip: [0, 0.88, 0.04], ...FEET },
-        { t: 1, rear: [-0.18, 0.99, 0.155], d: [0.4, 0.33, 0.86], hip: [0, 0.865, 0.04] },
-        { t: 2, rear: [-0.18, 1.0, 0.16], d: [0.4, 0.35, 0.85], hip: [0, 0.88, 0.04] },
-      ],
-    },
-    {
-      name: 'Overhead', duration: 1.1, markers: { windUpEnd: 0.35, releaseEnd: 0.6 },
-      keys: [
-        { t: 0, ease: 'linear', idle: ALL },
-        // Raised past the right side of the head, the rear hand at the front of the left chest, then chopped down the middle.
-        { t: 0.35, ease: 'easeOut', rear: [-0.15, 1.15, 0.3], d: [0.45, 0.85, -0.3], e: [0, 1, 0.5], torso: [10, -8], hip: [0, 0.91, -0.04] },
-        { t: 0.48, ease: 'easeIn', path: 'arc', rear: [-0.1, 1.1, 0.27], d: [0.2, 0.2, 0.96], torso: [-12, 15], hip: [0, 0.86, 0.08] },
-        { t: 0.6, ease: 'easeOut', path: 'arc', rear: [-0.06, 1.15, 0.27], d: [0.05, -0.4, 0.92], torso: [-15, 22], hip: [0, 0.83, 0.1] },
-        { t: 0.75, ease: 'easeOut', rear: [-0.04, 1.15, 0.25], d: [0, -0.55, 0.84], torso: [-18, 24], hip: [0, 0.82, 0.1] },
-        { t: 1.1, ease: 'easeInOut', idle: UPPER },
-      ],
-    },
-    {
-      // From the right: the rear hand stays at the front of the left hip as the pivot; the front hand lifts the head over
-      // the right shoulder, swings it out to the right and through the middle, finishing forward and low. (Swinging on round
-      // to the left would cross the arms: the front hand cannot reach past the middle with the rear hand on the left.)
-      name: 'Right', duration: 1.1, markers: { windUpEnd: 0.35, releaseEnd: 0.6 },
-      keys: [
-        { t: 0, ease: 'linear', idle: ALL },
-        { t: 0.17, ease: 'easeIn', rear: [-0.12, 1.08, 0.22], d: [0.45, 0.85, 0.2], e: [0.6, 0, -0.8], torso: [10, 2] },
-        { t: 0.35, ease: 'easeOut', rear: [0.0, 1.12, 0.33], d: [0.5, 0.55, -0.67], e: [0.8, -0.3, 0.3], near: { x: -30, y: 150 }, torso: [40, -5], hip: [0.03, 0.9, -0.04] },
-        { t: 0.42, ease: 'easeIn', path: 'arc', rear: [-0.05, 1.12, 0.3], d: [0.95, 0.25, 0.2], e: [0.3, 0, 1], torso: [25, 5], hip: [0.02, 0.89, 0.02] },
-        { t: 0.5, ease: 'linear', path: 'arc', rear: [-0.12, 1.06, 0.27], d: [0.35, 0.05, 0.94], e: [-1, -0.2, 0], torso: [-5, 15], hip: [0, 0.87, 0.08] },
-        { t: 0.6, ease: 'easeOut', path: 'arc', rear: [-0.06, 1.13, 0.26], d: [-0.1, -0.45, 0.89], e: [-0.4, -0.6, -0.6], torso: [-30, 18], hip: [-0.02, 0.85, 0.1] },
-        { t: 0.75, ease: 'easeOut', rear: [-0.03, 1.14, 0.25], d: [-0.15, -0.55, 0.82], e: [-0.4, -0.6, -0.6], torso: [-30, 20], hip: [-0.02, 0.84, 0.1] },
-        { t: 1.1, ease: 'easeInOut', idle: UPPER },
-      ],
-    },
-    {
-      // From the left, a backhand: the right arm comes across the chest to the left shoulder, the left hand below it on the
-      // same side, then the front hand sweeps through the middle to finish on the right, the rear hand following across.
-      name: 'Left', duration: 1.1, markers: { windUpEnd: 0.35, releaseEnd: 0.6 },
+      name: 'HookReach', duration: 1.4, markers: { windUpEnd: 0.67, releaseEnd: 0.8 },
       keys: [
         { t: 0, ease: 'linear', idle: ALL },
-        { t: 0.17, ease: 'easeIn', rear: [-0.16, 1.05, 0.28], d: [-0.1, 0.95, 0.1], e: [-0.6, 0, -0.8], torso: [-25, 2] },
-        { t: 0.35, ease: 'easeOut', rear: [-0.15, 1.05, 0.3], d: [-0.2, 0.85, -0.45], e: [-0.8, -0.3, 0.3], near: { x: -30, y: -150 }, torso: [-45, -5], hip: [-0.03, 0.9, -0.04] },
-        { t: 0.42, ease: 'easeIn', path: 'arc', rear: [-0.1, 1.08, 0.3], d: [-0.25, 0.6, 0.76], e: [-0.3, 0, 1], torso: [-35, 8], hip: [-0.02, 0.89, 0.02] },
-        { t: 0.5, ease: 'linear', path: 'arc', rear: [-0.1, 1.05, 0.28], d: [0.25, 0.05, 0.97], e: [1, -0.2, 0], torso: [-5, 15], hip: [0, 0.87, 0.08] },
-        { t: 0.6, ease: 'easeOut', path: 'arc', rear: [-0.05, 1.05, 0.25], d: [0.55, -0.25, 0.8], e: [0.4, -0.3, -0.9], torso: [20, 15], hip: [0.02, 0.85, 0.07] },
-        { t: 0.75, ease: 'easeOut', path: 'arc', rear: [0.0, 1.05, 0.22], d: [0.75, -0.35, 0.55], e: [0.2, -0.3, -1], torso: [30, 16], hip: [0.03, 0.84, 0.05] },
-        { t: 1.1, ease: 'easeInOut', idle: UPPER },
+        { t: 0.1, ease: 'easeOut', rear: [0, 1.2, 0.35], aim: [100, 30, -60], torso: [35, -4], hip: [0, 0.9, -0.04] },
+        { t: 0.2, ease: 'linear', rear: [0, 1.2, 0.35], aim: [102, 30, -60], torso: [38, -5], hip: [0, 0.89, -0.05] },
+        { t: 0.5, ease: 'easeOut', rear: [-0.28, 1.16, 0], aim: [8, 8, -90], torso: [-54, -3], hip: [0, 0.88, -0.06] },
+        { t: 0.6, rear: [-0.29, 1.17, -0.03], aim: [8, 10, -90], torso: [-57, -5], hip: [0, 0.88, -0.08] },
+        { t: 0.7, ease: 'easeIn', rear: [-0.2, 1.2, 0.46], aim: [6, 0, -90], torso: [-42, 22], hip: [0, 0.84, 0.2] },
+        { t: 0.82, ease: 'easeOut', rear: [-0.2, 1.2, 0.44], aim: [6, -3, -90], torso: [-42, 23], hip: [0, 0.82, 0.2] },
+        { t: 1.05, ease: 'easeOut', rear: [-0.24, 1.1, 0.24], aim: [10, -8, -70], torso: [-44, 20], hip: [0, 0.8, 0.12] },
+        { t: 1.4, idle: HELD },
       ],
     },
     {
-      name: 'Thrust', duration: 1, markers: { windUpEnd: 0.35, releaseEnd: 0.45 },
+      name: 'HookLift', duration: 0.5,
       keys: [
-        { t: 0, ease: 'linear', idle: ALL },
-        { t: 0.35, ease: 'easeOut', c: [0.05, 1.12, 0.42], d: [0.12, 0.45, 0.88], torso: [-15, -6], hip: [0, 0.87, -0.08] },
-        { t: 0.45, ease: 'easeIn', c: [0.04, 1.16, 0.55], d: [0.02, 0.12, 0.99], torso: [-30, 16], hip: [0, 0.85, 0.18] },
-        { t: 0.57, ease: 'easeOut', c: [0.03, 1.15, 0.58], d: [0.02, 0.1, 0.99], torso: [-32, 18], hip: [0, 0.83, 0.2] },
-        { t: 1, ease: 'easeInOut', idle: UPPER },
+        { t: 0, ease: 'linear', rear: [-0.2, 1.2, 0.46], aim: [6, 0, -90], torso: [-42, 22], hip: [0, 0.84, 0.18], lf: [-0.13, 0.24], rf: [0.13, -0.2] },
+        { t: 0.18, ease: 'easeIn', rear: [-0.25, 1.08, 0.04], aim: [8, 2, -90], torso: [-50, 10], hip: [0, 0.76, -0.04] },
+        { t: 0.36, rear: [-0.2, 1.08, 0.3], aim: [8, 46, -90], torso: [-26, -2], hip: [0, 0.88, -0.02] },
+        { t: 0.5, ease: 'easeIn', rear: [-0.1, 1.2, 0.34], aim: [6, 76, -90], torso: [0, -8], hip: [0, 0.94, 0] },
       ],
     },
     {
-      name: 'BlockOverhead', duration: 0.15,
+      name: 'HookThrow', duration: 0.85, markers: { releaseEnd: 0.26 },
       keys: [
-        { t: 0, ease: 'linear', idle: ALL },
-        { t: 0.15, ease: 'easeOut', c: [0.02, 1.68, 0.3], d: [1, 0.2, 0.1], e: [0, 1, 0], torso: [-5, -5], hip: [0, 0.88, 0] },
+        { t: 0, ease: 'linear', rear: [-0.1, 1.2, 0.34], aim: [6, 76, -90], torso: [0, -8], hip: [0, 0.94, 0], lf: [-0.13, 0.24], rf: [0.13, -0.2] },
+        { t: 0.14, ease: 'linear', rear: [-0.06, 1.42, 0.38], aim: [2, 112, -90], torso: [6, -13], hip: [0, 0.95, 0.04] },
+        { t: 0.26, ease: 'linear', rear: [-0.02, 1.56, 0.34], aim: [0, 148, -90], torso: [12, -17], hip: [0, 0.93, 0.08] },
+        { t: 0.4, ease: 'easeOut', rear: [0, 1.58, 0.33], aim: [0, 160, -90], torso: [14, -15], hip: [0, 0.92, 0.06] },
+        { t: 0.52, rear: [-0.02, 1.54, 0.34], aim: [2, 150, -80], torso: [12, -11], hip: [0, 0.92, 0.03] },
+        { t: 0.85, idle: HELD },
       ],
     },
-    {
-      name: 'BlockRight', duration: 0.15,
-      keys: [
-        { t: 0, ease: 'linear', idle: ALL },
-        { t: 0.15, ease: 'easeOut', rear: [-0.1, 1.0, 0.3], d: [0.45, 0.85, 0.2], e: [1, 0, 0], torso: [15, 0], hip: [0, 0.88, 0] },
-      ],
-    },
-    {
-      name: 'BlockLeft', duration: 0.15,
-      keys: [
-        { t: 0, ease: 'linear', idle: ALL },
-        { t: 0.15, ease: 'easeOut', rear: [-0.12, 1.02, 0.32], d: [-0.25, 0.9, 0.3], e: [-1, 0, 0], torso: [-20, 0], hip: [0, 0.88, 0] },
-      ],
-    },
-    {
-      name: 'BlockThrust', duration: 0.15,
-      keys: [
-        { t: 0, ease: 'linear', idle: ALL },
-        { t: 0.15, ease: 'easeOut', rear: [-0.15, 1.02, 0.32], d: [0.35, 0.6, 0.72], e: [-1, 0, 0], torso: [-10, 5], hip: [0, 0.88, 0] },
-      ],
-    },
+    block('Overhead', { rear: [-0.24, 1.72, 0.24], aim: [84, 4, 0], torso: [0, 2], hip: [0, 0.855, -0.02] }),
+    block('Right', { rear: [0.05, 1.02, 0.4], aim: [70, 64, 90], torso: [26, 3], hip: [0, 0.85, -0.03] }),
+    block('Left', { rear: [-0.28, 1.0, 0.3], aim: [-14, 74, -90], torso: [-34, 3], hip: [0, 0.85, -0.03] }),
+    block('Thrust', { rear: [-0.2, 1.06, 0.37], aim: [52, 40, 0], torso: [-4, 7], hip: [0, 0.85, -0.03] }),
   ],
 };
 
+// The Sledge Hammer: a labourer's. Shouldered: the head resting behind the right shoulder, the handle across the chest. It is dropped
+// right down the back and brought over into a deep squat, and swung flat like an axe at a tree, the whole weight going with it.
+const hammer = {
+  motions: [
+    guard({ rear: [0.03, 1.06, 0.34], aim: [118, 50, 0], torso: [16, 2], hip: [0, 0.895, 0] }, 0.022),
+    attack('Overhead', 22, [
+      { t: 0.17, ease: 'easeIn', rear: [-0.04, 1.3, 0.38], aim: [45, 92, 0], torso: [20, -3] },
+      { t: 0.35, ease: 'easeOut', rear: [0.0, 1.66, 0.3], aim: [-20, 176, 0], torso: [28, -14], hip: [0, 0.94, -0.07] },
+      { t: 0.57, ease: 'easeIn', path: 'arc', rear: [-0.22, 1.24, 0.2], aim: [4, -4, 0], torso: [-30, 8], hip: [0, 0.88, 0.05] },
+      { t: 0.6, ease: 'linear', path: 'arc', rear: [-0.2, 1.06, 0.3], aim: [8, -36, 0], torso: [-30, 28], hip: [0, 0.76, 0.1] },
+      { t: 0.72, ease: 'easeOut', path: 'arc', rear: [-0.2, 1.02, 0.28], aim: [9, -44, 0], torso: [-32, 32], hip: [0, 0.73, 0.1] },
+      { t: 0.92, rear: [-0.14, 1.05, 0.38], aim: [60, 32, 0], torso: [-4, 14] },
+    ]),
+    attack('Right', 26, [
+      { t: 0.35, ease: 'easeOut', rear: [0.1, 1.24, 0.34], aim: [146, 22, -90], torso: [56, -4], hip: [0.05, 0.88, -0.06] },
+      { t: 0.49, ease: 'easeIn', path: 'arc', rear: [-0.29, 1.25, 0.09], aim: [-7, 8, -90], torso: [-32, 8], hip: [0.01, 0.86, 0.05] },
+      { t: 0.6, ease: 'linear', path: 'arc', rear: [-0.19, 1.12, 0.1], aim: [-29, -5, -90], torso: [-66, 12], hip: [-0.04, 0.82, 0.09] },
+      { t: 0.74, ease: 'easeOut', path: 'arc', rear: [-0.15, 1.18, 0.12], aim: [-38, -6, -80], torso: [-72, 13], hip: [-0.05, 0.81, 0.08] },
+      { t: 0.84, rear: [-0.16, 1.2, 0.26], aim: [-6, 28, -60], torso: [-44, 10] },
+      { t: 0.95, rear: [-0.1, 1.14, 0.36], aim: [50, 52, -30], torso: [-12, 7] },
+    ]),
+    attack('Left', -26, [
+      { t: 0.18, ease: 'easeIn', rear: [-0.14, 1.14, 0.38], aim: [20, 78, 40], torso: [-18, 2] },
+      { t: 0.35, ease: 'easeOut', rear: [-0.17, 1.14, 0.3], aim: [-100, 50, 90], torso: [-60, -4], hip: [-0.05, 0.88, -0.06] },
+      { t: 0.42, torso: [-58, 0] },
+      { t: 0.44, ease: 'easeIn', rear: [-0.2, 1.18, 0.34], aim: [-69, 23, 90] },
+      { t: 0.48, ease: 'linear', path: 'arc', rear: [-0.26, 1.25, 0.18], aim: [-16, 10, 90], torso: [-36, 8], hip: [-0.01, 0.86, 0.05] },
+      { t: 0.54, ease: 'linear', path: 'arc', rear: [-0.09, 1.24, 0.29], aim: [68, 11, 90], torso: [6, 10] },
+      { t: 0.6, ease: 'linear', path: 'arc', rear: [-0.08, 1.16, 0.37], aim: [104, 2, 90], torso: [34, 12], hip: [0.04, 0.82, 0.07] },
+      { t: 0.74, ease: 'easeOut', path: 'arc', rear: [0.02, 1.14, 0.36], aim: [112, 4, 70], torso: [56, 12], hip: [0.05, 0.81, 0.05] },
+    ]),
+    // The Thrust: the head driven straight out like a ram.
+    attack('Thrust', -20, [
+      { t: 0.17, ease: 'easeIn', rear: [-0.2, 1.12, 0.26], aim: [50, 40, 0], torso: [-22, 2] },
+      { t: 0.35, ease: 'easeOut', rear: [-0.27, 1.2, 0.02], aim: [10, 4, 0], torso: [-54, -4], hip: [0, 0.86, -0.1] },
+      { t: 0.51, ease: 'easeOut', rear: [-0.18, 1.24, 0.46], aim: [8, 1, 0], torso: [-38, 20], hip: [0, 0.82, 0.2] },
+      { t: 0.78, rear: [-0.14, 1.12, 0.38], aim: [56, 32, 0], torso: [-12, 9] },
+    ], { ...DRIVE }),
+    // Its own special: the Overhead taken up higher on the toes, hung there, and slammed into the ground before the knees.
+    {
+      name: 'Earthshaker', duration: 1.3, markers: { windUpEnd: 0.55, releaseEnd: 0.7 },
+      keys: [
+        { t: 0, ease: 'linear', idle: ALL },
+        { t: 0.18, ease: 'easeIn', rear: [-0.04, 1.3, 0.38], aim: [45, 92, 0], torso: [20, -3] },
+        { t: 0.42, ease: 'easeOut', rear: [0, 1.66, 0.3], aim: [-10, 160, 0], torso: [24, -11], hip: [0, 0.92, -0.05] },
+        { t: 0.55, rear: [0, 1.7, 0.28], aim: [-12, 172, 0], torso: [24, -15], hip: [0, 0.945, -0.07] },
+        { t: 0.7, ease: 'easeIn', path: 'arc', rear: [-0.33, 0.85, 0.28], aim: [14, -41, 0], torso: [-30, 40], hip: [0, 0.68, 0.1] },
+        { t: 0.92, ease: 'easeOut', rear: [-0.33, 0.84, 0.28], aim: [14, -41, 0], torso: [-30, 42], hip: [0, 0.66, 0.1] },
+        { t: 1.12, rear: [-0.1, 1.05, 0.4], aim: [60, 32, 0], torso: [-2, 15] },
+        { t: 1.3, idle: HELD },
+      ],
+    },
+    block('Overhead', { rear: [-0.22, 1.7, 0.27], aim: [88, 2, 0], torso: [0, 2], hip: [0, 0.86, -0.02] }),
+    block('Right', { rear: [0.1, 1.02, 0.4], aim: [72, 66, 90], torso: [28, 3] }),
+    block('Left', { rear: [-0.26, 1.02, 0.32], aim: [-12, 76, -90], torso: [-34, 3] }),
+    block('Thrust', { rear: [-0.2, 1.08, 0.38], aim: [68, 34, 0], torso: [0, 7] }),
+  ],
+};
 
-// The Flail: the Halberd's grip (the same length, the hands as far apart), and its Attacks. No Thrust (it Attacks Overhead
-// instead). Its Overhead, Left, Overhead Block, Sheathe and Draw are the Halberd's as tuned in the Editor (`copies`; its
-// Right, like the Halberd's, the default): wide and round, fast through the middle, the ball at chest height through a side
-// swing's Release, low enough to hit and high enough for a Crouch to duck (ai.duckMaxPitch), and each held Wind-up high and
-// clear of the body in its own line (behind the head, over one shoulder, over the other). Its guard is its own.
+// The Quarterstaff: a monk's. Upright and square behind the staff held slantwise across the body, tip high; the staff wheels flat and wide
+// round him at chest height, comes straight down from overhead, and is driven level from the hip.
+const quarterstaff = {
+  motions: [
+    guard({ rear: [-0.23, 1.0, 0.34], aim: [72, 48, 0], torso: [-4, 1], hip: [0, 0.91, 0] }, 0.015),
+    attack('Overhead', 20, [
+      { t: 0.14, ease: 'easeIn', rear: [-0.2, 1.16, 0.34], aim: [30, 76, 0], torso: [-6, 2] },
+      { t: 0.35, ease: 'easeOut', rear: [-0.06, 1.5, 0.34], aim: [-22, 138, 0], torso: [26, -7], hip: [0, 0.94, -0.03] },
+      { t: 0.57, ease: 'easeIn', path: 'arc', rear: [-0.22, 1.24, 0.2], aim: [4, -4, 0], torso: [-30, 7], hip: [0, 0.9, 0.05] },
+      { t: 0.6, ease: 'linear', path: 'arc', rear: [-0.22, 1.16, 0.26], aim: [8, -22, 0], torso: [-36, 14], hip: [0, 0.87, 0.08] },
+      { t: 0.7, ease: 'easeOut', path: 'arc', rear: [-0.22, 1.14, 0.25], aim: [10, -28, 0], torso: [-36, 16], hip: [0, 0.86, 0.08] },
+    ]),
+    attack('Right', 22, [
+      { t: 0.35, ease: 'easeOut', rear: [-0.02, 1.26, 0.38], aim: [122, 6, -90], torso: [44, -2], hip: [0.02, 0.92, -0.03] },
+      { t: 0.49, ease: 'easeIn', path: 'arc', rear: [-0.21, 1.2, 0.14], aim: [2, 14, -90], torso: [-23, 6], hip: [0, 0.9, 0.04] },
+      { t: 0.6, ease: 'linear', path: 'arc', rear: [-0.06, 1.15, 0.26], aim: [-16, 7, -90], torso: [-52, 8], hip: [-0.02, 0.89, 0.06] },
+      { t: 0.72, ease: 'easeOut', path: 'arc', rear: [-0.1, 1.2, 0.17], aim: [-34, 8, -80], torso: [-64, 8], hip: [-0.02, 0.88, 0.05] },
+      { t: 0.9, rear: [-0.2, 1.08, 0.28], aim: [22, 40, -40], torso: [-26, 4] },
+    ]),
+    attack('Left', -22, [
+      { t: 0.17, ease: 'easeIn', rear: [-0.334, 1.095, 0.306], aim: [-17.5, 85.3, 45], torso: [-32.6, 5.5] },
+      { t: 0.35, ease: 'easeOut', rear: [-0.164, 1.22, 0.188], aim: [-83.9, 62.6, 90], torso: [-51.9, -1.9], hip: [-0.02, 0.92, -0.03] },
+      { t: 0.42, torso: [-58, 0] },
+      { t: 0.44, ease: 'easeIn', rear: [0.16, 1.43, 0.41], aim: [-53, 50, 90] },
+      { t: 0.48, ease: 'linear', path: 'arc', rear: [-0.51, 1.24, 0.2], aim: [9, 9, 90], torso: [-46, 16.8], hip: [0, 0.9, 0.04] },
+      { t: 0.54, ease: 'linear', path: 'arc', rear: [-0.37, 1.27, 0.31], aim: [51, 32, 90], torso: [21, 10.1] },
+      { t: 0.6, ease: 'linear', path: 'arc', rear: [-0.16, 1.16, 0.26], aim: [85, -1, 90], torso: [27, 13.2], hip: [0.02, 0.89, 0.05] },
+      { t: 0.72, ease: 'easeOut', path: 'arc', rear: [-0.06, 1.16, 0.38], aim: [100, 6, 80], torso: [44, 8], hip: [0.02, 0.88, 0.04] },
+    ]),
+    attack('Thrust', -20, [
+      { t: 0.17, ease: 'easeIn', rear: [-0.26, 1.06, 0.22], aim: [40, 28, 0], torso: [-28, 2] },
+      { t: 0.35, ease: 'easeOut', rear: [-0.29, 1.08, -0.02], aim: [9, 9, 0], torso: [-60, 0], hip: [0, 0.88, -0.08] },
+      { t: 0.51, ease: 'easeOut', rear: [-0.2, 1.22, 0.42], aim: [8, 2, 0], torso: [-44, 17], hip: [0, 0.86, 0.19] },
+      { t: 0.78, rear: [-0.22, 1.08, 0.28], aim: [42, 26, 0], torso: [-20, 8] },
+    ], { ...DRIVE }),
+    block('Overhead', { rear: [-0.23, 1.78, 0.25], aim: [90, -3, 0], torso: [0, 1], hip: [0, 0.885, -0.02] }),
+    block('Right', { rear: [0.14, 0.99, 0.41], aim: [62, 76, 90], torso: [26, 2], hip: [0, 0.88, -0.025] }),
+    block('Left', { rear: [-0.27, 1.0, 0.34], aim: [10, 80, -90], torso: [-26, 2], hip: [0, 0.88, -0.025] }),
+    block('Thrust', { rear: [-0.23, 1.14, 0.4], aim: [80, 24, 0], torso: [2, 4], hip: [0, 0.88, -0.025] }),
+  ],
+};
+
+// The Flail: a headsman's. The handle upright before the right shoulder, the ball hanging from it; every Wind-up goes up over the head,
+// where the ball wheels clear (a held one spins: `spinUp`), and comes down and round wide, fast through the middle. No Thrust (it Attacks
+// Overhead instead). The ball is at chest height through a side swing's Release: low enough to hit and high enough for a Crouch to duck.
 const flail = {
   motions: [
-    {
-      name: 'Idle', duration: 2, loop: true,
-      keys: [
-        { t: 0, rear: [-0.18, 1.0, 0.16], d: [0.4, 0.35, 0.85], e: [0, -1, 0], torso: [-25, 8], hip: [0, 0.88, 0.04], ...FEET },
-        { t: 1, rear: [-0.18, 0.99, 0.155], d: [0.4, 0.33, 0.86], hip: [0, 0.865, 0.04] },
-        { t: 2, rear: [-0.18, 1.0, 0.16], d: [0.4, 0.35, 0.85], hip: [0, 0.88, 0.04] },
-      ],
-    },
+    guard({ rear: [-0.04, 0.98, 0.36], aim: [48, 66, 0], torso: [6, 4], hip: [0, 0.885, 0] }),
+    attack('Overhead', 20, [
+      { t: 0.35, ease: 'easeOut', rear: [-0.02, 1.58, 0.32], aim: [-24, 150, 0], torso: [30, -10], hip: [0, 0.94, -0.04] },
+      { t: 0.57, ease: 'easeIn', path: 'arc', rear: [-0.22, 1.24, 0.2], aim: [4, -14, 0], torso: [-32, 8], hip: [0, 0.89, 0.05] },
+      { t: 0.6, ease: 'linear', path: 'arc', rear: [-0.2, 1.14, 0.27], aim: [8, -28, 0], torso: [-34, 20], hip: [0, 0.83, 0.09] },
+      { t: 0.7, ease: 'easeOut', path: 'arc', rear: [-0.2, 1.12, 0.26], aim: [9, -36, 0], torso: [-36, 23], hip: [0, 0.82, 0.09] },
+    ]),
+    attack('Right', 24, [
+      { t: 0.35, ease: 'easeOut', rear: [0.02, 1.46, 0.34], aim: [132, 38, -90], torso: [44, -7], hip: [0.03, 0.92, -0.04] },
+      { t: 0.49, ease: 'easeIn', path: 'arc', rear: [-0.24, 1.17, 0.1], aim: [-12, 1, -90], torso: [-38, 8], hip: [0, 0.89, 0.05] },
+      { t: 0.6, ease: 'linear', path: 'arc', rear: [-0.08, 1.24, 0.18], aim: [-30, -8, -90], torso: [-62, 13], hip: [-0.02, 0.86, 0.07] },
+      { t: 0.72, ease: 'easeOut', path: 'arc', rear: [-0.07, 1.2, 0.16], aim: [-40, -12, -80], torso: [-68, 15], hip: [-0.02, 0.85, 0.07] },
+      { t: 0.9, rear: [-0.14, 1.08, 0.32], aim: [10, 40, -40], torso: [-26, 8] },
+    ]),
+    attack('Left', -24, [
+      { t: 0.17, ease: 'easeIn', rear: [-0.14, 1.14, 0.38], aim: [0, 84, 45], torso: [-22, 1] },
+      { t: 0.35, ease: 'easeOut', rear: [-0.16, 1.24, 0.3], aim: [-100, 58, 90], torso: [-52, -7], hip: [-0.03, 0.92, -0.04] },
+      { t: 0.42, torso: [-58, 0] },
+      { t: 0.44, ease: 'easeIn', rear: [-0.3, 1.28, 0.31], aim: [-55, 57, 90] },
+      { t: 0.48, ease: 'linear', path: 'arc', rear: [-0.24, 1.31, 0.11], aim: [21, 8, 90], torso: [-28, 8], hip: [0, 0.89, 0.05] },
+      { t: 0.54, ease: 'linear', path: 'arc', rear: [-0.2, 1.31, 0.3], aim: [48, -2, 90], torso: [0, 10] },
+      { t: 0.6, ease: 'linear', path: 'arc', rear: [-0.09, 1.14, 0.33], aim: [77, 6, 90], torso: [34, 12], hip: [0.02, 0.86, 0.06] },
+      { t: 0.72, ease: 'easeOut', path: 'arc', rear: [-0.02, 1.16, 0.36], aim: [102, -6, 80], torso: [46, 14], hip: [0.03, 0.85, 0.05] },
+    ]),
+    block('Overhead', { rear: [-0.23, 1.74, 0.25], aim: [88, 3, 0], torso: [0, 2], hip: [0, 0.865, -0.02] }),
+    block('Right', { rear: [0.08, 1.0, 0.41], aim: [66, 70, 90], torso: [26, 3], hip: [0, 0.86, -0.025] }),
+    block('Left', { rear: [-0.27, 1.0, 0.32], aim: [0, 78, -90], torso: [-30, 3], hip: [0, 0.86, -0.025] }),
+    block('Thrust', { rear: [-0.2, 1.06, 0.38], aim: [60, 46, 0], torso: [0, 6], hip: [0, 0.86, -0.025] }),
   ],
-  // On the back as the Halberd is (the same slot, offset and rotation), so its Sheathe and Draw too.
-  copies: { Overhead: 'Halberd', Left: 'Halberd', BlockOverhead: 'Halberd', DrawBack: 'Halberd', SheatheBack: 'Halberd' },
 };
-
-
-// The Sledge Hammer: the Longsword's lines with the hands 0.41 m apart, a heavier, bigger wind-up and a lower finish.
-const clone = (o) => JSON.parse(JSON.stringify(o));
-const hammer = clone(longsword);
-const hm = Object.fromEntries(hammer.motions.map((m) => [m.name, m]));
-const key = (m, t) => hm[m].keys.find((k) => k.t === t);
-Object.assign(key('Idle', 0), { c: [0.03, 1.06, 0.3], d: [-0.12, 0.62, 0.78], torso: [12, 4], hip: [0, 0.89, 0] });
-Object.assign(key('Idle', 1), { c: [0.03, 1.045, 0.295], d: [-0.12, 0.61, 0.79], hip: [0, 0.875, 0] });
-Object.assign(key('Idle', 2), { c: [0.03, 1.06, 0.3], d: [-0.12, 0.62, 0.78], hip: [0, 0.89, 0] });
-// Overhead: the head dropped right down the back, then brought over to the ground in front.
-Object.assign(key('Overhead', 0.35), { c: [0.04, 1.68, -0.02], d: [0, 0.1, -1], e: [0, 1, 0], torso: [5, -12], hip: [0, 0.92, -0.07] });
-Object.assign(key('Overhead', 0.48), { c: [0.03, 1.52, 0.35], d: [0, 0.6, 0.8] });
-Object.assign(key('Overhead', 0.6), { c: [0.02, 1.1, 0.48], d: [0, -0.35, 0.94], torso: [-5, 26], hip: [0, 0.82, 0.12] });
-Object.assign(key('Overhead', 0.75), { c: [0.0, 0.92, 0.4], d: [-0.1, -0.75, 0.65], torso: [-8, 30], hip: [0, 0.8, 0.1] });
-// Side swings: chambered further round, the head trailing low behind the shoulder.
-Object.assign(key('Right', 0.35), { c: [0.26, 1.42, -0.02], d: [0.45, 0.3, -0.85], torso: [50, -5] });
-// The backhand chamber: the left hand stays low on the left, the right comes across to take the head back over the left
-// shoulder (with the hands this far apart, anything else crosses the forearms).
-Object.assign(key('Left', 0.17), { c: undefined, rear: [-0.15, 1.05, 0.28], d: [-0.1, 0.95, 0.1] });
-Object.assign(key('Left', 0.35), { c: undefined, rear: [-0.18, 1.1, 0.25], d: [-0.1, 0.85, -0.5], torso: [-50, -5] });
-Object.assign(key('Right', 0.75), { c: [-0.12, 0.97, 0.28], d: [-0.7, -0.6, -0.1] });
-Object.assign(key('BlockRight', 0.15), { c: [0.22, 1.2, 0.35] });
-Object.assign(key('Right', 0.42), { c: [0.25, 1.38, 0.4], d: [0.45, 0.3, -0.84] });
-Object.assign(key('Left', 0.42), { c: undefined, rear: [-0.15, 1.12, 0.35], d: [-0.3, 0.55, -0.75] });
-// Through the middle of a swing or thrust the long handle runs across the body, its butt passing the side of the torso.
-Object.assign(key('Right', 0.5), { c: [0.12, 1.2, 0.48], d: [-0.35, -0.1, 0.93] });
-Object.assign(key('Left', 0.5), { c: [0.0, 1.2, 0.48], d: [0.35, -0.1, 0.93] });
-Object.assign(key('Thrust', 0.45), { c: [0.1, 1.25, 0.64], d: [-0.25, 0, 0.97] });
-Object.assign(key('Thrust', 0.57), { c: [0.09, 1.23, 0.68], d: [-0.25, -0.02, 0.97] });
-// Recovering, the head is lifted in front so the long handle comes back round the body to the guard.
-for (const side of ['Right', 'Left']) {
-  const keys = hm[side].keys;
-  keys.splice(keys.length - 1, 0, { t: 0.92, ease: 'easeInOut', c: [0.04, 1.2, 0.42], d: [side === 'Right' ? -0.25 : 0.25, 0.7, 0.67], e: [side === 'Right' ? -1 : 1, 0, 0] });
-}
-Object.assign(key('Left', 0.75), { c: [0.24, 0.95, 0.24], d: [0.7, -0.6, -0.1] });
-
-// The Quarterstaff: the Halberd's length and hand spacing, and its overrides are the Halberd's (copied in the Editor). Only
-// its Jump Motions are generated here.
-const quarterstaff = { motions: [] };
 
 export const CHOREO = { Longsword: longsword, Halberd: halberd, 'Sledge Hammer': hammer, Flail: flail, Quarterstaff: quarterstaff };
 
@@ -373,10 +427,35 @@ const whirlwind = (lift = false) => [
     0.21: lift ? { c: [-0.18, 1.12, 0.28], d: [-0.1, 0.95, 0.2], e: 'guard' } : { c: [-0.22, 1.12, 0.18], d: [-0.3, 0.85, -0.4], e: 'guard' },
     0.5: 'default',
   } },
+  // To the Right likewise: up past the right shoulder, then back.
+  { name: 'WhirlwindHoldRight', hands: {
+    0.24: lift ? { c: [0.14, 1.2, 0.3], d: [0.35, 0.9, 0.1], e: 'guard' } : { c: [0.26, 1.2, 0.2], d: [0.5, 0.8, -0.2], e: 'guard' },
+    0.5: 'default',
+  } },
 ];
 
-longsword.patches.push(...jumps(), ...cartwheels(), ...downs(), ...whirlwind());
-hammer.patches.push(...jumps(0.02, 0.04), ...cartwheels(0.02), ...downs(0.02), ...whirlwind());
-halberd.patches.push(...jumps(0.06), ...cartwheels(0.06), ...downs(0.06), ...whirlwind());
-flail.patches = [...longReactions(), ...jumps(0.06), ...cartwheels(0.06), ...downs(0.06), ...whirlwind(true)];
-quarterstaff.patches = [...longReactions(), ...jumps(0.06), ...cartwheels(0.06), ...downs(0.06), ...whirlwind()];
+/**
+ * The tumbles: a Backflip with the Weapon held out before the tucked chest; a Recovery Roll over the back with it level across the shins,
+ * along the axis the body turns about, and one to the side with it hugged along the body (both start lying, as a Knockdown ends).
+ */
+const tumbles = (fwd = 0) => {
+  const lying = { c: [0.08, 1.05, 0.26 + fwd], d: [0.5, 0.8, 0.3], e: 'guard' };
+  const hugged = { c: [0.03, 1.1, 0.28 + fwd], d: [0.35, 0.9, 0.2], e: 'guard' };
+  const tucked = { c: [0.08, 0.5, 0.6 + fwd], d: [0.9, 0.25, 0.2], e: 'guard' };
+  const rising = { c: [0.08, 0.85, 0.48 + fwd], d: [0.5, 0.7, 0.5], e: 'guard' };
+  const side = { 0: lying, 0.1: hugged, 0.2: hugged, 0.3: hugged, 0.4: hugged, 0.6: rising };
+  return [
+    { name: 'Backflip', hands: { 0.1: { c: [0.08, 1.2, 0.2 + fwd], d: [0.5, 0.75, 0.3], e: 'guard' }, 0.3: { c: [0.08, 0.9, 0.52 + fwd], d: [0.6, 0.6, 0.5], e: 'guard' }, 0.5: { c: [0.08, 0.95, 0.5 + fwd], d: [0.6, 0.6, 0.5], e: 'guard' }, 0.65: 'idle' } },
+    { name: 'RecoveryRollBack', hands: { 0: lying, 0.14: { c: [0.08, 0.72, 0.38 + fwd], d: [0.8, 0.5, 0.3], e: 'guard' }, 0.27: tucked, 0.38: tucked, 0.5: tucked, 0.64: { ...tucked, c: [0.08, 0.58, 0.58 + fwd] }, 0.85: rising }, from: 'Knockdown' },
+    { name: 'RecoveryRollLeft', hands: side, from: 'Knockdown' }, { name: 'RecoveryRollRight', hands: side, from: 'Knockdown' },
+  ];
+};
+
+longsword.patches.push(...jumps(), ...cartwheels(), ...downs(), ...whirlwind(), ...tumbles());
+hammer.patches.push(...jumps(0.02, 0.04), ...cartwheels(0.02), ...downs(0.02), ...whirlwind(true), ...tumbles(0.02));
+halberd.patches.push(...jumps(0.06), ...cartwheels(0.06), ...downs(0.06), ...whirlwind(true), ...tumbles(0.06));
+// On the back as the Halberd is (the same slot, offset and rotation), so its Sheathe and Draw too; and, with no Thrust to make one from, its Flèche.
+flail.copies = { DrawBack: 'Halberd', SheatheBack: 'Halberd', Fleche: 'Halberd' };
+flail.patches = [...longReactions(), ...jumps(0.06), ...cartwheels(0.06), ...downs(0.06), ...whirlwind(true), ...tumbles(0.06)];
+quarterstaff.patches = [...longReactions(), ...jumps(0.06), ...cartwheels(0.06), ...downs(0.06), ...whirlwind(true), ...tumbles(0.06)];
+

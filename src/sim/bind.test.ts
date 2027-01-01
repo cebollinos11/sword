@@ -16,7 +16,7 @@ function bind(weapon = 'Longsword', direction: Direction = 'Left', distance = 1.
   m = { ...m, duel: { ...m.duel, fighters: m.duel.fighters.map((f, i) => (i === 0 ? { ...f, special: PRIMED } : { ...f, ...more })) } };
   const guard: Intent = { ...IDLE_INTENT, block: true, direction: mirrorDirection(direction) };
   const out = [m];
-  for (let t = 0; t < 130; t++) out.push((m = stepMatch(m, [guard, t >= 10 && t < 50 ? { ...IDLE_INTENT, attack: true, direction } : IDLE_INTENT], tuning)));
+  for (let t = 0; t < 140; t++) out.push((m = stepMatch(m, [guard, t >= 10 && t < 50 ? { ...IDLE_INTENT, attack: true, direction } : IDLE_INTENT], tuning)));
   return out;
 }
 const eventsOf = (ms: readonly MatchState[], type: SimEvent['type']) => ms.flatMap((m) => m.duel.events.filter((e) => e.type === type).map((e) => ({ ...e, tick: m.duel.tick })));

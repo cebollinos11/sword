@@ -5,9 +5,7 @@
  *   npm run motions:two-handed -- --motions=Fall,Land Halberd Quarterstaff
  *
  * With Weapon names (as choreo.mjs keys them), only those Weapons' files are written; with none, every choreographed
- * Weapon's. With `--motions=` (Motion names, comma-separated), only those Motions' files are written. The Longsword's, the
- * Halberd's and the Sledge Hammer's overrides have been tuned in the Editor since they were generated, so name the Weapon
- * and the Motions you changed rather than regenerate them all.
+ * Weapon's. With `--motions=` (Motion names, comma-separated), only those Motions' files are written.
  *
  * A two-handed Weapon's off hand always holds its Off-hand Grip (ADR 0004), so its Motions are easier to author as
  * where the grip is and where the Weapon points than as a sword-hand position and Euler angles. Each choreographed
@@ -17,20 +15,19 @@
  * Pose Key's, since Pose Keys interpolate rotations component by component. A key can steer that choice with `near`.
  *
  * It overwrites the generated files: edit choreo.mjs and re-run rather than editing them by hand (or in the Editor).
- * It keeps the Weapon and arms out of the body. It builds the Skeleton as the game solves it (spine, arms by two-bone IK
- * with the two-handed elbows, thighs) wrapped in capsules about as thick as the Body models, then:
- *   - each Pose Key: if the Weapon (butt to tip) or a forearm is inside the body, or a hand is out of reach (where the
- *     game would pull the Weapon in, ADR 0004), it finds the nearest grip and Weapon direction that is clear, moving the
- *     same way as the Pose Key before it so a swing stays coherent;
- *   - between Pose Keys: it plays the Motion Tick by Tick as the game does, and where a Tick still goes into the body it
- *     adds a Pose Key there, nudged a few centimetres off the path, then draws each added Pose Key back toward a straight
- *     blend of its neighbours as far as the Ticks stay clear, so the swing does not kink.
- * It prints every grip it moved or added, and what it could not clear: past a few centimetres, change the choreography.
+ * It keeps the Weapon and arms out of the body, which it builds as the game solves it (spine, arms by two-bone IK with the
+ * two-handed elbows, thighs) wrapped in capsules about as thick as the Body models:
+ *   - a patched Pose Key whose Weapon or forearms are inside the body, or with a hand out of reach (where the game would pull
+ *     the Weapon in, ADR 0004), first takes the nearest grip and Weapon direction that are clear;
+ *   - then every Motion is played Tick by Tick as the game does, and its Pose Keys' hands and torso moved as little as it takes
+ *     to keep all of it clear (refine.mjs). Times and eases are never changed.
+ * It prints what it could not clear: past a few centimetres, change the choreography.
  */
 import { existsSync, readdirSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { CHOREO } from './choreo.mjs';
+import { refine } from './refine.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const data = (path) => resolve(ROOT, 'data', path);
@@ -81,10 +78,6 @@ const THICK = { torso: 0.11, shoulders: 0.09, head: 0.12, thigh: 0.08, arm: 0.04
 /** The torso is wider than it is deep: two capsules side by side, this far either side of the spine. */
 const TORSO_HALF_WIDTH = 0.06;
 const CLEAR = 0.01;
-/** How deep (m) a Tick between Pose Keys may go into the body before a Pose Key is added there. */
-const PATH_DEPTH = 0.03;
-/** How far a Pose Key added between two others may stray from the path between them, so it nudges the swing rather than kinks it. */
-const NUDGE = { MAX: 0.06, TURN: 10 };
 /** Which way the sword arm's elbow bends with a two-handed Weapon: TWO_HANDED_POLE in src/sim/skeleton.ts (the off arm's is its mirror). */
 const POLE = { x: 1, y: -0.5, z: 0.3 };
 
@@ -215,53 +208,6 @@ const WEAPONS = Object.fromEntries(
 
 const vec = (p) => ({ x: r3(p.x), y: r3(p.y), z: r3(p.z) });
 
-// --- Between the Pose Keys, as src/sim/motion.ts plays them -------------------------------------------------------
-const TICK = 1 / 60;
-const EASE = { linear: (u) => u, easeIn: (u) => u * u, easeOut: (u) => 1 - (1 - u) * (1 - u), easeInOut: (u) => u * u * (3 - 2 * u), step: (u) => (u < 1 ? 0 : 1) };
-/** How an ease splits in two at a Pose Key added inside it: roughly the same speed on either side. */
-const SPLIT = { linear: ['linear', 'linear'], easeIn: ['easeIn', 'linear'], easeOut: ['linear', 'easeOut'], easeInOut: ['easeIn', 'easeOut'], step: ['step', 'step'] };
-const CHEST = { x: 0, y: SK.pelvisHeight + SK.spine, z: 0 };
-const lerpAny = (a, b, t) => (typeof a === 'number' ? a + (b - a) * t : Object.fromEntries(Object.keys(a).map((k) => [k, lerpAny(a[k], b[k], t)])));
-function arcLerp(a, b, pivot, t) {
-  const da = sub(a, pivot), db = sub(b, pivot), la = len(da), lb = len(db);
-  if (la < 1e-9 || lb < 1e-9) return lerp(a, b, t);
-  const angle = Math.acos(Math.min(Math.max(dot(da, db) / (la * lb), -1), 1)), sin = Math.sin(angle);
-  if (sin < 1e-6) return lerp(a, b, t);
-  return add(pivot, sc(add(sc(da, Math.sin((1 - t) * angle) / sin / la), sc(db, Math.sin(t * angle) / sin / lb)), la + (lb - la) * t));
-}
-
-/** A channel's value at `time`, and the Pose Keys that set it either side (prev, next), like sampleChannel. */
-function sample(keys, ch, time, guard) {
-  const val = (k) => (k[ch] === 'idle' ? guard[ch] : k[ch]);
-  let prev, prevTime = 0;
-  for (const k of keys) {
-    const v = val(k);
-    if (v === undefined) continue;
-    if (k.time >= time) {
-      if (prev === undefined || k.time === prevTime) return { v, prev: k, next: k };
-      const t = EASE[k.ease]((time - prevTime) / (k.time - prevTime));
-      let out = lerpAny(prev.v, v, t);
-      if (k.path === 'arc' && ch === 'rightHand') out = { ...out, position: arcLerp(prev.v.position, v.position, CHEST, t) };
-      return { v: out, prev: prev.k, next: k };
-    }
-    prev = { v, k };
-    prevTime = k.time;
-  }
-  return { v: prev?.v, prev: prev?.k, next: prev?.k };
-}
-
-/** The pose (torso, hip, feet, raised ankle) and the Weapon's grip and direction at `time`. */
-function poseAt(keys, time, guard) {
-  const torso = sample(keys, 'torso', time, guard).v, hip = sample(keys, 'hip', time, guard).v;
-  const lf = sample(keys, 'leftFoot', time, guard).v, rf = sample(keys, 'rightFoot', time, guard).v, kick = sample(keys, 'kickFoot', time, guard).v;
-  const hand = sample(keys, 'rightHand', time, guard);
-  return {
-    pose: { torso: [torso.twist, torso.lean], hip: [hip.x, hip.y, hip.z], lf: [lf.x, lf.z], rf: [rf.x, rf.z], kick },
-    hand,
-  };
-}
-
-
 const args = process.argv.slice(2);
 const motionsArg = args.find((a) => a.startsWith('--motions='));
 /** The Motions to write (by name), or null for all of them. */
@@ -280,9 +226,6 @@ for (const [weapon, spec] of chosen) {
   const w = WEAPONS[weapon];
   if (w?.along === undefined) throw new Error(`${weapon} is not a two-handed Weapon in data/weapons/`);
   mkdirSync(data(`motions/${w.folder}`), { recursive: true });
-  const idle = spec.motions.find((m) => m.name === 'Idle')?.keys[0];
-  const guard = idle ? { torso: idle.torso, hip: idle.hip, lf: idle.lf, rf: idle.rf, rot: undefined } : {};
-
   /**
    * Both hands for a grip at `c` pointing along `d` (edge toward `e`), the body at `pose` ({ torso, hip, lf, rf }):
    * the grip moved clear of the body (the way `bias` was, if it can), the sword hand's rotation nearest `prev`.
@@ -305,99 +248,33 @@ for (const [weapon, spec] of chosen) {
     return { rightHand: { position: vec(right), rotation }, leftHand: { position: vec(left) } };
   };
 
-  /**
-   * Every Tick of a Motion as the game plays it: where the Weapon or a forearm passes well into the body between Pose Keys,
-   * add a Pose Key there with the grip cleared, splitting the ease. At most a few, so a Motion stays a handful of Pose Keys:
-   * past that, the choreography itself wants changing.
-   */
-  let lastOffset = { x: 0, y: 0, z: 0 }, guardOffset = lastOffset;
-  const clearPath = (label, file, guardKey) => {
-    /** The deepest the Weapon or a forearm goes into the body on the Ticks strictly between `from` and `to` (s). */
-    const worstBetween = (from = 0, to = file.duration) => {
-      let worst = null;
-      for (let time = TICK; time < file.duration; time += TICK) {
-        if (time <= from + 0.002 || time >= to - 0.002) continue;
-        const { pose, hand } = poseAt(file.poseKeys, time, guardKey);
-        if (hand.prev === hand.next) continue;
-        if (time - hand.prev.time < 0.002 || hand.next.time - time < 0.002) continue;
-        const d = norm(euler({ x: 0, y: 0, z: 1 }, hand.v.rotation));
-        const c = add(hand.v.position, sc(d, -w.along / 2));
-        const body = bodyCapsules(pose.torso, pose.hip, pose);
-        const t = trouble(c, d, w, body);
-        if (t.depth > PATH_DEPTH && (!worst || t.depth > worst.depth)) worst = { time, depth: t.depth, what: t.what, hand, d, c, pose };
-      }
-      return worst;
-    };
-    const added = [];
-    for (; added.length < 6; ) {
-      const worst = worstBetween();
-      if (!worst) break;
-      const time = Math.round(worst.time * 60) / 60;
-      const { hand, d, c, pose } = worst;
-      const e = euler({ x: 0, y: -1, z: 0 }, hand.v.rotation);
-      const key = { time: r3(time), ease: SPLIT[hand.next.ease][0], ...(hand.next.path ? { path: hand.next.path } : {}) };
-      Object.assign(key, hands(`${label} t=${key.time} (between keys: ${worst.what})`, { c: [c.x, c.y, c.z], d: [d.x, d.y, d.z], e: [e.x, e.y, e.z], near: hand.v.rotation }, pose, hand.v.rotation, undefined, NUDGE));
-      hand.next.ease = SPLIT[hand.next.ease][1];
-      const at = file.poseKeys.findIndex((k) => k.time > key.time);
-      file.poseKeys.splice(at < 0 ? file.poseKeys.length : at, 0, key);
-      added.push(key);
-    }
-    // Each added Pose Key was cleared on its own, which kinks the swing: draw each back toward the straight blend of its
-    // neighbours as far as the Ticks either side stay clear.
-    for (let pass = 0; pass < 3; pass++) {
-      for (const key of added) {
-        const i = file.poseKeys.indexOf(key);
-        const before = file.poseKeys.slice(0, i).reverse().find((k) => k.rightHand !== undefined);
-        const after = file.poseKeys.slice(i + 1).find((k) => k.rightHand !== undefined);
-        const val = (k) => (k.rightHand === 'idle' ? { rightHand: guardKey.rightHand, leftHand: guardKey.leftHand } : k);
-        const [a, b] = [val(before), val(after)];
-        const u = (key.time - before.time) / (after.time - before.time);
-        const own = { right: key.rightHand, left: key.leftHand };
-        for (const f of [1, 0.75, 0.5, 0.25]) {
-          const blend = (p, q) => lerpAny(p, lerpAny(q.a, q.b, u), f);
-          key.rightHand = {
-            position: vec(blend(own.right.position, { a: a.rightHand.position, b: b.rightHand.position })),
-            rotation: lerpAny(own.right.rotation, lerpAny(a.rightHand.rotation, b.rightHand.rotation, u), f),
-          };
-          // The off hand stays on the grip: where it sits on the Weapon held at the blended sword hand.
-          const d = norm(euler({ x: 0, y: 0, z: 1 }, key.rightHand.rotation));
-          key.leftHand = { position: vec(add(key.rightHand.position, sc(d, -w.along))) };
-          if (!worstBetween(before.time, after.time)) break;
-          [key.rightHand, key.leftHand] = [own.right, own.left];
-        }
-      }
-    }
-    for (const key of added) key.rightHand.rotation = { x: r1(key.rightHand.rotation.x), y: r1(key.rightHand.rotation.y), z: r1(key.rightHand.rotation.z) };
-  };
+  let lastOffset = { x: 0, y: 0, z: 0 };
 
+  /** The Idle this run works out (or, with none choreographed, none): what `idle` channels of `motions` take. */
+  let guard = null;
   for (const motion of spec.motions) {
     // Idle is still worked out (every other Motion starts from it), only not written.
     if (!writes(motion.name) && motion.name !== 'Idle') continue;
-    let prev = motion.name === 'Idle' ? undefined : guard.rot;
-    lastOffset = motion.name === 'Idle' ? { x: 0, y: 0, z: 0 } : guard.offset;
-    const pose = { ...guard };
     const poseKeys = motion.keys.map((k) => {
-      const out = { time: k.t, ease: k.ease ?? 'easeInOut' };
+      const out = { time: r3(k.t), ease: k.ease ?? 'easeInOut' };
       if (k.path) out.path = k.path;
       for (const c of k.idle ?? []) out[c] = 'idle';
-      for (const [ch, from] of [['torso', 'torso'], ['hip', 'hip'], ['lf', 'leftFoot'], ['rf', 'rightFoot']]) {
-        if (k[ch]) pose[ch] = k[ch];
-        else if (k.idle?.includes(from)) pose[ch] = guard[ch];
-      }
-      if (k.c || k.rear) {
-        Object.assign(out, hands(`${weapon}/${motion.name} t=${k.t}`, k, pose, prev, lastOffset));
-        if (motion.name === 'Idle' && k.t === 0) guardOffset = lastOffset;
-        prev = out.rightHand.rotation;
+      if (k.aim) {
+        const [yaw, pitch, roll] = k.aim;
+        const rotation = { x: -pitch, y: yaw, z: roll };
+        const dir = euler({ x: 0, y: 0, z: 1 }, rotation);
+        out.rightHand = { position: k.rear ? add(V(k.rear), sc(dir, w.along)) : add(V(k.c), sc(dir, w.along / 2)), rotation };
       }
       if (k.torso) out.torso = { twist: k.torso[0], lean: k.torso[1] };
-      if (k.hip) out.hip = { x: k.hip[0], y: k.hip[1], z: k.hip[2] };
+      if (k.hip) out.hip = vec(V(k.hip));
+      if (k.hipTurn !== undefined) out.hipTurn = r1(k.hipTurn);
       if (k.lf) out.leftFoot = { x: k.lf[0], z: k.lf[1] };
       if (k.rf) out.rightFoot = { x: k.rf[0], z: k.rf[1] };
       return out;
     });
-    if (motion.name === 'Idle') [guard.rot, guard.key, guard.offset] = [poseKeys[0].rightHand.rotation, poseKeys[0], guardOffset];
     const file = { name: motion.name, duration: motion.duration, loop: !!motion.loop, ...(motion.markers ? { markers: motion.markers } : {}), poseKeys };
-    if (!motion.loop) clearPath(`${weapon}/${motion.name}`, file, guard.key);
+    refine(`${weapon}/${motion.name}`, file, guard, w, { together: motion.loop });
+    if (motion.name === 'Idle') guard = poseKeys[0];
     if (!writes(motion.name)) continue;
     writeFileSync(data(`motions/${w.folder}/${motion.name.toLowerCase()}.json`), JSON.stringify(file, null, 2) + '\n');
   }
@@ -420,6 +297,11 @@ for (const [weapon, spec] of chosen) {
     // A default Motion with only its hands replaced: both hands on the Weapon, the rest (hips, feet, Kick foot) as authored.
     const base = JSON.parse(readFileSync(data(`motions/${patch.name.toLowerCase()}.json`), 'utf8'));
     const guard = playedIdle();
+    // Hands at a time the default Motion has no Pose Key for get one of their own (its other channels play on through it).
+    for (const time of Object.keys(patch.hands).map(Number)) {
+      if (!base.poseKeys.some((k) => k.time === time)) base.poseKeys.push({ time, ease: 'easeInOut' });
+    }
+    base.poseKeys.sort((a, b) => a.time - b.time);
     let prev = guard.rot;
     lastOffset = guard.offset;
     const pose = { ...guard };
@@ -433,8 +315,12 @@ for (const [weapon, spec] of chosen) {
       take('lf', 'leftFoot', (f) => [f.x, f.z]);
       take('rf', 'rightFoot', (f) => [f.x, f.z]);
       if (typeof k.kickFoot === 'object') pose.kick = k.kickFoot;
-      if (typeof k.rightHand !== 'object') continue;
       const h = patch.hands[k.time];
+      if (h === 'idle') {
+        Object.assign(k, { rightHand: 'idle', leftHand: 'idle' });
+        continue;
+      }
+      if (typeof k.rightHand !== 'object' && !h) continue;
       if (!h) throw new Error(`${weapon}/${patch.name}: no hands for t=${k.time}`);
       // 'default': the key keeps the default Motion's hands exactly (where something after it, a Spin, starts from).
       if (h === 'default') {
@@ -455,7 +341,8 @@ for (const [weapon, spec] of chosen) {
       const last = before.poseKeys.findLast((k) => typeof k.rightHand === 'object');
       Object.assign(base.poseKeys[0], { rightHand: last.rightHand, leftHand: last.leftHand });
     }
-    clearPath(`${weapon}/${patch.name}`, base, guard.key);
+    const kept = (k) => patch.hands[k.time] === 'default' || (patch.from !== undefined && k === base.poseKeys[0]);
+    refine(`${weapon}/${patch.name}`, base, guard.key, w, { fixed: kept });
     patched.set(patch.name, base);
     if (!writes(patch.name)) continue;
     writeFileSync(data(`motions/${w.folder}/${patch.name.toLowerCase()}.json`), JSON.stringify(base, null, 2) + '\n');

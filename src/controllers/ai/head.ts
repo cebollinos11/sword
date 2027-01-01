@@ -21,10 +21,10 @@ export interface Band {
  * `ai/head.test.ts` measures their swings.
  */
 const HEAD_LANDS: Readonly<Record<Direction, Band>> = {
-  Overhead: { lo: 0.7, hi: 0.7 },
-  Left: { lo: 0.42, hi: 0.6 },
+  Overhead: { lo: 0.57, hi: 0.72 },
+  Left: { lo: 0.46, hi: 0.6 },
   Right: { lo: 0.42, hi: 0.6 },
-  Thrust: { lo: 0.2, hi: 0.75 },
+  Thrust: { lo: 0.36, hi: 0.93 },
 };
 
 /** It walks in to its target through its own swing to this near (m), or `ai.retreatRange` and a little if that is further. */

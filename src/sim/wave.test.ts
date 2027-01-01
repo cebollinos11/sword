@@ -351,7 +351,7 @@ describe('getting out of its way', () => {
     const jump = (tick: number) => from(tick, { jump: true }, tick + 1);
     const table = [3, 5, 7].map((z) => [z, latest(z, duck, CHARGE), latest(z, jump, lowSwing)]);
     // At 3 m the charge must be read; at 5 m a quick eye, and at 7 m anyone's, has seen it fly.
-    expect(table).toEqual([[3, 7, 3], [5, 17, 14], [7, 28, 25]]);
+    expect(table).toEqual([[3, 7, 3], [5, 18, 14], [7, 28, 25]]);
   });
 
   it('only a shield Blocks it, and it goes no further than that', () => {

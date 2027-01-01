@@ -139,7 +139,7 @@ describe('Off-hand Grip (Skeleton solve)', () => {
 describe('Head and shaft', () => {
   /** A Halberd Overhead from `distance`: its first Hit. */
   const halberdHit = (t: TuningData, distance: number) =>
-    events<HitEvent>(runDuel(t, { placements: [{ position: { x: 0, z: 0 }, facing: 0 }, { position: { x: -0.2, z: distance }, facing: Math.PI }], weapons: ['Halberd', 'Arming Sword'], a: attack('Overhead'), b: [] }), 'Hit')[0]!;
+    events<HitEvent>(runDuel(t, { placements: [{ position: { x: 0, z: 0 }, facing: 0 }, { position: { x: 0.2, z: distance }, facing: Math.PI }], weapons: ['Halberd', 'Arming Sword'], a: attack('Overhead'), b: [] }), 'Hit')[0]!;
   const fullShaft = withWeapon(tuning, { shaftDamage: 1 }, 'Halberd');
 
   it('a Halberd Hit with the Head deals full damage', () => {
