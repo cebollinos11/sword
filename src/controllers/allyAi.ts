@@ -4,7 +4,7 @@
  * alive, it walks into the Stairs zone: the whole living party must stand there to take them (`stairsCounters`). With no Player alive and a Boss Floor's Stairs
  * locked, the party's AI Fighter nearest the Exit Key lying fetches it first (`keyFetcher`, docs/plans/keys.md), and carries it into the zone. A Player an AI Takeover has taken (`SimDelver.away`)
  * is no Player to it: not followed. It Sheathes to run while no enemy is near, and Draws as one comes near. Hurt, it drinks a potion it holds (`potionAsked`);
- * with a Player fallen for `STONE_WAIT_SECONDS`, it uses a Resurrection Stone it holds (`stoneAsked`);
+ * with a Player fallen for `STONE_WAIT_SECONDS`, it uses a Resurrection Stone it holds (`stoneAsked`); in a fight worth it, it drinks a potion that makes it a giant (`growthAsked`);
  * everything else it holds is the Players' to change (docs/plans/ally-inventory.md).
  *
  * It decides from the state alone, and walks with its AI's own navmesh routing (`AiController.walkTo`), so its memory
@@ -13,6 +13,7 @@
 import { beforeMirror, canUseConsumable, consumableOf, EXIT_KEY, gateOpen, holdsKey, IDLE_INTENT, inDuel, inStairs, secondsToTicks, type FighterState, type Intent, type InventoryRef, type SimState, weaponless } from '../sim';
 import { floorOf, floorTroops } from '../sim/delver';
 import { DEFAULT_STYLE, type ConsumableEffect, type TuningData } from '../tuning';
+import { growthAsked } from './growth';
 import { createAiController, type AiController } from './ai';
 import type { Controller } from './controller';
 
@@ -95,7 +96,7 @@ export const DRINK_AT = 0.5;
 /**
  * The slot of the potion (a `heal` Consumable) AI ally `f` drinks now, or null: it may use one, its HP is at or under `DRINK_AT` of its max, and it holds
  * one; the belt's first, then the bag's, in slot order. Its other Consumables it leaves
- * for the Players to use, but a Resurrection Stone (`stoneAsked`).
+ * for the Players to use, but a Resurrection Stone (`stoneAsked`) and a potion that makes it a giant (`growthAsked`).
  */
 export function potionAsked(tuning: Pick<TuningData, 'consumables'>, f: FighterState): InventoryRef | null {
   if (!canUseConsumable(f) || f.hp > DRINK_AT * f.maxHp) return null;
@@ -161,7 +162,7 @@ class AllyAi implements Controller {
    * once one comes near.
    */
   private onFloor(state: SimState, fighter: number): Intent {
-    const use = state.delver!.phase === 'Exploring' ? (potionAsked(this.tuning, state.fighters[fighter]!) ?? stoneAsked(this.tuning, state, fighter, this.players)) : null;
+    const use = state.delver!.phase === 'Exploring' ? (potionAsked(this.tuning, state.fighters[fighter]!) ?? stoneAsked(this.tuning, state, fighter, this.players) ?? growthAsked(this.tuning, state, fighter)) : null;
     const asked = this.floorIntent(state, fighter);
     const intent = use ? { ...asked, use } : asked;
     return this.sheatheToggle(state, fighter) ? { ...intent, sheathe: true, attack: false, block: false } : intent;

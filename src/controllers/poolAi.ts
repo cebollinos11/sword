@@ -12,10 +12,11 @@
  * Its memory is the binding it plays for (the Soldier and its Promotion Tick) and that AI's memory, so a Rollback across
  * a Promotion or a Demotion re-simulates the same Intents.
  */
-import { battleMapOf, IDLE_INTENT, inDuel, reflectionAt, reflectionsWake, troopOf, unawareStep, warbandStands, type Intent, type SimState, type SoldierBinding } from '../sim';
+import { battleMapOf, IDLE_INTENT, inDuel, reflectionAt, reflectionsWake, troopOf, unawareStep, warbandStands, type Intent, type InventoryRef, type SimState, type SoldierBinding } from '../sim';
 import { arenaTuning } from '../sim/delver';
 import { potionAsked } from './allyAi';
 import type { TuningData } from '../tuning';
+import { growthAsked } from './growth';
 import { createAiController, type AiController } from './ai';
 import type { Controller } from './controller';
 
@@ -98,12 +99,18 @@ export class PoolAi implements Controller {
       const step = unawareStep(battle, battleMapOf(battle, state.arena), state.crowd, b.index, f.position.x, f.position.z, f.y);
       return { ...IDLE_INTENT, move: { x: step.x, z: step.z }, face: step.face };
     }
-    return this.ai.intent(state, fighter);
+    return this.drinking(state, fighter, this.ai.intent(state, fighter), null);
+  }
+
+  /** `intent`, drinking potion `heal` (if any), else one that makes it a giant (docs/plans/forms.md) when the moment is right (`growthAsked`). */
+  private drinking(state: SimState, fighter: number, intent: Intent, heal: InventoryRef | null): Intent {
+    const use = heal ?? growthAsked(this.tuning, state, fighter);
+    return use ? { ...intent, use } : intent;
   }
 
   /**
    * A Reflection's Intent (docs/plans/mirror.md), or none when the slot holds no standing one: the AI `mirror.difficulty` and `style` name, which drinks
-   * its potions as an AI ally does (`potionAsked`), once it has woken. Its memory is a Soldier's, bound to its original and the Tick the mirror burst on.
+   * its potions as an AI ally does (`potionAsked`, `growthAsked`), once it has woken. Its memory is a Soldier's, bound to its original and the Tick the mirror burst on.
    */
   private reflection(state: SimState, fighter: number): Intent {
     const mirror = state.delver!.mirror!;
@@ -121,8 +128,7 @@ export class PoolAi implements Controller {
     }
     if (!reflectionsWake(mirror, rules)) return IDLE_INTENT;
     const intent = this.ai.intent(state, fighter);
-    const use = f.inventory ? potionAsked(this.tuning, f) : null;
-    return use ? { ...intent, use } : intent;
+    return this.drinking(state, fighter, intent, f.inventory ? potionAsked(this.tuning, f) : null);
   }
 
   save(): PoolAiMemory {

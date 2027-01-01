@@ -306,7 +306,7 @@ export class WebAudioPlayer implements SoundPlayer {
       case 'RageReady':
         return this.rageReady(cue.charges);
       case 'Effect':
-        return cue.on ? this.effectStart(cue.of) : this.effectEnd();
+        return cue.on || cue.of === 'grow' || cue.of === 'shrink' ? this.effectStart(cue.of) : this.effectEnd();
       case 'Cast':
         return cue.of === 'shock' ? this.groan() : cue.of === 'hook' ? this.hookTell() : cue.of === 'dash' ? this.dashTell() : cue.of === 'dashed' ? this.dashOff() : this.fanOut();
       case 'Quake':
@@ -842,6 +842,15 @@ export class WebAudioPlayer implements SoundPlayer {
       for (const at of [0, 0.17]) this.tone(out, { type: 'sine', freq: 78, to: 42, at, dur: 0.2, peak: at ? 0.65 : 0.9, attack: 0.006 });
       this.tone(out, { type: 'sawtooth', freq: 110, to: 147, glide: 0.5, at: 0.1, dur: 0.7, peak: 0.08, attack: 0.2 });
       this.hiss(out, { filter: 'bandpass', freq: 1400, to: 320, q: 3, dur: 0.55, peak: 0.3, attack: 0.3 });
+    } else if (of === 'shrink') {
+      // The same flesh drawn in: a squeak that slides up, thin and quick.
+      this.tone(out, { type: 'triangle', freq: 330, to: 990, glide: 0.35, dur: 0.5, peak: 0.25, attack: 0.03 });
+      this.hiss(out, { filter: 'bandpass', freq: 900, to: 3600, q: 2, dur: 0.45, peak: 0.35, attack: 0.15, flutter: 24 });
+    } else if (of === 'grow') {
+      // Flesh and bone swelling: a low creak that slides, over a rumble.
+      this.tone(out, { type: 'sawtooth', freq: 62, to: 124, glide: 0.5, dur: 0.75, peak: 0.16, attack: 0.08 });
+      this.tone(out, { type: 'sine', freq: 48, to: 96, glide: 0.5, dur: 0.8, peak: 0.8, attack: 0.05 });
+      this.hiss(out, { filter: 'lowpass', freq: 180, to: 900, q: 1.2, dur: 0.7, peak: 0.6, attack: 0.25, flutter: 18 });
     } else {
       this.hiss(out, { filter: 'bandpass', freq: 500, to: 3800, q: 2, dur: 0.5, peak: 0.6, attack: 0.3 });
       for (const [k, freq] of [880, 1175, 1568].entries()) this.tone(out, { type: 'triangle', freq, at: 0.08 * k, dur: 0.16, peak: 0.14, attack: 0.004 });

@@ -12,6 +12,7 @@ import aiJson from '../../data/ai.json';
 import chamberJson from '../../data/chamber.json';
 import kickJson from '../../data/kick.json';
 import disarmJson from '../../data/disarm.json';
+import formsJson from '../../data/forms.json';
 import giantJson from '../../data/giant.json';
 import punchJson from '../../data/punch.json';
 import whirlwindJson from '../../data/whirlwind.json';
@@ -55,6 +56,7 @@ import { parseFooting, type FootingTuning } from './footing';
 import { parseKit, type Kit } from './kit';
 import { linksIdle, parseMotion, motionFileName, type Motion, type PoseKey, type PoseKeyChannel } from './motion';
 import type { Vec3 } from '../sim/vec';
+import { type FormsTuning, parseForms } from './forms';
 import { type GiantTuning, parseGiant } from './giant';
 import { DAGGER_RULES, delveKillCount, parseProjectiles, parseThrowables, THROWING_KNIVES, type ProjectileTuning, type ThrowableTuning } from './throwables';
 export type { GiantTuning } from './giant';
@@ -67,7 +69,8 @@ import { secondsToTicks, TICK_SECONDS } from '../sim/constants';
 import { array, finiteNumber, nonNegativeNumber, positiveNumber, record, TuningDataError } from './validate';
 
 export { TuningDataError } from './validate';
-export { clampSize, isBodySize, isGiant, isSize, isStandardSize, MAX_DOOR_SIZE, MAX_GIANT, MAX_SIZE, MIN_SIZE, SIZE_STEP, sizedTuning, STANDARD_SIZE, storedSize, type Size } from './size';
+export type { FormsTuning, FormTuning } from './forms';
+export { clampBody, clampSize, isBodySize, isGiant, isSize, isStandardSize, MAX_DOOR_SIZE, MAX_GIANT, MAX_SIZE, MIN_BODY, MIN_SIZE, SIZE_STEP, sizedTuning, STANDARD_SIZE, storedSize, type Size } from './size';
 export { GAIT_FIELDS, type GaitTuning } from './gait';
 export { SWAY_FIELDS, type SwayTuning } from './sway';
 export { DEFAULT_VOICE, voiceClips, voiceOf, VOICE_LINES, VOICE_PACKS, type Voice, type VoiceLine, type VoicePack, type VoiceTuning } from './voices';
@@ -1003,6 +1006,8 @@ export interface TuningData {
   readonly punch: PunchTuning;
   /** How a giant fights: what its blade and its Stomp do (`src/tuning/giant.ts`). */
   readonly giant: GiantTuning;
+  /** The Forms a Fighter may be turned into for a while, by name (data/forms.json, docs/plans/forms.md). */
+  readonly forms: FormsTuning;
   readonly whirlwind: WhirlwindTuning;
   readonly rage: RageTuning;
   /** Every Special, and who has it with no Weapon in hand (data/specials.json): docs/plans/specials.md. */
@@ -1794,7 +1799,7 @@ export function parseTuningData(raw: unknown): TuningData {
   const root = record(raw, 'tuning');
   const f = record(root.fighter, 'fighter');
   const relics = parseRelics(root.relics);
-  const consumables = root.consumables === undefined ? [] : parseConsumables(root.consumables, relics.map((r) => r.name));
+  const consumables = root.consumables === undefined ? [] : parseConsumables(root.consumables, relics.map((r) => r.name), Object.keys(record(root.forms ?? {}, 'forms')));
   const dungeon = parseDungeon(root.dungeon);
   const arenas = byName(Array.isArray(root.arenas) ? root.arenas : Object.values(record(root.arenas, 'arenas')), 'arenas', 'Arena', parseArena);
   const kits = root.kits === undefined ? {} : byName(Array.isArray(root.kits) ? root.kits : Object.values(record(root.kits, 'kits')), 'kits', 'Kit', parseKit);
@@ -1833,6 +1838,7 @@ export function parseTuningData(raw: unknown): TuningData {
   const throwableList = throwableNames({ throwables });
   const projectiles = parseProjectiles(root.projectiles, throwableList);
   const giant = parseGiant(root.giant);
+  const forms = parseForms(root.forms ?? {}, Object.keys(specials.specials));
   checkSpecials({ weapons, motions, motionOverrides, specials, projectiles, giant });
   const ai = parseAi(root.ai);
   const battle = parseBattle(root.battle, Object.keys(weapons), Object.keys(ai.difficulties), AI_STYLE_KEYS, throwableList, weaponSpecialNames(specials));
@@ -1844,6 +1850,7 @@ export function parseTuningData(raw: unknown): TuningData {
     relics: relics.map((r) => r.name),
     throwables: throwableList,
     specials: weaponSpecialNames(specials),
+    potions: consumables.filter((c) => c.effect === 'transform').map((c) => c.name),
   });
   // The Dungeon is parsed before the Delver, so the Grade's per-tier tables are checked against the tier count here.
   const { drop, carried } = dungeon.loot.grade;
@@ -1864,6 +1871,7 @@ export function parseTuningData(raw: unknown): TuningData {
     kick: parseKick(root.kick),
     punch: parsePunch(root.punch),
     giant,
+    forms,
     whirlwind: parseWhirlwind(root.whirlwind),
     rage,
     specials,
@@ -1980,6 +1988,7 @@ export function loadTuningData({ battleMapFiles: added = {}, roomFiles: addedRoo
     kick: kickJson,
     punch: punchJson,
     giant: giantJson,
+    forms: formsJson,
     whirlwind: whirlwindJson,
     rage: rageJson,
     specials: specialsJson,

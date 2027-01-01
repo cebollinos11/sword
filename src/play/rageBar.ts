@@ -35,7 +35,7 @@ export interface RageGauge {
 }
 
 /** Null for a Fighter without a meter, or with no Special (`specialOf`). `tick`: the Duel's, for the time an effect has left. */
-export function rageGauge(f: Pick<FighterState, 'weapon' | 'sheathed' | 'rage' | 'action' | 'special'> | undefined, tuning: RageTuningData, tick = 0): RageGauge | null {
+export function rageGauge(f: Pick<FighterState, 'weapon' | 'sheathed' | 'rage' | 'action' | 'special' | 'form'> | undefined, tuning: RageTuningData, tick = 0): RageGauge | null {
   if (!f?.rage) return null;
   const special = specialOf(f, tuning);
   if (!special) return null;

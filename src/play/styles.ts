@@ -75,6 +75,13 @@ const CSS = `
 /* Rage (docs/plans/rage.md): at the bottom centre, the Special and its key over the bar. --rage (0 to 1) heats it: the fill brightens from a dull red, gold once the Special is ready, white-hot when full. */
 .hud-rage { --rage: 0; --w: min(17rem, 48vw); position: absolute; left: 50%; bottom: max(0.8rem, env(safe-area-inset-bottom)); width: var(--w); margin-left: calc(var(--w) / -2); pointer-events: none; }
 .hud-rage[hidden], .hud-cinematic .hud-rage { display: none; }
+.hud-form { --w: min(12rem, 40vw); position: absolute; left: 50%; bottom: calc(max(0.8rem, env(safe-area-inset-bottom)) + 5.2rem); width: var(--w); margin-left: calc(var(--w) / -2); text-align: center; font-size: 1.17rem; line-height: 1.2; font-weight: 700; color: #d9a2ff; text-shadow: var(--px) var(--px) 0 #000, calc(var(--px) * -1) calc(var(--px) * -1) 0 #000; pointer-events: none; }
+.hud-form[hidden], .hud-cinematic .hud-form { display: none; }
+.hud-form-track { height: 0.5rem; margin-top: calc(var(--px) * 2); background: #0d0a14; box-shadow: 0 0 0 var(--px) #000, 0 0 0 calc(var(--px) * 2) #d9a2ff; }
+.hud-form-left { display: block; height: 100%; background: linear-gradient(#ffffff8c 0 30%, transparent 30%) #a44be8; }
+.hud-form.ending { color: #ff6a58; }
+.hud-form.ending .hud-form-left { animation: hud-rage-ending 0.17s steps(2, end) infinite; }
+@media (prefers-reduced-motion: reduce) { .hud-form-left { animation: none !important; } }
 .hud-rage-fire { position: absolute; left: 0; bottom: 0.9rem; width: 100%; height: 3.2rem; image-rendering: pixelated; }
 .hud-rage-special { position: relative; display: flex; align-items: center; justify-content: center; gap: 0.45rem; margin-bottom: calc(var(--px) * 4); font-size: 1.17rem; line-height: 1.2; font-weight: 700; color: #a79fb3;
   text-shadow: var(--px) var(--px) 0 #000, calc(var(--px) * -1) 0 0 #000, var(--px) 0 0 #000, 0 calc(var(--px) * -1) 0 #000, 0 var(--px) 0 #000; }
@@ -114,7 +121,7 @@ const CSS = `
 @keyframes hud-rage-full { to { filter: brightness(1.25); } }
 @media (prefers-reduced-motion: reduce) { .hud-rage kbd, .hud-rage-fill, .hud-rage-left { animation: none !important; } }
 /* On a touch screen it stands over the menu buttons, and there is no key. */
-@media (pointer: coarse) { .hud-rage { bottom: calc(max(0.8rem, env(safe-area-inset-bottom)) + 3rem); } .hud-rage-special kbd { display: none; } }
+@media (pointer: coarse) { .hud-rage { bottom: calc(max(0.8rem, env(safe-area-inset-bottom)) + 3rem); } .hud-form { bottom: calc(max(0.8rem, env(safe-area-inset-bottom)) + 8.2rem); } .hud-rage-special kbd { display: none; } }
 .hud-centre { text-align: center; text-shadow: var(--px) var(--px) 0 #000; min-width: 7rem; }
 .hud-hint { margin-top: 0.2rem; font-size: 1.1rem; color: var(--gold-2, #ffd56a); }
 .hud-hint[hidden] { display: none; }
