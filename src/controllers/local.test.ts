@@ -35,6 +35,20 @@ describe('Local Controller', () => {
     expect(local.sample()).not.toHaveProperty('cartwheel');
   });
 
+  it.each([
+    [['KeyA'], true],
+    [['KeyD'], true],
+    [['KeyS'], true],
+    [['KeyW'], false],
+    [['KeyW', 'KeyS'], false],
+    [['KeyA', 'KeyD'], false],
+    [[], false],
+  ] as const)('%j held asks for a Recovery Roll: %s', (keys, roll) => {
+    const local = new LocalController();
+    for (const k of keys) local.keyDown(k);
+    expect(local.sample().roll ?? false).toBe(roll);
+  });
+
   it('defaults to an Overhead Attack when the mouse has never moved', () => {
     const local = new LocalController();
     local.buttonDown('attack');

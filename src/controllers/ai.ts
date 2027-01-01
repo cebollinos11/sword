@@ -200,7 +200,7 @@
  * every AI decides exactly as it would working it all out alone, so its Intents and its memory are the same either way.
  */
 import { pow } from '../math';
-import { type Action, arenaOf, bubblePlayer, canThrow, createRng, drawnTakeOffShare, type FighterState, IDLE_INTENT, type Intent, jumpArc, jumpIsSafe, type JumpLink, navMesh, poiseLeft, rightOf, roundIn, type RollSide, secondsToTicks, type SimState, TICK_SECONDS, type Vec2, weaponless } from '../sim';
+import { type Action, arenaOf, bubblePlayer, canThrow, createRng, drawnTakeOffShare, type FighterState, IDLE_INTENT, type Intent, jumpArc, jumpIsSafe, type JumpLink, navMesh, poiseLeft, rightOf, roundIn, type RollSide, rollWay, secondsToTicks, type SimState, TICK_SECONDS, type Vec2, weaponless } from '../sim';
 import { arenaTuning } from '../sim/delver';
 import { type AiDifficulty, type AiQuirk, type AiStyle, DEFAULT_STYLE, hasShield, type TuningData } from '../tuning';
 import type { Controller } from './controller';
@@ -448,6 +448,9 @@ function recoveryRoll(ctx: AiContext, m: Moment): Intent | null {
   }
   return null;
 }
+
+/** `intent` without its Recovery Roll if keeping off Lava (`edgeKeep`) turned that one back: it only looked at the ground, and who stands there, to its sides. */
+const rollsAside = (self: FighterState, intent: Intent): Intent => (rollWay(self, intent) === 'Back' ? { ...intent, roll: false } : intent);
 
 /**
  * The others as seen: the enemies (nearest in 3D first; a Battle's Waiting Fighter leaves the Players out, a Floor's does not), its allies
@@ -1011,7 +1014,7 @@ class RuleAi implements AiController {
     ctx.pinch = null;
     observe(ctx, state);
     const self = state.fighters[fighter]!;
-    return jumpAtDrawnPace(ctx, self, drawFirst(self, lungeKeep(ctx, state, self, edgeKeep(ctx, state, self, flying(ctx, state, self, holdingJump(ctx, state.tick, self, keepClear(ctx, state.tick, self, decide(ctx, state, fighter)))), true))));
+    return rollsAside(self, jumpAtDrawnPace(ctx, self, drawFirst(self, lungeKeep(ctx, state, self, edgeKeep(ctx, state, self, flying(ctx, state, self, holdingJump(ctx, state.tick, self, keepClear(ctx, state.tick, self, decide(ctx, state, fighter)))), true)))));
   }
 
   /** Instead of `intent` (a Soldier of a guard that stands on its ground): keep its place, on guard. A Recovery Roll keeps its own way; nothing else moves it off. */
@@ -1026,7 +1029,7 @@ class RuleAi implements AiController {
     const { jump: _, jumpHeld: _h, cartwheel: _c, backflip: _b, ...kept } = did;
     ctx.memory.jumpRun = null;
     ctx.memory.route = null;
-    return lungeKeep(ctx, state, self, edgeKeep(ctx, state, self, did.roll ? did : { ...kept, move: { x: step.x, z: step.z }, face: did.face ?? step.face }, true));
+    return rollsAside(self, lungeKeep(ctx, state, self, edgeKeep(ctx, state, self, did.roll ? did : { ...kept, move: { x: step.x, z: step.z }, face: did.face ?? step.face }, true)));
   }
 
   /**

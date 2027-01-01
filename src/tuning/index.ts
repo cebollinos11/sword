@@ -321,10 +321,12 @@ export interface KickTuning {
   readonly whiffRecovery: number;
   /** Padding (m) around the kicking leg's segment when it is swept against Hit Zones. */
   readonly legRadius: number;
-  /** How far (m) a Recovery Roll carries a knocked-down Fighter sideways, over its Motion (a Slide). */
+  /** How far (m) a Recovery Roll carries a knocked-down Fighter, sideways or back, over its Motion (a Slide). */
   readonly rollDistance: number;
   /** Seconds into the GetUp Motion a Recovery Roll hands over at: the roll's last pose is the Get-up's there, so it rises from where it rolled to. */
   readonly rollRiseFrom: number;
+  /** The same for a Recovery Roll back, which ends in a crouch on its feet, further into the GetUp Motion. */
+  readonly rollBackRiseFrom: number;
   /** Share of its walk a Fighter keeps when it starts a Kick on the ground, carried on as a Slide that eases to a stop (0: it stops dead). */
   readonly carryFactor: number;
   /** Ticks that carried walk (`carryFactor`) takes to ease to a stop. */
@@ -1336,6 +1338,7 @@ function parseKick(raw: unknown): KickTuning {
     legRadius: positiveNumber(k, 'legRadius', 'kick'),
     rollDistance: positiveNumber(k, 'rollDistance', 'kick'),
     rollRiseFrom: finiteNumber(k, 'rollRiseFrom', 'kick'),
+    rollBackRiseFrom: finiteNumber(k, 'rollBackRiseFrom', 'kick'),
     carryFactor: finiteNumber(k, 'carryFactor', 'kick'),
     carrySlideTicks: wholeTicks(k, 'carrySlideTicks', 'kick'),
     lungeDistance: nonNegativeNumber(k, 'lungeDistance', 'kick'),

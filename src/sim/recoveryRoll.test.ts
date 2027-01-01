@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { loadTuningData, weaponMotion, type TuningData } from '../tuning';
 import { fighterPose } from './pose';
-import { createInitialState, GET_UP_MOTION, IDLE_INTENT, ROLL_MOTIONS, rollSide, secondsToTicks, step, type FighterState, type Intent, type KnockdownAction, type SimState } from './index';
+import { createInitialState, GET_UP_MOTION, IDLE_INTENT, ROLL_MOTIONS, rollWay, secondsToTicks, step, type FighterState, type Intent, type KnockdownAction, type SimState } from './index';
 
 const tuning: TuningData = loadTuningData();
 const { kick } = tuning;
@@ -37,18 +37,24 @@ function toIdle(s: SimState, intent: (s: SimState) => Partial<Intent>): SimState
 
 const RIGHT: Partial<Intent> = { roll: true, move: { x: 1, z: 0 } };
 const LEFT: Partial<Intent> = { roll: true, move: { x: -1, z: 0 } };
+const BACK: Partial<Intent> = { roll: true, move: { x: 0, z: 1 } };
 
 describe('Recovery Roll', () => {
-  it('reads its side from where the walk leans from the facing, and only when asked', () => {
+  it('reads its way from where the walk leans from the facing, and only when asked', () => {
     const f = { facing: Math.PI };
-    expect(rollSide(f, { ...IDLE_INTENT, ...RIGHT })).toBe('Right');
-    expect(rollSide(f, { ...IDLE_INTENT, ...LEFT })).toBe('Left');
-    expect(rollSide({ facing: 0 }, { ...IDLE_INTENT, ...RIGHT })).toBe('Left');
-    // A diagonal still leans; straight ahead or back does not, nor a sideways walk without `roll`.
-    expect(rollSide(f, { ...IDLE_INTENT, roll: true, move: { x: 0.7, z: 0.7 } })).toBe('Right');
-    expect(rollSide(f, { ...IDLE_INTENT, roll: true, move: { x: 0, z: 1 } })).toBeNull();
-    expect(rollSide(f, { ...IDLE_INTENT, roll: true, move: { x: 0, z: 0 } })).toBeNull();
-    expect(rollSide(f, { ...IDLE_INTENT, move: { x: 1, z: 0 } })).toBeNull();
+    expect(rollWay(f, { ...IDLE_INTENT, ...RIGHT })).toBe('Right');
+    expect(rollWay(f, { ...IDLE_INTENT, ...LEFT })).toBe('Left');
+    expect(rollWay({ facing: 0 }, { ...IDLE_INTENT, ...RIGHT })).toBe('Left');
+    // A diagonal still leans; straight ahead does not, nor a sideways walk without `roll`.
+    expect(rollWay(f, { ...IDLE_INTENT, roll: true, move: { x: 0.7, z: 0.7 } })).toBe('Right');
+    expect(rollWay(f, { ...IDLE_INTENT, roll: true, move: { x: 0, z: -1 } })).toBeNull();
+    // More back than sideways goes back, as with the camera turned a little off the facing.
+    expect(rollWay(f, { ...IDLE_INTENT, ...BACK })).toBe('Back');
+    expect(rollWay(f, { ...IDLE_INTENT, roll: true, move: { x: 0.5, z: 0.8 } })).toBe('Back');
+    expect(rollWay(f, { ...IDLE_INTENT, roll: true, move: { x: 0.8, z: 0.5 } })).toBe('Right');
+    expect(rollWay(f, { ...IDLE_INTENT, move: { x: 0, z: 1 } })).toBeNull();
+    expect(rollWay(f, { ...IDLE_INTENT, roll: true, move: { x: 0, z: 0 } })).toBeNull();
+    expect(rollWay(f, { ...IDLE_INTENT, move: { x: 1, z: 0 } })).toBeNull();
   });
 
   it('starts only once it lies on the ground with its push over, and rolls to the side asked', () => {
@@ -125,6 +131,33 @@ describe('Recovery Roll', () => {
       if (Math.max(leftHand.y, rightHand.y) < chest.y - 0.05) faceDown = true;
     }
     expect(faceDown).toBe(true);
+  });
+
+  it('goes straight back heels over head onto its feet, up as soon as from a roll to the side', () => {
+    const states = toIdle(knockedDown(), () => BACK);
+    const first = states.findIndex((s) => kd(s.fighters[1]!)?.phase === 'Roll');
+    const rising = states.findIndex((s) => kd(s.fighters[1]!)?.phase === 'Rising');
+    expect(kd(states[first]!.fighters[1]!)?.side).toBe('Back');
+    expect(rising - first).toBe(ticksOf(ROLL_MOTIONS.Back));
+    const from = states[first - 1]!.fighters[1]!;
+    const up = states[rising]!.fighters[1]!;
+    expect(up.motion).toEqual({ name: GET_UP_MOTION, tick: secondsToTicks(kick.rollBackRiseFrom) });
+    expect(up.position.x - from.position.x).toBeCloseTo(0, 5);
+    expect(up.position.z - from.position.z).toBeCloseTo(kick.rollDistance, 2);
+    expect(up.facing).toBe(from.facing);
+    expect(states.length).toBe(toIdle(knockedDown(), () => RIGHT).length);
+    let over = false;
+    let last = fighterPose(from, tuning).joints;
+    for (const s of states.slice(first, rising + 2)) {
+      const f = s.fighters[1]!;
+      const { joints } = fighterPose(f, tuning);
+      expect(Math.min(...Object.values(joints).map((j) => j.y))).toBeGreaterThan(f.y - 0.08);
+      if (joints.pelvis.y > joints.head.y + 0.3) over = true;
+      // No jump anywhere, the hand-over to the Get-up included.
+      expect(Math.hypot(joints.pelvis.x - last.pelvis.x, joints.pelvis.y - last.pelvis.y, joints.pelvis.z - last.pelvis.z)).toBeLessThan(0.12);
+      last = joints;
+    }
+    expect(over).toBe(true);
   });
 
   it('comes for a Sheathed shield-bearer', () => {
