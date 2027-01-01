@@ -13,6 +13,7 @@ import type { Size, TuningData } from '../tuning';
 import { BONE_JOINTS } from './bodyCut';
 import { BODY_BONES, boneFrames, boneScale, restJoints, type BodyBone, type BoneFrame } from './bodyRig';
 import { patchShader } from './shaderPatch';
+import { whiteOutShader, type WhiteOutUniform } from './whiteOut';
 
 /** Blood left on a body by one Hit (or several close together, merged). */
 export interface BodyMark {
@@ -178,7 +179,7 @@ const NONE: readonly BodyMark[] = [];
 export const woundRadius = (m: Pick<BodyMark, 'strength' | 'look'>): number => (0.04 + 0.05 * m.strength) * (0.85 + 0.3 * m.look);
 
 /** What the body's shader reads: how many marks, and each one's line through the surface (`a`, `b`: xyz, then its radius and its look). */
-export interface BodyBloodUniforms {
+export interface BodyBloodUniforms extends WhiteOutUniform {
   readonly uBloodCount: { value: number };
   readonly uBloodA: { readonly value: THREE.Vector4[] };
   readonly uBloodB: { readonly value: THREE.Vector4[] };
@@ -188,7 +189,7 @@ export interface BodyBloodUniforms {
 
 export function bodyBloodUniforms(): BodyBloodUniforms {
   const list = (): THREE.Vector4[] => Array.from({ length: MAX_WOUNDS }, () => new THREE.Vector4());
-  return { uBloodCount: { value: 0 }, uBloodA: { value: list() }, uBloodB: { value: list() }, uHitFlash: { value: new THREE.Color(0, 0, 0) } };
+  return { uBloodCount: { value: 0 }, uBloodA: { value: list() }, uBloodB: { value: list() }, uHitFlash: { value: new THREE.Color(0, 0, 0) }, uWhiteOut: { value: 0 } };
 }
 
 /**
@@ -285,6 +286,7 @@ const BLOOD = new THREE.Color(0xa30d12);
  * material, whoever wears it: a clean body runs the same shader with no marks.
  */
 export function bodyBloodShader(material: THREE.Material, uniforms: BodyBloodUniforms): void {
+  whiteOutShader(material, uniforms);
   patchShader(material, 'bodyBlood', (shader) => {
     Object.assign(shader.uniforms, uniforms, { uBloodColour: { value: BLOOD } });
     shader.vertexShader = `${VERTEX_PARS}\n${shader.vertexShader}`.replace('#include <begin_vertex>', `#include <begin_vertex>\n${VERTEX}`);

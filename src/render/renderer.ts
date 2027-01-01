@@ -12,6 +12,7 @@ import { LostWeaponMark } from './lostWeaponMark';
 import { PickupFlights } from './pickupFlights';
 import { pickupIconHeight, PickupMarks } from './pickupMarks';
 import { ITEM_HEIGHT, type PickupView } from './pickupView';
+import { WhiteOuts } from './whiteOut';
 import { drawnPose, fighterColours, FighterView, type DrawnPose } from './fighterView';
 import { FlailSwing } from './flailSwing';
 import { HeadLooks } from './headLook';
@@ -121,6 +122,8 @@ export class Renderer {
   private readonly heads = new HeadLooks();
   /** Each Fighter's body leaning, breathing and jolted on top of its Motions (drawing only). */
   private readonly sways = new BodySways();
+  /** How white each Fighter changing Size is drawn (docs/plans/forms.md). */
+  private readonly whiteOuts = new WhiteOuts();
   /** Compiles ahead what the scene may come to draw (`warmUp`); null until first asked. */
   private warm: ShaderWarmUp | null = null;
   /** Scratch for `toScreen`. */
@@ -447,6 +450,7 @@ export class Renderer {
       slot.view.setGrade(wieldedGrade(f));
       slot.view.setEnchants(wieldedStyles(f, this.tuning), now / 1000);
       slot.view.update(pose, weaponByName(sizedTuning(this.tuning, f.size), f.weapon), f.size, pose.pieces);
+      slot.view.setWhiteOut(this.whiteOuts.step(i, f, tick, world.tuning));
       slot.view.setStrike(this.impacts.strikes.lookOf(i, tick, now / 1000));
     });
     // A smaller Match than the last one: hide the Fighters it does not have.

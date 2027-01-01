@@ -47,6 +47,8 @@ export function formSize(s: FormState, tick: number, tuning: Forms): { readonly 
   const from = s.from ?? STANDARD_SIZE;
   const to = s.over ? (s.base ?? STANDARD_SIZE) : grownSize(s.base, form);
   const part = Math.min(1, Math.max(0, (tick - s.since) / Math.max(1, secondsToTicks(form.changeSeconds))));
-  const between = (a: number, b: number) => a + (b - a) * part;
+  // Slow to begin and to end.
+  const eased = part * part * (3 - 2 * part);
+  const between = (a: number, b: number) => a + (b - a) * eased;
   return { size: storedSize({ height: between(from.height, to.height), thick: between(from.thick, to.thick) }), done: part === 1 };
 }

@@ -29,6 +29,8 @@ Half your own height and thickness, for as long as the Giant lasts.
 - A swing under way keeps the Wind-up it began with, when a Form begins and when it ends.
 - A new body (a new Floor, a revive) has none. A fallen Fighter lies as big as it fell.
 - An AI ally drinks it only when its Player has it do so.
+- As it changes, either way, it turns flat white in an instant, Weapon and all, changes shape as that silhouette, and fades back to its own colours over
+  half a second (`src/render/whiteOut.ts`; render only).
 - The HUD counts it down over the Rage bar and flickers for the last 3 seconds.
 
 ## Adding one
