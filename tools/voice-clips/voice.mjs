@@ -1,6 +1,6 @@
 // Makes voice clips for the Voice Packs (docs/plans/voices.md) with ElevenLabs text to speech, in two steps so a person can listen in between:
 //
-//   npm run voice -- make <pack> <line> "<text>" [--takes 3] [--stability 0|0.5|1]
+//   npm run voice -- make <pack> <line> "<text>" [--takes 2] [--stability 0|0.5|1]
 //   npm run voice -- keep <take> [<take> ...]
 //
 // `make` writes takes to tools/voice-clips/takes/ (not in git), already processed like the game's other clips (mono, trimmed, faded at the
@@ -81,10 +81,10 @@ const nextFree = (taken) => {
 
 function make([pack, line, text, ...rest], options) {
   const packs = packsOf(readAudio());
-  if (!text || rest.length) fail('Usage: npm run voice -- make <pack> <line> "<text>" [--takes 3] [--stability 0|0.5|1]');
+  if (!text || rest.length) fail('Usage: npm run voice -- make <pack> <line> "<text>" [--takes 2] [--stability 0|0.5|1]');
   if (!Object.hasOwn(packs, pack)) fail(`No Voice Pack "${pack}" (${Object.keys(packs).join(', ')})`);
   if (!Object.hasOwn(packs[pack], line)) fail(`No voice line "${line}" (${Object.keys(packs[pack]).join(', ')}). A new line goes in src/tuning/voices.ts first.`);
-  const takes = Number(options.takes ?? 3);
+  const takes = Number(options.takes ?? 2);
   if (!Number.isInteger(takes) || takes < 1 || takes > 10) fail('--takes must be 1 to 10');
   const stability = Number(options.stability ?? 0);
   if (![0, 0.5, 1].includes(stability)) fail('--stability must be 0 (most expressive), 0.5 or 1');

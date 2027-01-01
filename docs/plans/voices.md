@@ -56,9 +56,11 @@ Every Fighter cried out in the same voice: the goblin, the vampiress and the tem
 `tools/voice-clips/voice.mjs` generates lines with ElevenLabs text to speech and does every step of "Adding recordings" below. Two steps, so
 that a person listens before anything enters the game:
 
-1. `npm run voice -- make male pain "[grunts in pain] Argh!" --takes 3` writes takes to `tools/voice-clips/takes/` (not in git). Sounds and
-   moods go in square brackets.
+1. `npm run voice -- make male pain "[grunts in pain] Argh!"` writes takes to `tools/voice-clips/takes/` (not in git). Sounds and
+   moods go in square brackets. It makes two takes unless `--takes` says otherwise.
 2. `npm run voice -- keep male-pain-take-0 male-pain-take-2` moves the chosen ones into the game. Then run `npm test`.
+
+**New lines are made with Roger (the `male` pack), two takes each,** unless the author asks for another pack: the other packs borrow them.
 
 **Each pack has one fixed voice, chosen by the game's author. Use no other:** male is Roger (Laid-Back), female is Aria (Sultry Villain),
 monster is Crazy Eddie. Aria and Crazy Eddie are Voice Library voices: ElevenLabs refuses them over the API on its free plan.
