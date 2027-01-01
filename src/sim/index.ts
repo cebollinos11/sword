@@ -39,6 +39,7 @@ export type {
   LostWeapon,
   KnockdownPhase,
   RollSide,
+  RollWay,
   MotionPlayback,
   SimState,
   SimDelver,
@@ -60,7 +61,7 @@ export type {
   WhirlwindPhase,
 } from './state';
 export { ATTACK_PHASES, HOLD_PHASES, WHIRLWIND_PHASES } from './state';
-export type { AttackPhaseEvent, BindEvent, BlockEvent, ChainKnockdownEvent, CastPhaseEvent, ChamberEvent, DeathEvent, DisarmedEvent, EffectEvent, FormEvent, LifeStealEvent, PrimedEvent, DuelEndEvent, FeintEvent, HitEvent, DaggerBlockedEvent, DaggerBouncedEvent, DaggerHitEvent, DaggerStuckEvent, DaggerThrownEvent, DrawnEvent, JumpEvent, KickLandedEvent, KickPhaseEvent, KnockdownPhaseEvent, KnockdownResistedEvent, LandEvent, PoiseEvent, PunchLandedEvent, PunchPhaseEvent, SheathedEvent, ShockHitEvent, ShockwaveEvent, SimEvent, SoldierHitEvent, StaggerEvent, StepEvent, StepPace, WallStrikeEvent, WaveBrokenEvent, WaveChargeEvent, WeaponRecoveredEvent, WhirlwindArmedEvent, WhirlwindPhaseEvent } from './events';
+export type { AttackPhaseEvent, BindEvent, BlockEvent, ChainKnockdownEvent, CastPhaseEvent, ChamberEvent, DeathEvent, DisarmedEvent, EffectEvent, FormEvent, LifeStealEvent, PrimedEvent, DuckedEvent, DuelEndEvent, FeintEvent, HitEvent, DaggerBlockedEvent, DaggerBouncedEvent, DaggerHitEvent, DaggerStuckEvent, DaggerThrownEvent, DrawnEvent, JumpEvent, KickLandedEvent, KickPhaseEvent, KnockdownPhaseEvent, KnockdownResistedEvent, LandEvent, PoiseEvent, PunchLandedEvent, PunchPhaseEvent, SheathedEvent, ShockHitEvent, ShockwaveEvent, SimEvent, SoldierHitEvent, StaggerEvent, StepEvent, StepPace, WallStrikeEvent, WaveBrokenEvent, WaveChargeEvent, WeaponRecoveredEvent, WhirlwindArmedEvent, WhirlwindPhaseEvent } from './events';
 export type { Foot, FootState, GaitState } from './gait';
 export { armoured, poiseLeft } from './poise';
 export { hasRageFor, NO_RAGE, owedRage } from './rage';
@@ -136,7 +137,7 @@ export {
   KNOCKDOWN_MOTION,
   rightOf,
   ROLL_MOTIONS,
-  rollSide,
+  rollWay,
   kickTimings,
   groundStompOf, lyingSpot, stompMeasures, stompSpot,
   lyingTick,
@@ -254,7 +255,7 @@ export {
   type StairsTakenEvent,
   type RunEndEvent,
 } from './match';
-export { buyRefusal, descendTicks, enterFloor, fireAt, floorDuel, gateOpen, inStairs, stairsBlocked, stepDelver, type BuyRefusal, type RunState, type RestUse } from './delverRun';
+export { buyRefusal, descendTicks, enterFloor, fireAt, floorDuel, gated, gateOpen, inStairs, stairsBlocked, stepDelver, type BuyRefusal, type RunState, type RestUse } from './delverRun';
 export { canChooseTraitorPrefab, freshTraitors, soldierPrefab, traitorCandidates, traitorChoosable, traitorFallback, traitorOf, traitorPick, traitorPrefabCounts, traitorPrefabPicks, traitorSlot, traitorTarget, type TraitorState } from './delverTraitors';
 export { cageDrops, cageExit, companionFighter, companionSlot, companionStands, COMPANION_HP, prisonerTroop, PRISONER_DIFFICULTY, type CageState, type CompanionState } from './delverPrisoner';
 export { beforeMirror, glassOf, mirrorBlocked, mirrorDoor, mirrorLocks, reflectedInventory, reflectionAt, reflectionsWake, type MirrorState, type Reflection } from './delverMirror';

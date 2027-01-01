@@ -266,6 +266,22 @@ export function findContacts(prev: readonly FighterState[], next: readonly Fight
   return contacts;
 }
 
+/** Whether the blade of a Whirlwind, `before` last Tick and `spinner` now, sweeps through the body of `f` (`src/sim/duck.ts`). */
+export function standsInWhirl(before: FighterState, spinner: FighterState, f: FighterState, tuning: TuningData): boolean {
+  if (!whirlwindSweepLive(before.action, spinner.action)) return false;
+  const body = bodyOf(f, tuning);
+  const box = boxOf(before.blade.hilt, before.blade.tip, spinner.blade.hilt, spinner.blade.tip);
+  if (apart(box, body.box, body.maxRadius)) return false;
+  return sweepContact(before.blade, spinner.blade, body.zones, bladeSamples(weaponByName(sizedTuning(tuning, spinner.size), spinner.weapon).length), box) !== null;
+}
+
+/** Whether what flew `sweep` this Tick went through the body of `f` (`src/sim/duck.ts`). */
+export function standsInSweep(sweep: DaggerSweep, f: FighterState, tuning: TuningData): boolean {
+  const body = bodyOf(f, tuning);
+  const { radius } = kindOf(sweep.dagger, tuning);
+  return sweptLines(sweep).some(({ from, to }) => !apart(boxOf(from, to, from, to), body.box, body.maxRadius + radius) && body.zones.some((z) => closestSegmentSegment(from, to, z.a, z.b).distance <= z.radius + radius));
+}
+
 /** The radius of the thickest Hit Zone (at its Tuning Data radius). */
 function thickestZone(tuning: TuningData): number {
   const z = tuning.hitZones;
@@ -971,8 +987,8 @@ function resolveKick(before: readonly FighterState[], out: FighterState[], c: Ki
   }
 
   const { x: mx, z: mz } = defenderIntent.move;
-  // An enemy in the air is knocked down whatever it does, and so is a shield-bearer standing still; a defender already in Knockdown is only Shoved: nobody is knocked down twice.
-  const knocked = (mx !== 0 || mz !== 0 || (defender.air !== undefined && attacker.team !== defender.team) || (hasShield(tuning, defender.weapon) !== undefined && !defender.lost)) && defender.action.kind !== 'Knockdown';
+  // An enemy in the air is knocked down whatever it does, and so is a shield-bearer standing still; a defender already in Knockdown is only Shoved: nobody is knocked down twice. Nor is a giant ever: no man's foot topples it.
+  const knocked = !isGiant(defender.size) && (mx !== 0 || mz !== 0 || (defender.air !== undefined && attacker.team !== defender.team) || (hasShield(tuning, defender.weapon) !== undefined && !defender.lost)) && defender.action.kind !== 'Knockdown';
   const absorbed = absorbs(defender, tuning);
   const { kick } = tuning;
   // A Stomp on one lying down only hurts it: no push, and its Knockdown (and any chain it carries) runs on. On anyone else it is a Kick like any other.

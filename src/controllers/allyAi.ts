@@ -1,7 +1,8 @@
 /**
  * The Ally AI: the Controller of a Run's Team 0 AI slot (docs/plans/delver.md). On a Floor it fights a promoted enemy near it with its own
  * AI, else follows the nearest living Player, so the party goes on together. Once a living Player stands in the Stairs zone, or with no Player
- * alive, it walks into the Stairs zone: the whole living party must stand there to take them (`stairsCounters`). With no Player alive and a Boss Floor's Stairs
+ * alive, it walks into the Stairs zone: the whole living party must stand there to take them (`stairsCounters`). With no Player alive on a Floor with a magic mirror,
+ * it goes and breaks it first and fights the Reflections (`mirrorSpot`, docs/plans/mirror.md), for the Exit Key they drop. With no Player alive and a Boss or mirror Floor's Stairs
  * locked, the party's AI Fighter nearest the Exit Key lying fetches it first (`keyFetcher`, docs/plans/keys.md), and carries it into the zone. A Player an AI Takeover has taken (`SimDelver.away`)
  * is no Player to it: not followed. It Sheathes to run while no enemy is near, and Draws as one comes near. Hurt, it drinks a potion it holds (`potionAsked`);
  * with a Player fallen for `STONE_WAIT_SECONDS`, it uses a Resurrection Stone it holds (`stoneAsked`); in a fight worth it, it drinks a potion that makes it a giant (`growthAsked`);
@@ -65,7 +66,7 @@ export function nearestEnemy(tuning: TuningData, state: SimState, fighter: numbe
 const KEY_STOP = 0.2;
 
 /**
- * With no Player alive (`players` less `away`, in the Duel), the Exit Key lying untaken on a Boss Floor whose Stairs are locked, and none of the party
+ * With no Player alive (`players` less `away`, in the Duel), the Exit Key lying untaken on a Boss or mirror Floor whose Stairs are locked, and none of the party
  * holding one: the key and the party's AI Fighter that fetches it, the standing Team 0 Fighter that is no present Player nearest it (flat; the lower
  * index on a tie). Null otherwise. Reads the state alone, so every ally agrees on one fetcher.
  */
@@ -88,6 +89,33 @@ export function keyFetcher(tuning: TuningData, state: SimState, players: readonl
     if (d < bestD) [best, bestD] = [i, d];
   });
   return best < 0 ? null : { fighter: best, at: key.at };
+}
+
+/** A place to walk to, and how near (m) it to stop. */
+interface Spot {
+  readonly at: { readonly x: number; readonly y: number; readonly z: number };
+  readonly stop: number;
+}
+
+/**
+ * Where Fighter `fighter` goes for the magic mirror (docs/plans/mirror.md), or null on a Floor with none or with it beaten: its own quarter of the zone
+ * before it while it is whole or cracking, by `fighter`'s rank among the living party; then the nearest Reflection standing. Reads the state alone.
+ */
+export function mirrorSpot(tuning: TuningData, state: SimState, fighter: number): Spot | null {
+  const glass = floorOf(tuning, state.arena)!.plan.markers.mirror;
+  const mirror = state.delver!.mirror;
+  const phase = mirror?.phase ?? 'Whole';
+  if (!glass || phase === 'Beaten') return null;
+  if (phase === 'Burst') {
+    const { x, z } = state.fighters[fighter]!.position;
+    const far = (f: FighterState): number => Math.hypot(f.position.x - x, f.position.z - z);
+    const foe = mirror!.reflections!.map((r) => state.fighters[r.slot]!).filter(inDuel).sort((a, b) => far(a) - far(b))[0];
+    return foe ? { at: { ...foe.position, y: foe.y }, stop: FOLLOW_DISTANCE } : null;
+  }
+  const { x0, x1, z0, z1 } = glass.zone;
+  const spot = allyRank(state, fighter) % 4;
+  const [u, w] = [spot % 2 === 0 ? 0.25 : 0.75, spot < 2 ? 0.3 : 0.7];
+  return { at: { x: x0 + (x1 - x0) * u, y: glass.y, z: z0 + (z1 - z0) * w }, stop: 0.3 };
 }
 
 /** At or under this share of its max HP an AI ally drinks. */
@@ -198,12 +226,10 @@ class AllyAi implements Controller {
     const waiting = living.some((i) => inStairs(plan, state.fighters[i]!));
     // Likewise a Player waiting before the whole magic mirror (docs/plans/mirror.md): each to its own spot in the zone.
     const glass = plan.markers.mirror;
-    if (glass && (run.mirror?.phase ?? 'Whole') === 'Whole' && living.some((i) => beforeMirror(glass, state.fighters[i]!))) {
-      const { x0, x1, z0, z1 } = glass.zone;
-      const spot = allyRank(state, fighter) % 4;
-      const [u, w] = [spot % 2 === 0 ? 0.25 : 0.75, spot < 2 ? 0.3 : 0.7];
-      return this.ai.walkTo(state, fighter, { x: x0 + (x1 - x0) * u, y: glass.y, z: z0 + (z1 - z0) * w }, 0.3);
-    }
+    // With no Player alive the party's AIs go to it by themselves: the Stairs are locked until its Reflections drop the Exit Key.
+    const joins = glass && (run.mirror?.phase ?? 'Whole') === 'Whole' && living.some((i) => beforeMirror(glass, state.fighters[i]!));
+    const mirror = joins || living.length === 0 ? mirrorSpot(this.tuning, state, fighter) : null;
+    if (mirror) return this.ai.walkTo(state, fighter, mirror.at, mirror.stop);
     if (nearest && !waiting) return this.ai.walkTo(state, fighter, { x: nearest.p.position.x, y: nearest.p.y, z: nearest.p.position.z }, FOLLOW_DISTANCE);
     // No Player alive and the Stairs locked: the one nearest the Exit Key fetches it (docs/plans/keys.md); the rest go on to the zone.
     const fetch = keyFetcher(this.tuning, state, this.players);

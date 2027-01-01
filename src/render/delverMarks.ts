@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { FloorPlan } from '../sim/delver';
 import type { CrowdState, RestUse } from '../sim';
-import { gateOpen } from '../sim/delverRun';
+import { gated, gateOpen } from '../sim/delverRun';
 import { fireState, RestFire, type FireState } from './restFire';
 import { pedestalRings, StairsStandIn } from './delverStandIns';
 import { PrisonerCage, type CageView } from './prisonerCage';
@@ -27,12 +27,12 @@ const GATE_MARGIN = 0.3;
 /** The seconds the bars take to sink into the floor (and to rise again, were the gate shut anew). */
 const GATE_SECONDS = 1.2;
 
-/** A Boss Floor's gate as the Run shows it: none on any other Floor, closed until the Exit Key unlocks it (docs/plans/keys.md), open after. */
+/** A Boss or mirror Floor's gate (`gated`) as the Run shows it: none on any other Floor, closed until the Exit Key unlocks it (docs/plans/keys.md), open after. */
 export type GateState = 'none' | 'closed' | 'open';
 
 /** The gate of the Floor `plan` (`gateOpen`, the rule of the Run: the Stairs count only once the Exit Key has unlocked them, `RunState.unlocked`). Pure; render only. */
 export function gateState(plan: FloorPlan, crowd: CrowdState | undefined, unlocked: boolean | undefined): GateState {
-  if (plan.halls[plan.stairs]?.kind !== 'Boss') return 'none';
+  if (!gated(plan)) return 'none';
   return crowd && gateOpen(plan, crowd, unlocked) ? 'open' : 'closed';
 }
 

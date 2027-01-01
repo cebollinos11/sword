@@ -34,6 +34,15 @@ describe('AI Controller: Recovery Roll', () => {
     expect(rolls(sure, lyingAi(-1))).toBe('Right');
   });
 
+  it('with its enemy straight ahead it rolls back about half the time, else to either side', () => {
+    const sure = { ...aiDifficulty(tuning, 'Expert'), rollRate: 1 };
+    const went: Record<string, number> = { Left: 0, Right: 0, Back: 0 };
+    for (let seed = 1; seed <= 60; seed++) went[rolls(sure, lyingAi(0, seed), 20)!]!++;
+    expect(went.Back).toBeGreaterThan(18);
+    expect(went.Back).toBeLessThan(42);
+    expect(Math.min(went.Left!, went.Right!)).toBeGreaterThan(5);
+  });
+
   it('rolls more readily up the ladder, and the legacy tiers never do', () => {
     const rate = (d: string) => aiDifficulty(tuning, d).rollRate ?? 0;
     expect(rate('Beginner')).toBeGreaterThan(0);
@@ -67,7 +76,7 @@ describe('AI Controller: Recovery Roll', () => {
   it('never rolls with rollRate 0, and always picks a side with rollRate 1', () => {
     const expert = aiDifficulty(tuning, 'Expert');
     expect(rolls({ ...expert, rollRate: 0 }, lyingAi(1), tuning.kick.knockdownTicks)).toBeNull();
-    // Its enemy straight off its feet: either side is away.
-    expect(['Left', 'Right']).toContain(rolls({ ...expert, rollRate: 1 }, lyingAi(0), 20));
+    // Its enemy straight off its feet: back or either side is away.
+    expect(['Left', 'Right', 'Back']).toContain(rolls({ ...expert, rollRate: 1 }, lyingAi(0), 20));
   });
 });

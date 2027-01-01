@@ -217,6 +217,12 @@ export interface ResistCue extends Placed {
   readonly fighter: number;
 }
 
+/** A Special went over a Fighter who ducked it (`Ducked`): a quick whiff and two bright notes rising, so both sides hear that it missed, and why. */
+export interface DuckedCue extends Placed {
+  readonly sound: 'Ducked';
+  readonly fighter: number;
+}
+
 /** A body hit the floor: flat on its back in a Knockdown, or a fallen Fighter crumpling. */
 export interface BodyFallCue extends Placed {
   readonly sound: 'BodyFall';
@@ -566,6 +572,7 @@ export type SoundCue =
   | WhirlwindTurnCue
   | HitCue
   | ResistCue
+  | DuckedCue
   | ChamberCue
   | FeintCue
   | KickCue
@@ -698,6 +705,9 @@ export function soundCues(events: readonly SimEvent[], now?: SimState, tuning?: 
     switch (e.type) {
       case 'KnockdownResisted':
         cues.push({ sound: 'Resist', fighter: e.fighter, at: e.point });
+        break;
+      case 'Ducked':
+        cues.push({ sound: 'Ducked', fighter: e.fighter, at: e.point });
         break;
       case 'AttackPhase':
         if (e.phase === 'Release') cues.push({ sound: 'Swing', fighter: e.fighter, direction: e.direction, weight: weaponWeight(fighter(e.fighter)), at: body(e.fighter) });

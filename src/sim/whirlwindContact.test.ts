@@ -158,6 +158,19 @@ describe('Whirlwind contacts: Hits', () => {
     expect(spin([{ x: 0.9, z: 0.4, intent: { crouch: true } }]).hits).toEqual([]);
   });
 
+  it('says so, once a turn, of an enemy who ducks it, and of nobody it Hits, cannot reach or is on its side', () => {
+    const ducked = (who: Who, crouch = false) => spin([who], { crouch, setup: (s) => ({ ...s, fighters: s.fighters.map((f, i) => (i === 1 && typeof who.intent === 'object' ? { ...f, crouch: 1 } : f)) }) }).events.filter((e) => e.type === 'Ducked');
+    const down = { crouch: true };
+    const turns = ducked({ x: 0, z: 1.2, intent: down });
+    expect(turns.length).toBeGreaterThan(0);
+    expect(turns.length).toBeLessThanOrEqual(base.whirlwind.turns);
+    expect(turns[0]).toMatchObject({ fighter: 1, by: 0 });
+    expect(ducked({ x: 0, z: 1.2 })).toEqual([]);
+    expect(ducked({ x: 0, z: 1.2, intent: down }, true)).toEqual([]);
+    expect(ducked({ x: 0, z: 9, intent: down })).toEqual([]);
+    expect(ducked({ x: 0, z: 1.2, intent: down, team: 0 })).toEqual([]);
+  });
+
   it('a crouched spin sweeps the legs of a Fighter standing, but not one high in a Jump', () => {
     const who = { x: 0.9, z: 0.4 };
     expect(spin([who], { crouch: true }).hits.map((h) => h.zone)).toEqual(['legs']);

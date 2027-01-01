@@ -215,7 +215,7 @@ export const SPEND_XP_HINT = 'I: spend XP';
 const bossesPart = (r: RunResult): string[] => (r.bosses === undefined || r.bossTotal === undefined ? [] : [`Bosses ${r.bosses} / ${r.bossTotal}`]);
 
 /**
- * Why the Stairs do not count while the local Fighter `me` stands in their zone (docs/plans/delver.md, "Stairs: no cheese"): the Boss gate shut (its Boss standing, or its Exit Key not brought),
+ * Why the Stairs do not count while the local Fighter `me` stands in their zone (docs/plans/delver.md, "Stairs: no cheese"): the gate shut (its Boss standing, its mirror not beaten, or its Exit Key not brought),
  * enemies on the party (`stairsBlocked`), or how many of the living party (`stairsCounters`) stand in it. null when `me` is not in the zone, the
  * Run is not Exploring, or nothing keeps them. Pure; render only.
  */
@@ -227,7 +227,8 @@ export function stairsHint(tuning: TuningData, match: MatchState, me: number): s
   const floor = floorOf(tuning, match.arena);
   if (!floor || !inStairs(floor.plan, self)) return null;
   if (!gateOpen(floor.plan, crowd, run.unlocked)) {
-    // Shut: the Boss still stands, or its Exit Key (docs/plans/keys.md) is not with the party in the zone yet.
+    // Shut: the mirror is not beaten (docs/plans/mirror.md), the Boss still stands, or its Exit Key (docs/plans/keys.md) is not with the party in the zone yet.
+    if (floor.plan.markers.mirror && run.mirror?.phase !== 'Beaten') return 'The gate is sealed: break the magic mirror';
     const boss = crowd.warbands?.rank.indexOf(BOSS) ?? -1;
     return boss >= 0 && !run.wiped.includes(boss) ? 'The gate is sealed: beat the Boss' : 'Locked: the exit key is needed';
   }

@@ -80,9 +80,9 @@ export interface Intent {
    */
   readonly crouch?: boolean;
   /**
-   * A sideways walk (left or right, not only forward or back) held this Tick (absent = not). A knocked-down Fighter lying on the ground, its push
-   * over, makes a Recovery Roll to the side `move` leans to from its facing; anywhere else it does nothing. A Player's Controller sends it while
-   * a left or right key is held; the AI when it means to roll. A held value, like `crouch`.
+   * A sideways or backward walk held this Tick (absent = not). A knocked-down Fighter lying on the ground, its push
+   * over, makes a Recovery Roll the way `move` leans from its facing, to a side or back; anywhere else it does nothing. A Player's Controller sends it while
+   * a left, right or back key is held; the AI when it means to roll. A held value, like `crouch`.
    */
   readonly roll?: boolean;
   /**

@@ -54,6 +54,27 @@ describe("a Delver Floor's giants", () => {
     }
   });
 
+  it('are never on Floor 1, and at most one in each 3 Floors: on the first of them with room', () => {
+    let met = 0;
+    for (const seed of [13, 2, 4]) {
+      const taken = new Set<number>();
+      for (let floor = 1; floor <= 9; floor++) {
+        const set = Math.ceil(floor / 3);
+        const has = giantOf(deal(shipped, seed, floor).crowd) >= 0;
+        // `forced` stands one wherever there is room.
+        expect(has).toBe(floor > 1 && !taken.has(set) && giantOf(deal(forced, seed, floor).crowd) >= 0);
+        if (has) taken.add(set);
+      }
+      met += taken.size;
+    }
+    expect(met).toBeGreaterThan(0);
+  });
+
+  it('are the same whatever Floor is asked for first', () => {
+    const fresh = { ...shipped };
+    for (const floor of [6, 5, 4]) expect(giantOf(deal(fresh, 4, floor).crowd)).toBe(giantOf(deal(shipped, 4, floor).crowd));
+  });
+
   it('have more HP for a bigger party, not company', () => {
     const [one, three] = [deal(forced, 13, 1).crowd, deal(forced, 13, 1, 3).crowd];
     expect(three.hp[giantOf(three)]).toBeCloseTo(one.hp[giantOf(one)]! * 2);

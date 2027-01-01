@@ -220,6 +220,8 @@ export interface WhirlwindAction {
    * turn is not met again until the next. Absent until the first contact (so a Whirlwind that meets nobody is as it was before contacts).
    */
   readonly met?: { readonly turn: number; readonly fighters: readonly number[] };
+  /** The enemies its blade is passing over as they duck (`src/sim/duck.ts`). Absent when there are none. */
+  readonly ducking?: readonly number[];
 }
 
 /**
@@ -278,8 +280,11 @@ export interface DrawAction {
 /** The phases of a Knockdown, in order: the fall, lying, a Recovery Roll (only if it asks for one while lying), the Get-up. */
 export type KnockdownPhase = 'Falling' | 'Down' | 'Roll' | 'Rising';
 
-/** The side a Recovery Roll rolls to, from the Fighter's own view (its facing). */
+/** A side, from the Fighter's own view (its facing): of a Recovery Roll or a Cartwheel. */
 export type RollSide = 'Left' | 'Right';
+
+/** The way a Recovery Roll goes: to a side, or straight back over the shoulders (away from where the Fighter faces). */
+export type RollWay = RollSide | 'Back';
 
 /**
  * A Knockdown: the Fighter falls flat on its back, lies for `kick.knockdownTicks` (or until it asks for a Recovery Roll) and gets up. It can
@@ -292,8 +297,8 @@ export interface KnockdownAction {
   readonly ticks: number;
   /** The Direction of the guard it is holding (it Blocks like a Block in that Direction), or null when it holds none. */
   readonly guard: Direction | null;
-  /** In the Roll phase, the side it rolls to; absent in every other phase. */
-  readonly side?: RollSide;
+  /** In the Roll phase, the way it rolls; absent in every other phase. */
+  readonly side?: RollWay;
   /** A Wall has slammed it in this Knockdown (`src/sim/wallSlam.ts`): none does again. Absent otherwise. */
   readonly slammed?: true;
 }
@@ -371,6 +376,8 @@ export interface HolderAction {
   readonly with?: number;
   /** Ticks it has carried its victim; only in Carry. */
   readonly carried?: number;
+  /** The enemies its reach is passing over as they duck (`src/sim/duck.ts`). Absent when there are none. */
+  readonly ducking?: readonly number[];
 }
 
 /** The Fighter that is held: its Holder moves it, and nothing strikes it, until it is thrown or dropped. */
@@ -787,6 +794,8 @@ export interface DaggerState {
   readonly ticks: number;
   /** A wave's (one of a kind with an `arc`: `src/sim/wave.ts`), whose `position` is its middle. Absent for anything thrown. */
   readonly wave?: WaveState;
+  /** The enemies one of a Special's (Tuning Data `projectiles`) is passing over as they duck (`src/sim/duck.ts`). Absent when there are none. */
+  readonly ducking?: readonly number[];
 }
 
 /** A thrown one stuck where it landed, counting down to its explosion (`src/sim/lodged.ts`). Ordered in `SimState.lodged` by when it lodged. */
@@ -886,7 +895,7 @@ export interface SimDelver {
   readonly traitors?: readonly TraitorState[];
   /** The Companion (docs/plans/prisoner.md, Stage 3): the Run's `companion`, the very same object; absent while there is none. */
   readonly companion?: CompanionState;
-  /** Whether a Boss Floor's Stairs were unlocked with the Exit Key (docs/plans/keys.md): the Run's `unlocked`; absent while shut, and on every other Floor. */
+  /** Whether a Boss or mirror Floor's Stairs were unlocked with the Exit Key (docs/plans/keys.md): the Run's `unlocked`; absent while shut, and on every other Floor. */
   readonly unlocked?: true;
   /** The Floor's Doors (docs/plans/doors.md): the Run's `doors`, the very same array; absent on a Floor with none. */
   readonly doors?: readonly DoorState[];

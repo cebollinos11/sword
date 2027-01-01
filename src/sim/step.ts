@@ -7,6 +7,7 @@ import { fuseOf, lodgeInFighter, lodgeInGround, lodgeInSoldier, stepLodged } fro
 import { resolveGroundStomps } from './groundStomp';
 import { resolveShocks } from './shock';
 import { resolveDashes } from './dash';
+import { duckSweep, duckWhirlwinds, withDucking } from './duck';
 import { resolveBlasts, type Burst } from './blast';
 import { findSoldierContacts, resolveSoldierHits, shareAlong, soldierCylinder, strikable } from './daggerCrowd';
 import { battlefieldOf } from './battlefield';
@@ -15,7 +16,7 @@ import { flipOff, flyBody, landing, settleGround, takeOff, wheelOff } from './ai
 import { resolveBodies } from './collision';
 import { hauled, resolveHooks } from './hook';
 import { resolveWallSlams } from './wallSlam';
-import { placeHeld, resolveGrabs, resolveHolds, resolveSlams } from './hold';
+import { duckHolds, placeHeld, resolveGrabs, resolveHolds, resolveSlams } from './hold';
 import { deadlyGround, groundBelow, outOfArena, sweepOutOfWalls, withDoors } from './ground';
 import { propAgainstWall } from './knockdownWall';
 import { findContacts, findDaggerContacts, pushInAir, resolveChainKnockdowns, resolveContacts, resolveDaggers, slowShare, staggerFighter } from './combat';
@@ -365,7 +366,7 @@ function drive(f: FighterState, action: Action, tuning: TuningData): FighterStat
 }
 
 /**
- * The Slide a Recovery Roll starting this Tick (`action`, the Action after it) carries the Fighter on: `kick.rollDistance` to the side it
+ * The Slide a Recovery Roll starting this Tick (`action`, the Action after it) carries the Fighter on (`rollSlideTo`): the way it
  * rolls, over its roll Motion; undefined on any other Tick.
  */
 function rollSlide(f: FighterState, action: Action, tuning: TuningData): FighterState['slide'] {
@@ -531,7 +532,7 @@ function stepFighter(was: FighterState, index: number, tick: number, intent: Int
     ...(update.action.kind === 'Punch' ? { lastHand: update.action.hand } : update.action.kind === 'Attack' && weaponByName(tuning, f.weapon).grip === 'dual' ? { lastHand: update.action.offHand ? ('left' as const) : ('right' as const) } : lastHand && { lastHand }),
     motion: wheeling ? { ...motion, wheel: wheeling } : motion,
   };
-  // A Recovery Roll carries the body sideways over its Motion, from the Tick it starts.
+  // A Recovery Roll carries the body sideways or back over its Motion, from the Tick it starts.
   const rolled = rollSlide(f, update.action, tuning);
   // A Kick keeps some of the walk it started from, easing to a stop, unless a push (a Shove) already carries the Fighter.
   const carried = sliding?.next ? undefined : kickCarrySlide(f, update.action, walked, tuning);
@@ -841,6 +842,7 @@ export function step(begun: SimState, intents: readonly Intent[], tuning: Tuning
     fighters = bindChambered(met, struck, contacts, tick, arena, tuning, emit);
     // A Primed Blade does as much to the blade it stopped, and a Player's to the one that stopped it.
     fighters = bindBlocked(met, fighters, events, tick, arena, tuning, emit);
+    fighters = duckWhirlwinds(state.fighters, met, fighters, tuning, emit);
   }
   if (fighting) {
     // Throwables land after blade and Kick contacts, against the post-contact Fighters; one that hit (unless it pierces) or was Blocked is spent.
@@ -887,8 +889,11 @@ export function step(begun: SimState, intents: readonly Intent[], tuning: Tuning
     // `flight.daggers` holds a survivor for each sweep that did not end, in order.
     let survivor = 0;
     flying = flight.sweeps.flatMap((sweep, k) => {
-      const next = sweep.ended ? undefined : flight.daggers[survivor++];
-      if (!next || resolved.spent.has(k) || crowdHit?.spent.has(k)) return [];
+      const flown = sweep.ended ? undefined : flight.daggers[survivor++];
+      const over = !flown || resolved.spent.has(k) || crowdHit?.spent.has(k) === true;
+      const ducking = duckSweep(sweep, fighterContacts.flatMap((c) => (c.sweep === k ? [c.defender] : [])), over, fighters, tuning, emit);
+      if (!flown || over) return [];
+      const next = withDucking(flown, ducking);
       // A piercing one flies on, remembering whom it cut this Tick.
       const struck = resolved.struck.get(k);
       const cut = crowdHit?.cut.get(k);
@@ -911,7 +916,7 @@ export function step(begun: SimState, intents: readonly Intent[], tuning: Tuning
   // A Bind goes on, tears the Weapon away or is broken, by what every blow this Tick did to the two in it.
   if (fighting) fighters = resolveBinds(fighters, events, tick, arena, tuning, emit);
   // Whoever reaches out for a hold catches, on what every blow has left standing.
-  if (fighting) fighters = resolveGrabs(fighters, tick, arena, tuning, emit, state.rng.seed);
+  if (fighting) fighters = duckHolds(resolveGrabs(fighters, tick, arena, tuning, emit, state.rng.seed), arena, tuning, emit);
   // A Lost Weapon is taken up, or comes back, on what every blow this Tick has left of its owner.
   if (fighting) fighters = recoverWeapons(fighters, tick, tuning, emit);
   // Every blow landed or Blocked this Tick freezes its attacker and defender (Hit-stop), from next Tick on.

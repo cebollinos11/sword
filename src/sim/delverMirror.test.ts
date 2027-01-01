@@ -12,7 +12,8 @@ import { companionFighter, companionSlot } from './delverPrisoner';
 import { secondsToTicks } from './constants';
 import { hashValue } from './hash';
 import { IDLE_INTENT, type Intent } from './intent';
-import { gradeOneItem, holdInventory, wieldedItem } from './inventory';
+import { EXIT_KEY, gradeOneItem, holdInventory, wieldedItem } from './inventory';
+import { gateOpen } from './delverRun';
 import { createMatch, stepMatch, type MatchEvent, type MatchState } from './match';
 import { restore, snapshot } from './snapshot';
 import type { FighterState } from './state';
@@ -46,6 +47,9 @@ function run(m: MatchState, n: number): { m: MatchState; events: MatchEvent[] } 
   return { m, events };
 }
 const burst = (m: MatchState) => run(m, STAND + CRACK);
+/** The Exit Keys that lie. */
+const keysIn = (m: MatchState) => m.delver!.pickups.filter((p) => p.kind === 'key' && p.item.name === EXIT_KEY && !p.taken);
+const shut = (m: MatchState) => !gateOpen(planOf(m), m.duel.crowd!, m.delver!.unlocked);
 const doorOf = (m: MatchState) => m.delver!.doors![mirrorDoor(planOf(m), tuning)]!;
 
 describe('the magic mirror', () => {
@@ -139,7 +143,8 @@ describe('the magic mirror', () => {
     for (const { slot } of held) m = withFighter(m, slot, (f) => ({ ...f, hp: 0 }));
     m = run(m, 3).m;
     expect(held.every(({ slot }) => m.duel.fighters[slot]!.death)).toBe(true);
-    const dropped = m.delver!.pickups.slice(was);
+    expect(keysIn(m)).toHaveLength(1);
+    const dropped = m.delver!.pickups.slice(was).filter((p) => p.kind !== 'key');
     expect(dropped).toHaveLength(1);
     expect(dropped[0]).toMatchObject({ id: was, owner: 0, kind: 'weapon', item: wieldedItem(m.duel.fighters[0]!.inventory!), taken: false });
     // The bodies go in the end, and their slots are free again.
@@ -148,7 +153,63 @@ describe('the magic mirror', () => {
     m = step(m);
     expect(mirrorOf(m)).toMatchObject({ phase: 'Beaten', reflections: [] });
     for (const { slot } of held) expect(m.duel.fighters[slot]!.benched).toBe(true);
-    expect(m.delver!.pickups).toHaveLength(was + 1);
+    expect(m.delver!.pickups).toHaveLength(was + 2);
+  }, TIMEOUT);
+
+  it('keeps the Stairs locked until the Exit Key its last Reflection drops is brought to them, which heals the party and brings the fallen back', () => {
+    let m = start(2);
+    expect(shut(m)).toBe(true);
+    m = burst(before(withFighter(m, 1, fell), 0)).m;
+    expect(keysIn(m)).toHaveLength(0);
+    m = step(withFighter(m, mirrorOf(m)!.reflections![0]!.slot, fell));
+    const [key] = keysIn(m);
+    expect(key).toMatchObject({ owner: null, kind: 'key' });
+    expect(shut(m)).toBe(true);
+    const { zone, y } = planOf(m).markers.stairs;
+    const put = (at: { x: number; y: number; z: number }) => (m = step(withFighter(m, 0, (f) => ({ ...f, hp: 10, y: at.y, position: { x: at.x, z: at.z } }))));
+    put(key!.at);
+    expect(keysIn(m)).toHaveLength(0);
+    put({ x: (zone.x0 + zone.x1) / 2, y, z: (zone.z0 + zone.z1) / 2 });
+    expect(m.events).toContainEqual(expect.objectContaining({ type: 'KeyUsed', fighter: 0, key: EXIT_KEY }));
+    expect(m.events).toContainEqual({ type: 'Revived', fighter: 1, fire: -1 });
+    expect(m.duel.fighters[0]!.hp).toBe(m.duel.fighters[0]!.maxHp);
+    expect(shut(m)).toBe(false);
+  }, TIMEOUT);
+
+  it('breaks for the AI allies alone once no Player lives, and drops the Exit Key though no Player is there for it', () => {
+    let m = burst(before(before(withFighter(start(1, 2), 0, fell), 1, -1), 2, 1)).m;
+    expect(mirrorOf(m)?.reflections?.map((r) => r.of).sort()).toEqual([1, 2]);
+    for (const { slot } of mirrorOf(m)!.reflections!) m = withFighter(m, slot, fell);
+    m = step(m);
+    expect(mirrorOf(m)?.phase).toBe('Beaten');
+    expect(keysIn(m)).toHaveLength(1);
+  }, TIMEOUT);
+
+  it('drops the Exit Key though no Reflection could step out', () => {
+    const m = burst(before(start(), 0)).m;
+    const none = step({ ...m, delver: { ...m.delver!, mirror: { ...mirrorOf(m)!, reflections: [] } } });
+    expect(mirrorOf(none)?.phase).toBe('Beaten');
+    expect(keysIn(none)).toHaveLength(1);
+  }, TIMEOUT);
+
+  it('lays the Exit Key on clear floor of the Hall, off the frame, wherever the last Reflection fell', () => {
+    for (const seed of [1, 2, 3, 4, 5, 6]) {
+      const at = burst(before(createMatch(tuning, { ...start().config, arena: `gen:greybox:${seed}` }), 0)).m;
+      const { hall, frame, y } = planOf(at).markers.mirror!;
+      const { rect: r } = planOf(at).halls[hall]!;
+      const { slot } = mirrorOf(at)!.reflections![0]!;
+      for (let x = r.x0 + 0.4; x < r.x1; x += 1.5)
+        for (let z = r.z0 + 0.4; z < r.z1; z += 1.5) {
+          if (x > frame.x0 - 0.3 && x < frame.x1 + 0.3 && z > frame.z0 - 0.3 && z < frame.z1 + 0.3) continue;
+          const keys = keysIn(step(withFighter(at, slot, (f) => ({ ...fell(f), position: { x, z } }))));
+          expect(keys).toHaveLength(1);
+          const k = keys[0]!.at;
+          const where = `seed ${seed}: fell ${x}, ${z}, Key ${k.x}, ${k.z}`;
+          expect(k.x > r.x0 + 0.5 && k.x < r.x1 - 0.5 && k.z > r.z0 + 0.5 && k.z < r.z1 - 0.5, where).toBe(true);
+          expect(k.x > frame.x0 - 0.5 && k.x < frame.x1 + 0.5 && k.z > frame.z0 - 0.5 && k.z < frame.z1 + 0.5, where).toBe(false);
+          expect(k.y, where).toBeCloseTo(y, 3);
+        }
+    }
   }, TIMEOUT);
 
   it('is the same Run from a snapshot, its AIs fighting', () => {

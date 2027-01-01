@@ -166,7 +166,7 @@ const KEYS: readonly (readonly [string, string, string?])[] = [
   ['Space', 'Jump'],
   ['S + Space', 'Backflip: a somersault backwards you cannot act in until it lands; hit in the air, you are knocked down'],
   ['A or D + Space', 'Cartwheel: a quick leap to that side, to get off the path of a throw. You can attack in it, or take off winding up or holding a swing and let go in the air; you cannot block or steer, and hit in the air, you are knocked down (with W held too: a running Jump)'],
-  ['A or D (knocked down)', 'Recovery Roll: once you lie on the ground, roll away to that side and get up sooner (you can still be hit)'],
+  ['A, D or S (knocked down)', 'Recovery Roll: once you lie on the ground, roll away to that side, or backwards with S, and get up sooner (you can still be hit)'],
   ['C or Left Ctrl (hold)', 'Crouch'],
   ['F', 'Kick: a boot to the chest. Close to an enemy lying knocked down, a Stomp instead'],
   ['Q (Arming Sword)', 'Special, the Primed Blade: press to switch it on (your blade glows) or off. While it is on, the next time blades meet you wrench your enemy\'s out of their hand, unless someone hits you first: it parries a blow from in front by itself, whichever way it comes, and catches the blade of whoever Blocks yours. Only that costs Rage, 40, which you need in hand to switch it on', 'Primed Blade'],

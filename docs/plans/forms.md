@@ -10,6 +10,7 @@ Twice your own height and thickness for 20 seconds, and 5 more for each Grade of
   Stomp, nobody can hold or hook it, and it plants its feet and turns slowly as it swings. Doorways are too low for it: it stays in the room until it is over.
 - **Gains**: +25% damage, 30% less damage taken, 5 more Poise (whole again as it is drunk), and the Hurl as its Special, in place of its Weapon's or the bare hands'.
 - **Pays**: a Wind-up half as long again, 80% of its walk, and no Recovery Roll, Cartwheel or Backflip. It still Jumps and Ducks.
+- Also from its Size: no Kick knocks it down, and its fall, when something else does, shakes the camera of everyone near.
 - It carries no more Throwables than before, unlike a born giant.
 - A short Player is made at least 1.7 times a man, so the potion always makes a giant.
 

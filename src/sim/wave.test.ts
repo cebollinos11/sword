@@ -323,6 +323,17 @@ describe('getting out of its way', () => {
     expect(cut(scene({ tracks: [CHARGE, from(0, { crouch: true })], others: [at(0, 1.6)] }))).toEqual([]);
   });
 
+  it('says so, once, when a high one was ducked; not of one it cut, one off to its side, or one who Jumped a low one', () => {
+    const ducked = (s: Scene) => of(scene(s), 'Ducked').map((e) => [e.fighter, e.by]);
+    const duck = from(LEAVES, { crouch: true });
+    expect(ducked({ tracks: [CHARGE, duck] })).toEqual([[1, 0]]);
+    expect(ducked({ tracks: [CHARGE, duck, duck], others: [at(0, 5), at(0, 7)] })).toEqual([[1, 0], [2, 0]]);
+    expect(ducked({ tracks: [CHARGE] })).toEqual([]);
+    expect(ducked({ tracks: [lowSwing, duck] })).toEqual([]);
+    expect(ducked({ tracks: [CHARGE, duck], others: [at(6, 5)] })).toEqual([]);
+    expect(ducked({ tracks: [CHARGE, duck], teams: [0, 0] })).toEqual([]);
+  });
+
   it('a low one passes under a Jump, a high one does not', () => {
     const jump = (before: number, z = 5): Track => { const on = Math.round(LEAVES + flight(z) - before); return from(on, { jump: true }, on + 1); };
     expect(cut(scene({ tracks: [lowSwing, jump(16)] }))).toEqual([]);

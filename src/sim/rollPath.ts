@@ -13,9 +13,9 @@ import { MAX_AIR_TICKS } from './jumpArc';
 import { advanceSlide, startSlide } from './slide';
 import type { FighterState, Slide } from './state';
 
-/** The Slide of a Recovery Roll along the unit direction (`dx`, `dz`): `kick.rollDistance` over the Ticks of `motion`, the roll's Motion as `weapon` plays it. */
-export const recoverySlide = (dx: number, dz: number, weapon: string, motion: string, tuning: TuningData): Slide =>
-  startSlide(dx, dz, tuning.kick.rollDistance, Math.max(1, secondsToTicks(weaponMotion(tuning, weapon, motion)!.duration)));
+/** The Slide of a Recovery Roll along the unit direction (`dx`, `dz`): `distance` m over the Ticks of `motion`, the roll's Motion as `weapon` plays it. */
+export const recoverySlide = (dx: number, dz: number, distance: number, weapon: string, motion: string, tuning: TuningData): Slide =>
+  startSlide(dx, dz, distance, Math.max(1, secondsToTicks(weaponMotion(tuning, weapon, motion)!.duration)));
 
 /**
  * Whether a Fighter at `f`, carried by `slide` from the next Tick on, dies of the ground alone: it comes to Lava, Water or an Abyss, goes

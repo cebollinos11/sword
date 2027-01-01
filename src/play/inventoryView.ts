@@ -200,7 +200,7 @@ export function itemInfo(tuning: ItemTuning, kind: ItemKind, name: string, grade
   const label = itemLabel(name, grade, enchants.length);
   const damage = grade === 1 ? '' : `+${Math.round((damageMultiplier(grades, grade) - 1) * 100)}% damage (+${grade})`;
   // A Key (docs/plans/keys.md): what it unlocks.
-  if (kind === 'key' || isKey(name)) return { kind: 'Key', label, damage: null, realDamage: null, words: name === EXIT_KEY ? 'Unlocks the Stairs past a beaten Boss' : "Opens a Prisoner Hall's cage", enchants: [] };
+  if (kind === 'key' || isKey(name)) return { kind: 'Key', label, damage: null, realDamage: null, words: name === EXIT_KEY ? 'Unlocks the sealed Stairs' : "Opens a Prisoner Hall's cage", enchants: [] };
   // A Throwable in a Relic slot, on the floor or equipped (docs/plans/throwables.md, Stage 5): its rules, then its Grade damage as a Weapon's.
   if (kind === 'throwable' || (kind !== 'weapon' && isThrowableItem(tuning, name))) {
     const t = throwableTuning(tuning, name);
