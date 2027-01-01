@@ -15,6 +15,7 @@
  */
 import * as THREE from 'three';
 import type { TuningData } from '../tuning';
+import { fighterLightShader } from './fighterLight';
 import { bodyMaterial } from './bodyModel';
 import { bodyBloodShader, bodyBloodUniforms } from './bodyBlood';
 import { setDitherFade } from './dither';
@@ -90,6 +91,7 @@ export class ShaderWarmUp {
               const material = bodyMaterial(from, 0xffffff, ghost);
               from.dispose();
               bodyBloodShader(material, bodyBloodUniforms());
+              fighterLightShader(material);
               this.owned.push(material);
               group.add(skinnedStandIn(box, material, this.owned));
             }

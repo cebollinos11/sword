@@ -11,6 +11,7 @@ import { glowMapOf, glowUniforms, type GlowUniforms } from './delverGlow';
 import { LavaLights, lavaPointsOf, type LavaPoint } from './delverLava';
 import { CLUTTER, CLUTTER_SHADE, clutterEnabled, clutterModel, litterOf, clutterOf } from './delverClutter';
 import { cameraSolidsOf, mapModel } from './mapModel';
+import { withFighterLight } from './fighterLight';
 import { disposeHalos } from './flameHalos';
 import { type Solid, TorchShade } from './torchShade';
 import { floorCages } from './floorCages';
@@ -420,7 +421,7 @@ export class Stage {
       this.camera.updateProjectionMatrix();
     }
     bakeSkies(this.renderer);
-    this.renderer.render(this.scene, this.camera);
+    withFighterLight(this.glow, () => this.renderer.render(this.scene, this.camera));
   }
 
   private build(name: string, geometry: ArenaGeometry): THREE.Object3D {

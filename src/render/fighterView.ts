@@ -23,6 +23,7 @@ import { bodyBloodShader, bodyBloodUniforms, restFrames, setBodyBlood, type Body
 import type { HeadTurn } from './headLook';
 import { boneFrames, type BodyBone, type BoneFrame } from './bodyRig';
 import { ditherMaterials } from './dither';
+import { fighterLightShader } from './fighterLight';
 import { arenaTuning } from '../sim/delver';
 
 export const FIGHTER_COLOURS = [0xf1c40f, 0x2e86c1];
@@ -164,6 +165,8 @@ export class FighterView {
     this.owned.push(body, steel, wood, fittings, chain, cylinder, sphere);
     for (const m of [steel, wood, fittings, chain]) whiteOutShader(m, this.woundUniforms);
     bodyBloodShader(body, this.woundUniforms);
+    // Not the steel: it is bright enough by itself.
+    for (const m of [body, wood, fittings, chain]) fighterLightShader(m);
     this.rest = restFrames(tuning.skeleton);
 
     for (const [a, b] of BONES) {
@@ -193,7 +196,9 @@ export class FighterView {
           if (this.disposed) return;
           this.model = model;
           model.root.traverse((o) => {
-            if (o instanceof THREE.SkinnedMesh) bodyBloodShader(o.material as THREE.Material, this.woundUniforms);
+            if (!(o instanceof THREE.SkinnedMesh)) return;
+            bodyBloodShader(o.material as THREE.Material, this.woundUniforms);
+            fighterLightShader(o.material as THREE.Material);
           });
           model.root.visible = this.bodyOn;
           this.skeleton.visible = false;
@@ -222,6 +227,7 @@ export class FighterView {
     const paint = new THREE.MeshLambertMaterial({ color: colour, vertexColors: true, flatShading: true });
     this.owned.push(paint);
     whiteOutShader(paint, this.woundUniforms);
+    fighterLightShader(paint);
     const { face, fittings: rim, steel: boss } = shieldModel();
     this.shield = new THREE.Group();
     this.shield.add(new THREE.Mesh(face, paint), new THREE.Mesh(rim, fittings), new THREE.Mesh(boss, steel));

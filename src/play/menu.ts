@@ -49,6 +49,7 @@ import { goreEnabled, setGoreEnabled } from '../render/gore';
 import { damageNumbersEnabled, setDamageNumbersEnabled } from '../render/damageNumbers';
 import { dustEnabled, setDustEnabled } from '../render/dustfall';
 import { clutterEnabled, setClutterEnabled } from '../render/delverClutter';
+import { fighterLightEnabled, setFighterLightEnabled } from '../render/fighterLight';
 
 const BROKER_STORAGE_KEY = 'sword.broker';
 const BODY_STORAGE_KEY = 'sword.body';
@@ -578,6 +579,17 @@ export class Menu {
     return b;
   }
 
+  /** Fighter Glow toggle (on by default): a faint edge of light and the lava's glow on the Fighters of a dark Arena, from the next frame on; remembered. */
+  private fighterLightItem(): HTMLButtonElement {
+    const on = fighterLightEnabled();
+    const b = this.navItem(`Fighter Glow: ${on ? 'On' : 'Off'}`, on ? 'Fighters stand out in the dark' : 'Fighters lit by torches alone', () => {
+      setFighterLightEnabled(!fighterLightEnabled());
+      this.render();
+    });
+    b.setAttribute('aria-pressed', String(on));
+    return b;
+  }
+
   /** Toggles the collider view; stays on this screen. Null without ?dev=1. */
   private colliderItem(): HTMLButtonElement | null {
     if (!devMode()) return null;
@@ -644,6 +656,7 @@ export class Menu {
       this.damageNumbersItem(),
       this.dustItem(),
       this.clutterItem(),
+      this.fighterLightItem(),
       this.colliderItem(),
       this.viewConesItem(),
       this.footstepsItem(),
