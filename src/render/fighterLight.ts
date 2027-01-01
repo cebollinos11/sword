@@ -23,7 +23,7 @@ const uniforms = {
   glowFrame: { value: new THREE.Vector4() },
   /** x: 1 while Fighters are lit so, else 0. */
   fighterLight: { value: 0 },
-  fighterRim: { value: new THREE.Color(RIM).multiplyScalar(DELVER_LOOK.rim) },
+  fighterRim: { value: new THREE.Color(RIM) },
 };
 
 /** Run `draw` with the Fighters lit by `glow`, the drawn Arena's; not lit so if it has none, or the player turned it off. */
@@ -31,6 +31,7 @@ export function withFighterLight(glow: GlowUniforms | undefined, draw: () => voi
   if (!glow || !fighterGlow.on) return draw();
   uniforms.glowMap.value = glow.glowMap.value;
   uniforms.glowFrame.value.copy(glow.glowFrame.value);
+  uniforms.fighterRim.value.set(RIM).multiplyScalar(DELVER_LOOK.rim);
   uniforms.fighterLight.value = 1;
   try {
     draw();

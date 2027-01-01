@@ -1,3 +1,4 @@
+import type { KitName } from './delverLook';
 import * as THREE from 'three';
 import type { CameraCollider } from './cameraCollider';
 import { reflectionAt, arenaOf, fighterPose, swingingBlade, type Layout, type MatchEvent, type Pickup, type SimState, type Vec3 } from '../sim';
@@ -279,6 +280,11 @@ export class Renderer {
   /** Resolves once the Arena last drawn is in (its model loaded), at once for one drawn without a model. */
   ready(): Promise<void> {
     return this.stage.ready();
+  }
+
+  /** The kit the drawn Delver Floor or Duel room is lit as; null in any other Arena. */
+  get kit(): KitName | null {
+    return this.stage.kit;
   }
 
   /** Draw the Arena's collision geometry over a see-through model (a developer view), or not. */

@@ -10,7 +10,7 @@ import { FIXTURE_ROOM } from '../sim/delver/rooms.testdata';
 import { oilFlames } from './oilFire';
 import { moodOf } from './palaceKit';
 import { ROOM_STYLES } from './frostkeepKit';
-import { airOf, fittingsOf, flameColours, madeOver, OIL_DOWN, WATER_DOWN, pitLook, pitMapColour, pitSurface } from './themeLook';
+import { motesOf, fittingsOf, flameColours, madeOver, OIL_DOWN, WATER_DOWN, pitLook, pitMapColour, pitSurface } from './themeLook';
 
 /** Two themes side by side (docs/plans/palace-dungeon.md): which rooms each deals, and what each makes of a Floor's lava, materials and fittings. */
 const tuning = loadTuningData();
@@ -99,8 +99,8 @@ describe('a frozen keep Floor\'s look', () => {
   it('has black water for lava, frosted iron, its own map colour and cold air, and an orange fire only at Rest', () => {
     expect([pitLook('frostkeep'), fittingsOf('frostkeep')]).toEqual(['water', 'frost']);
     expect(new Set(([undefined, 'castle', 'palace', 'frostkeep'] as const).map(pitMapColour)).size).toBe(4);
-    expect([airOf('castle'), airOf('palace'), airOf(undefined)]).toEqual([undefined, undefined, undefined]);
-    expect(airOf('frostkeep')).toBeDefined();
+    expect([motesOf('castle'), motesOf('palace'), motesOf(undefined)]).toEqual([undefined, undefined, undefined]);
+    expect(motesOf('frostkeep')).toBeDefined();
     const warm = Object.entries(flameColours('frostkeep')).filter(([, c]) => (c >> 16) > 2 * (c & 0xff));
     expect(warm.map(([kind]) => kind)).toEqual(['Rest']);
   });

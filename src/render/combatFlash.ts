@@ -7,6 +7,7 @@
 import * as THREE from 'three';
 import type { Vec3 } from '../sim';
 import type { ImpactBurst } from './impacts';
+import { DELVER_LOOK } from './delverLook';
 import { combatFlashes } from './lightSettings';
 import { FLASH_ROW, shadedDecay, type TorchShade } from './torchShade';
 
@@ -75,7 +76,8 @@ export class CombatFlash {
   }
 
   /** Flash, as seen from `eye`; not if a brighter flash is still going. */
-  flash({ at, colour, power, life }: Flash, eye: Vec3): void {
+  flash({ at, colour, power: made, life }: Flash, eye: Vec3): void {
+    const power = made * DELVER_LOOK.flash;
     if (!combatFlashes.on || power <= this.light.intensity || Math.hypot(at.x - eye.x, at.y - eye.y, at.z - eye.z) > FAR) return;
     this.light.position.set(at.x, at.y + UP, at.z);
     this.light.color.set(colour);

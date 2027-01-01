@@ -23,32 +23,6 @@ export type { Fittings } from './fittings';
 /** What stands in a fall that kills. */
 export type PitLook = 'lava' | 'spikes' | 'oil' | 'water';
 
-/** The colours of a dim room's lights: sky and ground, all round, and the two from the sides. */
-export interface Tint {
-  readonly hemisphere: readonly [number, number];
-  readonly ambient: number;
-  readonly sides: readonly [number, number];
-}
-
-export interface Air extends Tint {
-  readonly motes: number;
-  readonly haze: number;
-}
-
-/** How a theme's lights are against a castle's (1: as bright): pale tiles throw back far more of a lamp than dark stone, so a theme of those needs less to be as dark. */
-export interface Dimmer {
-  /** Its flames, and how far each reaches. */
-  readonly flames: number;
-  readonly reach: number;
-  /** The lantern that goes with you. */
-  readonly lantern: number;
-  /** The dim light from all round. */
-  readonly room: number;
-  /** What kills, where it glows: its baked light and its lamps. */
-  readonly pit: number;
-}
-const CASTLE_BRIGHT: Dimmer = { flames: 1, reach: 1, lantern: 1, room: 1, pit: 1 };
-
 interface ThemeLook {
   /** A drawn room's materials that do not belong in the theme, and what each is drawn as. */
   readonly materials: Readonly<Partial<Record<MapMaterial, MapMaterial>>>;
@@ -60,12 +34,8 @@ interface ThemeLook {
   readonly fittings: Fittings;
   /** Its flames' colours. */
   readonly flames: FlameColours;
-  /** Its air, where it is not a crypt's: the colour of its motes, its haze, and its dim room lights' (sky and ground, all round, and the two from the sides), as bright as the crypt's. */
-  readonly air?: Air;
-  /** Its room lights' colours while the player has Cool Shadows on, where it has no `air` and is not in the crypt's blue-grey. */
-  readonly night?: Tint;
-  /** Absent: as bright as a castle. */
-  readonly dimmer?: Dimmer;
+  /** Its motes' colour, where its air is its own cold one and not a crypt's: then Cool Shadows changes nothing of its room lights. (How each theme is lit: `KIT_LIGHTS`, `delverLook.ts`.) */
+  readonly motes?: number;
 }
 
 const PLAIN: ThemeLook = { materials: {}, timber: 'wood', pit: 'lava', fittings: 'iron', flames: FLAME_COLOUR };
@@ -85,9 +55,6 @@ const LOOKS: Readonly<Partial<Record<ThemeName, ThemeLook>>> = {
     fittings: 'palace',
     // An empty Hall's lamps burn low and blue.
     flames: { ...FLAME_COLOUR, Empty: 0x6fa8ff },
-    // A palace at night: small golden pools under its lamps, and indigo between them.
-    night: { hemisphere: [0x5a5cb0, 0x1c1838], ambient: 0x26244c, sides: [0xa8a8f0, 0x6a62b8] },
-    dimmer: { flames: 0.45, reach: 0.75, lantern: 0.6, room: 0.65, pit: 0.35 },
   },
   frostkeep: {
     materials: { wood: 'wardstone', stone: 'wardstone', keep: 'wardstone', dungeon: 'wardstone', mossy: 'wardstone', sand: 'wardstone', brick: 'wardstone', plaster: 'wardstone', tile: 'wardstone', cobble: 'wardstone', iron: 'wardstone', basalt: 'wardstone', obsidian: 'wardstone', onyx: 'wardstone', marble: 'wardstone', palace: 'wardstone' },
@@ -97,16 +64,13 @@ const LOOKS: Readonly<Partial<Record<ThemeName, ThemeLook>>> = {
     fittings: 'frost',
     // The wardens' hearth is the only warm fire in it; an Empty Hall's lamps are all but dead, and a prisoner's burns low.
     flames: { Entrance: KEEP_BLUE, Fight: KEEP_BLUE, Stairs: KEEP_BLUE, Passage: KEEP_BLUE, Rest: KEEP_FIRE, Treasure: KEEP_GOLD, Boss: KEEP_VIOLET, Prisoner: 0x5078a8, Mirror: KEEP_VIOLET, Empty: 0x4c8c80 },
-    air: { motes: 0xb8d8ff, haze: 0x040609, hemisphere: [0x6c7e94, 0x1a2230], ambient: 0x28303e, sides: [0xb8d4f4, 0x7a88b0] },
-    dimmer: { flames: 0.75, reach: 1, lantern: 0.9, room: 1, pit: 0.85 },
+    motes: 0xb8d8ff,
   },
 };
 const lookOf = (theme: ThemeName | undefined): ThemeLook => (theme && LOOKS[theme]) ?? PLAIN;
 
 export const fittingsOf = (theme: ThemeName | undefined): Fittings => lookOf(theme).fittings;
-export const airOf = (theme: ThemeName | undefined): Air | undefined => lookOf(theme).air;
-export const nightOf = (theme: ThemeName | undefined): Tint | undefined => lookOf(theme).night;
-export const dimmerOf = (theme: ThemeName | undefined): Dimmer => lookOf(theme).dimmer ?? CASTLE_BRIGHT;
+export const motesOf = (theme: ThemeName | undefined): number | undefined => lookOf(theme).motes;
 export const flameColours = (theme: ThemeName | undefined): FlameColours => lookOf(theme).flames;
 export const pitLook = (theme: ThemeName | undefined): PitLook => lookOf(theme).pit;
 

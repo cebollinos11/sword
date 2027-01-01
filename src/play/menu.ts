@@ -240,6 +240,8 @@ export class Menu {
     private readonly tuning: TuningData,
     private readonly handlers: MenuHandlers,
     private readonly sound: (ui: UiSound) => void = () => undefined,
+    /** Temporary (`lightPanel.ts`). */
+    private readonly lightPanel?: { open: boolean },
   ) {
     ensurePlayStyles();
     this.listenForSounds();
@@ -589,6 +591,18 @@ export class Menu {
     return b;
   }
 
+  /** Temporary: shows the panel that turns the Delve's light as you play (`lightPanel.ts`). */
+  private lightPanelItem(): HTMLButtonElement | null {
+    const panel = this.lightPanel;
+    if (!panel) return null;
+    const b = this.navItem(`Light Panel: ${panel.open ? 'On' : 'Off'}`, 'Temporary: change the Delve light live (O in a Delve)', () => {
+      panel.open = !panel.open;
+      this.render();
+    });
+    b.setAttribute('aria-pressed', String(panel.open));
+    return b;
+  }
+
   /** Toggles the collider view; stays on this screen. Null without ?dev=1. */
   private colliderItem(): HTMLButtonElement | null {
     if (!devMode()) return null;
@@ -661,6 +675,7 @@ export class Menu {
       this.lightItem('Fighter Glow', fighterGlow, 'Fighters stand out in the dark', 'Fighters lit by torches alone'),
       this.lightItem('Combat Flashes', combatFlashes, 'Clashing steel lights the room', 'Sparks light nothing'),
       this.lightItem('Tone Mapping', toneMapping, 'Bright light keeps its colour', 'Bright light burns out flat'),
+      this.lightPanelItem(),
       this.colliderItem(),
       this.viewConesItem(),
       this.footstepsItem(),

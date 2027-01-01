@@ -31,8 +31,9 @@ Soldiers were kept out of lava by its depth: they drop up to 3 m. On a Floor the
 - **Fighters** (`fighterLight.ts`): a faint cool edge, and the baked glow on their bodies.
 - **Flashes** (`combatFlash.ts`): one light, always there and dark between flashes, for a Block, a Chamber, armour, a wave, a slam or a shell. Walls stop it. The brightest flash has it.
 - **Tone mapping** (`toneMap.ts`): light past half brightness is eased down in its own colour, with a one-step dither against bands. What is darker is untouched.
-- **How dark** (`Dimmer`, `themeLook.ts`): every kit is to look dark and mysterious. Torches are 9 and the lantern 1.5, and a kit of paler stone has its own share of those: the palace, whose pale tiles had it twice as bright as the castle, has small golden pools with indigo between; the frozen keep's lamps are a little lower. Compare kits by the mean brightness of the same views on a Floor of each.
+- **How dark** (`KIT_LIGHTS`, `delverLook.ts`): every kit is to look dark and mysterious. Torches are 9 and the lantern 1.5, and a kit of paler stone has its own share of those: the palace, whose pale tiles had it twice as bright as the castle, has small golden pools with indigo between; the frozen keep's lamps are a little lower. Compare kits by the mean brightness of the same views on a Floor of each.
 - **Settings** (`lightSettings.ts`): Torch Shadows, Torch Halos, Cool Shadows, Fighter Glow, Combat Flashes and Tone Mapping, in the Options and the in-game menu, all on by default, each from the next frame. With Torch Shadows off, the torches and the lantern are back at 7 and 3.
+- **Light panel** (temporary: `lightPanel.ts`, `lightValues.ts`, and their few lines in `game.ts` and `menu.ts`): O in a Delve, or Options. Turns all of `DELVER_LOOK` and `KIT_LIGHTS` live, and exports the changes as text to be put in `delverLook.ts` as the defaults.
 - **To taste**: `src/render/delverLook.ts` holds `torchGlow`, `lavaGlow`, `torchLight`, `lantern`, `halo`, `rim`, `hazeNear` and `hazeFar`, and the page's address may set them (`?torchGlow=0.3&hazeFar=45`).
 
 ## The AI, found on the way

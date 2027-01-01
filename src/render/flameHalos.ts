@@ -64,14 +64,16 @@ export function flameHalos(flames: readonly Flame[]): THREE.Mesh {
   mesh.name = FLAME_HALOS;
   // It spans the Floor; each halo out of sight is dropped as it is drawn.
   mesh.frustumCulled = false;
-  mesh.visible = flames.length > 0 && DELVER_LOOK.halo > 0;
+  mesh.visible = flames.length > 0;
   return mesh;
 }
 
 /** Flicker every halo, at time `seconds`; `shown`: draw them at all. */
 export function animateHalos(seconds: number, shown: boolean): void {
   material.uniforms.time!.value = seconds;
-  material.visible = shown;
+  material.uniforms.strength!.value = DELVER_LOOK.halo;
+  material.uniforms.far!.value = DELVER_LOOK.hazeFar;
+  material.visible = shown && DELVER_LOOK.halo > 0;
 }
 
 /** Free the halos under `root`, as it leaves the scene. */
