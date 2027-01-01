@@ -78,6 +78,8 @@ const HIT_FLASH_COLOUR = new THREE.Color(1, 0.9, 0.78);
 const RESISTED_FLASH_COLOUR = new THREE.Color(1, 0.72, 0.12);
 /** The flash of a Hit armour's Poise soaked: cold steel-blue, so it reads apart from a Hit that Staggers. */
 const SOAK_FLASH_COLOUR = new THREE.Color(0.45, 0.7, 1.25);
+/** The flash of one that ducked a Special: mint, no blow's colour. */
+const DUCKED_FLASH_COLOUR = new THREE.Color(0.2, 1.2, 0.75);
 
 export class FighterView {
   readonly root = new THREE.Group();
@@ -259,11 +261,11 @@ export class FighterView {
   }
 
   /**
-   * A blow's look on the body (`strike.ts`): a flash of `look.flash` (0: none, gold for a resisted Knockdown, else white-hot) over the whole body, and the model, Weapon and all,
+   * A blow's look on the body (`strike.ts`): a flash of `look.flash` (0: none, gold for a resisted Knockdown, mint for a Special ducked, else white-hot) over the whole body, and the model, Weapon and all,
    * drawn `look.offset` off its place (the shudder), but for a Weapon that is lost. Drawing only: it never moves the Fighter.
    */
   setStrike(look: StrikeLook): void {
-    const c = look.gold ? RESISTED_FLASH_COLOUR : look.soaked ? SOAK_FLASH_COLOUR : HIT_FLASH_COLOUR;
+    const c = look.gold ? RESISTED_FLASH_COLOUR : look.soaked ? SOAK_FLASH_COLOUR : look.ducked ? DUCKED_FLASH_COLOUR : HIT_FLASH_COLOUR;
     this.woundUniforms.uHitFlash.value.setRGB(c.r * look.flash, c.g * look.flash, c.b * look.flash);
     this.root.position.set(look.offset.x, look.offset.y, look.offset.z);
     if (this.lost) this.armory.position.copy(this.root.position).negate();
