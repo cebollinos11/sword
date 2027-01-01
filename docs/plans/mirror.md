@@ -24,6 +24,7 @@
 
 ## A Reflection
 - Its original's Body, Size, Weapon (Grade, Enchantments, Special), Relics, Throwable (full), Upgrades and healing potions, at **full HP**.
+- It is **drawn as its original**, Body and colour. From the first crack until the last one falls the party's name tags (name and HP, over the Players' heads) are hidden, so nobody can tell who is who by them (`partyMarkers`). The HUD's bars, the minimap and the Floor Map stay.
 - It has no bag, and no Resurrection Stones, Maps or Keys.
 - Its AI is `delver.floor.mirror`'s `difficulty` and `style` (Expert, Balanced), and drinks as an AI ally does.
 - A Player's copy pays Rage for its Special as the Player does, and starts with what they had. An AI ally's is free, as the ally's own is.
