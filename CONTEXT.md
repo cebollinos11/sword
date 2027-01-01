@@ -492,7 +492,7 @@ An item a Player finds and **uses** instead of equipping (`docs/plans/delver.md`
 _Avoid_: Potion (for the kind), charge, one-shot
 
 **Form**:
-What a Fighter is turned into for a while (Tuning Data `data/forms.json`; `src/sim/form.ts`; docs/plans/forms.md): a Size in proportion to its own, grown into and back out of, effects folded into its `mods` after all it holds, maybe a Special in place of its own, and whether it may still roll, Cartwheel and Backflip. The two are the **Giant** (the Embiggening Potion's), which fights as a **Giant** of the Delver does because it is as big as one, and the **Tiny** (the Shrinking Potion's), half its own Size and quick on its feet, which pays with its reach. It is over at its Tick, and no new body has one.
+What a Fighter is turned into for a while (Tuning Data `data/forms.json`; `src/sim/form.ts`; docs/plans/forms.md): a Size in proportion to its own, grown into and back out of, effects folded into its `mods` after all it holds, maybe a Special in place of its own, and whether it may still roll, Cartwheel and Backflip. AI allies, Reflections and the Wizard, a Troop that carries an Embiggening Potion (`FighterState.potion`), take the Giant on their own (`growthAsked`). The two are the **Giant** (the Embiggening Potion's), which fights as a **Giant** of the Delver does because it is as big as one, and the **Tiny** (the Shrinking Potion's), half its own Size and quick on its feet, which pays with its reach. It is over at its Tick, and no new body has one.
 _Avoid_: Transformation, buff, polymorph, effect (a Special's)
 
 **Item**:

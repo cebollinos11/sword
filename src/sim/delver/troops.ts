@@ -75,6 +75,7 @@ function build(delver: DelverTuning): FloorTroops {
       // As on a Fighter: the Throwing Knives go unnamed, and carrying none is said.
       ...(v.throwable === undefined ? { noThrowable: true as const } : v.throwable === THROWING_KNIVES ? {} : { throwable: v.throwable }),
       ...(v.special ? { special: v.special } : {}),
+      ...(v.potion ? { potion: v.potion } : {}),
       hp: v.hp,
       damage: v.damage,
       hitChance: v.hitChance,

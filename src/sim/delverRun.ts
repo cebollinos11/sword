@@ -43,7 +43,7 @@ import { createInitialState, standingFighter, step } from './step';
 import { countTraitorKills, freshTraitors, heldSoldiers, reservedSlots, stepTraitors, traitorOf, traitorsOnFloor, type TraitorState } from './delverTraitors';
 import { cageDrops, cageExit, companionFighter, companionSlot, companionStands, prisonerTroop, type CageState, type CompanionState } from './delverPrisoner';
 import { aiTakeKeys, atCage, dropFallenKeys, keyHolderAt, keyPickup, spendKey } from './delverKeys';
-import { CELL_KEY, EXIT_KEY } from './inventory';
+import { CELL_KEY, EXIT_KEY, gradeOneItem } from './inventory';
 import { mirrorDoor, mirrorLocks, reflectionAt, stepMirror, type MirrorState } from './delverMirror';
 import { dropAll, manageAllies, managesAlly } from './allyItems';
 import { dropSpots } from './delverLoot';
@@ -455,13 +455,26 @@ export function reviveFit(plan: FloorPlan, x: number, z: number): (at: { readonl
   };
 }
 
+/** `duel` with Fighter `i`, a promoted Soldier, having drunk the potion of a Form its Troop carries (`FighterState.potion`), if it may: its Soldier has no other. */
+function drinkCarried(duel: SimState, i: number, t: TuningData, events: MatchEvent[]): SimState {
+  const { potion, ...f } = duel.fighters[i]!;
+  const consumable = consumableOf(t, potion!);
+  if (!consumable?.form || !inDuel(f) || f.hp <= 0 || !canTransform(f)) return duel;
+  const item = gradeOneItem(consumable.name);
+  const grown = takeForm(f, consumable.form, consumableSeconds(consumable, item.grade), duel.tick, t);
+  events.push({ type: 'ItemUsed', fighter: i, item, effect: consumable.effect });
+  const { crowd } = duel;
+  const fighters = duel.fighters.map((g, k) => (k === i ? grown : g));
+  return { ...duel, fighters, ...(crowd && f.soldier ? { crowd: { ...crowd, drunk: [...(crowd.drunk ?? []), f.soldier.index] } } : {}) };
+}
+
 /**
  * The Consumables used this Tick (docs/plans/delver.md, Stage 10): each Fighter with an inventory whose Intent has `use`, in index order, that still fights
  * and lives (`canUseConsumable`: in any Action, in the air too), uses the Consumable in that belt or bag slot: its effect at once, the item gone from the slot (but a potion with HP left),
  * and `ItemUsed`. A Player's `use` that names an AI ally's slot (`InventoryRef.of`) is that ally's use (`managesAlly`). A use that would do nothing is refused and keeps the item: a Health Potion at full HP, a Map on a Floor all revealed, a Resurrection Stone
  * with no Team 0 Fighter fallen. `heal` drinks what its user is missing (rounded up to whole HP), up to what the potion holds (`consumableHp`): the rest stays in the slot, at
  * its HP left (docs/plans/potion-tiers.md); `revealFloor` reveals the whole Floor for the party (`fullReveal`);
- * `transform` gives its user its Form (`transform.ts`; refused in a Knockdown, a Bind or a hold);
+ * `transform` gives its user its Form (`transform.ts`; refused in a Knockdown, a Bind or a hold; a promoted Soldier with no inventory drinks the one its Troop carries, `drinkCarried`);
  * `reviveFallen` brings every fallen Team 0 Fighter back round its user at `dungeon.revive` of max HP, each kept inside its user's Hall rect or Passage
  * piece (REVIVE_MARGIN from the edges); in a Hall with lava, inside the rect of the Hall's floor at least `LAVA_KEEP` from its lava (`lavaDry`) nearest the spot (the first on a tie) instead, so no one rises on or beside lava. Pure; the same Duel and Run when nothing is used.
  */
@@ -483,6 +496,7 @@ export function useConsumables(
     if (ref?.of !== undefined && !managesAlly(config, duel.fighters, by, ref.of, run.away)) continue;
     const i = ref?.of ?? by;
     const f = duel.fighters[i]!;
+    if (ref !== undefined && f.potion !== undefined && !f.inventory) duel = drinkCarried(duel, i, t, events);
     if (ref === undefined || !f.inventory || !canUseConsumable(f)) continue;
     const spent = spendConsumable(f.inventory, ref, t);
     if (!spent) continue;

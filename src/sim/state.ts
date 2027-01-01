@@ -523,6 +523,11 @@ export interface FighterState {
   readonly size?: Size;
   /** Present while it has a Form (`src/sim/form.ts`: made a giant by a potion), and while it changes back. Absent otherwise, so every other state hashes as it always did. */
   readonly form?: FormState;
+  /**
+   * The potion of a Form (a Consumable's name) a promoted Soldier carries from its Troop (docs/plans/forms.md), until it drinks it. It holds no inventory: its
+   * Intent's `use` drinks this, whatever slot it names. Absent on every other Fighter.
+   */
+  readonly potion?: string;
   readonly action: Action;
   /** The Motion animating the current Action and its playhead. */
   readonly motion: MotionPlayback;
@@ -650,6 +655,8 @@ export interface FormState {
   /** Its change of Size under way: the Size it began from (absent for the standard body), and the Tick before it did, moved on by every Tick it had to wait. */
   readonly from?: Size;
   readonly since: number;
+  /** The Mods of a Fighter without an inventory to fold them from (a promoted Soldier) as they are without the Form; absent for none. */
+  readonly mods?: StoredMods;
   /** Present once it is over: its Fighter goes by its rules no more, and is only changing back. */
   readonly over?: true;
 }

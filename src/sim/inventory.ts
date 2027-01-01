@@ -5,7 +5,7 @@
  * `place` that touches an equipped slot or drops an item only while its Fighter is Idle on the ground (`canChangeInventory`), so a Weapon swap is never
  * mid-Action, while a `place` inside the bag (or from it to destroy) is never refused for that. Everything here is pure.
  */
-import { formedMods } from './form';
+import { formByName, formedMods } from './form';
 import { combinedGrade, damageMultiplier, destroyXp, effectMultiplier, enchantCap, RELIC_COUNTS, RELIC_GOOD_LOW, RELIC_MULTIPLIERS, THROWING_KNIVES, throwableNames, throwableTuning, weaponByName, strikeWindow, type ConsumableTuning, type Grade, type RelicEffect, type RelicEffects, type RelicSight, type TuningData } from '../tuning';
 import { inDuel } from './duel';
 import type { InventoryCombine, InventoryPlace, InventoryRef, SlotArea } from './intent';
@@ -195,6 +195,12 @@ export const isKey = (name: string): boolean => KEY_NAMES.includes(name);
 
 /** The Consumable of Tuning Data named `name`, or undefined when it names none (a Relic, say). */
 export const consumableOf = (tuning: Pick<TuningData, 'consumables'>, name: string): TuningData['consumables'][number] | undefined => tuning.consumables.find((c) => c.name === name);
+
+/** Whether Consumable `name` makes its drinker bigger (docs/plans/forms.md). */
+export function grows(tuning: Pick<TuningData, 'consumables' | 'forms'>, name: string): boolean {
+  const form = consumableOf(tuning, name)?.form;
+  return form !== undefined && formByName(tuning, form).scale > 1;
+}
 
 /** How long (s) a `transform` Consumable of Grade `grade` lasts. */
 export const consumableSeconds = (c: Pick<ConsumableTuning, 'seconds' | 'secondsPerGrade'>, grade: Grade): number => (c.seconds ?? 0) + (c.secondsPerGrade ?? 0) * (grade - 1);

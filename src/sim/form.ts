@@ -36,7 +36,7 @@ export function formedMods<M extends StoredMods>(mods: M, f: Pick<FighterState, 
 }
 
 /** The Size a Fighter born `base` has in `form`, fully grown. */
-function grownSize(base: Size | undefined, { scale, minHeight = 0 }: FormTuning): Size {
+export function grownSize(base: Size | undefined, { scale, minHeight = 0 }: FormTuning): Size {
   const { height, thick } = base ?? STANDARD_SIZE;
   return clampBody({ height: Math.max(minHeight, height * scale), thick: thick * scale });
 }

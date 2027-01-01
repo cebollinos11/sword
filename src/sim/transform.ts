@@ -9,10 +9,10 @@
 import { secondsToTicks } from './constants';
 import { inDuel } from './duel';
 import type { Emit } from './events';
-import { bornSize, formByName, formSize } from './form';
+import { bornSize, formByName, formedMods, formSize } from './form';
 import { headroom } from './ground';
 import { holdInventory } from './inventory';
-import { swingWindUpOf } from './mods';
+import { isNoMods, NO_MODS, storedMods, swingWindUpOf, type StoredMods } from './mods';
 import { switchedOn, withoutSpecial } from './special';
 import type { FighterState, FormState } from './state';
 import { sizedTuning, type ArenaGeometry, type TuningData } from '../tuning';
@@ -20,12 +20,19 @@ import { sizedTuning, type ArenaGeometry, type TuningData } from '../tuning';
 /** Whether `f` may take a Form now: not lying down, caught in a Bind or a hold, nor on a hook's rope. */
 export const canTransform = (f: Pick<FighterState, 'action' | 'hookedBy'>): boolean => f.hookedBy === undefined && f.action.kind !== 'Knockdown' && f.action.kind !== 'Bind' && f.action.kind !== 'Hold';
 
+/** `f`, which has no inventory, with its own Mods `own` and its Form's (if it has one) folded on top, `own` kept in the Form's state to go back to. */
+function remodded(f: FighterState, own: StoredMods | undefined, tuning: TuningData): FighterState {
+  const { mods: _was, ...bare } = f;
+  const mods = formedMods(own ?? NO_MODS, f, tuning);
+  return { ...bare, ...(isNoMods(mods) ? {} : { mods: storedMods(mods) }), ...(f.form && own ? { form: { ...f.form, mods: own } } : {}) };
+}
+
 /** `f` with Form state `form` (undefined: none), its Mods folded anew for it, and the swing it is making kept at the Wind-up it began with. */
 function withForm(f: FighterState, form: FormState | undefined, tuning: TuningData): FighterState {
-  const { form: _old, ...rest } = f;
+  const { form: had, ...rest } = f;
   const changed: FighterState = form ? { ...rest, form } : rest;
-  // Only what has an inventory of a Run's has Mods that can be folded again.
-  const next = f.inventory ? holdInventory(changed, f.inventory, tuning) : changed;
+  // Its Mods without the Form are its inventory's, folded again, or those it had as it took one (`FormState.mods`).
+  const next = f.inventory ? holdInventory(changed, f.inventory, tuning) : remodded(changed, had ? had.mods : f.mods, tuning);
   const windUp = swingWindUpOf(f);
   return next.action.kind === 'Attack' && swingWindUpOf(next) !== windUp ? { ...next, action: { ...next.action, windUp } } : next;
 }

@@ -428,6 +428,8 @@ export interface DelverVariant {
    * which replaces its Prefab's, or its Prefab's. Absent: its kind's. An unarmed Prefab has none.
    */
   readonly special?: string;
+  /** The potion of a Form (docs/plans/forms.md; a `transform` Consumable's name) its promoted Fighter carries, and drinks once. Absent: none. */
+  readonly potion?: string;
   /** A promoted Soldier's Mods, as a Relic's multipliers (default `battle.soldier.mods`), with its own or its Prefab's `windUp` in the data among them. */
   readonly mods: RelicEffects;
   /** Its Crowd stats (default the Crowd's own): a blow's damage, its chance and the engage reach. */
@@ -506,6 +508,8 @@ export interface DelverNames {
   readonly throwables?: readonly string[];
   /** Every Special's name (absent: not checked). */
   readonly specials?: readonly string[];
+  /** Every `transform` Consumable's name (absent: not checked). */
+  readonly potions?: readonly string[];
 }
 
 /** The Quirk every common Prefab's Variants must have (docs/plans/throwables.md: common Prefabs never throw), where `ai.quirks` has it. */
@@ -1007,6 +1011,7 @@ function parsePrefabs(raw: unknown, battle: Pick<BattleTuning, 'crowd' | 'soldie
         ...(quirks.length > 0 ? { quirks } : {}),
         ...(throwable === undefined ? {} : { throwable }),
         ...(special === undefined ? {} : { special }),
+        ...(v.potion === undefined ? {} : { potion: names.potions ? oneOf(v, 'potion', w, names.potions, 'the potion of a Form') : text(v, 'potion', w) }),
         mods: withWindUp(mods, windUp, v, w),
         damage: v.damage === undefined ? base.damage : pair(v.damage, `${w}.damage`),
         hitChance: v.hitChance === undefined ? base.hitChance : share(v, 'hitChance', w),

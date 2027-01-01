@@ -64,7 +64,7 @@ export function prisonerTroop(tuning: Pick<TuningData, 'delver'>, seed: number, 
 
 /**
  * What a freed Prisoner of Troop `troop` holds (docs/plans/ally-inventory.md): its Troop's Weapon (none for an `unarmed` one), with that one's own
- * Special, and its Troop's Throwable (none when it carries none), as Grade 1 Items; and what it is by birth (`Inventory.born`): COMPANION_HP max HP and
+ * Special, its Troop's Throwable (none when it carries none) and the potion it carries, as Grade 1 Items; and what it is by birth (`Inventory.born`): COMPANION_HP max HP and
  * its Troop's Mods (`troopMods`: the Variant's, its Relics' and its Quirks' `body` parts) but for max HP. Pure.
  */
 export function companionInventory(tuning: TuningData, troop: number): Inventory {
@@ -76,7 +76,7 @@ export function companionInventory(tuning: TuningData, troop: number): Inventory
     weapon: 0,
     relics: [],
     ...(t.noThrowable ? {} : { throwable: gradeOneItem(t.throwable ?? THROWING_KNIVES) }),
-    belt: [],
+    belt: t.potion ? [gradeOneItem(t.potion)] : [],
     bag: [],
     born: { maxHp: COMPANION_HP, mods: storedMods({ ...troopMods(tuning, t), maxHp: 0 }) },
   };

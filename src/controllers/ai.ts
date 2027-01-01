@@ -202,7 +202,7 @@
 import { pow } from '../math';
 import { type Action, arenaOf, bubblePlayer, canThrow, createRng, drawnTakeOffShare, type FighterState, IDLE_INTENT, type Intent, jumpArc, jumpIsSafe, type JumpLink, navMesh, poiseLeft, rightOf, roundIn, type RollSide, secondsToTicks, type SimState, TICK_SECONDS, type Vec2, weaponless } from '../sim';
 import { arenaTuning } from '../sim/delver';
-import { type AiDifficulty, type AiQuirk, type AiStyle, DEFAULT_STYLE, hasShield, type TuningData } from '../tuning';
+import { type AiDifficulty, type AiQuirk, type AiStyle, DEFAULT_STYLE, hasShield, isGiant, type TuningData } from '../tuning';
 import type { Controller } from './controller';
 import type { AiMemory, Ally, Enemy, Mode, Observation, Sighting, TeamView, Turn } from './ai/types';
 import { DEFEND_LEVEL, HOVER_MARGIN, LEVEL, SWING_IN, THREAT_REACH, ZERO } from './ai/constants';
@@ -946,9 +946,18 @@ function newMemory(): Memory {
   };
 }
 
+/** A Tick begins: its draws are the Tick's own, it sees what there is, and it plays as the body it has: while a Form has made it a giant (docs/plans/forms.md), as giants do. */
+function begin(ctx: AiContext, state: SimState, fighter: number): void {
+  const self = state.fighters[fighter]!;
+  ctx.skill = self.form && isGiant(self.size) ? ctx.skills.giant : ctx.skills.own;
+  ctx.rng = tickRng(state, fighter);
+  ctx.view = null;
+  ctx.pinch = null;
+  observe(ctx, state);
+}
+
 class RuleAi implements AiController {
   private readonly ctx: AiContext;
-
   constructor(tuning: TuningData, difficulty: AiDifficulty, style?: AiStyle, quirks: readonly AiQuirk[] = [], walk = false, wary = false) {
     const reactionTicks = secondsToTicks(difficulty.reactionTime);
     const skill = controllerSkill(tuning, difficulty, style, quirks, walk);
@@ -956,7 +965,9 @@ class RuleAi implements AiController {
     const jitterTicks = skill.reactionJitter > 0 ? late : 0;
     const focus = tuning.ai.focusSight;
     const edgeTicks = skill.humanMistakes > 0 && focus !== undefined && focus < (skill.sight ?? tuning.ai.sight ?? 180) ? late : 0;
-    this.ctx = { tuning, skill, reactionTicks, jitterTicks, edgeTicks, wary, rng: createRng(0), memory: newMemory(), holds: undefined, leapFar: undefined, standardLength: undefined, view: null, pinch: null, answers: null };
+    const giant = tuning.ai.quirks.Giant;
+    const skills = { own: skill, giant: giant ? controllerSkill(tuning, difficulty, style, [...quirks, giant], walk) : skill };
+    this.ctx = { tuning, skills, skill, reactionTicks, jitterTicks, edgeTicks, wary, rng: createRng(0), memory: newMemory(), holds: undefined, leapFar: undefined, standardLength: undefined, view: null, pinch: null, answers: null };
   }
 
   /** All of the Controller's memory, as plain data (observations and plans are immutable, so a shallow array copy is enough). */
@@ -1006,10 +1017,7 @@ class RuleAi implements AiController {
    */
   intent(state: SimState, fighter: number): Intent {
     const { ctx } = this;
-    ctx.rng = tickRng(state, fighter);
-    ctx.view = null;
-    ctx.pinch = null;
-    observe(ctx, state);
+    begin(ctx, state, fighter);
     const self = state.fighters[fighter]!;
     return jumpAtDrawnPace(ctx, self, drawFirst(self, lungeKeep(ctx, state, self, edgeKeep(ctx, state, self, flying(ctx, state, self, holdingJump(ctx, state.tick, self, keepClear(ctx, state.tick, self, decide(ctx, state, fighter)))), true))));
   }
@@ -1017,10 +1025,7 @@ class RuleAi implements AiController {
   /** Instead of `intent` (a Soldier of a guard that stands on its ground): keep its place, on guard. A Recovery Roll keeps its own way; nothing else moves it off. */
   guard(state: SimState, fighter: number, step: { readonly x: number; readonly z: number; readonly face: number | null }): Intent {
     const { ctx } = this;
-    ctx.rng = tickRng(state, fighter);
-    ctx.view = null;
-    ctx.pinch = null;
-    observe(ctx, state);
+    begin(ctx, state, fighter);
     const self = state.fighters[fighter]!;
     const did = decide(ctx, state, fighter, true);
     const { jump: _, jumpHeld: _h, cartwheel: _c, backflip: _b, ...kept } = did;
@@ -1036,10 +1041,7 @@ class RuleAi implements AiController {
    */
   walkTo(state: SimState, fighter: number, to: { readonly x: number; readonly y: number; readonly z: number }, stop: number, shove = false): Intent {
     const { ctx } = this;
-    ctx.rng = tickRng(state, fighter);
-    ctx.view = null;
-    ctx.pinch = null;
-    observe(ctx, state);
+    begin(ctx, state, fighter);
     dropPlans(ctx);
     const self = state.fighters[fighter]!;
     // Disarmed, its Weapon comes first.
