@@ -1,7 +1,7 @@
 # Voices: each Fighter speaks with its Body's Voice Pack
 
 > **Status:** v1 built. The female and monster packs are recorded (ElevenLabs, free plan: see `public/sfx/CREDITS.md`). The male pack
-> still uses the stand-in clips (today's recordings) and has no pain lines, so male Bodies do not groan yet. Each Body's pitch applies.
+> still uses the stand-in clips (today's recordings) for `spotted`, `death` and `cry`; its `pain` and `revive` lines are ElevenLabs' Roger. Each Body's pitch applies.
 
 ## Why
 Every Fighter cried out in the same voice: the goblin, the vampiress and the templar sounded alike. Each Body now speaks with one of three
@@ -30,7 +30,7 @@ Every Fighter cried out in the same voice: the goblin, the vampiress and the tem
   - `packs.<pack>.<line>` is the list of clips for that line: file names under `public/sfx/` without `.mp3`. One plays at random, never the
     same one twice running.
   - **A pack with no clips for a line borrows the male pack's**, at its own Body's pitch. So nothing goes silent while a pack is still being
-    recorded. A line with no clips in any pack (`pain`, until it is recorded) is not heard at all.
+    recorded. A line with no clips in any pack is not heard at all.
   - `bodies.<body>` is `{ pack, pitch?, volume? }`. A Body not listed speaks male at pitch 1.
   - `levels.<line>` is how loud each line plays. `painMin` is the weakest Hit (0 to 1, the Hit sound's strength) that draws a groan.
     `painGap` is the seconds before the same Fighter can groan again. `pickupEvery` is how many items a Fighter takes up per `pickup` line.

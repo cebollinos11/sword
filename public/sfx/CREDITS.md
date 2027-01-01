@@ -107,6 +107,15 @@ commercial release.
 | `voice-male-revive-0` | "[triumphant] Back in the game, baby!" (voice Roger - Laid-Back, eleven_v3, tools/voice-clips) |
 | `voice-male-revive-1` | "[laughs] Back in the game, baby!" (voice Roger - Laid-Back, eleven_v3, tools/voice-clips) |
 | `voice-male-revive-2` | "[relieved gasp] Woo! Back in the game, baby!" (voice Roger - Laid-Back, eleven_v3, tools/voice-clips) |
+| `voice-male-revive-3` | "[triumphant] Back in the game, baby!" (voice Roger - Laid-Back, eleven_v3, tools/voice-clips) |
+| `voice-male-revive-4` | "[laughs] Back in the game, baby!" (voice Roger - Laid-Back, eleven_v3, tools/voice-clips) |
+| `voice-male-revive-5` | "[relieved gasp] Woo! Back in the game, baby!" (voice Roger - Laid-Back, eleven_v3, tools/voice-clips) |
+| `voice-male-pain-0` | "[grunts in pain] Argh!" (voice Roger - Laid-Back, eleven_v3, tools/voice-clips) |
+| `voice-male-pain-1` | "[grunts in pain] Argh!" (voice Roger - Laid-Back, eleven_v3, tools/voice-clips) |
+| `voice-male-pain-2` | "[short pained grunt] Ugh!" (voice Roger - Laid-Back, eleven_v3, tools/voice-clips) |
+| `voice-male-pain-3` | "[short pained grunt] Ugh!" (voice Roger - Laid-Back, eleven_v3, tools/voice-clips) |
+| `voice-male-pain-4` | "[winces sharply] Agh!" (voice Roger - Laid-Back, eleven_v3, tools/voice-clips) |
+| `voice-male-pain-5` | "[winces sharply] Agh!" (voice Roger - Laid-Back, eleven_v3, tools/voice-clips) |
 
 ## Pixabay
 
