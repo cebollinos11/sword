@@ -49,6 +49,20 @@ Every Fighter cried out in the same voice: the goblin, the vampiress and the tem
   Crowd's existing rate limit on cries still applies.
 - **Not voiced:** the Crowd's background din of war cries keeps using the shared `shout` clips.
 
+## Making clips with ElevenLabs
+`tools/voice-clips/voice.mjs` generates lines with ElevenLabs text to speech and does every step of "Adding recordings" below. Two steps, so
+that a person listens before anything enters the game:
+
+1. `npm run voice -- make male pain "[grunts in pain] Argh!" --takes 3` writes takes to `tools/voice-clips/takes/` (not in git). Sounds and
+   moods go in square brackets.
+2. `npm run voice -- keep male-pain-take-0 male-pain-take-2` moves the chosen ones into the game. Then run `npm test`.
+
+**Each pack has one fixed voice, chosen by the game's author. Use no other:** male is Roger (Laid-Back), female is Aria (Sultry Villain),
+monster is Crazy Eddie. Aria and Crazy Eddie are Voice Library voices: ElevenLabs refuses them over the API on its free plan.
+
+The key: in a Claude Code cloud session it is a network secret for `api.elevenlabs.io` on the environment (header `xi-api-key`), added to
+requests by the proxy. Elsewhere set `ELEVENLABS_API_KEY`. Never commit it. It needs only the Text to Speech permission.
+
 ## Adding recordings
 1. Process each clip like the existing ones: mono, leading and trailing silence trimmed, peak-normalised, saved as mp3.
 2. Name it `voice-<pack>-<line>-<n>.mp3` (e.g. `voice-monster-death-0.mp3`) and put it in `public/sfx/`.
