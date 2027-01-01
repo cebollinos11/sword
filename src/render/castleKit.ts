@@ -31,6 +31,7 @@ const MOODS: Readonly<Record<DelverHallKind, readonly (readonly string[])[]>> = 
   Rest: [['hearth', 'casks', 'banner_blue', 'window', 'hearth', 'niche']],
   Treasure: [['plate', 'knight', 'banner_blue', 'plate', 'lancet_a']],
   Prisoner: [GAOL],
+  Mirror: [['lancet_a', 'tomb', 'niche', 'lancet_b', 'knight']],
   Fight: [KEEP, GAOL, CRYPT],
   Empty: [KEEP, GAOL, CRYPT],
 };
@@ -449,7 +450,7 @@ function hangings(out: Layer, read: Reader, h: KitHall, base: number, v: Vault, 
     out.at('candles', cx, ring, cz, { x: 1, z: 0 }, { x: 0, z: 1 });
     chain(cx, ring + 1.1, cz);
   }
-  const cages = h.kind === 'Prisoner' || h.kind === 'Boss' ? 3 : h.kind === 'Rest' || h.kind === 'Entrance' || h.kind === 'Treasure' ? 0 : Math.floor(rand() * 3);
+  const cages = h.kind === 'Prisoner' || h.kind === 'Boss' ? 3 : h.kind === 'Rest' || h.kind === 'Entrance' || h.kind === 'Treasure' || h.kind === 'Mirror' ? 0 : Math.floor(rand() * 3);
   for (let k = 0; k < cages; k++) {
     const [x, z] = [x0 + w * (0.2 + 0.6 * rand()), z0 + d * (0.2 + 0.6 * rand())];
     const a = rand() * Math.PI * 2;

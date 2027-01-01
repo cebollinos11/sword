@@ -9,6 +9,7 @@ export const SALT = {
   feature: 63, featureKind: 64, splitAxis: 65, splitTiers: 66, splitSide: 67, splitStep: 68, pitDeep: 69, pitTurn: 70, dais: 71, daisSide: 72,
   lava: 73, lavaKind: 74, lavaSide: 75, lavaWide: 76, lavaTwo: 77,
   setPiece: 78, setPieceKind: 79, uphillAxis: 80, uphillEnd: 81, spiralBase: 82, spiralTurn: 83, roomPick: 84, roomFrame: 85, route: 86,
+  mirrorPick: 141,
   prisoner: 87, prisonerPick: 88, prisonerKeep: 89,
   pillarShape: 90, cover: 91, coverTurn: 92, coverHigh: 93,
   lavaFree: 94, lavaRound: 95, lavaDiagonal: 96, lavaSlant: 97,

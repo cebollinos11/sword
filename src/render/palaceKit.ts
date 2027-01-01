@@ -70,6 +70,7 @@ const STYLES: Readonly<Record<Exclude<DelverHallKind, 'Fight'>, Style>> = {
   Rest: { ...WARM, tone: 'rest', stand: ['divan', 'waterpipe', 'divan', 'teatable'], hang: ['hanging_blue', 'lutes', 'hanging_red'], narrow: ['window', 'niche'], carpets: ['carpet_blue', 'carpet_red'], middle: 'lantern' },
   Treasure: { ...WARM, tone: 'white', ceiling: 'honeycomb', stand: ['chest', 'coins', 'vase', 'chest'], hang: ['plate', 'hanging_red'], narrow: ['niche', 'window'], carpets: ['floorstar', 'carpet_red'], middle: 'flyingcarpet' },
   Prisoner: { ...WARM, tone: 'bare', dado: 0.9, stand: ['bars', 'bunk', 'bars', 'jug'], hang: ['medallion'], narrow: ['window'], carpets: [], middle: 'lantern', lamps: null },
+  Mirror: { ...MOONLIT, stand: ['sheeted_a', 'vase', 'sheeted_b'], hang: ['nightpanel', 'medallion'], narrow: ['window'], carpets: ['floorstar', 'carpet_blue'], middle: null, lamps: 'dead' },
   Boss: { ...WARM, tone: 'ruby', dado: 1.6, ceiling: 'honeycomb', stand: ['greatlamp', 'vase'], hang: ['banner', 'sunscreen', 'banner'], narrow: ['window', 'niche'], carpets: ['floorstar', 'carpet_red'], middle: 'ring' },
   Stairs: { ...MOONLIT, stand: ['bench', 'vase'], hang: ['nightpanel', 'nightpanel', 'medallion'], narrow: ['window'], carpets: [], middle: null },
   Empty: { ...MOONLIT, stand: ['sheeted_a', 'fountain', 'sheeted_b'], hang: ['nightpanel', 'medallion'], narrow: ['window'], carpets: ['carpet_blue'], middle: null, lamps: 'dead' },

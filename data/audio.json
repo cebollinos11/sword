@@ -167,6 +167,8 @@
   "music": {
     "tracks": {
       "calm": { "file": "music/cave.flac", "level": 0.73, "gapless": true },
+      "mirror": { "file": "music/mirror.flac", "level": 0.77, "gapless": true },
+      "mirrorFight": { "file": "music/mirror-fight.flac", "level": 0.8, "gapless": true },
       "combat": { "file": "music/flesh.mp3", "level": 0.8 },
       "boss": { "file": "music/heist.mp3", "level": 0.78 }
     },

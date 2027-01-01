@@ -138,9 +138,9 @@ export function noRooms(tuning: TuningData): TuningData {
   return { ...tuning, delver: { ...tuning.delver, floor: { ...f, setPieces: { ...f.setPieces, weights: { ...f.setPieces.weights, room: 0 } }, drawnRooms: [] } } };
 }
 
-/** `tuning` with `delver.floor.prisoners.percent` [0] (docs/plans/prisoner.md), the rest unchanged: no Floor is rolled for a Prisoner Hall and no leaf is kept for one, so a Floor is the one from before Stage 5 shipped them, byte for byte. */
+/** `tuning` with `delver.floor.prisoners.percent` [0] (docs/plans/prisoner.md), and no `mirror` (docs/plans/mirror.md), the rest unchanged: no Floor is rolled for a Prisoner Hall or holds the Mirror Hall and no leaf is kept for one, so a Floor is the one from before Stage 5 shipped them, byte for byte. */
 export function noPrisoners(tuning: TuningData): TuningData {
-  const f = tuning.delver.floor;
+  const { mirror: _none, ...f } = tuning.delver.floor;
   return { ...tuning, delver: { ...tuning.delver, floor: { ...f, prisoners: { percent: [0] } } } };
 }
 
@@ -211,3 +211,9 @@ export function noThemedRooms(tuning: TuningData): TuningData {
 
 /** `tuning` with no guard at the Stairs (`delver.stairsGuard` off), for the cases about the other Warbands. */
 export const noStairsGuard = (tuning: TuningData): TuningData => ({ ...tuning, delver: { ...tuning.delver, stairsGuard: false } });
+
+/** `tuning` with no `delver.floor.mirror` (docs/plans/mirror.md): Floor 5 as it was before the Mirror Hall, byte for byte. */
+export function noMirror(tuning: TuningData): TuningData {
+  const { mirror: _none, ...f } = tuning.delver.floor;
+  return { ...tuning, delver: { ...tuning.delver, floor: f } };
+}

@@ -85,6 +85,7 @@ export function floorTargets(plan: FloorPlan): { start: NavTarget; targets: NavT
   (m.caches ?? []).forEach((p, k) => add(`cache ${k + 1}`, p));
   if (m.boss) add('Boss post', m.boss);
   // docs/plans/prisoner.md: where a freed prisoner steps out of its cage (its guard's post is its Hall's centre, listed already).
+  if (m.mirror) add('mirror', { x: (m.mirror.zone.x0 + m.mirror.zone.x1) / 2, y: m.mirror.y, z: (m.mirror.zone.z0 + m.mirror.zone.z1) / 2 });
   (m.prisoners ?? []).forEach((pr, k) => add(`cage exit ${k + 1}`, pr.exit));
   add('Stairs', { x: (m.stairs.zone.x0 + m.stairs.zone.x1) / 2, z: (m.stairs.zone.z0 + m.stairs.zone.z1) / 2, y: m.stairs.y });
   // Stage 7f: a set piece's own floors, so a walk climbs a Spiral's ledge, crosses each Lava Bridge arm and takes an Uphill from its low end.

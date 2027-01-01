@@ -259,6 +259,7 @@
     "lava": { "percent": [22, 58, 77], "weights": { "pit": 3, "river": 2, "trough": 3 }, "twoPercent": 40, "free": { "percent": [15, 40, 60], "roundPercent": 50, "diagonalPercent": 50 } },
     "setPieces": { "percent": [60, 60, 50], "rooms": [2, 3, 5], "weights": { "cross": 1, "uphill": 1, "spiral": 1, "room": 0 } },
     "prisoners": { "percent": [80, 40, 33] },
+    "mirror": { "floors": [5], "standSeconds": 2, "crackSeconds": 2.4, "wakeSeconds": 0.8, "difficulty": "Expert", "style": "Balanced" },
     "themes": ["castle", "palace", "frostkeep"]
   }
 }

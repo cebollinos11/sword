@@ -71,7 +71,7 @@ const LOOKS: Readonly<Partial<Record<ThemeName, ThemeLook>>> = {
     pit: 'water',
     fittings: 'frost',
     // The wardens' hearth is the only warm fire in it; an Empty Hall's lamps are all but dead, and a prisoner's burns low.
-    flames: { Entrance: KEEP_BLUE, Fight: KEEP_BLUE, Stairs: KEEP_BLUE, Passage: KEEP_BLUE, Rest: KEEP_FIRE, Treasure: KEEP_GOLD, Boss: KEEP_VIOLET, Prisoner: 0x5078a8, Empty: 0x4c8c80 },
+    flames: { Entrance: KEEP_BLUE, Fight: KEEP_BLUE, Stairs: KEEP_BLUE, Passage: KEEP_BLUE, Rest: KEEP_FIRE, Treasure: KEEP_GOLD, Boss: KEEP_VIOLET, Prisoner: 0x5078a8, Mirror: KEEP_VIOLET, Empty: 0x4c8c80 },
     air: { motes: 0xb8d8ff, haze: 0x040609, hemisphere: [0x6c7e94, 0x1a2230], ambient: 0x28303e, sides: [0xb8d4f4, 0x7a88b0] },
   },
 };

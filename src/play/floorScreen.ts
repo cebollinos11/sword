@@ -3,6 +3,10 @@
  * Run's first frame, behind a loading bar), the pedestals' crate tops and the Floor marks, the party's name tags (online) and the
  * party Fighter a fallen Player watches.
  */
+import type { MirrorView } from '../render/magicMirror';
+import type { DelverMirror } from '../sim/delver';
+import type { DelverMirrorTuning } from '../tuning/delver';
+import { secondsToTicks, type MirrorState } from '../sim';
 import { prisonerTroop, runSeed, type CageState, type MatchState, type Pickup, type SimState } from '../sim';
 import type { TuningData } from '../tuning';
 import { arenaTuning, floorOf, floorTroops, type DelverPrisoner } from '../sim/delver';
@@ -22,6 +26,14 @@ import type { FloorCrowd } from './floorCrowd';
 import type { Lineup } from '../controllers';
 import type { MatchDriver } from './driver';
 import type { Shell } from './screen';
+
+/** How the magic mirror `mirror` looks in the Run's state `state` (docs/plans/mirror.md). */
+export function mirrorLook(mirror: DelverMirror, state: MirrorState | undefined, rules: DelverMirrorTuning | undefined): MirrorView {
+  const share = (phase: MirrorState['phase'], seconds: number | undefined) => (state?.phase === phase && seconds ? Math.min(1, state.ticks / secondsToTicks(seconds)) : 0);
+  // (Its first Tick of cracking shows a crack already.)
+  const crack = state?.phase === 'Cracking' ? 0.15 + 0.85 * share('Cracking', rules?.crackSeconds) : 0;
+  return { mirror, stand: share('Whole', rules?.standSeconds), crack, burst: state?.phase === 'Burst' || state?.phase === 'Beaten' };
+}
 
 /** How a cage looks for what it did (`RunState.cage`): shut with its Prisoner until it acts. */
 export const cageLook = (cage: CageState | undefined): CageLook => cage ?? 'Shut';
@@ -130,8 +142,10 @@ export class FloorScreen {
     if (!run || !plan) return null;
     const pr = plan.markers.prisoners?.[0];
     const cage = pr ? { prisoner: pr, look: cageLook(run.cage), figure: this.prisoner(match, pr) } : undefined;
+    const glass = plan.markers.mirror;
+    const mirror = glass && mirrorLook(glass, run.mirror, this.tuning.delver.floor.mirror);
     const doors = run.doors && { plan: floorDoors(plan, this.tuning.delver.doors), state: run.doors };
-    return { plan, restUsed: run.restUsed, me, fireRadius: this.tuning.delver.fireRadius, gate: gateState(plan, match.duel.crowd, run.unlocked), ...(cage ? { cage } : {}), ...(doors ? { doors } : {}) };
+    return { plan, restUsed: run.restUsed, me, fireRadius: this.tuning.delver.fireRadius, gate: gateState(plan, match.duel.crowd, run.unlocked), ...(cage ? { cage } : {}), ...(mirror ? { mirror } : {}), ...(doors ? { doors } : {}) };
   }
 
   /**

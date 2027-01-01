@@ -67,7 +67,9 @@
  * Pure: no clock, so a verdict never hangs on a machine's speed.
  */
 import { MapCompileError } from '../../map/compile';
-import type { DelverFloorTuning } from '../../tuning/delver';
+import type { DelverDoorTuning, DelverFloorTuning } from '../../tuning/delver';
+import { floorDoors } from './doors';
+import { mirrorWanted } from './plan';
 import { deadly, groundBelow, surfaceHeight } from '../ground';
 import type { BattleTuning, TuningData } from '../../tuning';
 import { floorNear } from '../levels';
@@ -147,6 +149,7 @@ export function judgePlan(t: DelverFloorTuning, plan: FloorPlan, fieldSize?: num
   out.push(...judgeSetPieces(plan));
   out.push(...judgeRooms(plan));
   out.push(...judgePrisoners(plan));
+  out.push(...judgeMirror(t, plan));
   return out;
 }
 
@@ -572,6 +575,39 @@ function judgePrisoners(plan: FloorPlan): string[] {
   }
   return out;
 }
+
+/**
+ * The `mirror` rule (docs/plans/mirror.md, plan-only): at most one Mirror Hall, only on a Floor of `mirror.floors`, and no Prisoner Hall beside it. (That such a
+ * Floor must hold one is `mirrorReasons`: a layout without is rerolled, yet may be built should every attempt lack one.) It is a dead end off the main path, a plain rect Hall whose one solid is the mirror's frame, against a
+ * wall no Passage leaves by; its zone lies on its floor, clear of the frame; and its one Passage takes a Door (`floorDoors`), so that it can be locked.
+ */
+function judgeMirror(t: DelverFloorTuning, plan: FloorPlan): string[] {
+  const out: string[] = [];
+  const m = plan.markers.mirror;
+  const kinds = plan.halls.flatMap((h, k) => (h.kind === 'Mirror' ? [k] : []));
+  const most = mirrorWanted(t, plan) ? 1 : 0;
+  if (kinds.length > most) out.push(`mirror: ${kinds.length} Mirror Halls, at most ${most}`);
+  if ((m ? [m.hall] : []).join() !== kinds.join()) out.push('mirror: the mirror marker does not match the Mirror Hall');
+  const h = m && plan.halls[m.hall];
+  if (!m || !h) return out;
+  if (plan.markers.prisoners) out.push('mirror: a Prisoner Hall on its Floor');
+  const r = h.rect;
+  const c = m.frame;
+  if (plan.mainPath.includes(m.hall)) out.push(`mirror: ${h.id} is on the main path`);
+  if (h.gallery || h.feature || h.lava || h.pillars.length > 0 || h.shape !== 'rect') out.push(`mirror: ${h.id} is not a plain rect Hall`);
+  if (h.solids.length !== 1 || JSON.stringify(h.solids[0]) !== JSON.stringify(c)) out.push(`mirror: ${h.id}'s one solid is not its frame`);
+  const against = m.wall === 'n' ? eq(c.z1, r.z1) : m.wall === 's' ? eq(c.z0, r.z0) : m.wall === 'e' ? eq(c.x1, r.x1) : eq(c.x0, r.x0);
+  if (!against || !inside(c, r)) out.push(`mirror: ${h.id}'s frame does not stand against its ${m.wall} wall`);
+  if (h.doors[m.wall] !== undefined) out.push(`mirror: ${h.id}'s frame stands on a wall a Passage leaves by (${m.wall})`);
+  const z = m.zone;
+  if (!inside(z, r) || (z.x0 < c.x1 && z.x1 > c.x0 && z.z0 < c.z1 && z.z1 > c.z0) || !eq(m.y, h.y)) out.push(`mirror: its zone is not clear floor of ${h.id}`);
+  const leads = plan.passages.flatMap((p, n) => (p.a === m.hall || p.b === m.hall ? [n] : []));
+  if (leads.length !== 1) out.push(`mirror: ${h.id} has ${leads.length} Passages, not 1`);
+  // (Any rules: the Mirror Hall's Door stands by the Passage's shape alone.)
+  else if (!floorDoors(plan, ANY_DOORS).some((d) => d.passage === leads[0])) out.push(`mirror: no Door fits ${h.id}'s Passage`);
+  return out;
+}
+const ANY_DOORS: DelverDoorTuning = { percent: { boss: 100, prize: 100, rest: 100, plain: 100 }, openSeconds: 1, holdSeconds: 1, near: 1, fight: 1 };
 
 /** The Passage ends at a Hall: the Passage, the Hall's index, the piece at that end and the piece's side that meets the Hall (its lane's), the Hall's wall it leaves by, and its door height. */
 function endsOf(plan: FloorPlan): { p: DelverPassage; hall: number; q: PassagePiece; side: Side; wall: Side; y: number }[] {
@@ -1122,6 +1158,8 @@ function markersOf(plan: FloorPlan): Marker[] {
     ...m.posts.map((p, k): Marker => ({ kind: 'post', name: `post${k}`, hall: p.hall, x: p.x, y: p.y, z: p.z, ...(p.ground ? { ground: p.ground } : {}) })),
     ...m.patrols.flatMap((patrol, k) => patrol.points.map((p, n): Marker => ({ kind: 'patrol', name: `patrol${k}.${n}`, hall: patrol.halls[n]!, x: p.x, y: p.y, z: p.z }))),
     ...(m.boss ? [{ kind: 'boss', name: 'boss', hall: m.boss.hall, x: m.boss.x, y: m.boss.y, z: m.boss.z } as Marker] : []),
+    // docs/plans/mirror.md: where the party stands to break the mirror.
+    ...(m.mirror ? [{ kind: 'exit', name: 'mirror.zone', hall: m.mirror.hall, x: (m.mirror.zone.x0 + m.mirror.zone.x1) / 2, y: m.mirror.y, z: (m.mirror.zone.z0 + m.mirror.zone.z1) / 2 } as Marker] : []),
     // docs/plans/prisoner.md: a Prisoner Hall's guard post (a post like any, so `sight` keeps it out of the spawns' view) and its cage's exit.
     ...(m.prisoners ?? []).flatMap((pr, k): Marker[] => [
       { kind: 'post', name: `prisoner${k}.post`, hall: pr.post.hall, x: pr.post.x, y: pr.post.y, z: pr.post.z },

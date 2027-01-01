@@ -223,3 +223,11 @@ export const CAGE_WIDE = 4;
 export const CAGE_DEEP = 2;
 /** How far (m) in front of the cage's door a freed prisoner steps out: past the judge's 1 m keep from a Block. */
 export const CAGE_EXIT = 1.5;
+/**
+ * A Mirror Hall (docs/plans/mirror.md): its mirror's frame is a Block of a cage's size. The zone the party stands in before the glass: how far (m) in
+ * front of it, how deep and how wide. And the shortest (m) flat end of its Passage that takes the Door that locks it.
+ */
+export const MIRROR_ZONE_GAP = 1.5;
+export const MIRROR_ZONE_DEEP = 3.5;
+export const MIRROR_ZONE_WIDE = 6;
+export const MIRROR_DOOR_LONG = 2.5;

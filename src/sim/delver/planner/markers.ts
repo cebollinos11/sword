@@ -5,6 +5,7 @@
 import { CACHE_GAP, CAGE_EXIT, DAIS_DEPTH, LAVA_KEEP, DECK_POST, GALLERY_STOREY, HALL_STOREY, LEVEL_RISE, PEDESTAL_GAP, SPAWN_OFFSET, STAIRS_HALF } from '../dims';
 import { floorRects, insetBy } from '../geometry';
 import type { Rect } from '../../../map/source';
+import { mirrorMarker } from './mirrors';
 import type { DelverHall, DelverHallKind, DelverMarkers, DelverPatrol, DelverPrisoner, MarkerPoint } from '../plan';
 import type { FloorBuilder, WorkHall } from './builder';
 import { extraPosts, groundPost } from './posts';
@@ -58,6 +59,7 @@ export function placeMarkers(b: FloorBuilder, patrols: readonly DelverPatrol[]):
     const exit = wall === 'n' ? { x: mx, z: cage.z0 - CAGE_EXIT } : wall === 's' ? { x: mx, z: cage.z1 + CAGE_EXIT } : wall === 'e' ? { x: cage.x0 - CAGE_EXIT, z: mz } : { x: cage.x1 + CAGE_EXIT, z: mz };
     return { hall: h, cage, wall, exit: { hall: h, x: exit.x, y: hy(h), z: exit.z }, post: at(h) };
   });
+  const mirror = hallsOfKind('Mirror').map((h) => mirrorMarker(h, b.frameOf[h]!, hy(h)))[0];
   const crate = (h: number) => (cache[h] ? cacheSpot(b, h) : null);
   // docs/plans/delver-big-rooms.md: a vast Fight Hall in line with the Entrance has its Warband where no spawn sees it.
   const unseen = (h: number): MarkerPoint | null => {
@@ -80,6 +82,7 @@ export function placeMarkers(b: FloorBuilder, patrols: readonly DelverPatrol[]):
     patrols,
     ...(bossHall ? { boss: onDais(stairs) ?? at(stairs) } : {}),
     ...(prisoners.length > 0 ? { prisoners } : {}),
+    ...(mirror ? { mirror } : {}),
     ...(cache.some(Boolean) ? { caches: halls.flatMap((_, h) => (cache[h] ? [cacheSpot(b, h)] : [])) } : {}),
   };
 }

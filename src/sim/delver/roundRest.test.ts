@@ -8,7 +8,7 @@ import { checkMap } from '../../mapEditor/checks';
 import { loadTuningData, type TuningData } from '../../tuning';
 import { hashValue } from '../hash';
 import { JUMP_SHORTCUT_CAP, LEVEL_RISE } from './dims';
-import { noThemes, everyFloorRests, noRoundRest, noRooms, rarePits } from './flat.testdata';
+import { noThemes, everyFloorRests, noMirror, noRoundRest, noRooms, rarePits } from './flat.testdata';
 import { delverFloor, judgeAttempt, onlyDais, onlyGallery, onlyPit, planFloor, type DelverDais, type DelverPit, type FloorPlan } from './index';
 import { floorSource } from './source';
 import { floorTuningOf } from './troops';
@@ -176,7 +176,7 @@ const PINS: readonly { seed: number; floor: number; what: 'ring' | 'pit' | 'roun
 ];
 
 describe('golden Delver Floors with ring galleries, round pits and round daises with a straight step', () => {
-  const base = everyFloorRests(noRooms(shipped));
+  const base = everyFloorRests(noRooms(noMirror(shipped)));
   const f = shipped.delver.floor;
   const tuning: TuningData = {
     ...base,

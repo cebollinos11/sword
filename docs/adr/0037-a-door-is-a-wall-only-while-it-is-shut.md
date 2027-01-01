@@ -24,5 +24,5 @@ We want Doors in some of a Delver Floor's Passages. An Arena's Walls are static 
 
 - No Floor changes, no reroll and no golden pin; the judge need not know of Doors, which can only hide more.
 - A few Walls more are tested each Tick; they share the Arena's index, so nothing is rebuilt.
-- A Door that may truly bar the way (a lock) cannot be built this way: routes and the judge would have to know of it.
+- A Door that may truly bar the way (a lock) cannot be built this way: routes and the judge would have to know of it. (One does, at a dead end nobody has a route through: the Mirror Hall, ADR 0044.)
 - `PROTOCOL_VERSION` 68.
