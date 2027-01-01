@@ -104,6 +104,9 @@ commercial release.
 | `voice-female-fuma-0`, `voice-monster-fuma-0`, `voice-male-fuma-0` | throwing_fuma (cut into its three voices) |
 | `voice-female-pickup-0`, `voice-monster-pickup-0`, `voice-male-pickup-0` | picking_up (cut into its three voices) |
 | `voice-female-freed-0`, `voice-monster-freed-0`, `voice-male-freed-0` | prisoner_freed (cut into its three voices) |
+| `voice-male-revive-0` | "[triumphant] Back in the game, baby!" (voice Roger - Laid-Back, eleven_v3, tools/voice-clips) |
+| `voice-male-revive-1` | "[laughs] Back in the game, baby!" (voice Roger - Laid-Back, eleven_v3, tools/voice-clips) |
+| `voice-male-revive-2` | "[relieved gasp] Woo! Back in the game, baby!" (voice Roger - Laid-Back, eleven_v3, tools/voice-clips) |
 
 ## Pixabay
 

@@ -19,6 +19,9 @@ Every Fighter cried out in the same voice: the goblin, the vampiress and the tem
   into a Whirlwind's Spin).
 - **Lines added since:** `fuma` (starting the Wind-up of a Fuma Shuriken's Throw), `pickup` (taking up an item: only one in every `pickupEvery`, counted per
   Fighter, its 4th, 8th…) and `freed` (a Prisoner stepping out of its cage, said by the Prisoner). Each has a clip in every pack.
+  `revive` (a fallen Fighter brought back by a fire, a beaten Boss or a Resurrection Stone, said by the one revived, over the revive sound; of
+  several brought back together only the first speaks). Only the male pack has clips, so the others borrow them. Taking the Stairs also brings
+  the fallen back, but with no `Revived` event, so nobody speaks then.
 - **No per-enemy Voices.** An Elite or a Boss sounds like any other Fighter wearing its Body.
 
 ## How it works

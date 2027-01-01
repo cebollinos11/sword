@@ -50,6 +50,7 @@ function speakerOf(cue: SoundCue): { fighter: number } | { soldier: number } | n
     case 'FumaCry':
     case 'PickUp':
     case 'PrisonerFreed':
+    case 'ReviveCry':
       return { fighter: cue.fighter };
     case 'Hit':
       return cue.defender >= 0 ? { fighter: cue.defender } : null;

@@ -109,7 +109,8 @@
       "cry": 0.9,
       "fuma": 0.9,
       "pickup": 0.8,
-      "freed": 1
+      "freed": 1,
+      "revive": 1
     },
     "packs": {
       "male": {
@@ -119,7 +120,8 @@
         "cry": ["shout-0", "shout-1", "shout-2", "shout-3", "shout-4", "shout-5"],
         "fuma": ["voice-male-fuma-0"],
         "pickup": ["voice-male-pickup-0"],
-        "freed": ["voice-male-freed-0"]
+        "freed": ["voice-male-freed-0"],
+        "revive": ["voice-male-revive-0", "voice-male-revive-1", "voice-male-revive-2"]
       },
       "female": {
         "spotted": ["voice-female-spotted-0", "voice-female-spotted-1", "voice-female-spotted-2", "voice-female-spotted-3", "voice-female-spotted-4", "voice-female-spotted-5", "voice-female-spotted-6", "voice-female-spotted-7"],
@@ -128,7 +130,8 @@
         "cry": ["voice-female-cry-0"],
         "fuma": ["voice-female-fuma-0"],
         "pickup": ["voice-female-pickup-0"],
-        "freed": ["voice-female-freed-0"]
+        "freed": ["voice-female-freed-0"],
+        "revive": []
       },
       "monster": {
         "spotted": ["voice-monster-spotted-0", "voice-monster-spotted-1", "voice-monster-spotted-2"],
@@ -137,7 +140,8 @@
         "cry": ["voice-monster-cry-0", "voice-monster-cry-1"],
         "fuma": ["voice-monster-fuma-0"],
         "pickup": ["voice-monster-pickup-0"],
-        "freed": ["voice-monster-freed-0"]
+        "freed": ["voice-monster-freed-0"],
+        "revive": []
       }
     },
     "bodies": {

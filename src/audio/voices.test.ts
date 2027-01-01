@@ -129,6 +129,28 @@ describe('the Fuma, pickup and freed lines', () => {
   });
 });
 
+describe('the revive line', () => {
+  it('is said by whoever is back up, in its own Body’s Voice; a pack with no clip borrows the male one', () => {
+    const revive = (clips: Partial<Record<'male' | 'female', string[]>>): VoiceTuning => ({
+      ...voices,
+      packs: { male: { ...voices.packs.male, revive: clips.male ?? [] }, female: { ...voices.packs.female, revive: clips.female ?? [] }, monster: { ...voices.packs.monster, revive: [] } },
+    });
+    const said = (body: string, v: VoiceTuning) => speechFor({ sound: 'ReviveCry', fighter: 1, body }, v);
+    const roger = revive({ male: ['voice-male-revive-0'] });
+    for (const body of ['monk', 'female', 'goblin']) expect(said(body, roger), body).toMatchObject({ line: 'revive', speaker: 'f1', clips: ['voice-male-revive-0'], rate: voiceOf(voices, body).pitch });
+    expect(said('female', revive({ male: ['voice-male-revive-0'], female: ['voice-female-revive-0'] }))!.clips).toEqual(['voice-female-revive-0']);
+    expect(speechFor({ sound: 'Revive', fighter: 1 }, roger)).toBeNull();
+  });
+
+  it('SimAudio gives it the Body of the one revived', () => {
+    const played: SoundCue[] = [];
+    const audio = new SimAudio({ play: (cue) => played.push(cue) }, tuning);
+    audio.setBodies({ fighter: (i) => (i === 1 ? 'goblin' : undefined), soldier: () => undefined });
+    audio.onMatchTick({ tick: 1, events: [{ type: 'Revived', fighter: 1, fire: 0 }], duel: { events: [], fighters: [], arena: 'library' } } as unknown as MatchState);
+    expect(played).toEqual([{ sound: 'Revive', fighter: 1 }, { sound: 'ReviveCry', fighter: 1, body: 'goblin' }]);
+  });
+});
+
 describe('SimAudio: who speaks', () => {
   it('gives each voiced cue its speaker’s Body (a Fighter’s, a Soldier’s), and leaves the rest alone', () => {
     const played: SoundCue[] = [];
