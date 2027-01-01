@@ -42,6 +42,8 @@ export class FloorScreen {
   /** The Run's Crowd drawn as impostors, made on the Run's first frame (null while its code loads). */
   private crowd: FloorCrowd | null = null;
   private loading = false;
+  /** Behind the loading bar: the Floor is yet to be drawn (and so built) once, or it was and nothing is drawn until all is ready. Null: drawn as ever. */
+  private hidden: 'unbuilt' | 'built' | null = null;
   /** The loading bar over the Run's first frames, while its Floor is built and its Soldiers' impostors bake; null once they are done. */
   private bar: LoadingBar | null = null;
   /** The Run's impostors are baked (or failed to): an offline Run waits for this before its first Tick. */
@@ -65,14 +67,20 @@ export class FloorScreen {
   /**
    * Draw the Run's Crowd for the frame about to be rendered (`alpha` of the way to the next Tick, of `duel`: the final-blow shot draws its own state). Its code loads on the Run's
    * first frame, behind a loading bar that stays up while the Floor is built (the first frame drawn) and the impostors bake. Returns false on that first
-   * frame: draw nothing yet, so the bar paints before the heavy work starts.
+   * frame: draw nothing yet, so the bar paints before the heavy work starts. The next is drawn (it builds the Floor and the party), and then none until all
+   * is ready: nobody sees them behind the bar, and each between two bakes would only make the load longer.
    */
   drawCrowd(match: MatchState, duel: SimState, alpha: number, seconds: number): boolean {
     if (!match.delver) return true;
     const { renderer } = this.shell;
+    if (this.hidden === 'built') return false;
+    if (this.hidden === 'unbuilt') {
+      this.hidden = 'built';
+      return true;
+    }
     if (!this.crowd) {
-      if (this.loading) return true;
       this.loading = true;
+      this.hidden = 'unbuilt';
       const bar = new LoadingBar(this.shell.container, 'Entering the dungeon');
       bar.set(0.05, 'Building the Floor…');
       this.bar = bar;
@@ -89,7 +97,12 @@ export class FloorScreen {
         void crowd.settled
           .then(() => (this.crowd === crowd ? this.buildNext(match, bar) : undefined))
           .then(() => (this.crowd === crowd ? renderer.warmUp() : undefined))
-          .then(() => {
+          .then(async () => {
+            if (this.crowd !== crowd) return;
+            // The first whole frames, still behind the bar: the first time a shader draws is slow too.
+            this.hidden = null;
+            await nextPaint();
+            await nextPaint();
             if (this.crowd !== crowd) return;
             this.settled = true;
             if (this.bar === bar) this.bar = null;
@@ -189,6 +202,7 @@ export class FloorScreen {
     this.crowd?.dispose();
     this.crowd = null;
     this.loading = false;
+    this.hidden = null;
     this.settled = false;
     this.bar?.dispose();
     this.bar = null;

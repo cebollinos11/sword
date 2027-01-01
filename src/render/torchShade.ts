@@ -188,16 +188,39 @@ float torchShadeAt( const in int row, in vec3 away, const in vec3 n ) {
 }
 `;
 const LIGHT = 'getPointLightInfo( pointLight, geometryPosition, directLight );';
+/** Once a pixel, before its lights: the way from the eye's axes to the world's, where the pixel is from the eye in those, and the way it faces. */
+const FIRST = 'PointLight pointLight;';
+const PLACE = /* glsl */ `
+	#if NUM_POINT_LIGHTS >= ${ROWS}
+	mat3 shadeTurn = mat3( viewMatrix );
+	vec3 shadeAt = geometryPosition * shadeTurn;
+	vec3 shadeOut = geometryNormal * shadeTurn;
+	#endif`;
+/**
+ * Only where there are as many lights as rows, as wherever there are torches: the menus, portraits and impostors have one light and no shade, so
+ * theirs are compiled without this.
+ */
 const SHADED = /* glsl */ `
+		#if NUM_POINT_LIGHTS >= ${ROWS}
 		float shadeRow = floor( pointLight.decay / ${ROW_DECAY}.0 );
 		pointLight.decay -= shadeRow * ${ROW_DECAY}.0;
+		#endif
 		${LIGHT}
+		#if NUM_POINT_LIGHTS >= ${ROWS}
 		if ( shadeRow > 0.5 && directLight.visible && dot( geometryNormal, directLight.direction ) > 0.0 )
-			directLight.color *= torchShadeAt( int( shadeRow ) - 1, ( geometryPosition - pointLight.position ) * mat3( viewMatrix ), geometryNormal * mat3( viewMatrix ) );
+			directLight.color *= torchShadeAt( int( shadeRow ) - 1, shadeAt - pointLight.position * shadeTurn, shadeOut );
+		#endif
 `;
 
 const chunks = THREE.ShaderChunk as unknown as Record<string, string>;
-if (!chunks.lights_fragment_begin!.includes(LIGHT)) throw new Error('three.js lights its points another way now: torchShade.ts must follow');
-chunks.lights_fragment_begin = chunks.lights_fragment_begin!.replace(LIGHT, `{${SHADED}}`);
-chunks.lights_pars_begin = `${chunks.lights_pars_begin}\n#if NUM_POINT_LIGHTS > 0\n${DECLARE}\n#endif\n`;
+/**
+ * three.js writes its point lights' loop out once for every light, so what is added to it, and all a material does with a light, would be compiled up to 17
+ * times over in every lit shader. Here it stays a loop, and a light that does not reach a pixel costs it no more than finding that out.
+ * (It is written out only for the shadow maps of point lights, which nothing here has.)
+ */
+const LOOP = /#pragma unroll_loop_start(\s+for \( int i = 0; i < NUM_POINT_LIGHTS; i \+\+ \) \{[\s\S]*?)#if defined\( USE_SHADOWMAP \)[\s\S]*?#endif([\s\S]*?)#pragma unroll_loop_end/;
+const begin = chunks.lights_fragment_begin!;
+if (!begin.includes(LIGHT) || !begin.includes(FIRST) || !LOOP.test(begin)) throw new Error('three.js lights its points another way now: torchShade.ts must follow');
+chunks.lights_fragment_begin = begin.replace(LOOP, '$1if ( ! directLight.visible ) continue;$2').replace(LIGHT, `{${SHADED}}`).replace(FIRST, `${FIRST}${PLACE}`);
+chunks.lights_pars_begin = `${chunks.lights_pars_begin}\n#if NUM_POINT_LIGHTS >= ${ROWS}\n${DECLARE}\n#endif\n`;
 for (const kind of ['lambert', 'phong', 'standard', 'physical', 'toon'] as const) THREE.ShaderLib[kind]!.uniforms.torchShade = { value: texture };
