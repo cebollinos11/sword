@@ -939,7 +939,7 @@ export class WebAudioPlayer implements SoundPlayer {
   }
 
   /** A body caught: cloth and leather clapped together and dragged tight; with a Weapon, over the steel of its hook biting in. */
-  private grab(by: 'hands' | 'weapon'): void {
+  private grab(by: 'hands' | 'weapon' | 'offHand'): void {
     const out = this.bus(0.12, 1.3);
     const p = vary(0.06);
     this.tone(out, { freq: 170 * p, to: 70, dur: 0.16, peak: 0.8, attack: 0.002 });

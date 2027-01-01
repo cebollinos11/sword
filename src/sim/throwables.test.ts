@@ -46,7 +46,7 @@ const hits = (events: SimEvent[]) => events.filter((e): e is Extract<SimEvent, {
 
 describe('Throwables in Tuning Data', () => {
   it('lists the Throwing Knives first, then the Spear, the Fuma, the hook, the cannon and the ace', () => {
-    expect(throwableNames(tuning)).toEqual([THROWING_KNIVES, SPEAR, FUMA, 'Grappling Hook', 'Fireworks Cannon', 'Explosive Ace']);
+    expect(throwableNames(tuning)).toEqual([THROWING_KNIVES, SPEAR, FUMA, 'Grappling Hook', 'Fireworks Cannon', 'Explosive Ace', 'Boulder']);
     expect(throwableTuning(tuning)).toBe(tuning.dagger);
     expect(() => throwableTuning(tuning, 'Boomerang')).toThrow(/Unknown Throwable/);
   });

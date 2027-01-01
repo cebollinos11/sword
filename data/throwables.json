@@ -125,5 +125,31 @@
       "damage": 20,
       "fuse": 150
     }
+  },
+  "Boulder": {
+    "count": 1,
+    "delveKills": 6,
+    "speed": 14,
+    "gravity": 9.8,
+    "loft": 0,
+    "homingCone": 0,
+    "homingRange": 0,
+    "homingTurn": 0,
+    "radius": 0.45,
+    "maxTicks": 180,
+    "damage": 40,
+    "blockImpact": 1,
+    "motion": "ThrowBoulder",
+    "onHit": "knockdown",
+    "knockdownSlide": 3.5,
+    "knockdownSlideTicks": 30,
+    "shieldOnly": true,
+    "pierces": false,
+    "friendlyFire": true,
+    "look": "boulder",
+    "blast": {
+      "radius": 1.8,
+      "damage": 15
+    }
   }
 }

@@ -8,7 +8,7 @@
  * drains. With no Special, or an effect running (which so never pays for its own next use), it stands still. It carries over Duels and new bodies whole, and
  * over Delver Floors cut to `rage.floorKeeps` of it; a fresh Match starts it empty.
  */
-import type { SpecialTuning, TuningData } from '../tuning';
+import { slamsDown, type SpecialTuning, type TuningData } from '../tuning';
 import { inDuel } from './duel';
 import { lastBlow, type Emit, type SimEvent } from './events';
 import type { Intent } from './intent';
@@ -58,7 +58,7 @@ function paid(before: FighterState, i: number, events: readonly SimEvent[], tuni
     if (had && ((e.type === 'WhirlwindPhase' && e.fighter === i && e.phase === 'Spin') || (e.type === 'Disarmed' && e.by === i && e.primed) || (e.type === 'WaveSent' && e.fighter === i))) sum += had.cost;
     else if (had && (e.type === 'CastPhase' || e.type === 'HoldPhase') && e.fighter === i && e.phase === 'Wind-up') sum += startCostOf(had);
     // A cast comes off at its moment, felling someone or not (a shock that never ran, off a ledge, did not); a hold as it catches someone.
-    else if (begun && ((e.type === 'CastPhase' && e.fighter === i && e.phase === (dashes(e.name, tuning) ? 'Release' : 'Recovery') && (begun.kind !== 'cast' || !begun.shock || shook)) || (e.type === 'Grab' && e.fighter === i))) sum += begun.cost - startCostOf(begun);
+    else if (begun && ((e.type === 'CastPhase' && e.fighter === i && e.phase === (dashes(e.name, tuning) ? 'Release' : 'Recovery') && (begun.kind !== 'cast' || !slamsDown(begun) || shook)) || (e.type === 'Grab' && e.fighter === i))) sum += begun.cost - startCostOf(begun);
   }
   return sum;
 }

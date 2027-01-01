@@ -7,7 +7,7 @@ import { arenaTheme, pitLook } from './themeLook';
 import * as THREE from 'three';
 import { bindPoint, soldierBody, type SimEvent, type SimState, type Vec3 } from '../sim';
 import { arenaTuning } from '../sim/delver';
-import { projectileTuning, weaponByName, type TuningData } from '../tuning';
+import { projectileTuning, throwableTuning, weaponByName, type TuningData } from '../tuning';
 import { ShapePool, SparkPool } from './burstPool';
 import { BladeBlood, floorUnder } from './bladeBlood';
 import { BodyBlood } from './bodyBlood';
@@ -513,8 +513,9 @@ export class ImpactEffects {
     for (const b of impactBursts(duel, this.tuning, dry)) this.burst(b);
     this.strikes.onTick(duel.tick, duel.events, tuning.fighter.hitStop, (attacker, defender) => kickPush(duel, attacker, defender));
     this.sways?.onTick(duel.events, (from, to) => kickPush(duel, from, to));
-    this.effects?.onTick(duel);
-    for (const e of duel.events) if (e.type === 'Blast') this.fireworks.blast(e.point);
+    this.effects?.onTick(duel, tuning);
+    // (A boulder breaks up on the ground: `castView.ts`.)
+    for (const e of duel.events) if (e.type === 'Blast' && throwableTuning(tuning, e.kind).look !== 'boulder') this.fireworks.blast(e.point);
     for (const d of dustPuffs(tick, duel)) this.puff(d);
   }
 

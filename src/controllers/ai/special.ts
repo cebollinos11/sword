@@ -3,9 +3,9 @@
  * the moment is right), how long it rests in between (`keepRest`), and how it fights on under an effect of its own (`flurry`, `pressesOn`). A Whirlwind's hold and
  * Spin are `whirlwind.ts`'s, a caught enemy `hold.ts`'s.
  */
-import { castOf, castTimings, DASH_HEIGHT, effectOn, type FighterState, grabbable, hasRageFor, holdReach, holdTimings, type Intent, jumpArc, jumpIsSafe, roundIn, secondsToTicks, shockReaches, type SimState, specialOf, TICK_SECONDS, type Vec2, type Vec3, weaponless } from '../../sim';
+import { castOf, castTimings, DASH_HEIGHT, effectOn, type FighterState, grabbable, hasRageFor, holdReach, holdTimings, type Intent, jumpArc, jumpIsSafe, lyingSpot, roundIn, secondsToTicks, shockReaches, type SimState, specialOf, stompMeasures, stompReaches, TICK_SECONDS, type Vec2, type Vec3, weaponless } from '../../sim';
 import { atan2Angle } from '../../math';
-import { type CastDash, type CastSpecial, type EffectSpecial, type HoldSpecial, projectileTuning, type SpecialTuning, spinUpChargeTicks, type WaveSpecial, weaponByName } from '../../tuning';
+import { type CastDash, type CastSpecial, type CastStomp, type EffectSpecial, type HoldSpecial, isGiant, projectileTuning, type SpecialTuning, spinUpChargeTicks, type WaveSpecial, weaponByName } from '../../tuning';
 import type { Ally, Enemy, Sighting, TeamView } from './types';
 import { DEG, SWING_IN, ZERO } from './constants';
 import { type AiContext, aimedAt, chance, isThreat, random, swingReach, world } from './context';
@@ -21,6 +21,7 @@ import { answerTo, committedFor, reaching } from './specialSeen';
 import { openingLeft } from './sight';
 import { landingOf } from './hold';
 import { shieldBlock } from './shield';
+import { liesFor } from './stomp';
 
 /** Having pressed for a cast or a hold, it keeps the button down for at most this many Ticks, until it is free to begin it (its shield lowered, its Punch over). */
 const PRESS_FOR = 24;
@@ -138,8 +139,30 @@ function castWorth(ctx: AiContext, f: Fight, special: CastSpecial): number {
     const within = enemies.filter(({ o, flat, near }) => near && flat <= SHOTS_TO && Math.abs(atan2Angle(Math.atan2(o.position.x - self.position.x, o.position.z - self.position.z) - facing)) <= half);
     worth = Math.max(worth, shotsWorth(dist, within.length, along(target, toward) / (ctx.tuning.fighter.walkSpeed * TICK_SECONDS) >= FLEEING));
   }
+  if (special.stomp && !self.air) worth = Math.max(worth, stompMoment(ctx, f, special, special.stomp));
   if (special.dash && !self.air) worth = Math.max(worth, dashMoment(ctx, f, special, special.dash));
   return worth;
+}
+
+/**
+ * How right the moment is for a Stomp at its focus, standing or lying, if it gets its foot over where that will be by then and the step in is over safe ground: as for a shock, by how many others
+ * stand within its shock of there.
+ */
+function stompMoment(ctx: AiContext, f: Fight, special: CastSpecial, stomp: CastStomp): number {
+  const { state, self, enemies, target, level, toward } = f;
+  const down = target.action.kind === 'Knockdown';
+  if (!level || target.airborne || answerTo(ctx, target)?.spare) return 0;
+  const { releaseEnd } = castTimings(ctx.tuning, self.weapon, special);
+  const ticks = ctx.reactionTicks + releaseEnd;
+  // (One down long enough lies there still.)
+  if (down && liesFor(ctx, target) < ticks) return 0;
+  const { step, reach } = stompMeasures(self, ctx.tuning, stomp);
+  const { foot, shock } = stompReaches(self, stomp);
+  const at = { x: target.position.x + target.velocity.x * ticks, z: target.position.z + target.velocity.z * ticks };
+  const far = down ? lyingSpot(self.position, target).distance : Math.hypot(at.x - self.position.x, at.z - self.position.z);
+  if (far > step + reach + foot || !carryIsSafe(ctx, state, self, toward, Math.min(step, Math.max(0, far - reach)))) return 0;
+  const beside = enemies.filter(({ o, level: near }) => o !== target && near && !o.airborne && o.action.kind !== 'Knockdown' && Math.hypot(o.position.x - at.x, o.position.z - at.z) <= shock);
+  return shockWorth(1 + beside.length, down || busy(ctx, target, releaseEnd));
 }
 
 /** Whether a dash along `dir` ends on safe ground (`carryIsSafe`). */
@@ -174,7 +197,8 @@ function grabWorth(ctx: AiContext, f: Fight, special: HoldSpecial): number {
   const step = special.walk * ctx.tuning.fighter.walkSpeed * TICK_SECONDS * windUpEnd;
   const by = dist + Math.max(0, along(o, toward)) * (ctx.reactionTicks + windUpEnd) - step;
   if (by > holdReach(self, special, ctx.tuning) + special.lunge - 0.1) return 0;
-  if (special.throwForward >= 0) return holdWorth(open, false);
+  // (A giant snatches at whoever is in its reach: what it throws down gets up again next to it.)
+  if (special.throwForward >= 0) return holdWorth(open || isGiant(self.size), false);
   const landing = landingOf(ctx, state, self, special, toward, 0, enemies.filter((e) => e.o !== o), mates);
   return throwScore(landing) < 0 && landing.mates > 0 ? 0 : holdWorth(open, landing.deadly);
 }
@@ -273,7 +297,7 @@ function lookOf(ctx: AiContext, f: Fight): Look {
   const big = beset.some(({ o }) => {
     if (!aimedAt(o, self)) return false;
     const a = o.action;
-    if (a.kind === 'Cast') return a.phase !== 'Recovery' && (castOf(a, ctx.tuning).shock ?? castOf(a, ctx.tuning).dash) !== undefined;
+    if (a.kind === 'Cast') return a.phase !== 'Recovery' && (castOf(a, ctx.tuning).shock ?? castOf(a, ctx.tuning).stomp ?? castOf(a, ctx.tuning).dash) !== undefined;
     if (reaching(a)) return a.phase !== 'Recovery';
     const spin = spinUpChargeTicks(weaponByName(ctx.tuning, o.weapon));
     return isThreat(a) && ((spin > 0 && (a.charge ?? 0) >= (ctx.tuning.ai.spinThreat ?? 1) * spin) || answerTo(ctx, o)?.noBlock === true || answerTo(ctx, o)?.noOpening === true);

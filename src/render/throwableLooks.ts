@@ -180,6 +180,41 @@ function cannonModel(): ThrowableModel {
   };
 }
 
+/** A boulder's rough size (m), its middle at the origin: the Simulation's `radius`. */
+const BOULDER_RADIUS = 0.45;
+const STONES = [0x8d8a84, 0x7a766f, 0x9b978f, 0x6c6963] as const;
+
+/** A giant's Boulder: a lump of rock, each of its faces a grey of its own, its corners knocked in and out. */
+function boulderModel(): ThrowableModel {
+  const rock = new THREE.IcosahedronGeometry(BOULDER_RADIUS, 1).toNonIndexed();
+  const at = rock.getAttribute('position') as THREE.BufferAttribute;
+  const p = new THREE.Vector3();
+  const colour = new THREE.Color();
+  const colours = new Float32Array(at.count * 3);
+  for (let i = 0; i < at.count; i++) {
+    p.fromBufferAttribute(at, i);
+    // (By where the corner is, so the faces that share it stay joined.)
+    const n = Math.sin(p.x * 23.1 + p.y * 41.7 + p.z * 17.3) * 43758.5;
+    p.multiplyScalar(0.88 + 0.26 * (n - Math.floor(n)));
+    at.setXYZ(i, p.x, p.y * 0.9, p.z);
+    colour.setHex(STONES[(Math.floor(i / 3) * 7) % STONES.length]!).toArray(colours, i * 3);
+  }
+  rock.setAttribute('color', new THREE.BufferAttribute(colours, 3));
+  rock.computeVertexNormals();
+  return { steel: new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(0), 3)).setAttribute('normal', new THREE.BufferAttribute(new Float32Array(0), 3)), fittings: rock };
+}
+
+/** How fast (radians a second) a boulder tumbles in flight, and how long (s) into the Throw it is wrenched out of the ground, over how long it grows into the hand. */
+const BOULDER_TUMBLE = 5;
+const BOULDER_FROM = 0.35;
+const BOULDER_GROWS = 0.25;
+
+/** How a boulder `seconds` into its flight is turned. */
+export const boulderTurn = (seconds: number): THREE.Euler => new THREE.Euler(seconds * BOULDER_TUMBLE, 0.6, 0.3);
+
+/** At what size (0 to 1) a boulder is drawn in the hand `seconds` into its Throw. */
+export const boulderHeld = (seconds: number): number => Math.max(0, Math.min(1, (seconds - BOULDER_FROM) / BOULDER_GROWS));
+
 let cannon: ThrowableModel | null = null;
 
 /** A Fireworks Cannon's mesh, its muzzle toward +z and its grip at the origin, and the rocket showing in its muzzle. */
@@ -218,7 +253,7 @@ export function cannonHold(seconds: number, fired: number, left: number, pitch: 
 /** The looks modelled here (a card's: `cards.ts`). */
 export type ModelledLook = Exclude<ThrowableLook, 'card'>;
 
-const BUILD: Readonly<Record<ModelledLook, () => ThrowableModel>> = { dagger: daggerModel, spear: spearModel, fuma: fumaModel, hook: hookModel, rocket: rocketModel };
+const BUILD: Readonly<Record<ModelledLook, () => ThrowableModel>> = { dagger: daggerModel, spear: spearModel, fuma: fumaModel, hook: hookModel, rocket: rocketModel, boulder: boulderModel };
 
 /** Each Throwable's model, built once and shared by every mesh of it (nobody frees them). */
 const built = new Map<ModelledLook, ThrowableModel>();
@@ -372,8 +407,8 @@ export function orientAlong(mesh: THREE.Object3D, direction: Vec3): void {
   mesh.quaternion.setFromUnitVectors(FORWARD, d.normalize());
 }
 
-/** What sticks where it strikes, but for a dagger (daggerView.ts): a rocket blows up. */
-type StickingLook = Exclude<ModelledLook, 'dagger' | 'rocket'>;
+/** What sticks where it strikes, but for a dagger (daggerView.ts): a rocket blows up, a boulder shatters. */
+type StickingLook = Exclude<ModelledLook, 'dagger' | 'rocket' | 'boulder'>;
 
 /** How deep (m) a stuck Throwable is driven into the Wall or floor at its `DaggerStuck` point, along its flight. */
 export const STUCK_DEPTH: Readonly<Record<StickingLook, number>> = { spear: SPEAR_HEAD * 0.8, fuma: (FUMA_REACH - FUMA_RING) * 0.55, hook: 0.08 };

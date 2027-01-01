@@ -207,7 +207,7 @@ import type { Controller } from './controller';
 import type { AiMemory, Ally, Enemy, Mode, Observation, Sighting, TeamView, Turn } from './ai/types';
 import { DEFEND_LEVEL, HOVER_MARGIN, LEVEL, SWING_IN, THREAT_REACH, ZERO } from './ai/constants';
 import { aiDifficulty, aiQuirk, aiStyle, controllerSkill } from './ai/skill';
-import { type AiContext, chance, aimedAt, defenceless, inSight, isKickThreat, isPunchThreat, isThreat, guardOf, lungeReach, type Memory, random, swingReach, tickRng, unit, world } from './ai/context';
+import { type AiContext, chance, aimedAt, defenceless, inSight, isGiantStomp, isKickThreat, isPunchThreat, isThreat, guardOf, lungeReach, type Memory, random, swingReach, tickRng, unit, world } from './ai/context';
 import { forget, landsInTime, NEUTRAL, NO_STRAFE, observe, sight } from './ai/sight';
 import { bodyTurnsToLava, edgeKeep, lungeIsSafe, lungeKeep, pathIsSafe, retreat, safeMove, sidestep } from './ai/safety';
 import { chooseFocus, narrowLine, teamView, turnOf } from './ai/team';
@@ -218,7 +218,7 @@ import { approach, escapeLink, flying, holdForLanding, holdingJump, hopStep, jum
 import { cartwheelAttack, cartwheelPull, cartwheelSwing, cartwheelTurn } from './ai/cartwheel';
 import { answerWhirlwind, ownWhirlwind } from './ai/whirlwind';
 import { beginSpecial, flurry, keepRest, leaping, ownCast, ownEffect, shrugsOff, switchOn, ownCharge } from './ai/special';
-import { answerSpecial, shoves } from './ai/specialAnswer';
+import { answerSpecial, answerStomp, shoves } from './ai/specialAnswer';
 import { dodgeWave } from './ai/wave';
 import { answerTo, committedFor, keepsBack, readSpecials, worthFighting } from './ai/specialSeen';
 import { ownHold } from './ai/hold';
@@ -541,6 +541,10 @@ function defence(ctx: AiContext, m: Moment): Intent | null {
   const answer = weaponless(self) ? fleeWhirlwind(ctx, state, self, enemies) : answerWhirlwind(ctx, state, self, m.seen, enemies, mates, aimAt, team);
   if (answer) return answer;
 
+  // A giant's foot coming down near it: out from under it, or over its shock.
+  const stomp = answerStomp(ctx, state, self, enemies, aimAt, team);
+  if (stomp) return stomp;
+
   // A Kick coming that it braces for (`kickBrace`): it stops moving in time, from anywhere in the Kick's reach.
   if (bracesForKick(ctx, state, self, enemies)) {
     ctx.memory.feintPlan = null;
@@ -551,7 +555,7 @@ function defence(ctx: AiContext, m: Moment): Intent | null {
   // With a shield, which any Kick knocks down, it watches a little further (KICK_WATCH), to start backing away sooner.
   const kickReach = ctx.tuning.ai.kickRange + (shieldOf(ctx, self) ? KICK_WATCH : 0);
   // A Kick at its ally (`kicksAt`) it does not freeze for.
-  const kicker = enemies.find(({ o, flat, level }) => level && isKickThreat(o.action) && flat <= kickReach && inSight(ctx, self, o) && kicksAt(ctx, self, o));
+  const kicker = enemies.find(({ o, flat, level }) => level && !isGiantStomp(o.action) && isKickThreat(o.action) && flat <= kickReach && inSight(ctx, self, o) && kicksAt(ctx, self, o));
   if (kicker && answersKick(ctx, kicker.i)) {
     if (shieldOf(ctx, self)) {
       // With a shield: standing still does not help (a Kick knocks it down anyway), so it lowers it and backs away from the kicker.
@@ -649,7 +653,7 @@ function fromIdle(ctx: AiContext, m: Moment): Intent {
   const wheel = cartwheelTurn(ctx, state, self, target, base, m.mates, team);
   if (wheel) return wheel;
 
-  const kick = kicks(ctx, state, target, dist, toward, m.mates);
+  const kick = kicks(ctx, state, self, target, dist, toward, m.mates, m.enemies);
   if (kick) return { ...base, kick: true };
 
   const thrown = tossFrom(ctx, m);
@@ -679,7 +683,7 @@ function standOff(ctx: AiContext, m: Moment): Intent {
 function fromIdleUnarmed(ctx: AiContext, m: Moment): Intent {
   const { state, self, target, dist, base, toward } = m;
   const kick = kickAt(ctx, m);
-  if (kicks(ctx, state, target, kick.dist, kick.toward, m.mates)) return { ...base, kick: true };
+  if (kicks(ctx, state, self, target, kick.dist, kick.toward, m.mates, m.enemies)) return { ...base, kick: true };
   if (toss(ctx, state, self, target, dist, toward, m.enemies, m.mates)) return { ...base, ...throwAim(ctx, self, target, dist), throw: true };
   const { myReach, theirReach, turn } = oddsOf(ctx, m);
   if (dist > Math.max(myReach, theirReach) + SWING_IN + 1.5) return { ...base, ...approach(ctx, state, self, target) };

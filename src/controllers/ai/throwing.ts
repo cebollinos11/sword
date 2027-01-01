@@ -25,6 +25,7 @@ const HAND: Readonly<Record<ProjectileLook, { readonly left: number; readonly he
   fuma: { left: 0.24, height: 1.87 },
   hook: { left: 0.23, height: 1.66 },
   rocket: { left: 0.27, height: 1.42 },
+  boulder: { left: 0.38, height: 1.76 },
   // Flung as a dagger is, by a cast (`FanThrow`).
   card: { left: 0.12, height: 1.65 },
   // (A wave leaves the swing, before its Fighter: `ai/wave.ts`.)
@@ -49,6 +50,9 @@ const FUMA_BEYOND = 6;
 
 /** With a second enemy along a Fuma's line, it throws it this many times as readily. */
 const FUMA_LINE_BONUS = 2;
+
+/** How high (m) over its target's ground it aims a boulder. */
+const BOULDER_AIM = 0.3;
 
 /** What explodes it throws only so that its explosion (`blast.radius`) ends this far (m) short of itself once the target has come on through the Wind-up, and this far short of any ally. */
 const BLAST_CLEAR = 1.5;
@@ -219,7 +223,9 @@ export function aimShots(ctx: AiContext, self: FighterState, target: Sighting, d
   const flat = Math.max(Math.hypot(x - hx, z - hz), 0.5);
   const flight = flat / speed;
   const crouchDrop = ctx.tuning.fighter.crouchDepth / ctx.tuning.fighter.height;
-  const rise = target.y + AIM_HEIGHT * (target.size?.height ?? 1) * (1 - crouchDrop * target.crouch) - (self.y + hand.height * (self.size?.height ?? 1)) + 0.5 * gravity * flight * flight;
+  // (A boulder at its feet: one that steps aside is still in reach of where it breaks up.)
+  const high = look === 'boulder' ? BOULDER_AIM : AIM_HEIGHT * (target.size?.height ?? 1) * (1 - crouchDrop * target.crouch);
+  const rise = target.y + high - (self.y + hand.height * (self.size?.height ?? 1)) + 0.5 * gravity * flight * flight;
   return { face: Math.atan2(x - hx, z - hz) + ctx.memory.aimError, pitch: Math.atan2(rise, flat) - loft * DEG };
 }
 

@@ -12,6 +12,7 @@ import aiJson from '../../data/ai.json';
 import chamberJson from '../../data/chamber.json';
 import kickJson from '../../data/kick.json';
 import disarmJson from '../../data/disarm.json';
+import giantJson from '../../data/giant.json';
 import punchJson from '../../data/punch.json';
 import whirlwindJson from '../../data/whirlwind.json';
 import rageJson from '../../data/rage.json';
@@ -44,9 +45,9 @@ import { parseConsumables, type ConsumableTuning } from './consumables';
 import { noUpgrades, parseUpgrades, type UpgradesTuning } from './upgrades';
 import { parseBattle, type BattleTuning } from './battle';
 import { parseRage, type RageTuning } from './rage';
-import { holdMotions, parseSpecials, specialMotions, weaponSpecialNames, type SpecialsTuning, type SpecialTuning } from './specials';
+import { holdMotions, parseSpecials, specialMotions, weaponSpecialNames, type SpecialsTuning, type SpecialTuning, type StompSpecial } from './specials';
 export { type RageGains, type RageTuning } from './rage';
-export { holdMotions, specialMotions, weaponSpecialNames, type CastDash, type CastShock, type CastShots, type CastSpecial, type EffectFlags, type EffectSpecial, type HoldMotions, type HoldSpecial, type PrimedSpecial, type SpecialKind, type SpecialsTuning, type SpecialTuning, type WaveSpecial, type WhirlwindSpecial } from './specials';
+export { holdMotions, slamsDown, specialMotions, weaponSpecialNames, type CastDash, type CastShock, type CastShots, type CastSpecial, type CastStomp, type StompSpecial, type EffectFlags, type EffectSpecial, type HoldMotions, type HoldSpecial, type PrimedSpecial, type SpecialKind, type SpecialsTuning, type SpecialTuning, type WaveSpecial, type WhirlwindSpecial } from './specials';
 import { parseGait, type GaitTuning } from './gait';
 import { parseSway, type SwayTuning } from './sway';
 import { parseVoices, type VoiceTuning } from './voices';
@@ -54,7 +55,12 @@ import { parseFooting, type FootingTuning } from './footing';
 import { parseKit, type Kit } from './kit';
 import { linksIdle, parseMotion, motionFileName, type Motion, type PoseKey, type PoseKeyChannel } from './motion';
 import type { Vec3 } from '../sim/vec';
+import { type GiantTuning, parseGiant } from './giant';
 import { DAGGER_RULES, delveKillCount, parseProjectiles, parseThrowables, THROWING_KNIVES, type ProjectileTuning, type ThrowableTuning } from './throwables';
+export type { GiantTuning } from './giant';
+
+/** The Stomp a giant's Kick is (`giant.stomp`; that it is one is checked on loading: `checkSpecials`). */
+export const giantStomp = (tuning: Pick<TuningData, 'giant' | 'specials'>): StompSpecial => tuning.specials.specials[tuning.giant.stomp] as StompSpecial;
 export { THROWABLE_LOOKS, THROWABLE_ON_HIT, THROWING_KNIVES, type ArcTuning, type BlastTuning, type TetherTuning, type ProjectileLook, type ProjectileTuning, type ThrowableLook, type ThrowableOnHit, type ThrowableTuning } from './throwables';
 import { parseWeapon, weaponFileName, type WeaponShield, type WeaponTuning } from './weapon';
 import { secondsToTicks, TICK_SECONDS } from '../sim/constants';
@@ -990,6 +996,8 @@ export interface TuningData {
   readonly kick: KickTuning;
   readonly disarm: DisarmTuning;
   readonly punch: PunchTuning;
+  /** How a giant fights: what its blade and its Stomp do (`src/tuning/giant.ts`). */
+  readonly giant: GiantTuning;
   readonly whirlwind: WhirlwindTuning;
   readonly rage: RageTuning;
   /** Every Special, and who has it with no Weapon in hand (data/specials.json): docs/plans/specials.md. */
@@ -1194,9 +1202,9 @@ export function specialByName(tuning: Pick<TuningData, 'specials'>, name: string
 /**
  * Check that every Special a Weapon names (`special`), and the one of bare hands (`specials.unarmed`), exists, and that whoever has it can play it:
  * each Motion it plays (`specialMotions`) is there for the Weapon, its own override or the default. Every cast's and hold's Motions (with their markers) and
- * a cast's projectile must exist, had by anyone or not. Throws TuningDataError naming the Weapon.
+ * a cast's projectile must exist, had by anyone or not, and so must the Stomp a giant's Kick is (`giant.stomp`). Throws TuningDataError naming the Weapon.
  */
-export function checkSpecials(tuning: Pick<TuningData, 'weapons' | 'motions' | 'motionOverrides' | 'specials' | 'projectiles'>): void {
+export function checkSpecials(tuning: Pick<TuningData, 'weapons' | 'motions' | 'motionOverrides' | 'specials' | 'projectiles' | 'giant'>): void {
   const { unarmed, specials } = tuning.specials;
   const check = (name: string, weapon: string, at: string) => {
     const special = specials[name];
@@ -1233,6 +1241,8 @@ export function checkSpecials(tuning: Pick<TuningData, 'weapons' | 'motions' | '
     // With no Weapon in hand a Fighter still plays its Weapon's Motions.
     if (unarmed !== undefined) check(unarmed, weapon, 'specials.unarmed');
   }
+  const stomp = specials[tuning.giant.stomp];
+  if (stomp?.kind !== 'cast' || !stomp.stomp) throw new TuningDataError(`giant.stomp must be a cast with a stomp in data/specials.json, got ${JSON.stringify(tuning.giant.stomp)}`);
 }
 
 /**
@@ -1815,7 +1825,8 @@ export function parseTuningData(raw: unknown): TuningData {
   const throwables = parseThrowables(root.throwables, Object.keys(motions));
   const throwableList = throwableNames({ throwables });
   const projectiles = parseProjectiles(root.projectiles, throwableList);
-  checkSpecials({ weapons, motions, motionOverrides, specials, projectiles });
+  const giant = parseGiant(root.giant);
+  checkSpecials({ weapons, motions, motionOverrides, specials, projectiles, giant });
   const ai = parseAi(root.ai);
   const battle = parseBattle(root.battle, Object.keys(weapons), Object.keys(ai.difficulties), AI_STYLE_KEYS, throwableList, weaponSpecialNames(specials));
   const delver = parseDelver(root.delver, battle.field.size, battle, {
@@ -1845,6 +1856,7 @@ export function parseTuningData(raw: unknown): TuningData {
     disarm: parseDisarm(root.disarm),
     kick: parseKick(root.kick),
     punch: parsePunch(root.punch),
+    giant,
     whirlwind: parseWhirlwind(root.whirlwind),
     rage,
     specials,
@@ -1960,6 +1972,7 @@ export function loadTuningData({ battleMapFiles: added = {}, roomFiles: addedRoo
     disarm: disarmJson,
     kick: kickJson,
     punch: punchJson,
+    giant: giantJson,
     whirlwind: whirlwindJson,
     rage: rageJson,
     specials: specialsJson,

@@ -60,6 +60,8 @@ const SPECIAL_WORDS: Readonly<Record<string, string>> = {
   Fleche: 'dash 5 m straight ahead through everyone in the way, Blocking or not, and end up behind them',
   'Hook and Fling': 'hook an enemy, Blocking or not, and heave them over your head to crash down behind you',
   Suplex: 'grab an enemy, Blocking, jumping or not (but not one who ducks), carry them for up to 3 seconds and throw them',
+  Hurl: 'snatch up an enemy in your left hand, Blocking or not (but not one who ducks), your Weapon still in the other, and hurl them across the room',
+  Stomp: 'step in and stamp on an enemy, standing or lying, Blocking or not: whoever is under your foot or close round it is knocked down; a jump clears it',
   'Royal Flush': 'fling three hands of five razor-edged playing cards, one after another; whoever they cut is Slowed',
 };
 

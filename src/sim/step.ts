@@ -1,9 +1,10 @@
-import { defaultWeaponName, hasShield, projectileTuning, sizedTuning, storedSize, throwableTuning, weaponByName, type ArenaGeometry, type Size, type TuningData, type WallSegment } from '../tuning';
-import { advanceBlockImpact, backflip, kickTimings, stompsOver, stompSpot, castOf, dashOf, roundIn, cartwheel, cartwheelPlayback, cartwheelSide, atRelease, holdOf, holdTimings, ropeOut, BACKFLIP_MAX_CROUCH, fall, spinFacing, IDLE_MOTION, IDLE_ACTION, idleMotionFor, LAND_SOFT_MOTION, SHEATHED_IDLE_MOTION, SHEATHED_RUN_MOTION, updateAction, advancePunchSlow, punchSlowed, rollSlideTo, shieldLowering, sheatheTimings, type ActionUpdate } from './actions';
+import { defaultWeaponName, hasShield, isGiant, projectileTuning, sizedTuning, slamsDown, storedSize, throwableTuning, weaponByName, type ArenaGeometry, type Size, type StompSpecial, type TuningData, type WallSegment } from '../tuning';
+import { advanceBlockImpact, backflip, kickTimings, stompMeasures, stompsOver, stompSpot, castOf, castTimings, dashOf, groundStompOf, roundIn, cartwheel, cartwheelPlayback, cartwheelSide, atRelease, holdOf, holdTimings, ropeOut, BACKFLIP_MAX_CROUCH, fall, spinFacing, IDLE_MOTION, IDLE_ACTION, idleMotionFor, LAND_SOFT_MOTION, SHEATHED_IDLE_MOTION, SHEATHED_RUN_MOTION, updateAction, advancePunchSlow, punchSlowed, rollSlideTo, shieldLowering, sheatheTimings, type ActionUpdate } from './actions';
 import { advanceSlide, startSlide } from './slide';
 import { resolveChambers } from './chamber';
 import { advanceDaggers, kindOf, launchDagger, launchShots, sightTarget, type DaggerSweep } from './dagger';
 import { fuseOf, lodgeInFighter, lodgeInGround, lodgeInSoldier, stepLodged } from './lodged';
+import { resolveGroundStomps } from './groundStomp';
 import { resolveShocks } from './shock';
 import { resolveDashes } from './dash';
 import { resolveBlasts, type Burst } from './blast';
@@ -32,7 +33,7 @@ import { followMotion } from './motion';
 import { bladeAndLeg, motionPose, withPose } from './pose';
 import { createRng, nextFloat } from './rng';
 import type { Placement } from './skeleton';
-import type { Action, Airborne, Death, DeathBlow, FighterState, HoldAction, KickAction, LodgedState, MotionPlayback, SimState, Vec2 } from './state';
+import type { Action, Airborne, CastAction, Death, DeathBlow, FighterState, HoldAction, KickAction, LodgedState, MotionPlayback, SimState, Vec2 } from './state';
 import { daggerCapacity, fighterTuning, walkSpeedOf } from './mods';
 import { rearAim, rearEnemy } from './rearStab';
 import { stepRage } from './rage';
@@ -153,7 +154,7 @@ const helpless = (f: FighterState): boolean => f.action.kind === 'Stagger' || f.
 const slowFactor = (f: FighterState, tuning: TuningData): number => (f.slow ? slowShare(f.slow, tuning) : 1);
 
 /** Whether `a` is a cast that slams the ground, or a hold: its wielder stands up to it, and it never aims up or down. */
-const slams = (a: Action, tuning: TuningData): boolean => a.kind === 'Hold' || (a.kind === 'Cast' && castOf(a, tuning).shock !== undefined);
+const slams = (a: Action, tuning: TuningData): boolean => a.kind === 'Hold' || (a.kind === 'Cast' && slamsDown(castOf(a, tuning)));
 
 /** The share of its speed a shield-bearer keeps while its Action is a Block (`shield.blockWalkFactor`, raised or not); 1 for anyone else. */
 const blockWalkFactor = (f: FighterState, tuning: TuningData): number => (f.action.kind === 'Block' ? (hasShield(tuning, f.weapon)?.blockWalkFactor ?? 1) : 1);
@@ -189,10 +190,13 @@ function walk(f: FighterState, intent: Intent, tuning: TuningData, drawnPace = f
   }
   const backness = Math.max(0, -(mx * Math.sin(f.facing) + mz * Math.cos(f.facing)) / Math.hypot(mx, mz));
   const backward = 1 - (1 - tuning.fighter.backwardWalkFactor) * backness;
-  const speed = backward * slowFactor(f, tuning) * (drawnPace ? 1 : walkSpeedOf(f)) * (drawnPace ? 1 : 1 + (tuning.fighter.sheathedWalkFactor - 1) * sheathedPace(f, tuning)) * (f.action.kind === 'Stagger' ? RECOIL_WALK_FACTOR : 1) * throwWalk(f, tuning) * blockWalkFactor(f, tuning) * (f.action.kind === 'Whirlwind' && f.action.phase === 'Wind-up' ? tuning.whirlwind.holdWalkFactor : 1) * (f.action.kind === 'Cast' ? castOf(f.action, tuning).walk : f.action.kind === 'Hold' ? holdOf(f.action, tuning).walk : 1) * (1 + (tuning.fighter.crouchWalkFactor - 1) * f.crouch);
+  const speed = backward * slowFactor(f, tuning) * (drawnPace ? 1 : walkSpeedOf(f)) * (drawnPace ? 1 : 1 + (tuning.fighter.sheathedWalkFactor - 1) * sheathedPace(f, tuning)) * (f.action.kind === 'Stagger' ? RECOIL_WALK_FACTOR : 1) * throwWalk(f, tuning) * blockWalkFactor(f, tuning) * (giantSwings(f, f.action) ? tuning.giant.swingWalk : 1) * (f.action.kind === 'Whirlwind' && f.action.phase === 'Wind-up' ? tuning.whirlwind.holdWalkFactor : 1) * (f.action.kind === 'Cast' ? castOf(f.action, tuning).walk : f.action.kind === 'Hold' ? holdOf(f.action, tuning).walk : 1) * (1 + (tuning.fighter.crouchWalkFactor - 1) * f.crouch);
   const d = tuning.fighter.walkSpeed * TICK_SECONDS * speed;
   return { x: f.position.x + mx * d, z: f.position.z + mz * d };
 }
+
+/** Whether `f` is a giant with `action` a swing of its Weapon, until that is spent: it is slow on its feet, and slow to turn (`giant.swingWalk`, `giant.swingTurn`). */
+const giantSwings = (f: FighterState, action: Action): boolean => isGiant(f.size) && action.kind === 'Attack' && action.phase !== 'Recovery';
 
 /** Wrap a yaw into (-π, π]. */
 function wrapYaw(a: number): number {
@@ -205,6 +209,7 @@ function wrapYaw(a: number): number {
  * shorter way round, at most `fighter.turnSpeed` degrees per second, and lands
  * exactly on it. A Staggered Fighter cannot act, so it cannot turn either,
  * one winding up a Rear Stab turns its back onto the enemy behind it (`rearAim`) and strikes the way it then stands,
+ * a giant turns slowly as it winds up a swing, and not at all once it lets it go (`giantSwings`),
  * a kicking Fighter turns only until its leg has swung or landed (`kickAim`), and a Fighter in Knockdown lies (or gets up) facing the way it fell. `action` is the Action it has after this Tick.
  */
 function turn(f: FighterState, intent: Intent, tuning: TuningData, action: Action, others: readonly FighterState[], index: number): number {
@@ -217,23 +222,26 @@ function turn(f: FighterState, intent: Intent, tuning: TuningData, action: Actio
   // A Holder lifts and throws the way it stood as it caught.
   if (action.kind === 'Hold' && holdWalk(action) === 0) return f.facing;
   const rear = action.kind === 'Attack' && action.rear === true;
-  if (rear && action.phase === 'Release') return f.facing;
+  const heavy = giantSwings(f, action);
+  if ((rear || heavy) && action.kind === 'Attack' && action.phase === 'Release') return f.facing;
   const aim = rear && action.phase === 'Wind-up' ? rearAim(others, index, tuning) : (intent.face ?? null); // tolerate Intents built before `face` existed
   if (aim === null || helpless(f)) return f.facing;
-  const face = action.kind === 'Kick' ? kickAim(f, aim, others, tuning) : aim;
-  const maxStep = (tuning.fighter.turnSpeed * Math.PI * TICK_SECONDS) / 180;
+  const face = action.kind === 'Kick' || groundStompOf(action, tuning) ? kickAim(f, aim, others, tuning) : aim;
+  const maxStep = ((heavy ? tuning.giant.swingTurn : tuning.fighter.turnSpeed) * Math.PI * TICK_SECONDS) / 180;
   const delta = wrapYaw(face - f.facing);
   if (Math.abs(delta) <= maxStep) return wrapYaw(face);
   return wrapYaw(f.facing + Math.sign(delta) * maxStep);
 }
 
 /**
- * Where a kicking Fighter aiming at yaw `aim` turns to (the Kick's aim assist): at the nearest standing enemy within `kick.assistAngle`
+ * Where a kicking (or Stomping) Fighter aiming at yaw `aim` turns to (the Kick's aim assist): at the nearest standing enemy within `kick.assistAngle`
  * of its aim, `kick.assistRange` and its own height, so a Kick keeps up with a strafing target; with none there, its aim as it is. A Stomp turns
- * onto the body it comes down on (`stompSpot`).
+ * onto the body it comes down on (`stompSpot`); one that shakes the ground (`groundStompOf`), only until its foot starts down.
  * `others` are last Tick's Fighters (itself among them), so every Fighter is judged alike whatever its place in the order.
  */
 function kickAim(f: FighterState, aim: number, others: readonly FighterState[], tuning: TuningData): number {
+  const ground = groundStompOf(f.action, tuning);
+  if (ground) return (f.action as KickAction | CastAction).phase === 'Wind-up' ? (stompSpot(f, aim, others, tuning, false, ground.stomp)?.bearing ?? aim) : f.facing;
   if (f.action.kind === 'Kick' && f.action.stomp) return stompSpot(f, aim, others, tuning)?.bearing ?? aim;
   const { assistAngle, assistRange } = tuning.kick;
   const cone = (assistAngle * Math.PI) / 180;
@@ -383,6 +391,8 @@ function kickCarrySlide(f: FighterState, action: Action, walked: FighterState['p
  * `kick.lungeDistance` along its facing over `kick.lungeTicks`, as the leg extends. Undefined on any other Tick, or with `lungeDistance` 0.
  */
 function kickLungeSlide(f: FighterState, action: Action, aim: number, others: readonly FighterState[], tuning: TuningData): FighterState['slide'] {
+  const ground = groundStompOf(action, tuning);
+  if (ground) return groundStepSlide(f, action as KickAction | CastAction, ground, aim, others, tuning);
   if (action.kind !== 'Kick') return undefined;
   if (action.stomp) return stompStepSlide(f, action, aim, others, tuning);
   if (action.phase !== 'Release' || (f.action.kind === 'Kick' && f.action.phase === 'Release')) return undefined;
@@ -397,14 +407,25 @@ function kickLungeSlide(f: FighterState, action: Action, aim: number, others: re
  * It may step in over the legs (`stompsOver`): as its Recovery begins it steps back off them, until the two no longer overlap.
  */
 function stompStepSlide(f: FighterState, action: KickAction, aim: number, others: readonly FighterState[], tuning: TuningData): FighterState['slide'] {
-  const { windUpEnd, releaseEnd, end } = kickTimings(tuning, f.weapon, true);
+  const { windUpEnd, releaseEnd, end } = kickTimings(tuning, f.weapon, action);
+  const measures = stompMeasures(f, tuning, null);
   if (action.phase === 'Recovery') return f.action.kind === 'Kick' && f.action.phase === 'Release' ? stepOff(f, others, end - releaseEnd, tuning) : undefined;
   const starts = f.action.kind !== 'Kick';
   if (!starts && (action.phase !== 'Release' || (f.action as KickAction).phase === 'Release')) return undefined;
-  const spot = stompSpot(f, aim, others, tuning);
-  const step = spot ? Math.min(tuning.kick.stompStep, spot.distance - tuning.kick.stompReach) : 0;
+  const spot = stompSpot(f, aim, others, tuning, false, null);
+  const step = spot ? Math.min(measures.step, spot.distance - measures.reach) : 0;
   if (!spot || step <= 0) return undefined;
   return startSlide(Math.sin(spot.bearing), Math.cos(spot.bearing), step, Math.max(1, starts ? windUpEnd : releaseEnd - windUpEnd));
+}
+
+/** ...and the one a Stomp that shakes the ground does: as it starts, once only, so who sees it coming may yet get out from under it; and back off whom it stands over, the same. */
+function groundStepSlide(f: FighterState, action: KickAction | CastAction, special: StompSpecial, aim: number, others: readonly FighterState[], tuning: TuningData): FighterState['slide'] {
+  const { windUpEnd, releaseEnd, end } = castTimings(tuning, f.weapon, special);
+  if (f.action.kind === action.kind) return action.phase === 'Recovery' && (f.action as KickAction | CastAction).phase === 'Release' ? stepOff(f, others, end - releaseEnd, tuning) : undefined;
+  const spot = stompSpot(f, aim, others, tuning, false, special.stomp);
+  const { step, reach } = stompMeasures(f, tuning, special.stomp);
+  const far = spot ? Math.min(step, spot.distance - reach) : 0;
+  return spot && far > 0 ? startSlide(Math.sin(spot.bearing), Math.cos(spot.bearing), far, Math.max(1, windUpEnd)) : undefined;
 }
 
 /** The Slide straight back, over `ticks`, that takes a Stomping Fighter clear of every body it stands over; undefined when it stands over none. */
@@ -412,7 +433,7 @@ function stepOff(f: FighterState, others: readonly FighterState[], ticks: number
   const [bx, bz] = [-Math.sin(f.facing), -Math.cos(f.facing)];
   let back = 0;
   for (const o of others) {
-    if (!stompsOver(f, o) || !canBeStruck(o) || Math.abs(o.y - f.y) >= tuning.fighter.height) continue;
+    if (!stompsOver(f, o, tuning) || !canBeStruck(o) || Math.abs(o.y - f.y) >= tuning.fighter.height) continue;
     const gap = sizedTuning(tuning, f.size).fighter.radius + sizedTuning(tuning, o.size).fighter.radius;
     const [dx, dz] = [o.position.x - f.position.x, o.position.z - f.position.z];
     // How far back along (bx, bz) the edge of the circle of `gap` around it lies.
@@ -601,7 +622,7 @@ function settleBodies(
     // A thrown body leaves from over its thrower's own; a Stomp steps in over the legs of the one it comes down on; a dash runs on past anyone.
     (a, b) => {
       const [x, y] = [swept[living[a]!]!, swept[living[b]!]!];
-      return x.thrown?.by === living[b] || y.thrown?.by === living[a] || dashOf(x.action, x.weapon, tuning) !== null || dashOf(y.action, y.weapon, tuning) !== null || stompsOver(x, y) || stompsOver(y, x);
+      return x.thrown?.by === living[b] || y.thrown?.by === living[a] || dashOf(x.action, x.weapon, tuning) !== null || dashOf(y.action, y.weapon, tuning) !== null || stompsOver(x, y, tuning) || stompsOver(y, x, tuning);
     },
   );
   const positions = new Map(living.map((i, k) => [i, resolved[k]!]));
@@ -803,7 +824,9 @@ export function step(state: SimState, intents: readonly Intent[], tuning: Tuning
   if (fighting) {
     const contacts = findContacts(state.fighters, fighters, arena, tuning);
     // Whatever ground a cast shakes this Tick shakes under the same Fighters the blades met.
-    const shaken = resolveShocks(state.fighters, fighters, resolveContacts(fighters, contacts, intents, tuning, emit, tick, delve, state.rng.seed), arena, tuning, emit, delve, state.rng.seed);
+    const shocked = resolveShocks(state.fighters, fighters, resolveContacts(fighters, contacts, intents, tuning, emit, tick, delve, state.rng.seed), arena, tuning, emit, delve, state.rng.seed);
+    // And the foot of a Stomp that shakes it, where it comes down.
+    const shaken = resolveGroundStomps(state.fighters, fighters, shocked, arena, tuning, emit, delve, state.rng.seed);
     // Whoever a cast's dash ran through on its way.
     const struck = resolveDashes(state.fighters, fighters, shaken, arena, tuning, emit, delve, state.rng.seed);
     // An early Chamber locks onto its attacker's blade, to wrench it away, once every contact has done what it does.

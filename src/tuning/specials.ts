@@ -76,6 +76,31 @@ export interface CastShock {
 }
 
 /**
+ * A cast's Stomp (`src/sim/groundStomp.ts`), which is what a giant's Kick is too (`giant.stomp`): its wielder steps in at the nearest enemy in front, standing or lying, and brings a foot down. Whoever
+ * is under it is crushed, and whoever stands round it felled by the shock it sends out. Lengths in metres are for the standard body, and grow with its wielder's height; the two heights do not.
+ */
+export interface CastStomp {
+  /** How far away (along the ground) an enemy, standing or lying, is stepped at. */
+  readonly range: number;
+  /** The furthest it steps in as the knee rises. */
+  readonly step: number;
+  /** How far ahead of it the foot comes down (where its Motion puts it). */
+  readonly reach: number;
+  /** An enemy whose body comes within this of where the foot lands is under it... */
+  readonly footRadius: number;
+  readonly footDamage: number;
+  /** ...unless its feet are this high off the ground. */
+  readonly footHeight: number;
+  /** The shock the foot sends out, from where it lands: how far, its damage, and how high a Jump must be to clear it. */
+  readonly shockRadius: number;
+  readonly shockDamage: number;
+  readonly shockHeight: number;
+  /** How far, and over how many Ticks, either throws whom it fells. */
+  readonly slide: number;
+  readonly slideTicks: number;
+}
+
+/**
  * A cast's shots: `count` of `projectile` (data/projectiles.json) at once, at even angles across `spread` degrees about its wielder's aim; and with `rounds`, as many
  * again every `roundTicks` Ticks until that many rounds have left, each where its wielder aims by then.
  */
@@ -102,8 +127,8 @@ export interface CastDash {
 }
 
 /**
- * A cast (`src/sim/actions/cast.ts`): an Action of its own that plays `motion`, whose `releaseEnd` marker is the moment its `shock` and `shots` happen (either,
- * or both); one with a `dash` has it on the way there, through the Release. It costs its Rage as it starts, or a part of it (`startCost`) and the rest at that moment (a dash: as it sets off).
+ * A cast (`src/sim/actions/cast.ts`): an Action of its own that plays `motion`, whose `releaseEnd` marker is the moment its `shock`, `shots` or `stomp` happen (any
+ * of them); one with a `dash` has it on the way there, through the Release. It costs its Rage as it starts, or a part of it (`startCost`) and the rest at that moment (a dash: as it sets off).
  */
 export interface CastSpecial extends SpecialBase {
   readonly kind: 'cast';
@@ -115,7 +140,11 @@ export interface CastSpecial extends SpecialBase {
   readonly shock?: CastShock;
   readonly shots?: CastShots;
   readonly dash?: CastDash;
+  readonly stomp?: CastStomp;
 }
+
+/** A cast that is a Stomp. */
+export type StompSpecial = CastSpecial & { readonly stomp: CastStomp };
 
 /**
  * A hold (`src/sim/hold.ts`): its wielder reaches out, and the enemy it catches (by one rule for every hold: `grabbable`) is lifted, carried or not, and thrown. It costs its Rage as it catches someone,
@@ -127,14 +156,14 @@ export interface HoldSpecial extends SpecialBase {
   readonly startCost?: number;
   /** What its Motions' names start with (`holdMotions`). */
   readonly motion: string;
-  /** What the victim is held by: the wielder's two hands, or its Weapon's Head (with none in hand, the hands after all). */
-  readonly by: 'hands' | 'weapon';
+  /** What the victim is held by: the wielder's two hands; its Weapon's Head (with none in hand, the hands after all); or its left hand alone, its Weapon kept in the other. */
+  readonly by: 'hands' | 'weapon' | 'offHand';
   /**
    * Its tell: for this long, as its Wind-up begins, its wielder stands wound up as for a swing from its right, its Weapon lighting up with a sound of its own,
    * before it reaches. Its `Reach` Motion holds that pose as long, within its Wind-up. Absent: none.
    */
   readonly chargeSeconds?: number;
-  /** How far (m) it catches, from the wielder's middle to the victim's. One held by the Weapon catches no further than that Weapon reaches. */
+  /** How far (m) it catches, from the wielder's middle to the victim's. One held by the Weapon catches no further than that Weapon reaches; one by the left hand, that far per unit of its wielder's height. */
   readonly reach: number;
   /** How far (degrees) off its facing, to either side, it catches. */
   readonly arc: number;
@@ -165,6 +194,9 @@ export interface SpecialsTuning {
   readonly specials: Readonly<Record<string, SpecialTuning>>;
 }
 
+/** Whether `special` comes down on the ground, by its shock or its foot: begun in a Jump, its moment is the landing. */
+export const slamsDown = (special: Pick<CastSpecial, 'shock' | 'stomp'>): boolean => special.shock !== undefined || special.stomp !== undefined;
+
 /** The Specials a Weapon may have, in file order: every one but the bare hands' (`unarmed`), which is theirs alone. */
 export const weaponSpecialNames = ({ unarmed, specials }: SpecialsTuning): string[] => Object.keys(specials).filter((name) => name !== unarmed);
 
@@ -194,10 +226,10 @@ function share(obj: Record<string, unknown>, key: string, where: string): number
   return v;
 }
 
-/** What the cast at `where` does: at its moment a shock, shots or both, and on the way to it a dash. */
-function castMoment(s: Record<string, unknown>, where: string): Pick<CastSpecial, 'shock' | 'shots' | 'dash'> {
-  if (s.shock === undefined && s.shots === undefined && s.dash === undefined) throw new TuningDataError(`${where} must do something: a shock, shots or both, or a dash`);
-  const parts: { shock?: CastShock; shots?: CastShots; dash?: CastDash } = {};
+/** What the cast at `where` does: at its moment a shock, shots, a Stomp or several, and on the way to it a dash. */
+function castMoment(s: Record<string, unknown>, where: string): Pick<CastSpecial, 'shock' | 'shots' | 'dash' | 'stomp'> {
+  if (s.shock === undefined && s.shots === undefined && s.dash === undefined && s.stomp === undefined) throw new TuningDataError(`${where} must do something: a shock, shots, a stomp or a dash`);
+  const parts: { shock?: CastShock; shots?: CastShots; dash?: CastDash; stomp?: CastStomp } = {};
   if (s.dash !== undefined) {
     const at = `${where}.dash`;
     const k = record(s.dash, at);
@@ -207,6 +239,23 @@ function castMoment(s: Record<string, unknown>, where: string): Pick<CastSpecial
     const at = `${where}.shock`;
     const k = record(s.shock, at);
     parts.shock = { radius: positiveNumber(k, 'radius', at), damage: nonNegativeNumber(k, 'damage', at), height: positiveNumber(k, 'height', at), slide: positiveNumber(k, 'slide', at), slideTicks: wholeNumber(k, 'slideTicks', at) };
+  }
+  if (s.stomp !== undefined) {
+    const at = `${where}.stomp`;
+    const k = record(s.stomp, at);
+    parts.stomp = {
+      range: positiveNumber(k, 'range', at),
+      step: nonNegativeNumber(k, 'step', at),
+      reach: positiveNumber(k, 'reach', at),
+      footRadius: positiveNumber(k, 'footRadius', at),
+      footDamage: nonNegativeNumber(k, 'footDamage', at),
+      footHeight: positiveNumber(k, 'footHeight', at),
+      shockRadius: positiveNumber(k, 'shockRadius', at),
+      shockDamage: nonNegativeNumber(k, 'shockDamage', at),
+      shockHeight: positiveNumber(k, 'shockHeight', at),
+      slide: positiveNumber(k, 'slide', at),
+      slideTicks: wholeNumber(k, 'slideTicks', at),
+    };
   }
   if (s.shots !== undefined) {
     const at = `${where}.shots`;
@@ -234,7 +283,7 @@ const KINDS: { readonly [K in SpecialKind]: (s: Record<string, unknown>, where: 
   effect: (s, where) => ({ kind: 'effect', seconds: positiveNumber(s, 'seconds', where), ...effectFlags(s, where) }),
   cast: (s, where) => ({ kind: 'cast', ...startCost(s, where), motion: nonEmptyString(s, 'motion', where), walk: share(s, 'walk', where), ...castMoment(s, where) }),
   hold: (s, where) => {
-    if (s.by !== 'hands' && s.by !== 'weapon') throw new TuningDataError(`${where}.by must be "hands" or "weapon", got ${JSON.stringify(s.by)}`);
+    if (s.by !== 'hands' && s.by !== 'weapon' && s.by !== 'offHand') throw new TuningDataError(`${where}.by must be "hands", "weapon" or "offHand", got ${JSON.stringify(s.by)}`);
     const arc = positiveNumber(s, 'arc', where);
     if (arc > 180) throw new TuningDataError(`${where}.arc must be at most 180, got ${arc}`);
     return {

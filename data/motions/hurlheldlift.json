@@ -1,0 +1,148 @@
+{
+  "name": "HurlHeldLift",
+  "duration": 0.7,
+  "loop": false,
+  "poseKeys": [
+    {
+      "time": 0,
+      "ease": "linear",
+      "rightHand": {
+        "position": {
+          "x": 0.3,
+          "y": 1.2,
+          "z": 0.26
+        },
+        "rotation": {
+          "x": 40,
+          "y": 0,
+          "z": 0
+        }
+      },
+      "leftHand": {
+        "position": {
+          "x": -0.32,
+          "y": 1.16,
+          "z": 0.26
+        }
+      },
+      "torso": {
+        "twist": 0,
+        "lean": 6
+      },
+      "hip": {
+        "x": 0,
+        "y": 0.92,
+        "z": 0
+      },
+      "leftFoot": {
+        "x": -0.13,
+        "z": 0.1
+      },
+      "rightFoot": {
+        "x": 0.13,
+        "z": -0.1
+      },
+      "body": {
+        "tilt": 0,
+        "drop": 0,
+        "pivot": 0.95,
+        "roll": 0,
+        "side": 0
+      }
+    },
+    {
+      "time": 0.3,
+      "ease": "easeInOut",
+      "rightHand": {
+        "position": {
+          "x": 0.5,
+          "y": 1.55,
+          "z": 0.3
+        },
+        "rotation": {
+          "x": 40,
+          "y": 0,
+          "z": 0
+        }
+      },
+      "leftHand": {
+        "position": {
+          "x": -0.5,
+          "y": 1.5,
+          "z": 0.34
+        }
+      },
+      "torso": {
+        "twist": 0,
+        "lean": 20
+      },
+      "hip": {
+        "x": 0,
+        "y": 0.95,
+        "z": 0
+      },
+      "leftFoot": {
+        "x": -0.13,
+        "z": -0.16
+      },
+      "rightFoot": {
+        "x": 0.13,
+        "z": 0.12
+      },
+      "body": {
+        "tilt": 0,
+        "drop": 0,
+        "pivot": 0.95,
+        "roll": 30,
+        "side": 50
+      }
+    },
+    {
+      "time": 0.7,
+      "ease": "easeInOut",
+      "rightHand": {
+        "position": {
+          "x": 0.3,
+          "y": 1.45,
+          "z": 0.52
+        },
+        "rotation": {
+          "x": 40,
+          "y": 0,
+          "z": 0
+        }
+      },
+      "leftHand": {
+        "position": {
+          "x": -0.26,
+          "y": 1.5,
+          "z": 0.5
+        }
+      },
+      "torso": {
+        "twist": 0,
+        "lean": 26
+      },
+      "hip": {
+        "x": 0,
+        "y": 0.95,
+        "z": 0
+      },
+      "leftFoot": {
+        "x": -0.13,
+        "z": 0.3
+      },
+      "rightFoot": {
+        "x": 0.13,
+        "z": 0.16
+      },
+      "body": {
+        "tilt": 0,
+        "drop": 0,
+        "pivot": 0.95,
+        "roll": 90,
+        "side": 90
+      }
+    }
+  ]
+}

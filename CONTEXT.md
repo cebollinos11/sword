@@ -208,7 +208,7 @@ The give and bounce of a Blocked blow on the defender: the sword hand is knocked
 _Avoid_: Knockback, recoil (Recoil is the attacker's Stagger)
 
 **Block Break**:
-A Weapon's weak Block (Tuning Data `blockImpact.breakAt`, with `breakSlide` and `breakSlideTicks`; the Dagger's only, 0 meaning never for every other Weapon): when a Blocked blow's Block Impact strength on it reaches `breakAt`, the Block still stops the blade (no damage, and the attacker Staggers as from any Block), but its wielder is knocked down, with a Slide of `breakSlide` away from the attacker. The strength compared is the one the Block Impact is given: Blade Speed over the attacker's reference speed (clamped), scaled by the attacker's `dealt`, the defender's `taken` and its Relics' `blockImpactTaken`. So a light or slow blow never breaks it, and the fastest contacts of a Halberd, Sledge Hammer, Quarterstaff or spun Flail swing can (a Longsword and the swords never do). It rides the `Block` event as `broken`. A Throwable's Block (scaled by its kind's `blockImpact`) never breaks one.
+A Weapon's weak Block (Tuning Data `blockImpact.breakAt`, with `breakSlide` and `breakSlideTicks`; the Dagger's only, 0 meaning never for every other Weapon): when a Blocked blow's Block Impact strength on it reaches `breakAt`, the Block still stops the blade (no damage, and the attacker Staggers as from any Block), but its wielder is knocked down, with a Slide of `breakSlide` away from the attacker. The strength compared is the one the Block Impact is given: Blade Speed over the attacker's reference speed (clamped), scaled by the attacker's `dealt`, the defender's `taken` and its Relics' `blockImpactTaken`. So a light or slow blow never breaks it, and the fastest contacts of a Halberd, Sledge Hammer, Quarterstaff or spun Flail swing can (a Longsword and the swords never do). It rides the `Block` event as `broken`. A Throwable's Block (scaled by its kind's `blockImpact`) never breaks one. A **Giant**'s blade breaks every Block, whatever the Weapon or shield, and throws the blocker further (`giant.blockedSlide`).
 _Avoid_: Guard break (Guard is the Idle pose), Knockback
 
 **Kick**:
@@ -218,6 +218,10 @@ _Avoid_: Strike, boot
 **Stomp**:
 A Kick started with an enemy lying in a Knockdown (falling, down or rolling, not getting up) as the nearest enemy within `kick.assistAngle` of the aim and `kick.stompRange` of its body (`stompSpot`, `src/sim/actions/stomp.ts`): the same Action (`KickAction.stomp`) with its own Motion (`Stomp`). The knee comes up high, the Fighter steps in (up to `kick.stompStep`, over the legs if need be: the two bodies pass through each other meanwhile) and the foot comes down on the body, then it steps back off. It deals `kick.stompDamage` (by the same Relics as a Kick) and neither pushes nor changes the Knockdown; a Recovery Roll gets out from under it. One that misses is as open as any Kick that misses. An AI Fighter goes for it at its difficulty's `stompRate` (a Beginner never, a Skilled one very rarely, an Expert sometimes; more in some Styles).
 _Avoid_: Curb stomp, ground kick, finisher
+
+**Ground Stomp** (on screen, the Special "Stomp"):
+A cast any Weapon may have (`data/specials.json`, `stomp`; `src/sim/groundStomp.ts`), and what a Giant's Kick always is (`KickAction.giant`): its wielder steps in at the nearest enemy, standing or lying, and the foot comes down slowly where a ring on the ground shows, on whoever is under it, with a shock that fells whoever stands round it. No Block stops it; a Jump in time clears it. Its reach grows with its wielder's height.
+_Avoid_: Giant's Stomp, Earthshaker (another cast), quake, Stomp alone (a Kick at one lying down)
 
 **Shove**:
 The outcome of a Kick on a Fighter who gave no movement input on the contact Tick (Idle, Attacking and Blocking all count), or who is already in Knockdown (and was not Stomped): 1 damage and a short Slide. It does not interrupt the victim's Action.
@@ -549,7 +553,7 @@ One version of a Prefab: everything about a Delver Soldier that is not drawn (it
 _Avoid_: Level, rank (rank is a Warband's)
 
 **Giant**:
-A Variant 2 or 3 times the standard body's Size (`giant`; docs/plans/delver-giants.md): the Bone Giant, the Ogre, the Croc Giant, the Iron Giant and the Frost Giant. Some Floors roll one (`delver.giants`, a percent and the giants of each tier); it then stands guard alone in one great Hall, in the place of a plain guard Warband. It fits through no door, so it never leaves its Hall, and it cannot be held or hooked. It has more HP for each party Fighter after the first, and drops what an elite Warband does.
+A Variant 2 or 3 times the standard body's Size (`giant`; docs/plans/delver-giants.md): the Bone Giant, the Ogre, the Croc Giant, the Iron Giant and the Frost Giant. Some Floors roll one (`delver.giants`, a percent and the giants of each tier); it then stands guard alone in one great Hall, in the place of a plain guard Warband. It fits through no door, so it never leaves its Hall, and it cannot be held or hooked. It has more HP for each party Fighter after the first, and drops what an elite Warband does. Its blows throw whoever they hit far away, every Block of one breaks (**Block Break**), its Kick is a **Ground Stomp**, its Throwable the Boulder (one that breaks up where it lands), of which it carries 8, and its Special the Hurl (a hold by the left hand, the Weapon kept in the right). Anyone may have all three.
 _Avoid_: Boss (a tier's), elite, ogre (one of them)
 
 

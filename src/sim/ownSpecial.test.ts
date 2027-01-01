@@ -136,6 +136,7 @@ describe('Troops', () => {
     expect(() => delver((raw) => { sellsword(raw).special = 'Nap'; })).toThrow(/special/);
     // The Suplex is the bare hands' alone, on a Troop's Weapon or any other.
     expect(() => delver((raw) => { sellsword(raw).special = 'Suplex'; })).toThrow(/special/);
+    expect(() => delver((raw) => { sellsword(raw).special = 'Hurl'; })).not.toThrow();
     expect(() => checkSpecials({ ...tuning, weapons: { ...tuning.weapons, [LS]: { ...tuning.weapons[LS]!, special: 'Suplex' } } })).toThrow(/bare hands/);
     expect(() => delver((raw) => { raw.troops.find((p) => p.unarmed)!.special = 'Flurry'; })).toThrow(/unarmed/);
     const battle = { ...tuning.battle, troops: [{ ...tuning.battle.troops[0]!, special: 'Nap' }] };

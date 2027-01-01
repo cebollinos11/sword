@@ -16,7 +16,7 @@
  */
 import { wallCrossing } from './ground';
 import { shieldFrame } from './shield';
-import { hasShield, isHeavyBlow, isHeavyHit, projectileTuning, sizedTuning, spinUpSpeed, throwableTuning, weaponByName, type ArenaGeometry, type CastDash, type CastShock, type HitZone, type ProjectileTuning, type TuningData, type WeaponTuning } from '../tuning';
+import { hasShield, isGiant, isHeavyBlow, isHeavyHit, projectileTuning, sizedTuning, spinUpSpeed, throwableTuning, weaponByName, type ArenaGeometry, type CastDash, type CastShock, type HitZone, type ProjectileTuning, type TuningData, type WeaponTuning } from '../tuning';
 import { secondsToTicks, TICK_SECONDS } from './constants';
 import { canBeStruck, inDuel } from './duel';
 import { LODGE_TICKS } from './actions/attack';
@@ -746,6 +746,8 @@ function awayFrom(attacker: FighterState, defender: FighterState): { dx: number;
  * An armoured defender (a `poise` Mod) on the ground and standing may soak the Hit (`spendPoise`): it takes the damage but neither Staggers
  * nor, from a Heavy Blow, is knocked down; a teammate's blade never Staggers it. An invulnerable one (`absorbs`) is Hit for nothing: the blade lands, and
  * that is all; its Block never breaks.
+ * A giant's blade (`giantBlow`) is a Heavy Blow every time, whatever its Weapon, and throws its enemy far; every Block it meets breaks (a shield's too), the blocker thrown
+ * down unhurt.
  * With `fighter.cleave` on, a Hit that fells its victim does not land the Attack: the blade sweeps on and can hit the next Fighter.
  */
 function resolveContact(before: readonly FighterState[], out: FighterState[], c: BladeContact, tuning: TuningData, emit: Emit, tick: number, delve: boolean, seed: number, drawn: Drawn[]): void {
@@ -758,6 +760,8 @@ function resolveContact(before: readonly FighterState[], out: FighterState[], c:
   const action = attacker.action as AttackAction;
   if (action.landed) return;
   const weapon = weaponByName(sizedTuning(tuning, attacker.size), attacker.weapon);
+  // A giant's blade throws whoever it meets, through any Block.
+  const giant = giantBlow(attacker, tuning);
   const { dx, dz } = awayFrom(attacker, defender);
   if (c.chambered) {
     emit({ type: 'Chamber', chamberer: c.defender, attacker: c.attacker, direction: c.direction, point: c.point });
@@ -766,12 +770,12 @@ function resolveContact(before: readonly FighterState[], out: FighterState[], c:
     return;
   }
   if (c.blocked) {
-    const heavy = isHeavyBlow(weapon, c.bladeSpeed, c.onHead);
+    const heavy = giant !== null || isHeavyBlow(weapon, c.bladeSpeed, c.onHead);
     // The same Block Impact the defender's hand would take; a Weapon with a Block Break (`blockImpact.breakAt`) gives way when it reaches the bar.
     const impact = startBlockImpact(attacker, defender, impactDirection(defender, c.direction, tuning), c.bladeSpeed, tuning);
     const { breakAt, breakSlide, breakSlideTicks } = weaponByName(tuning, defender.weapon).blockImpact;
     // A Buckler Rim may hold a Block that would break: it holds as any other Block.
-    const breaks = breakAt > 0 && impact.strength >= breakAt && !absorbs(defender, tuning);
+    const breaks = (giant !== null || (breakAt > 0 && impact.strength >= breakAt)) && !absorbs(defender, tuning);
     const steadied = breaks && resists(out[c.defender]!, c.defender, seed);
     const broken = breaks && !steadied;
     emit({ type: 'Block', attacker: c.attacker, defender: c.defender, direction: c.direction, point: c.point, bladeSpeed: c.bladeSpeed, heavy, ...(broken ? { broken } : {}) });
@@ -779,19 +783,19 @@ function resolveContact(before: readonly FighterState[], out: FighterState[], c:
     out[c.attacker] = staggerFighter(planted(out[c.attacker]!, attacker, tuning), c.attacker, 'Blocked', tuning, emit);
     if (broken) {
       // The Block still stopped the blade (no damage, the attacker recoils), but the defender is knocked down, away from the attacker; its hand has no Block Impact left to ring.
-      out[c.defender] = pushDown(out[c.defender]!, dx, dz, breakSlide, breakSlideTicks, c.attacker, tuning);
+      out[c.defender] = giant ? pushDown(out[c.defender]!, dx, dz, giant.blocked, giant.ticks, c.attacker, tuning) : pushDown(out[c.defender]!, dx, dz, breakSlide, breakSlideTicks, c.attacker, tuning);
       return;
     }
     // The blow still lands on the blade: the defender's hand gives and bounces back (Block Impact). Its first Tick moves nothing, so the blade stands.
     const guarded = { ...out[c.defender]!, blockImpact: impact, ...riposteFrom(defender, tick, tuning) };
     // A shield is pushed back further (`shield.heavyBlockSlide`), over the same Ticks.
-    const slide = weapon.heavyBlow.blockSlide * (hasShield(tuning, defender.weapon)?.heavyBlockSlide ?? 1);
-    out[c.defender] = heavy ? push(guarded, dx, dz, slide, weapon.heavyBlow.blockSlideTicks) : guarded;
+    const slide = giant?.blocked ?? weapon.heavyBlow.blockSlide * (hasShield(tuning, defender.weapon)?.heavyBlockSlide ?? 1);
+    out[c.defender] = heavy ? push(guarded, dx, dz, slide, giant?.ticks ?? weapon.heavyBlow.blockSlideTicks) : guarded;
     return;
   }
   const absorbed = absorbs(defender, tuning);
   const blow = attacker.team === defender.team || absorbed ? 0 : hitDamage(tuning, weapon, c.zone, c.bladeSpeed, c.onHead, c.spin);
-  const heavy = blow > 0 && isHeavyHit(weapon, c.bladeSpeed, c.onHead, c.direction, c.zone);
+  const heavy = blow > 0 && (giant !== null || isHeavyHit(weapon, c.bladeSpeed, c.onHead, c.direction, c.zone));
   const { damage: dealt, heavyDamage } = modsOf(attacker);
   const damage = blow * dealt * (heavy ? heavyDamage : 1) * modsOf(defender).damageTaken;
   const current = out[c.attacker]!;
@@ -824,7 +828,7 @@ function resolveContact(before: readonly FighterState[], out: FighterState[], c:
     return;
   }
   if (heavy) {
-    out[c.defender] = pushDown(wounded, dx, dz, weapon.heavyBlow.knockdownSlide, weapon.heavyBlow.knockdownSlideTicks, c.attacker, tuning);
+    out[c.defender] = pushDown(wounded, dx, dz, giant?.hit ?? weapon.heavyBlow.knockdownSlide, giant?.ticks ?? weapon.heavyBlow.knockdownSlideTicks, c.attacker, tuning);
     return;
   }
   const away = hitInAir(wounded, damage, dx, dz, c.attacker, tuning);
@@ -832,6 +836,14 @@ function resolveContact(before: readonly FighterState[], out: FighterState[], c:
   // The blow arrives on the defender's side mirrored from the attacker's (a Left swing lands on its right).
   const pace = attacker.action.kind === 'Attack' ? attacker.action.pace : undefined;
   out[c.defender] = away ?? (hurt.action.kind === 'Knockdown' ? wounded : staggerFighter(wounded, c.defender, 'Hit', tuning, emit, mirrorDirection(direction), pace));
+}
+
+/** How far (m) the blade of `f` throws whom it Hits and whom it meets a Block of, and over how many Ticks, if `f` is a giant (`tuning.giant`); null for anyone else. */
+function giantBlow(f: FighterState, tuning: TuningData): { readonly hit: number; readonly blocked: number; readonly ticks: number } | null {
+  if (!isGiant(f.size)) return null;
+  const { hitSlide, blockedSlide, slideTicks } = tuning.giant;
+  const tall = f.size!.height;
+  return { hit: hitSlide * tall, blocked: blockedSlide * tall, ticks: slideTicks };
 }
 
 /** `f`, whose Attack met someone: a lunge's Slide ends against the body or Block it met, rather than pushing it on (a push it took this Tick stays), as a Kick's does. `was` is it before this Tick's blows. */
@@ -1049,11 +1061,11 @@ export function runThrough(before: readonly FighterState[], out: FighterState[],
  * damage, by both Fighters' `mods`, and a Knockdown thrown away from the wielder. As for a Whirlwind's blow, Poise does not soak it and a Buckler Rim may
  * keep its feet (it Staggers); no Block helps, a shield's neither. An invulnerable one (`absorbs`) stands as if nothing had been.
  */
-export function felledByShock(before: readonly FighterState[], out: FighterState[], a: number, d: number, shock: CastShock, tuning: TuningData, emit: Emit, delve: boolean, seed: number): void {
+export function felledByShock(before: readonly FighterState[], out: FighterState[], a: number, d: number, shock: Pick<CastShock, 'damage' | 'slide' | 'slideTicks'>, tuning: TuningData, emit: Emit, delve: boolean, seed: number, share = specialShare(before[a]!, tuning)): void {
   const attacker = before[a]!;
   const defender = before[d]!;
   const absorbed = absorbs(defender, tuning);
-  const damage = absorbed ? 0 : shock.damage * specialShare(attacker, tuning) * modsOf(attacker).damage * modsOf(defender).damageTaken;
+  const damage = absorbed ? 0 : shock.damage * share * modsOf(attacker).damage * modsOf(defender).damageTaken;
   const point = { x: defender.position.x, y: defender.y, z: defender.position.z };
   emit({ type: 'ShockHit', attacker: a, defender: d, point, damage, ...(absorbed && { absorbed }) });
   if (absorbed) return;

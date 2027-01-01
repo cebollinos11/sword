@@ -15,8 +15,8 @@ export const THROWING_KNIVES = 'Throwing Knives';
 export const THROWABLE_ON_HIT = ['slow', 'knockdown', 'stagger', 'hook'] as const;
 export type ThrowableOnHit = (typeof THROWABLE_ON_HIT)[number];
 
-/** How a Throwable is drawn and heard (render-only): a small blade spinning end over end, a long shaft flying point first, a big star spinning flat, an iron hook on a rope, a firework rocket shot from a shouldered cannon, a playing card spinning flat (`src/render/cards.ts`). */
-export const THROWABLE_LOOKS = ['dagger', 'spear', 'fuma', 'hook', 'rocket', 'card'] as const;
+/** How a Throwable is drawn and heard (render-only): a small blade spinning end over end, a long shaft flying point first, a big star spinning flat, an iron hook on a rope, a firework rocket shot from a shouldered cannon, a playing card spinning flat (`src/render/cards.ts`), a boulder heaved by a giant. */
+export const THROWABLE_LOOKS = ['dagger', 'spear', 'fuma', 'hook', 'rocket', 'card', 'boulder'] as const;
 export type ThrowableLook = (typeof THROWABLE_LOOKS)[number];
 
 /** What is never carried may also be a crescent of light: one with an `arc`, and only that (`src/render/waveView.ts`). */

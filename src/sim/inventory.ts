@@ -400,7 +400,7 @@ export function holdInventory(f: FighterState, inventory: Inventory, tuning: Tun
  * fewer): the count it has left kept, capped to the new one's (`daggerCapacity`, by its Mods as they stand, and `extra`), so a swap, or emptying the slot and filling it again, is never a free refill (docs/plans/throwables.md, Decisions). The same Fighter when the
  * kind is the one it carries and `extra` is 0. Its kills toward the next one back (`throwKills`) are kept too, short of the new kind's `delveKills`. `holdInventory`'s Mods then move the count by any change in `mods.daggers`, as for any Fighter.
  */
-function carryThrowable(f: FighterState, kind: string | undefined, extra: number, tuning: Pick<TuningData, 'dagger' | 'throwables'>): FighterState {
+function carryThrowable(f: FighterState, kind: string | undefined, extra: number, tuning: Pick<TuningData, 'dagger' | 'throwables' | 'giant'>): FighterState {
   if (kind === undefined) return f.noThrowable ? f : withoutThrowable(f);
   if (!f.noThrowable && kind === (f.throwable ?? THROWING_KNIVES) && extra === 0) return f;
   const { throwable: _old, noThrowable: _none, throwKills: _kills, ...rest } = f;

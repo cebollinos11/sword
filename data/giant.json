@@ -1,0 +1,9 @@
+{
+  "hitSlide": 1.6,
+  "blockedSlide": 1.1,
+  "slideTicks": 30,
+  "swingWalk": 0.25,
+  "swingTurn": 70,
+  "stomp": "Stomp",
+  "moreThrowables": 7
+}

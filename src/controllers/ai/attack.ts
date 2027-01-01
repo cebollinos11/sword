@@ -2,8 +2,9 @@
  * Its own Attacks: starting one (`startAttack`, `chooseDirection`, `chooseFeint`), playing it out (`pressOn`,
  * `playFeint`), when it swings (`beatOf`, `goesFor`), and Kicks (`kicks`).
  */
-import { type Action, type Direction, effectOn, type FighterState, type Intent, mirrorDirection, type SimState, TICK_SECONDS, type Vec2 } from '../../sim';
-import type { Ally, Beat, Sighting, TeamView } from './types';
+import { type Action, type Direction, effectOn, type FighterState, type Intent, mirrorDirection, type SimState, stompMeasures, stompReaches, TICK_SECONDS, type Vec2 } from '../../sim';
+import { giantStomp, isGiant } from '../../tuning';
+import type { Ally, Beat, Enemy, Sighting, TeamView } from './types';
 import { LUNGE_POKE, SWING_IN, SWING_IN_HOLD, THRUST_REACH, ZERO } from './constants';
 import { type AiContext, attacksOf, blend, chance, circling, closeStep, defenceless, guardOf, lungeReach, pick, random, randomAttack, swingReach, thrustReach } from './context';
 import { ownTimings } from './sight';
@@ -80,9 +81,10 @@ export function goesFor(ctx: AiContext, fighter: number, seenTick: number): bool
  * it down), and SHIELD_KICK_RATE times as readily behind a raised shield. Never at an opponent in a Knockdown (`stompDowned` is for that), nor, wary (`AiContext.wary`), with
  * one of its `mates` where the Kick would slide it (`allyBehind`). Draws from the generator only when a Kick is possible.
  */
-export function kicks(ctx: AiContext, state: SimState, target: Sighting, dist: number, toward: Vec2, mates: readonly Ally[]): boolean {
+export function kicks(ctx: AiContext, state: SimState, self: FighterState, target: Sighting, dist: number, toward: Vec2, mates: readonly Ally[], enemies: readonly Enemy[] = []): boolean {
   const { kickRange, attackRange } = ctx.tuning.ai;
   const { kickRate, mistakeRate } = ctx.skill;
+  if (isGiant(self.size)) return tramples(ctx, self, target, dist, enemies);
   // A Kick knocks a shield-bearer down moving or not; behind a raised shield it is turtling, so it Kicks it SHIELD_KICK_RATE times as readily.
   const shielded = !!shieldOf(ctx, target);
   if (kickRate <= 0 || !(target.moving || shielded) || target.action.kind === 'Knockdown' || dist > attackRange) return false;
@@ -92,6 +94,20 @@ export function kicks(ctx: AiContext, state: SimState, target: Sighting, dist: n
   const behind = ctx.skill.footwork <= 0 ? 1 : hazardBehind(ctx, state, target, toward) ? 4 : wallBehind(ctx, state, target, toward) ? 2 : 1;
   const turtle = raisedShield(ctx, target) ? SHIELD_KICK_RATE : 1;
   return random(ctx) < Math.min(1, kickRate * (1 - mistakeRate) * behind * turtle);
+}
+
+/** A giant Stomps at an enemy on its feet from no further than this share of how far off it picks whom it comes down on (its Stomp's `range`): what it sees is a Reaction Time old. */
+const TRAMPLE_IN = 0.85;
+
+/**
+ * Whether a giant Stomps this Tick (its Kick: `src/sim/groundStomp.ts`) at `target`, on its feet: at `kickRate`, moving or not, as many times as readily as there are
+ * `enemies` its shock would reach. Nothing is its `mistakeRate`'s here: a Stomp misses often enough. Draws only with `target` in range.
+ */
+function tramples(ctx: AiContext, self: FighterState, target: Sighting, dist: number, enemies: readonly Enemy[]): boolean {
+  if (ctx.skill.kickRate <= 0 || target.airborne || target.action.kind === 'Knockdown' || dist > stompMeasures(self, ctx.tuning).range * TRAMPLE_IN) return false;
+  const reach = stompReaches(self, giantStomp(ctx.tuning).stomp).shock;
+  const near = enemies.filter(({ o, level }) => level && o.action.kind !== 'Knockdown' && Math.hypot(o.position.x - target.position.x, o.position.z - target.position.z) <= reach).length;
+  return chance(ctx, Math.min(1, ctx.skill.kickRate * Math.max(1, near)));
 }
 
 /** An Attack to make: its Direction, and whether it is a leg sweep. */

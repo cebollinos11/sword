@@ -6,11 +6,12 @@
  * without having landed takes `kick.whiffRecovery` more Ticks to recover, its Motion playing slower.
  *
  * Started at an enemy lying in a Knockdown (`stompSpot`), it is a Stomp: the same Action with the Stomp Motion, which lifts the knee high,
- * steps in and brings the foot down on the body.
+ * steps in and brings the foot down on the body. A giant's (`isGiant`) is always one, the one others have for a Special (`giant.stomp`), with its slower Motion: its leg sweeps nobody, and what
+ * its foot does where it comes down is `src/sim/groundStomp.ts`'s.
  */
-import { weaponMotion, type TuningData } from '../../tuning';
+import { giantStomp, isGiant, weaponMotion, type TuningData } from '../../tuning';
 import { secondsToTicks } from '../constants';
-import type { Action, AttackPhase, KickAction } from '../state';
+import type { Action, AttackPhase, FighterState, KickAction } from '../state';
 import { stompSpot } from './stomp';
 import { IDLE_ACTION, IDLE_MOTION } from './idleAction';
 import type { ActionContext, ActionHandler, ActionStarter, ActionUpdate } from './types';
@@ -19,6 +20,14 @@ import type { ActionContext, ActionHandler, ActionStarter, ActionUpdate } from '
 export const KICK_MOTION = 'Kick';
 /** The Motion that animates (and times) a Stomp. */
 export const STOMP_MOTION = 'Stomp';
+
+/** What tells one Kick's Motion from another's. */
+export type KickForm = Pick<KickAction, 'stomp' | 'giant'>;
+
+const motionOf = ({ stomp, giant }: KickForm, tuning: TuningData): string => (giant ? giantStomp(tuning).motion : stomp ? STOMP_MOTION : KICK_MOTION);
+
+/** The Kick Fighter `f` makes, Stomping or not. */
+export const kickForm = (f: Pick<FighterState, 'size'>, stomp = false): KickForm => (isGiant(f.size) ? { stomp: true, giant: true } : stomp ? { stomp: true } : {});
 
 /** Crouched deeper than this, a Fighter cannot start a Kick. */
 export const KICK_MAX_CROUCH = 0.5;
@@ -33,9 +42,9 @@ export interface KickTimings {
   readonly end: number;
 }
 
-/** Phase boundaries of the Kick (or `stomp`) of a Fighter wielding `weapon` (its Motion override, if any, sets them). */
-export function kickTimings(tuning: TuningData, weapon: string, stomp = false): KickTimings {
-  const name = stomp ? STOMP_MOTION : KICK_MOTION;
+/** Phase boundaries of the Kick (or Stomp: `form`) of a Fighter wielding `weapon` (its Motion override, if any, sets them). */
+export function kickTimings(tuning: TuningData, weapon: string, form: KickForm = {}): KickTimings {
+  const name = motionOf(form, tuning);
   const motion = weaponMotion(tuning, weapon, name);
   if (!motion) throw new Error(`No Motion "${name}" for the Kick`);
   const { windUpEnd, releaseEnd } = motion.markers;
@@ -43,7 +52,7 @@ export function kickTimings(tuning: TuningData, weapon: string, stomp = false): 
   return { windUpEnd: secondsToTicks(windUpEnd), releaseEnd: secondsToTicks(releaseEnd), end: secondsToTicks(motion.duration) };
 }
 
-const play = (action: KickAction, tick: number): ActionUpdate => ({ action, motion: { name: action.stomp ? STOMP_MOTION : KICK_MOTION, tick } });
+const play = (action: KickAction, tick: number, tuning: TuningData): ActionUpdate => ({ action, motion: { name: motionOf(action, tuning), tick } });
 
 /**
  * Pressing kick starts a Kick: not while crouched. (`startAction` already refuses anything in the air
@@ -52,18 +61,17 @@ const play = (action: KickAction, tick: number): ActionUpdate => ({ action, moti
 export const startKick: ActionStarter = (f, intent, ctx) => {
   if (intent.kick !== true || f.crouch > KICK_MAX_CROUCH) return null;
   ctx.emit({ type: 'KickPhase', fighter: ctx.fighter, phase: 'Wind-up' });
-  const stomp = stompSpot(f, intent.face ?? f.facing, ctx.others, ctx.tuning, true) !== null;
-  return play({ kind: 'Kick', phase: 'Wind-up', landed: false, ...(stomp && { stomp: true as const }) }, 0);
+  return play({ kind: 'Kick', phase: 'Wind-up', landed: false, ...kickForm(f, stompSpot(f, intent.face ?? f.facing, ctx.others, ctx.tuning, true) !== null) }, 0, ctx.tuning);
 };
 
 function enter(a: KickAction, phase: AttackPhase, tick: number, ctx: ActionContext): ActionUpdate {
   if (phase !== a.phase) ctx.emit({ type: 'KickPhase', fighter: ctx.fighter, phase });
-  return play({ ...a, phase }, tick);
+  return play({ ...a, phase }, tick, ctx.tuning);
 }
 
 export const updateKick: ActionHandler<KickAction> = (f, _intent, ctx) => {
   const a = f.action;
-  const t = kickTimings(ctx.tuning, f.weapon, a.stomp);
+  const t = kickTimings(ctx.tuning, f.weapon, a);
   const tick = f.motion.tick;
   switch (a.phase) {
     case 'Wind-up':
@@ -78,19 +86,19 @@ export const updateKick: ActionHandler<KickAction> = (f, _intent, ctx) => {
         const recovery = t.end - t.releaseEnd;
         const left = Math.round(t.end - tick + (a.whiff ?? extra)) - 1;
         if (left <= 0) return { action: IDLE_ACTION, motion: IDLE_MOTION };
-        return play({ ...a, whiff: (left * extra) / (recovery + extra) }, t.end - (left * recovery) / (recovery + extra));
+        return play({ ...a, whiff: (left * extra) / (recovery + extra) }, t.end - (left * recovery) / (recovery + extra), ctx.tuning);
       }
       if (tick + 1 >= t.end) return { action: IDLE_ACTION, motion: IDLE_MOTION };
-      return play(a, tick + 1);
+      return play(a, tick + 1, ctx.tuning);
     }
   }
 };
 
 /**
  * Whether the leg sweep between a Fighter's previous and next Tick is live: the segment lies in the
- * Release span of one Kick (entering Release, during it, or leaving it into Recovery) that has not landed.
+ * Release span of one Kick (entering Release, during it, or leaving it into Recovery) that has not landed. A giant's never is.
  */
 export function kickSweepLive(prev: Action, next: Action): next is KickAction {
-  if (next.kind !== 'Kick' || next.landed) return false;
+  if (next.kind !== 'Kick' || next.landed || next.giant) return false;
   return next.phase === 'Release' || (prev.kind === 'Kick' && prev.phase === 'Release');
 }

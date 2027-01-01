@@ -137,7 +137,7 @@ const PLAYS: Readonly<Record<SpecialKind, (t: TuningData, weapon: string, cost: 
     const { windUpEnd, liftEnd, carry, letGo } = holdTimings(t, weapon, special);
     const seen: SimEvent[] = [];
     // Held from the press on: one press is one hold, and does not throw at once either.
-    let m = run(t, start(t, weapon, cost, 1), windUpEnd + 1, G, IDLE_INTENT, seen);
+    let m = run(t, start(t, weapon, cost, Math.min(1, special.reach - 0.1)), windUpEnd + 1, G, IDLE_INTENT, seen);
     expect(me(m).action).toMatchObject({ kind: 'Hold', role: 'Holder', name: special.name, phase: 'Lift', with: 1 });
     expect(m.duel.fighters[1]!.action).toEqual({ kind: 'Hold', role: 'Held', name: special.name, with: 0 });
     expect(me(m).rage!.points).toBe(0);
@@ -159,7 +159,7 @@ const PLAYS: Readonly<Record<SpecialKind, (t: TuningData, weapon: string, cost: 
     const { releaseEnd, end } = castTimings(t, weapon, special);
     const seen: SimEvent[] = [];
     // Held from the press on: one press is one cast.
-    let m = run(t, start(t, weapon, cost, 2.5), releaseEnd, G, IDLE_INTENT, seen);
+    let m = run(t, start(t, weapon, cost, special.stomp ? 1.5 : 2.5), releaseEnd, G, IDLE_INTENT, seen);
     expect(me(m).action).toMatchObject({ kind: 'Cast', name: special.name, phase: 'Release' });
     expect(me(m).rage!.points).toBe(cost - (special.startCost ?? cost));
     m = run(t, m, 1, G, IDLE_INTENT, seen);
@@ -172,7 +172,7 @@ const PLAYS: Readonly<Record<SpecialKind, (t: TuningData, weapon: string, cost: 
     expect(me(m).action.kind).toBe('Idle');
     expect(seen.filter((e) => e.type === 'CastPhase')).toEqual((['Wind-up', 'Release', 'Recovery'] as const).map((phase) => ({ type: 'CastPhase', fighter: 0, name: special.name, phase })));
     expect(m.duel.fighters[1]!.hp).toBeLessThan(t.fighter.maxHp);
-    expect(seen.some((e) => e.type === 'KnockdownPhase' && e.fighter === 1)).toBe(special.shock !== undefined);
+    expect(seen.some((e) => e.type === 'KnockdownPhase' && e.fighter === 1)).toBe((special.shock ?? special.stomp) !== undefined);
     expect(me(m).daggers).toBe(t.dagger.count);
     expect('specialHeld' in me(run(t, m, 1, IDLE_INTENT, IDLE_INTENT, seen))).toBe(false);
   },

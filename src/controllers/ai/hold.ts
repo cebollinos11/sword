@@ -3,9 +3,9 @@
  * (`throwScore`): lava, water or an Abyss first, then the victim's friends, never its own; it turns there, walking on toward a hazard its throw falls short of as
  * long as the ground bears it and its time lasts, and throws. With nothing to aim at, or a blow coming that would make it drop its victim, it throws at once.
  */
-import { deadlyGround, type FighterState, groundBelow, holdOf, holdTimings, IDLE_INTENT, type Intent, type SimState, throwDistance, TICK_SECONDS, type Vec2, wallCrossing } from '../../sim';
+import { deadlyGround, type FighterState, groundBelow, holdOf, holdReach, holdTimings, IDLE_INTENT, type Intent, type SimState, throwDistance, TICK_SECONDS, type Vec2, wallCrossing } from '../../sim';
 import { atan2Angle } from '../../math';
-import type { HoldSpecial } from '../../tuning';
+import { isGiant, type HoldSpecial } from '../../tuning';
 import type { Ally, Enemy } from './types';
 import { DEG, LEVEL, ZERO } from './constants';
 import { type AiContext, aimedAt, isThreat, swingReach, unit, world } from './context';
@@ -15,6 +15,10 @@ import { GOOD_THROW, type Landing, throwScore } from './specialTable';
 /** How far ahead of its thrower (m), and how high above its feet, a body leaves the hold, about. */
 const LEAVES_AHEAD = 0.3;
 const LEAVES_AT = 1.1;
+/** ...out of a giant's left hand, held up (`HurlThrow`), per unit of its height, and how far its feet hang under it. */
+const HURLED_AT = 1.8;
+const HANGS = 0.7;
+const leavesAt = (self: Pick<FighterState, 'size'>, { by }: HoldSpecial): number => (by === 'offHand' ? HURLED_AT * (self.size?.height ?? 1) - HANGS : LEAVES_AT);
 /** It flies at whoever stands within this (m) of its way: two bodies' width. */
 const IN_LINE = 0.75;
 /** A friend of its own must stand this much (m) clear of it. */
@@ -34,17 +38,18 @@ const FACED = 8;
 const CARRY_ON = 40;
 
 /** What a throw of `special` along `dir` (the way its thrower faces; one that throws over its head throws the other way) would meet, after `walk` (m) more along it. */
-export function landingOf(ctx: AiContext, state: SimState, self: Pick<FighterState, 'position' | 'y'>, special: HoldSpecial, dir: Vec2, walk: number, foes: readonly Pick<Enemy, 'o'>[], mates: readonly Ally[]): Landing {
+export function landingOf(ctx: AiContext, state: SimState, self: Pick<FighterState, 'position' | 'y' | 'size'>, special: HoldSpecial, dir: Vec2, walk: number, foes: readonly Pick<Enemy, 'o'>[], mates: readonly Ally[]): Landing {
   const { tuning, arena } = world(ctx, state);
   const from = { x: self.position.x + dir.x * walk, z: self.position.z + dir.z * walk };
+  const high = leavesAt(self, special);
   const sign = special.throwForward < 0 ? -1 : 1;
   const d = { x: dir.x * sign, z: dir.z * sign };
-  const far = Math.abs(throwDistance(special, LEAVES_AT, tuning)) + LEAVES_AHEAD;
-  const at = (k: number, y = self.y + LEAVES_AT) => ({ x: from.x + d.x * k, y, z: from.z + d.z * k });
+  const far = Math.abs(throwDistance(special, high, tuning)) + LEAVES_AHEAD;
+  const at = (k: number, y = self.y + high) => ({ x: from.x + d.x * k, y, z: from.z + d.z * k });
   const lost = (k: number): boolean => {
     const { x, z } = at(k);
     if (arena.radius !== undefined && Math.hypot(x, z) > arena.radius) return false;
-    const g = groundBelow(arena, x, z, self.y + LEAVES_AT);
+    const g = groundBelow(arena, x, z, self.y + high);
     return g === null || deadlyGround(arena, x, z, g.y) !== null;
   };
   const near = (o: Ally['o'], clear: number): boolean => {
@@ -89,7 +94,7 @@ export function ownHold(ctx: AiContext, state: SimState, self: FighterState, ene
     const o = enemies[0];
     if (!o) return IDLE_INTENT;
     const toward = unit({ x: o.o.position.x - self.position.x, z: o.o.position.z - self.position.z });
-    return { ...IDLE_INTENT, face: Math.atan2(toward.x, toward.z), move: o.flat > 2 * ctx.tuning.fighter.radius + 0.1 ? safeMove(ctx, state, self, toward) : ZERO };
+    return { ...IDLE_INTENT, face: Math.atan2(toward.x, toward.z), move: o.flat > Math.max(2 * ctx.tuning.fighter.radius + 0.1, isGiant(self.size) ? 0.7 * holdReach(self, special, ctx.tuning) : 0) ? safeMove(ctx, state, self, toward) : ZERO };
   }
   const others = enemies.filter(({ i }) => i !== a.with);
   const left = a.phase === 'Carry' ? holdTimings(ctx.tuning, self.weapon, special).carry - (a.carried ?? 0) : a.phase === 'Lift' ? holdTimings(ctx.tuning, self.weapon, special).carry : 0;

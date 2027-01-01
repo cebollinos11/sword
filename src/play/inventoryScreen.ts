@@ -374,7 +374,7 @@ export class InventoryScreen {
   }
 
   /** Draw the local Player's inventory, or that of the ally shown (every frame; the DOM is rebuilt only when the view changes, and a drag carries over a rebuild). */
-  update(fighter: FighterState | undefined, tuning: Pick<TuningData, 'relics' | 'consumables' | 'dungeon' | 'dagger' | 'throwables' | 'weapons' | 'upgrades' | 'fighter' | 'kick' | 'punch'>, delver?: DelverContext, allies: readonly AllyView[] = []): void {
+  update(fighter: FighterState | undefined, tuning: Pick<TuningData, 'relics' | 'consumables' | 'dungeon' | 'dagger' | 'throwables' | 'giant' | 'weapons' | 'upgrades' | 'fighter' | 'kick' | 'punch'>, delver?: DelverContext, allies: readonly AllyView[] = []): void {
     if (!this.isOpen) return;
     this.last = { fighter, tuning, delver, allies };
     this.sendWaiting();

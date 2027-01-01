@@ -74,7 +74,7 @@ describe('Stomp', () => {
     expect(states[0]!.fighters[1]!.action).toMatchObject({ phase: 'Roll' });
     const hits = states.filter(landing).length;
     const recovers = states.length - 1;
-    const { end } = kickTimings(tuning, states[0]!.fighters[0]!.weapon, true);
+    const { end } = kickTimings(tuning, states[0]!.fighters[0]!.weapon, { stomp: true });
     expect(recovers).toBe(hits ? end : end + kick.whiffRecovery);
   });
 
