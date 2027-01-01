@@ -3754,6 +3754,8 @@ The user asked for a traditional "drag to slot" inventory in place of click-to-e
 
 **The screen** (`inventoryScreen.ts`, `inventoryView.ts`): the equipped slots on the left in rows of 3 (the main and secondary Weapon with the Throwable, the Relics, the belt), the bag, Drop and Destroy on the right, the numbers under them. A slot shows its item's icon and name only; the rest (kind, damage, effects, how to use it) shows in a tooltip next to the cursor. A drag lights the slots the Simulation would take the item to (`canPlace`, `placeItem` itself) and dims the rest; the Destroy slot shows the XP it gives. A rebuild of the panel mid-drag keeps the drag, and ends it if the item is gone.
 
+**Equipping made plain** (2027-01-01; players did not know a Relic must be equipped): the screen is two boxes, Equipped (in use) and Bag (carried, not in use). An empty equipped slot shows a faint picture of what it takes. An item in the bag with an empty slot for its kind has an **Equip** button (`freeSlotFor`), which sends the same `place` a drag would. While a Relic is carried and a Relic slot is empty (`relicWaits`), the empty slots pulse and a line says Relics only work once equipped. The ally's tab does the same for its own bag.
+
 ## Combining items (2026-12-16)
 The user asked to let a Player combine two identical items into one of the same item a Rarity higher.
 
