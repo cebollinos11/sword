@@ -11,6 +11,8 @@ const DEFAULTS = {
   torchLight: 12.5,
   /** The lantern's brightness (candela): the light that goes with you, which fills the shadows. 3 is softer, 0 leaves only the torches. */
   lantern: 2,
+  /** How strong the soft glow round every flame is (`flameHalos.ts`), near and far: 0 none, 0.4 gentle, 1 foggy. */
+  halo: 0.4,
   /** Where the dark haze begins (m from the camera). */
   hazeNear: 8,
   /** Where it has swallowed everything: the end of a Hall or a Passage farther than this cannot be seen at all. 34 is murky, 60 shows a big Hall whole. */

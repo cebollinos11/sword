@@ -26,7 +26,9 @@ Soldiers were kept out of lava by its depth: they drop up to 3 m. On a Floor the
 - **A baked glow** a Hall (`delverGlow.ts`), through no Wall: lava lights its whole Hall. Flames did too at first; the user, having played it, wanted the far end of a room or a corridor left dark again, so they no longer do, and the point lights at the nearest flames are back to 11 in all.
 - **The haze** of the crypt is back to 8 to 34 m (12 to 60 m was tried with the flames' glow).
 - **Shadows** (`torchShade.ts`, added later): Walls, pillars and Doors stop the light of the flames and lava that follow the camera. No shadow pass: each light has a row of a small texture saying how far it gets each way round, rewritten only when it moves to another flame or a Door turns. Rails, furniture, Decks and Fighters cast none. The torches went from 7 to 12.5 and the lantern from 3 to 2, so that the shadows read.
-- **To taste**: `src/render/delverLook.ts` holds `torchGlow`, `lavaGlow`, `torchLight`, `lantern`, `hazeNear` and `hazeFar`, and the page's address may set them (`?torchGlow=0.3&hazeFar=45`).
+- **Halos** (`flameHalos.ts`): a soft glow round every flame, near or far, one draw call, lighting nothing. A far torch looks lit and the far end stays dark.
+- **Cool shadows**: the crypt's room lights and the lantern went from brown to blue-grey, as bright as before, so the flames' warm light stands out.
+- **To taste**: `src/render/delverLook.ts` holds `torchGlow`, `lavaGlow`, `torchLight`, `lantern`, `halo`, `hazeNear` and `hazeFar`, and the page's address may set them (`?torchGlow=0.3&hazeFar=45`).
 
 ## The AI, found on the way
 - The Map Editor's AI check did not keep from lava as the AI does on a Floor, so it told of falls that a Run would not have. It does now.

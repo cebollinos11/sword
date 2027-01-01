@@ -11,6 +11,7 @@ import { glowMapOf, glowUniforms, type GlowUniforms } from './delverGlow';
 import { LavaLights, lavaPointsOf, type LavaPoint } from './delverLava';
 import { CLUTTER, CLUTTER_SHADE, clutterEnabled, clutterModel, litterOf, clutterOf } from './delverClutter';
 import { cameraSolidsOf, mapModel } from './mapModel';
+import { disposeHalos } from './flameHalos';
 import { type Solid, TorchShade } from './torchShade';
 import { floorCages } from './floorCages';
 import { artFlames, dressedBlocks, dressedHalls, dressedRoom, roomArt, ROOM_ART_GROUP } from './roomArt';
@@ -218,14 +219,14 @@ const BATTLE_LOOKS: Readonly<Record<Exclude<BattleSky, 'dusk'>, BattlefieldLook>
     far: 420,
     sky: { deep: 0x101a52, glow: 0x3b3f9c, highlight: 0x9c8ae0, horizon: 0x232a63, moon: { at: [-0.42, 0.36, 0.76], colour: 0xfff2cf } },
   },
-  // Underground (a Delver Floor's): warm stone light from above, a brown bounce off the floors onto the ceilings, and a dark smoky haze, no sky.
+  // Underground (a Delver Floor's): a dim blue-grey light from all round, so what the warm torches do not reach is cold, and a dark smoky haze, no sky.
   // The room light is kept low: most of the light comes from the torches (a Delver Floor's sconces, `delverTorches`), and a near, dark, smoky
   // haze shows the room you stand in but swallows the end of a big Hall or a long Passage (`delverLook.ts` sets how far you see).
   crypt: {
     lights: () => [
-      new THREE.HemisphereLight(0x8a7c6c, 0x2a2018, 0.7),
-      new THREE.AmbientLight(0x3a2e26, 0.4),
-      directional(0xffd2a0, 0.22, 6, 14, -4),
+      new THREE.HemisphereLight(0x6c7c9c, 0x1a2232, 0.7),
+      new THREE.AmbientLight(0x283042, 0.4),
+      directional(0xc4d4f4, 0.22, 6, 14, -4),
       directional(0x7a88b0, 0.12, -6, 8, 7),
     ],
     haze: 0x070504,
@@ -351,6 +352,7 @@ export class Stage {
     const geometry = arenaOf(arenaTuning(tuning, name), name);
     if (name === this.arena && geometry === this.geometry) return;
     this.scene.remove(this.setting);
+    disposeHalos(this.setting);
     this.arena = name;
     this.geometry = geometry;
     this.layout = layout;

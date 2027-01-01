@@ -2,7 +2,7 @@
  * A Delver Floor's torchlight (render-only): wall sconces along its Halls' walls and its Passages', each a bracket, a cup and a flame, and
  * a few point lights that follow the camera from flame to flame. A Floor has hundreds of flames and a point light costs every pixel of every
  * surface, so only the `POOL` nearest the camera carry one at a time, the farthest fading out as the next nearest closes on it (no flame's
- * light ever pops), and each flickers. One more warm light (the lantern) rides just ahead of the camera, so the ground round the party
+ * light ever pops), and each flickers. One more light (the lantern, pale and cool, so the shadows it fills stay cold beside the flames) rides just ahead of the camera, so the ground round the party
  * is never black between two sconces. Never in the compiled map, the Tuning Data hash or the Simulation.
  *
  * A Hall's sconces burn in its kind's colour: a cold blue at the Stairs (the way down, seen from the Passage), a blood red at the Boss, gold
@@ -17,6 +17,7 @@ import { onPiece } from '../sim/delver/geometry';
 import type { FloorDoor } from '../sim/delver/doors';
 import type { DelverHall, DelverHallKind, FloorPlan, PassagePiece } from '../sim/delver/plan';
 import { DELVER_LOOK } from './delverLook';
+import { animateHalos, flameHalos } from './flameHalos';
 import type { Fittings } from './fittings';
 import { MeshBuckets } from './meshBuckets';
 import { shadedDecay, type TorchShade } from './torchShade';
@@ -284,7 +285,7 @@ const BEHIND = 5;
 /** Over how many metres the farthest lit flame fades out as the next nearest closes on it. */
 const FADE = 2.5;
 /** The lantern: its colour, brightness, reach, and how far (m) ahead of the camera, and above, it rides. */
-const LANTERN = { colour: 0xffc890, intensity: DELVER_LOOK.lantern, reach: 10, ahead: 3.2, up: 0.4 } as const;
+const LANTERN = { colour: 0xc8d0e4, intensity: DELVER_LOOK.lantern, reach: 10, ahead: 3.2, up: 0.4 } as const;
 
 /** A smooth flicker in [1 - depth, 1] for flame `i` at time `t` (s): two slow waves and a quick one, out of step flame to flame. */
 const flicker = (i: number, t: number, depth = 0.22): number => {
@@ -318,7 +319,7 @@ export class TorchLights {
       this.group.add(light);
     }
     this.lantern = new THREE.PointLight(LANTERN.colour, LANTERN.intensity, LANTERN.reach, 1.2);
-    this.group.add(this.lantern);
+    this.group.add(this.lantern, flameHalos(flames));
     this.order = flames.map((_, i) => i);
     this.dist = new Float32Array(flames.length);
     this.on = new Int32Array(POOL).fill(-1);
@@ -331,6 +332,7 @@ export class TorchLights {
 
   /** Light the flames nearest `camera` (and move the lantern before it) at time `seconds`. */
   update(camera: THREE.Camera, seconds: number): void {
+    animateHalos(seconds);
     const c = camera.position;
     camera.getWorldDirection(this.ahead);
     this.ahead.y = 0;
