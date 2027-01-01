@@ -77,7 +77,7 @@ import {
   type Lineup,
   type PeerIntentSource,
 } from '../controllers';
-import { isCompanionAiMemory, isPoolAiMemory, parseNetMessage, PROTOCOL_VERSION, type Activity, type DroppedPlayer, type IntentStream, type NetMessage, type PlayerActivity, type RefuseReason } from './messages';
+import { isCompanionAiMemory, isPoolAiMemory, negativeZeros, parseNetMessage, restoreNegativeZeros, PROTOCOL_VERSION, type Activity, type DroppedPlayer, type IntentStream, type NetMessage, type PlayerActivity, type RefuseReason } from './messages';
 import type { Transport } from './transport';
 
 const TICK_MS = 1000 / TICK_RATE;
@@ -953,7 +953,10 @@ class Session implements RollbackSession, PeerIntentSource {
         if (this.role === 'host' && this.status === 'Running') this.sendResync(link);
         return;
       case 'resync':
-        if (this.role === 'guest' && this.status === 'Running') this.applyResync(m.tick, m.state, m.ai, m.streams);
+        if (this.role === 'guest' && this.status === 'Running') {
+          restoreNegativeZeros(m, m.negativeZeros ?? []);
+          this.applyResync(m.tick, m.state, m.ai, m.streams);
+        }
         return;
     }
   }
@@ -1048,7 +1051,9 @@ class Session implements RollbackSession, PeerIntentSource {
     const tick = this.confirmedTick;
     const streams: IntentStream[] = [];
     for (let p = 0; p < this.players; p++) if (p !== link.peer) streams.push(this.stream(p, link.acks[p]! + 1, Math.min(tick, this.have(p))));
-    link.transport.send({ type: 'resync', tick, state: restore(this.states.get(tick)!), ai: this.aiMemory.get(tick)!, streams });
+    const sent = { state: restore(this.states.get(tick)!), ai: this.aiMemory.get(tick)! };
+    const zeros = negativeZeros(sent);
+    link.transport.send({ type: 'resync', tick, ...sent, streams, ...(zeros.length > 0 && { negativeZeros: zeros }) });
     this.stats.resyncs++;
   }
 

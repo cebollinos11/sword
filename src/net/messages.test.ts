@@ -1025,8 +1025,8 @@ describe('Peer message validation: a Gauntlet Run (docs/plans/delver.md)', () =>
     for (const g of [0, 1000, 2.5, -1, '3', null]) expect(parseNetMessage(resync(withGrade(g), ai)), String(g)).toBeNull();
   });
 
-  it('accepts an Intent that wields, places, uses a Consumable, buys an Upgrade, combines or chooses a Troop, refuses malformed ones, and the protocol is 118', () => {
-    expect(PROTOCOL_VERSION).toBe(118);
+  it('accepts an Intent that wields, places, uses a Consumable, buys an Upgrade, combines or chooses a Troop, refuses malformed ones, and the protocol is 119', () => {
+    expect(PROTOCOL_VERSION).toBe(119);
     const bag = { kind: 'bag', slot: 0 };
     for (const extra of [{ wield: 1 }, { wield: 0 }, { wield: 1, wieldFor: 2 }, { buy: 0, buyFor: 2 }, { use: { ...bag, of: 2 } }, { place: { from: { ...bag, of: 2 }, to: bag } }, { place: { from: bag, to: { ...bag, of: 4 } } }, { place: { from: bag, to: { kind: 'relic', slot: 2 } } }, { place: { from: { kind: 'weapon', slot: 1 }, to: 'drop' } }, { place: { from: bag, to: 'destroy' } }, { place: { from: { kind: 'throwable', slot: 0 }, to: { kind: 'belt', slot: 1 } } }, { troop: 2 }, { troop: -1 }, { soldier: 7 }, { soldier: -1 }, { use: { kind: 'belt', slot: 1 } }, { use: bag }, { buy: 0 }, { buy: 6 }, { combine: { a: bag, b: { kind: 'relic', slot: 1 } } }, { combine: { a: bag, b: { kind: 'relic', slot: 1 }, missed: true } }, { combine: { a: bag, b: { kind: 'weapon', slot: 0 }, special: 'b' } }, { wield: 0, place: { from: bag, to: bag }, use: { kind: 'belt', slot: 0 } }]) {
       const m = intents([{ ...IDLE_INTENT, ...extra }]);
@@ -1111,10 +1111,12 @@ describe("Peer message validation: a Run's Players, Inventories, pickups and Mod
     ok(state, 'the Run');
   });
 
-  it('refuses a pickup whose owner or dropper is not a Player Fighter of the Run, and a pedestal group that is not its own first', () => {
+  it('refuses a pickup whose owner is no Player Fighter of the Run or whose dropper is not of its party, and a pedestal group that is not its own first', () => {
     ok(withPickups(state, [pickup(0, { owner: 2 }), pickup(1, { by: 0 })]), 'owned by Player 2, dropped by Player 0');
     refused(withPickups(state, [pickup(0, { owner: 1 })]), 'owned by an AI ally');
-    refused(withPickups(state, [pickup(0, { by: 1 })]), 'dropped by an AI ally');
+    // A Player empties its AI allies' and the Companion's slots too (docs/plans/ally-inventory.md): what it drops from one lies at the ally's feet.
+    ok(withPickups(state, [pickup(0, { by: 1 }), pickup(1, { by: 3 })]), 'dropped by an AI ally, and by the Companion');
+    refused(withPickups(state, [pickup(0, { by: 4 })]), 'dropped by a Pool slot past the party');
     refused(withPickups(state, [pickup(0, { owner: 2, by: 0 })]), 'a dropper on an owned pickup');
     ok(withPickups(state, [pickup(0, { owner: 0, group: 0 }), pickup(1, { owner: 0, group: 0 })]), 'a pedestal group');
     refused(withPickups(state, [pickup(0, { owner: 0, group: 0 }), pickup(1, { owner: 2, group: 0 })]), "another owner's group");

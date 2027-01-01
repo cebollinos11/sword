@@ -215,8 +215,9 @@ export function resolveSoldierHits(
       ...(c.blown && { splash: true as const }),
     });
     // A Floor's unaware Warband hears it: it chases the thrower (as when one of its promoted Soldiers is hurt).
+    // Hurt by its own side it is as alert, but after nobody yet (-1): a Warband only ever chases the party.
     const q = crowd.squad[i] ?? -1;
-    if (warbands && (warbandUnaware({ ...crowd, warbands }, tuning.battle, q) || warbandStands({ warbands }, q, tick))) warbands = alertWarband(warbands, q, d.owner, tick);
+    if (warbands && (warbandUnaware({ ...crowd, warbands }, tuning.battle, q) || warbandStands({ warbands }, q, tick))) warbands = alertWarband(warbands, q, thrower.team === crowd.team[i] ? -1 : d.owner, tick);
     if (!killed) continue;
     alive[i] = 0;
     target[i] = -1;

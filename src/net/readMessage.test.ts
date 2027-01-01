@@ -3,7 +3,7 @@ import { loadTuningData } from '../tuning';
 import { createMatch, IDLE_INTENT, stepMatch, type MatchState } from '../sim';
 import { readLobbyMessage } from '../lobby/messages';
 import { ValidationError, whyInvalid } from '../validate';
-import { parseNetMessage, readNetMessage } from './messages';
+import { negativeZeros, parseNetMessage, readNetMessage, restoreNegativeZeros, type WirePath } from './messages';
 
 const tuning = loadTuningData();
 
@@ -52,5 +52,21 @@ describe('a refused message says which field was wrong', () => {
       'member.seat.team must be a whole number from 0 to 1, got 2',
     );
     expect(whyInvalid(() => readLobbyMessage({ type: 'join', protocol: 1, tuningHash: 'ab', name: 'x'.repeat(65), weapon: 'Halberd', body: 'male' }))).toMatch(/^join\.name must be a string of at most 64 characters/);
+  });
+});
+
+describe('The -0s of a resync (`negativeZeros`)', () => {
+  it('names every one, and puts them back as they were', () => {
+    const value = { a: -0, b: [0, -0, { c: -0, d: null }], e: 'x' };
+    const sent = JSON.parse(JSON.stringify({ value, paths: negativeZeros(value) })) as { value: unknown; paths: WirePath[] };
+    expect(sent.paths).toEqual([['a'], ['b', 1], ['b', 2, 'c']]);
+    restoreNegativeZeros(sent.value, sent.paths);
+    expect(sent.value).toStrictEqual(value);
+  });
+
+  it('changes nothing by a path that leads to no 0 of its own', () => {
+    const value = { a: 1, b: [0] };
+    restoreNegativeZeros(value, [['a'], ['a', 'x'], ['b', 7], ['nope', 'deep'], ['__proto__', 'x'], ['constructor'], []]);
+    expect(value).toStrictEqual({ a: 1, b: [0] });
   });
 });
