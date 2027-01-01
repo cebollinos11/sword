@@ -10,7 +10,7 @@ import { floorArenaName } from '../sim/delver/world';
 import { arenaTuning, floorOf, warbandPools, warbandsFit } from '../sim/delver';
 import type { CrowdState } from '../sim';
 import { PATROL, WANDER_SPOTS } from '../sim/warband';
-import { isCompanionAiMemory, MAX_FLOOR_TROOPS, parseNetMessage, PROTOCOL_VERSION } from './messages';
+import { isCompanionAiMemory, MAX_FLOOR_TROOPS, parseNetMessage, PROTOCOL_VERSION, readNetMessage } from './messages';
 import { fullFloors } from '../sim/delver/flat.testdata';
 
 // Full-length Floors (`fullFloors`, issue #135's tierRooms off): the cases below are written against 20-Hall Floors.
@@ -37,8 +37,8 @@ function delverResync(ticks: number): { state: MatchState; ai: unknown[] } {
 const DOORS = [{ ticks: 0, way: 1 }, { ticks: -5, way: -1 }, { ticks: 120, way: 1, party: true }];
 
 describe('Peer message validation: a Delver Run', () => {
-  it('is protocol 122', () => {
-    expect(PROTOCOL_VERSION).toBe(122);
+  it('is protocol 123', () => {
+    expect(PROTOCOL_VERSION).toBe(123);
   });
 
   it("accepts a Run's start message, and refuses one on a dev start Floor, with no human outside a Run, or a Run on a hand-made Arena", () => {
@@ -167,7 +167,7 @@ describe('Peer message validation: a Delver Run', () => {
       progress({ pickups: [{ ...pickup, kind: 'gold' }] }),
       progress({ pickups: [{ ...pickup, item: 'Whetstone' }] }),
       progress({ pickups: [{ ...pickup, item: { name: 'Whetstone', grade: 4 } }] }),
-      progress({ pickups: Array.from({ length: 300 }, (_, id) => ({ ...pickup, id })) }),
+      progress({ pickups: Array.from({ length: 3000 }, (_, id) => ({ ...pickup, id })) }),
       progress({ startTick: 'then' }),
       progress({ startTick: -1 }),
       progress({ away: [] }),
@@ -190,6 +190,21 @@ describe('Peer message validation: a Delver Run', () => {
       { ...state, config: { ...state.config, rematchTicks: 300 } },
     ];
     for (const bad of broken) expect(parseNetMessage(resync(bad, ai)), JSON.stringify(bad).slice(0, 100)).toBeNull();
+  });
+
+  it('carries what a Player does with an AI ally: an Item dropped from its inventory, and both healed at a fire', () => {
+    const allied: Lineup = [lineup[0]!, { team: 0, pilot: { kind: 'AI', difficulty: 'Normal' }, weapon: 'Halberd' }, ...lineup.slice(2)];
+    const ais = lineupAis(tuning, allied, 'Gauntlet', OPTIONS);
+    let m = createMatch(tuning, lineupMatch(tuning, allied, ['Halberd'], OPTIONS));
+    const fire = floorOf(tuning, m.arena)!.plan.markers.fires[0]!;
+    const hurt = m.duel.fighters.map((f, i) => (i < 2 ? { ...f, hp: f.maxHp / 2, position: { x: fire.x + i * 0.5, z: fire.z }, y: fire.y } : f));
+    m = { ...m, duel: { ...m.duel, fighters: hurt } };
+    const drop = { from: { kind: 'weapon', slot: 0, of: 1 }, to: 'drop' } as const;
+    m = stepMatch(m, m.duel.fighters.map((_, i) => (i === 0 ? { ...IDLE_INTENT, place: drop } : IDLE_INTENT)), tuning);
+    expect(m.delver!.pickups.at(-1)).toMatchObject({ kind: 'weapon', by: 1 });
+    expect(m.delver!.restUsed[0]!.healed).toEqual([0, 1]);
+    const message = JSON.parse(JSON.stringify(resync(m, ais.map((a) => a?.save?.() ?? null)))) as unknown;
+    expect(readNetMessage(message)).toEqual(message);
   });
 
   it("carries a Delver Run's wiped Warbands and the pickups its Duel mirrors, and refuses a bad `wiped` or a mirror that differs", () => {

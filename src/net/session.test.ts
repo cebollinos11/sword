@@ -508,6 +508,33 @@ describe('Rollback session: checksum resync', () => {
 });
 
 describe('Rollback session: a resync sends the host state as it truly was', () => {
+  it('carries a -0 the host holds, which JSON writes as 0: one resync puts the guest right, and it does not Desync again', () => {
+    // A Fighter looking dead level (`pitch`), as an AI or a turn that ends on -0 leaves it, and a guest knocked off course while it stands.
+    const level: typeof stepMatch = (m, intents, t) => {
+      const next = stepMatch(m, intents, t);
+      return next.tick === 50 ? { ...next, duel: { ...next.duel, fighters: next.duel.fighters.map((f) => ({ ...f, pitch: -0 })) } } : next;
+    };
+    let knocked = false;
+    const knock: typeof stepMatch = (m, intents, t) => {
+      const next = level(m, intents, t);
+      if (knocked || next.tick !== 100) return next;
+      knocked = true;
+      return { ...next, duel: { ...next.duel, rng: { ...next.duel.rng, seed: next.duel.rng.seed + 1 } } };
+    };
+    const pair = createMemoryTransportPair({ latencyMs: 30 });
+    const host = createRollbackSession({ role: 'host', transport: pair.a, tuning, match: MATCH, step: level });
+    const guest = createRollbackSession({ role: 'guest', transport: pair.b, tuning, step: knock });
+    const events: string[] = [];
+    guest.onEvent((e) => events.push(e.type));
+    while (host.currentTick < 400) {
+      pair.advance(TICK_MS);
+      host.tick(IDLE_INTENT);
+      guest.tick(IDLE_INTENT);
+    }
+    expect(Object.is(guest.state!.duel.fighters[0]!.pitch, -0)).toBe(true);
+    expect(events.filter((e) => e === 'Desync' || e === 'Resynced')).toEqual(['Desync', 'Resynced']);
+  });
+
   it('a resync request that reaches the host in the same Tick as the Intents that make it roll back is answered with the state after that Rollback', () => {
     const pair = createMemoryTransportPair({});
     const host = createRollbackSession({ role: 'host', transport: pair.a, tuning, match: MATCH });

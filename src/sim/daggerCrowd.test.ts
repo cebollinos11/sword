@@ -106,6 +106,21 @@ describe('a Throwable against the Crowd (daggerCrowd.ts)', () => {
   );
 
   it(
+    'alerts an unaware Warband its own side Hits, but after nobody: a Warband only ever chases the party',
+    () => {
+      const s = scene();
+      const q = s.crowd.squad[0]!;
+      const state = s.duel(s.crowd, [{ ...at(s, s.crowd, 0, 0.6, 'Fuma Shuriken'), owner: 1, team: 1 }]);
+      const mate = { ...state.fighters[0]!, team: 1, position: { x: state.fighters[0]!.position.x + 1, z: state.fighters[0]!.position.z } };
+      const next = step1(s, { ...state, fighters: state.fighters.map((f, i) => (i === 1 ? mate : f)) });
+      expect(soldierHits(next)).toMatchObject([{ thrower: 1, soldier: 0 }]);
+      expect(next.crowd!.warbands!.mode[q]).toBe(CHASE);
+      expect(next.crowd!.warbands!.chased[q]).toBe(-1);
+    },
+    TIMEOUT,
+  );
+
+  it(
     'a Grappling Hook only hurts a Soldier in the Crowd: it is spent, and its thrower free',
     () => {
       const s = scene();

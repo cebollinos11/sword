@@ -10,8 +10,8 @@ const MAX_WIRE_HP = 1_000_000;
 /** A combined Throwable's extra ammo on the wire: a sanity cap (each combine adds one, with no upper bound, as Grades). */
 const MAX_WIRE_AMMO = 999;
 
-/** Bumped whenever the wire format changes; peers with different protocols refuse each other. 54: the Intent's `combine` (two identical items made one a Rarity higher). 56: the Keys (docs/plans/keys.md: Key pickups, a Fighter's `keyBag`, the Run's `unlocked`). 57: an Item's `grade` (a whole number) in place of its `rarity` (docs/plans/item-grades.md). 58: Grades without a cap (1 to 999 on the wire), a combine of any two Grades of one name at the higher + 1, and the fail curves (docs/plans/item-grades.md, Stage 2). 59: a Relic raised in its Weapon socket, and a two-Weapon combine's Relics overflowing to the bag and floor in place of its refusal (the `ItemCombined` event's `socket`, `bagged` and `dropped`; docs/plans/item-grades.md, Stage 3). 60: drops roll a base Grade by tier plus a bonus, past Grade 3 (docs/plans/item-grades.md, Stage 4), so peers on older builds would roll different drops. 61: `kickPush` grows logarithmically past 3 times in place of stopping at 4 (Grades 4 and up of Steel Boots push differently; docs/plans/item-grades.md, Tuning results). 62: a push stops at the first Wall on its way (ADR 0035), so a move that went through a Wall plays differently. 63: a combine is won or lost by the Player's hammer strikes (the Intent's `combine.missed`), no longer rolled (docs/plans/item-grades.md, "Hammer strikes"). 64: the Grades branch joined with main's own 57 to 59: the Cartwheel (the Intent's `cartwheel`, the Action, the AI's `throwPlan.wheel`), the AI's Cartwheel Attack (`wheelPlan`) and `activities` in the Intents message. 66: a Player in a Run may have no Weapon, and combine any it has equipped, so an inventory's `weapons` may be empty. 67: an unarmed Troop (a Fighter's `noWeapon`, a Duel Troop's `unarmed`). 68: a Floor's Doors (docs/plans/doors.md: the Run's `doors`), and a Floor's fields no longer lead through a slanted Wall (`trace`). 69: Rage (docs/plans/rage.md: a Fighter's `rage`, the config's `metered`). 70: Disarming (a Fighter's `lost`, an Attack's `chamberedEarly`; docs/plans/disarm.md) and the Primed Blade (`primed`, `specialHeld`). 71: the Bind (the Action, the Stagger cause `Disarmed`; docs/plans/disarm.md). 72: an early Chamber Disarms by a Bind too (the Action's `chamber` and `torn`). 73: Specials by name (docs/plans/specials.md): the Intent's `special` in place of `whirlwind`, a Fighter's `special` in place of `primed`. 74: timed effects (docs/plans/specials.md, Stage 2): the last Tick and the Weapon of a Fighter's `special`, an Attack's `pace` and that of the Stagger it causes. 75: casts (docs/plans/specials.md, Stage 3): the Cast Action, a Slow's own `factor`, which `shot` of a cast one in flight is. 76: holds (docs/plans/specials.md, Stage 4): the Hold Action of both sides, a Fighter's `thrown`. 77: a thrown body's `bowled`, and the AI's Specials (docs/plans/specials.md, Stage 5): the `special` it sees on a Fighter, its `special` and `specialReads`. 78: a wave in flight (docs/plans/specials.md, Stage 6: a thrown thing's `wave`, an AI's Attack plan's), and a Special of that kind switched on. 79: Mods have `rageGain` (the Wreath of Wrath) in place of `healOnClear`. 80: an AI's Attack plan that is a leg `sweep`. 81: a Crescent Wave's charge and sight, and an AI's plan to leap. 82: a Warband sees by a line from eyes to shoulders, heights, Sizes and crouching counted (`sim/sight.ts`). 83: the `hipTurn` of a pose a Motion blends from. 84: a Weapon's own Special (an Item's `special`, a Fighter's `weaponSpecial`, a Duel Troop's `special`) and the one a combine keeps (the Intent's `combine.special`). 85: a cast's shots in rounds (the `castAt` of one in flight). 87: no new bytes, but a rare enemy may drop its own Weapon and an AI's first Special waits by its `startRest`, so an old peer would play another Match (docs/plans/delver-troops.md). 88: no new bytes, but an unaware Warband walks on with all its Soldiers promoted, so an old peer would play another Match. 89: no new bytes, but every hold catches one in the air or knocked down and misses one crouched, and the Hook and Fling winds up longer, so an old peer would play another Match. 90: a Knockdown driven into a Wall hurts, once (a Wall Slam: its Action's `slammed`). 91: a Kick's `stomp`, and its `whiff` and playhead no longer whole Ticks. 92: an AI Stomps (its memory's `stomp`). 93: the `plain` inventory a Player holds in Duels and in a Battle (ADR 0042). 94: no new bytes, but a Beginner, Skilled or Expert AI raises its Block against a Throwing Knife or a Grappling Hook only its Reaction Time after it left the hand, so an old peer would play another Match. 95: a charged Grappling Hook in flight (`unblockable`). 96: no new bytes, but an AI walks round a Wall between it and its enemy, so an old peer would play another Match. 97: Consumables have Grades (a Health Potion holds 100 HP a Grade) and an Item may carry the `hp` a part-drunk one has left (docs/plans/potion-tiers.md). 98: no new bytes, but a Throwable may explode (the Fireworks Cannon), so an old peer would play another Match. 99: the Rapier (docs/plans/rapier.md: a Fighter's and an Attack's `riposte`) and a cast's dash (whom it has `struck`). 100: no new bytes, but a Recovery Roll that would kill its Fighter never starts, so an old peer would play another Match. 101: no new bytes, but a Fireworks Cannon throws its shooter back (`kickback`), so an old peer would play another Match. 102: no new bytes, but an AI walking to a spot goes round a Wall in its way, and a Warband's drops keep clear of a drawn room's rails and walls, so an old peer would play another Match. 103: a Run's AI allies and Companion hold inventories the Players manage (docs/plans/ally-inventory.md: a slot's `of`, `wieldFor`, `buyFor`, an inventory's `gifted` and `born`). 104: no new bytes, but a themed Floor always fields its theme's own Troops (docs/plans/delver-troops.md, "Themed Troops"), so an old peer would deal other Warbands. 105: the `specialPower` Mod (the Special Power Upgrade, docs/plans/delver-xp.md) and the Fury Upgrade. 106: no new bytes, but a dash and a hold can begin in a Jump, so an old peer would play another Match. 107: no new bytes, but an AI answers Specials otherwise (docs/plans/specials.md, "The AI, a second pass"), so an old peer would play another Match. 108: a new Body and rare Troop, the Slickman (docs/plans/delver-troops.md), so an old peer would deal other Floors and not know the Body. 109: an Item's `ammo` (a combined Throwable's extra ammo). 110: what is stuck and counting down (docs/plans/explosive-ace.md: the state's `lodged`). 111: a Fighter's Throwable slot may be empty (its and a Duel Troop's `noThrowable`), and the Throwing Knives are an Item like any other, which loot can be. 112: no new bytes, but a Player's Primed Blade parries by itself and catches a guard (docs/plans/primed-blade.md), so an old peer would play another Match. 113: the Rear Stab (the Intent's `back`, an Attack's `rear`), the `reverse` grip of a hand a Motion blends from, and an AI's Attack plan that is one (`rear`). 114: no new bytes, but giants (docs/plans/delver-giants.md) stand in the great Halls and a Fighter's Size may be up to 3, so an old peer would deal other Floors and refuse it. 115: a giant's Stomp (a Kick's `giant`), its Boulder and its Hurl. 116: the Stomp, the Hurl and the Boulder are anyone's. 117: the magic mirror (docs/plans/mirror.md): a Floor's `mirror` in the Run and its Duel. 118: a Fighter's `form` and an Attack's `windUp` (docs/plans/forms.md), the potions that give one, which loot can be and a Troop may carry (a Fighter's `potion`, a Crowd's `drunk`). 119: no new bytes, but no Kick knocks a giant down, and giants stand on other Floors (`giantPace`). 120: whom a Special is passing over as they duck (`ducking`, on a Whirlwind, a hold and a Special's projectile). 121: a Recovery Roll may go back (a Knockdown's `side`), and the AI's does. 122: no new bytes, but the mirror's Floor has its Stairs locked and its Reflections drop the Exit Key, so an old peer would play another Match. */
-export const PROTOCOL_VERSION = 122;
+/** Bumped whenever the wire format changes; peers with different protocols refuse each other. 54: the Intent's `combine` (two identical items made one a Rarity higher). 56: the Keys (docs/plans/keys.md: Key pickups, a Fighter's `keyBag`, the Run's `unlocked`). 57: an Item's `grade` (a whole number) in place of its `rarity` (docs/plans/item-grades.md). 58: Grades without a cap (1 to 999 on the wire), a combine of any two Grades of one name at the higher + 1, and the fail curves (docs/plans/item-grades.md, Stage 2). 59: a Relic raised in its Weapon socket, and a two-Weapon combine's Relics overflowing to the bag and floor in place of its refusal (the `ItemCombined` event's `socket`, `bagged` and `dropped`; docs/plans/item-grades.md, Stage 3). 60: drops roll a base Grade by tier plus a bonus, past Grade 3 (docs/plans/item-grades.md, Stage 4), so peers on older builds would roll different drops. 61: `kickPush` grows logarithmically past 3 times in place of stopping at 4 (Grades 4 and up of Steel Boots push differently; docs/plans/item-grades.md, Tuning results). 62: a push stops at the first Wall on its way (ADR 0035), so a move that went through a Wall plays differently. 63: a combine is won or lost by the Player's hammer strikes (the Intent's `combine.missed`), no longer rolled (docs/plans/item-grades.md, "Hammer strikes"). 64: the Grades branch joined with main's own 57 to 59: the Cartwheel (the Intent's `cartwheel`, the Action, the AI's `throwPlan.wheel`), the AI's Cartwheel Attack (`wheelPlan`) and `activities` in the Intents message. 66: a Player in a Run may have no Weapon, and combine any it has equipped, so an inventory's `weapons` may be empty. 67: an unarmed Troop (a Fighter's `noWeapon`, a Duel Troop's `unarmed`). 68: a Floor's Doors (docs/plans/doors.md: the Run's `doors`), and a Floor's fields no longer lead through a slanted Wall (`trace`). 69: Rage (docs/plans/rage.md: a Fighter's `rage`, the config's `metered`). 70: Disarming (a Fighter's `lost`, an Attack's `chamberedEarly`; docs/plans/disarm.md) and the Primed Blade (`primed`, `specialHeld`). 71: the Bind (the Action, the Stagger cause `Disarmed`; docs/plans/disarm.md). 72: an early Chamber Disarms by a Bind too (the Action's `chamber` and `torn`). 73: Specials by name (docs/plans/specials.md): the Intent's `special` in place of `whirlwind`, a Fighter's `special` in place of `primed`. 74: timed effects (docs/plans/specials.md, Stage 2): the last Tick and the Weapon of a Fighter's `special`, an Attack's `pace` and that of the Stagger it causes. 75: casts (docs/plans/specials.md, Stage 3): the Cast Action, a Slow's own `factor`, which `shot` of a cast one in flight is. 76: holds (docs/plans/specials.md, Stage 4): the Hold Action of both sides, a Fighter's `thrown`. 77: a thrown body's `bowled`, and the AI's Specials (docs/plans/specials.md, Stage 5): the `special` it sees on a Fighter, its `special` and `specialReads`. 78: a wave in flight (docs/plans/specials.md, Stage 6: a thrown thing's `wave`, an AI's Attack plan's), and a Special of that kind switched on. 79: Mods have `rageGain` (the Wreath of Wrath) in place of `healOnClear`. 80: an AI's Attack plan that is a leg `sweep`. 81: a Crescent Wave's charge and sight, and an AI's plan to leap. 82: a Warband sees by a line from eyes to shoulders, heights, Sizes and crouching counted (`sim/sight.ts`). 83: the `hipTurn` of a pose a Motion blends from. 84: a Weapon's own Special (an Item's `special`, a Fighter's `weaponSpecial`, a Duel Troop's `special`) and the one a combine keeps (the Intent's `combine.special`). 85: a cast's shots in rounds (the `castAt` of one in flight). 87: no new bytes, but a rare enemy may drop its own Weapon and an AI's first Special waits by its `startRest`, so an old peer would play another Match (docs/plans/delver-troops.md). 88: no new bytes, but an unaware Warband walks on with all its Soldiers promoted, so an old peer would play another Match. 89: no new bytes, but every hold catches one in the air or knocked down and misses one crouched, and the Hook and Fling winds up longer, so an old peer would play another Match. 90: a Knockdown driven into a Wall hurts, once (a Wall Slam: its Action's `slammed`). 91: a Kick's `stomp`, and its `whiff` and playhead no longer whole Ticks. 92: an AI Stomps (its memory's `stomp`). 93: the `plain` inventory a Player holds in Duels and in a Battle (ADR 0042). 94: no new bytes, but a Beginner, Skilled or Expert AI raises its Block against a Throwing Knife or a Grappling Hook only its Reaction Time after it left the hand, so an old peer would play another Match. 95: a charged Grappling Hook in flight (`unblockable`). 96: no new bytes, but an AI walks round a Wall between it and its enemy, so an old peer would play another Match. 97: Consumables have Grades (a Health Potion holds 100 HP a Grade) and an Item may carry the `hp` a part-drunk one has left (docs/plans/potion-tiers.md). 98: no new bytes, but a Throwable may explode (the Fireworks Cannon), so an old peer would play another Match. 99: the Rapier (docs/plans/rapier.md: a Fighter's and an Attack's `riposte`) and a cast's dash (whom it has `struck`). 100: no new bytes, but a Recovery Roll that would kill its Fighter never starts, so an old peer would play another Match. 101: no new bytes, but a Fireworks Cannon throws its shooter back (`kickback`), so an old peer would play another Match. 102: no new bytes, but an AI walking to a spot goes round a Wall in its way, and a Warband's drops keep clear of a drawn room's rails and walls, so an old peer would play another Match. 103: a Run's AI allies and Companion hold inventories the Players manage (docs/plans/ally-inventory.md: a slot's `of`, `wieldFor`, `buyFor`, an inventory's `gifted` and `born`). 104: no new bytes, but a themed Floor always fields its theme's own Troops (docs/plans/delver-troops.md, "Themed Troops"), so an old peer would deal other Warbands. 105: the `specialPower` Mod (the Special Power Upgrade, docs/plans/delver-xp.md) and the Fury Upgrade. 106: no new bytes, but a dash and a hold can begin in a Jump, so an old peer would play another Match. 107: no new bytes, but an AI answers Specials otherwise (docs/plans/specials.md, "The AI, a second pass"), so an old peer would play another Match. 108: a new Body and rare Troop, the Slickman (docs/plans/delver-troops.md), so an old peer would deal other Floors and not know the Body. 109: an Item's `ammo` (a combined Throwable's extra ammo). 110: what is stuck and counting down (docs/plans/explosive-ace.md: the state's `lodged`). 111: a Fighter's Throwable slot may be empty (its and a Duel Troop's `noThrowable`), and the Throwing Knives are an Item like any other, which loot can be. 112: no new bytes, but a Player's Primed Blade parries by itself and catches a guard (docs/plans/primed-blade.md), so an old peer would play another Match. 113: the Rear Stab (the Intent's `back`, an Attack's `rear`), the `reverse` grip of a hand a Motion blends from, and an AI's Attack plan that is one (`rear`). 114: no new bytes, but giants (docs/plans/delver-giants.md) stand in the great Halls and a Fighter's Size may be up to 3, so an old peer would deal other Floors and refuse it. 115: a giant's Stomp (a Kick's `giant`), its Boulder and its Hurl. 116: the Stomp, the Hurl and the Boulder are anyone's. 117: the magic mirror (docs/plans/mirror.md): a Floor's `mirror` in the Run and its Duel. 118: a Fighter's `form` and an Attack's `windUp` (docs/plans/forms.md), the potions that give one, which loot can be and a Troop may carry (a Fighter's `potion`, a Crowd's `drunk`). 119: no new bytes, but no Kick knocks a giant down, and giants stand on other Floors (`giantPace`). 120: whom a Special is passing over as they duck (`ducking`, on a Whirlwind, a hold and a Special's projectile). 121: a Recovery Roll may go back (a Knockdown's `side`), and the AI's does. 122: no new bytes, but the mirror's Floor has its Stairs locked and its Reflections drop the Exit Key, so an old peer would play another Match. 123: a resync names the -0s JSON cannot carry (`negativeZeros`), and takes an AI ally's heal at a fire and what was dropped from an ally's inventory, which an old guest refused; a Warband its own side hurts chases nobody yet. */
+export const PROTOCOL_VERSION = 123;
 
 /** The most Fighters a Duel or a Run fields: two full teams. */
 const MAX_FIGHTERS = 2 * MAX_TEAM_SIZE;
@@ -108,6 +108,44 @@ export interface ResyncMessage {
   readonly state: MatchState;
   readonly ai: readonly unknown[];
   readonly streams: readonly IntentStream[];
+  /**
+   * Where `state` and `ai` hold a negative zero (`negativeZeros`; absent: nowhere). JSON writes -0 as 0, but the checksum tells them apart: without
+   * these a guest would adopt a state that hashes differently from the host's, and resync for as long as the -0 stands.
+   */
+  readonly negativeZeros?: readonly WirePath[];
+}
+
+/** A place in a message: the keys and indices that lead to it. */
+export type WirePath = readonly (string | number)[];
+
+/** Every place in `value` (plain data) that holds -0, which JSON cannot carry. */
+export function negativeZeros(value: unknown): WirePath[] {
+  const found: WirePath[] = [];
+  const path: (string | number)[] = [];
+  const visit = (v: unknown): void => {
+    if (Object.is(v, -0)) found.push([...path]);
+    if (v === null || typeof v !== 'object') return;
+    for (const key of Array.isArray(v) ? v.keys() : Object.keys(v)) {
+      path.push(key);
+      visit((v as Record<string | number, unknown>)[key]);
+      path.pop();
+    }
+  };
+  visit(value);
+  return found;
+}
+
+/** Put the -0s back into `value`, fresh off the wire, in place. A path that does not lead to a 0 of its own is ignored: it can change nothing else. */
+export function restoreNegativeZeros(value: unknown, paths: readonly WirePath[]): void {
+  for (const path of paths) {
+    let at = value;
+    path.forEach((key, k) => {
+      if (at === null || typeof at !== 'object' || !Object.hasOwn(at, key)) return void (at = undefined);
+      const held = at as Record<string | number, unknown>;
+      if (k < path.length - 1) at = held[key];
+      else if (held[key] === 0) held[key] = -0;
+    });
+  }
 }
 
 /**
@@ -176,6 +214,7 @@ function netMessage(m: unknown): NetMessage {
       streams(o.streams, 'resync.streams');
       matchState(o.state, 'resync.state');
       v.arrayOf(o.ai, 'resync.ai', aiMemoryOrNull);
+      v.optional(o.negativeZeros, 'resync.negativeZeros', (z, p) => v.arrayOf(z, p, (path, q) => v.listOf(path, q, (k) => typeof k === 'string' || isTick(k), 'a key or an index')));
       break;
     case 'ping':
     case 'pong':
@@ -1168,8 +1207,8 @@ function warbands(x: unknown, path: string, squadsOf: { team: unknown[] }): void
   ints('rank', 0, 2);
 }
 
-/** The most pickups a Floor's list may hold (taken ones stay in it): a resync from a peer asking for more is refused. */
-const MAX_PICKUPS = 256;
+/** The most pickups a Floor's list may hold: a resync from a peer asking for more is refused. Far past any real Floor's: taken ones stay in it, and every drop by hand adds one. */
+const MAX_PICKUPS = 2048;
 
 /** An item lying on a Floor: its place in the list (checked by the Run), a Weapon, Relic, Consumable, Throwable or Key Item (a Key is Grade 1 and one of `KEY_NAMES`), an owner Fighter or none (shared), where, and whether taken. */
 function pickup(x: unknown, path: string): Obj {
@@ -1184,29 +1223,30 @@ function pickup(x: unknown, path: string): Obj {
   v.bool(o.taken, v.at(path, 'taken'));
   v.optional(o.group, v.at(path, 'group'), v.count);
   v.optional(o.warband, v.at(path, 'warband'), (w, p) => v.int(w, p, 0, MAX_WARBANDS - 1));
-  v.optional(o.by, v.at(path, 'by'), (b, p) => v.index(b, p, MAX_TEAM_SIZE));
+  v.optional(o.by, v.at(path, 'by'), fighterIndex);
   return o;
 }
 
 /**
- * Whether pickup `p` fits the Run: it is at most one of a pedestal (`group`), a Warband's drop (`warband`) and a Player's drop (`by`, a Player Fighter).
+ * Whether pickup `p` fits the Run: it is at most one of a pedestal (`group`), a Warband's drop (`warband`) and a party Fighter's drop (`by`, one of `droppers`:
+ * a Player's own, or an AI ally's or the Companion's that a Player emptied a slot of, docs/plans/ally-inventory.md).
  * An owned one belongs to a Player Fighter and is no drop. A pedestal's `group` is the first of its set, itself in that set, with the same owner.
  */
-function isPickupOf(p: Obj, all: readonly Obj[], players: readonly number[]): boolean {
+function isPickupOf(p: Obj, all: readonly Obj[], players: readonly number[], droppers: readonly number[] | null): boolean {
   if ([p.group, p.warband, p.by].filter((x) => x !== undefined).length > 1) return false;
-  if (p.by !== undefined && (p.owner !== null || !players.includes(p.by as number))) return false;
+  if (p.by !== undefined && (p.owner !== null || (droppers && !droppers.includes(p.by as number)))) return false;
   if (p.owner !== null && (!players.includes(p.owner as number) || p.warband !== undefined)) return false;
   const first = p.group === undefined ? undefined : all[p.group as number];
   return p.group === undefined || (first !== undefined && first.group === p.group && first.owner === p.owner && (p.group as number) <= (p.id as number));
 }
 
-/** The pickups lying on a Floor: a list of at most MAX_PICKUPS, each in its place and fitting the Run's Player Fighters. */
-function pickups(x: unknown, path: string, players: readonly number[]): void {
+/** The pickups lying on a Floor: a list of at most MAX_PICKUPS, each in its place and fitting the Run's Player Fighters and `droppers` (null: not known here, so any). */
+function pickups(x: unknown, path: string, players: readonly number[], droppers: readonly number[] | null = null): void {
   const all = v.arrayOf(x, path, pickup);
   v.length(all, path, 0, MAX_PICKUPS);
   all.forEach((p, k) => {
     v.literal(k, p.id, v.at(v.at(path, k), 'id'));
-    if (!isPickupOf(p, all, players)) v.fail(v.at(path, k), `a pickup of the Run's Players (${players.join(', ')}): shared or owned by one, dropped by one or a Warband, or a pedestal grouped with its set's first`, p);
+    if (!isPickupOf(p, all, players, droppers)) v.fail(v.at(path, k), `a pickup of the Run's Players (${players.join(', ')}): shared or owned by one, dropped by a party Fighter or a Warband, or a pedestal grouped with its set's first`, p);
   });
 }
 
@@ -1290,10 +1330,10 @@ function ofPlayers(list: readonly number[], path: string, players: readonly numb
 
 /**
  * A Delver Run's progress (`RunState`): a Floor from 1 to `floors`, its phase, the Ticks the party has stood at the Stairs, one record per fire
- * (whether its revive is spent, and which Players took its heal, ascending), the Warbands wiped (ascending, distinct) and beaten on the Floors before, the Reveal's words, the pickups lying on the Floor and the Tick it started on.
- * `players` are the Run's Player Fighters: the ones that heal, own pickups and drop.
+ * (whether its revive is spent, and which of the party took its heal, ascending), the Warbands wiped (ascending, distinct) and beaten on the Floors before, the Reveal's words, the pickups lying on the Floor and the Tick it started on.
+ * `players` are the Run's Player Fighters: the ones that own pickups. `party` is every Fighter on their side, the AI allies and the Companion's slot too: the ones that heal at a fire and drop.
  */
-function delverRun(x: unknown, path: string, players: readonly number[], companion: number): Obj {
+function delverRun(x: unknown, path: string, players: readonly number[], party: readonly number[]): Obj {
   const o = v.object(x, path);
   const at = (key: string) => v.at(path, key);
   const floors = v.int(o.floors, at('floors'), 1);
@@ -1306,11 +1346,11 @@ function delverRun(x: unknown, path: string, players: readonly number[], compani
   const fires = v.arrayOf(o.restUsed, at('restUsed'), (u, p) => {
     const rest = v.object(u, p);
     v.bool(rest.revived, v.at(p, 'revived'));
-    // The Players it healed, and the Companion (docs/plans/prisoner.md: it heals at a fire as a Player does).
-    ofPlayers(playerList(rest.healed, v.at(p, 'healed')), v.at(p, 'healed'), [...players, companion]);
+    // The party Fighters it healed: the Players, and the AI allies and the Companion near them (`restAtFires`).
+    playerList(rest.healed, v.at(p, 'healed')).forEach((i, k) => v.check(party.includes(i), v.at(v.at(p, 'healed'), k), `one of the party (${party.join(', ')})`, i));
   });
   v.length(fires, at('restUsed'), 0, MAX_FIRES);
-  pickups(o.pickups, at('pickups'), players);
+  pickups(o.pickups, at('pickups'), players, party);
   tick(o.startTick, at('startTick'));
   v.optional(o.away, at('away'), (a, p) => ofPlayers(away(a, p), p, players));
   v.arrayOf(o.stats, at('stats'), (r, p) => {
@@ -1472,7 +1512,7 @@ function matchState(x: unknown, path: string): MatchState {
   if (config.traitors !== undefined) v.literal('Gauntlet', config.format, `${c('traitors')}, against the config's format`);
   v.absent(o.run, at('run'));
   if (config.format === 'Gauntlet') {
-    const run = delverRun(o.delver, at('delver'), runPlayers(config as unknown as MatchConfig), companionSlot(config as unknown as MatchConfig));
+    const run = delverRun(o.delver, at('delver'), runPlayers(config as unknown as MatchConfig), [...(config.teams as number[]).keys(), companionSlot(config as unknown as MatchConfig)]);
     delverFloor(duel, run, at('duel'));
     v.literal(null, config.rematchTicks, c('rematchTicks'));
     floorOfRun(o, config, path);
