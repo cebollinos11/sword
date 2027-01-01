@@ -11,6 +11,7 @@ import { glowMapOf, glowUniforms, type GlowUniforms } from './delverGlow';
 import { LavaLights, lavaPointsOf, type LavaPoint } from './delverLava';
 import { CLUTTER, CLUTTER_SHADE, clutterEnabled, clutterModel, litterOf, clutterOf } from './delverClutter';
 import { cameraSolidsOf, mapModel } from './mapModel';
+import { coolShadows } from './lightSettings';
 import { withFighterLight } from './fighterLight';
 import { disposeHalos } from './flameHalos';
 import { type Solid, TorchShade } from './torchShade';
@@ -705,6 +706,7 @@ function battle(name: string, field: Battlefield, current: () => boolean, floor:
     }
   };
   const animate = (seconds: number, camera: THREE.Camera): void => {
+    if (floor) roomTint(setting.root, floor.userData.air as Air | undefined);
     torches?.update(camera, seconds);
     lava?.update(camera, seconds);
     animateLava(seconds);
@@ -873,16 +875,31 @@ function roomModelOf(tuning: TuningData, name: string): THREE.Object3D | null {
   return model;
 }
 
+/** A crypt's dim room lights, in the order `BATTLE_LOOKS.crypt` makes them: cool, and (`coolShadows` off) brown, as bright. */
+const CRYPT_TINT = {
+  cool: { hemisphere: [0x6c7c9c, 0x1a2232], ambient: 0x283042, sides: [0xc4d4f4, 0x7a88b0] },
+  warm: { hemisphere: [0x8a7c6c, 0x2a2018], ambient: 0x3a2e26, sides: [0xffd2a0, 0x7a88b0] },
+} as const satisfies Record<string, Omit<Air, 'motes' | 'haze'>>;
+
+/** Put a crypt's room lights under `root` in the tint the player has now. Nothing for a theme with an `air` of its own. */
+function roomTint(root: THREE.Object3D, air: Air | undefined): void {
+  if (!air) tintLights(root, coolShadows.on ? CRYPT_TINT.cool : CRYPT_TINT.warm);
+}
+
+function tintLights(root: THREE.Object3D, tint: Omit<Air, 'motes' | 'haze'>): void {
+  let side = 0;
+  for (const o of root.children) {
+    if (o instanceof THREE.HemisphereLight) (o.color.set(tint.hemisphere[0]), o.groundColor.set(tint.hemisphere[1]));
+    else if (o instanceof THREE.AmbientLight) o.color.set(tint.ambient);
+    else if (o instanceof THREE.DirectionalLight) o.color.set(tint.sides[side++ % 2]!);
+  }
+}
+
 /** Put `setting`'s lights, haze and motes in a theme's own colours (`themeLook.ts`); as they are for a theme with none. */
 function inAir(setting: { readonly root: THREE.Object3D; readonly background: THREE.Color; readonly fog: THREE.Fog }, air: Air | undefined): void {
   if (!air) return;
-  let side = 0;
-  for (const o of setting.root.children) {
-    if (o instanceof THREE.HemisphereLight) (o.color.set(air.hemisphere[0]), o.groundColor.set(air.hemisphere[1]));
-    else if (o instanceof THREE.AmbientLight) o.color.set(air.ambient);
-    else if (o instanceof THREE.DirectionalLight) o.color.set(air.sides[side++ % 2]!);
-    else if (o instanceof Dustfall) o.tint(air.motes);
-  }
+  tintLights(setting.root, air);
+  for (const o of setting.root.children) if (o instanceof Dustfall) o.tint(air.motes);
   setting.background.set(air.haze);
   setting.fog.color.set(air.haze);
 }
@@ -912,6 +929,7 @@ function roomSetting(model: THREE.Object3D, arena: ArenaGeometry): Setting {
     shade,
     loaded: model.userData.loaded as Promise<void> | undefined,
     animate: (seconds, camera) => {
+      if (skyOf(model) === 'crypt') roomTint(setting.root, model.userData.air as Air | undefined);
       torches.update(camera, seconds);
       lava.update(camera, seconds);
       animateLava(seconds);

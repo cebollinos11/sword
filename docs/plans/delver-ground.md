@@ -28,7 +28,8 @@ Soldiers were kept out of lava by its depth: they drop up to 3 m. On a Floor the
 - **Shadows** (`torchShade.ts`, added later): Walls, pillars and Doors stop the light of the flames and lava that follow the camera. No shadow pass: each light has a row of a small texture saying how far it gets each way round, rewritten only when it moves to another flame or a Door turns. Rails, furniture, Decks and Fighters cast none. The torches went from 7 to 12.5 and the lantern from 3 to 2, so that the shadows read.
 - **Halos** (`flameHalos.ts`): a soft glow round every flame, near or far, one draw call, lighting nothing. A far torch looks lit and the far end stays dark.
 - **Cool shadows**: the crypt's room lights and the lantern went from brown to blue-grey, as bright as before, so the flames' warm light stands out.
-- **Fighters** (`fighterLight.ts`): a faint cool edge, and the baked glow on their bodies. "Fighter Glow" in the Options and the in-game menu turns it off; on by default.
+- **Fighters** (`fighterLight.ts`): a faint cool edge, and the baked glow on their bodies.
+- **Settings** (`lightSettings.ts`): Torch Shadows, Torch Halos, Cool Shadows and Fighter Glow, in the Options and the in-game menu, all on by default, each from the next frame. With Torch Shadows off, the torches and the lantern are back at 7 and 3.
 - **To taste**: `src/render/delverLook.ts` holds `torchGlow`, `lavaGlow`, `torchLight`, `lantern`, `halo`, `rim`, `hazeNear` and `hazeFar`, and the page's address may set them (`?torchGlow=0.3&hazeFar=45`).
 
 ## The AI, found on the way

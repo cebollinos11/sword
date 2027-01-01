@@ -68,8 +68,11 @@ export function flameHalos(flames: readonly Flame[]): THREE.Mesh {
   return mesh;
 }
 
-/** Flicker every halo, at time `seconds`. */
-export const animateHalos = (seconds: number): void => void (material.uniforms.time!.value = seconds);
+/** Flicker every halo, at time `seconds`; `shown`: draw them at all. */
+export function animateHalos(seconds: number, shown: boolean): void {
+  material.uniforms.time!.value = seconds;
+  material.visible = shown;
+}
 
 /** Free the halos under `root`, as it leaves the scene. */
 export function disposeHalos(root: THREE.Object3D): void {

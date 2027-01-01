@@ -18,6 +18,7 @@ import type { FloorDoor } from '../sim/delver/doors';
 import type { DelverHall, DelverHallKind, FloorPlan, PassagePiece } from '../sim/delver/plan';
 import { DELVER_LOOK } from './delverLook';
 import { animateHalos, flameHalos } from './flameHalos';
+import { coolShadows, halos, torchShadows } from './lightSettings';
 import type { Fittings } from './fittings';
 import { MeshBuckets } from './meshBuckets';
 import { shadedDecay, type TorchShade } from './torchShade';
@@ -278,14 +279,16 @@ const POOL = 8;
 const FLAME_INTENSITY = DELVER_LOOK.torchLight;
 const FLAME_REACH = 12;
 const FLAME_DECAY = 1.4;
+/** A flame's and the lantern's brightness (candela) with no shadows (`torchShadows` off). */
+const UNSHADED = { flame: 7, lantern: 3 } as const;
 /** How high (m) over its flame a light hangs. */
 const LIGHT_UP = 0.15;
 /** How much farther (m) a flame straight behind the camera counts than one ahead: the few lights go to what is seen. Less than the reach, so the flame beside you is still lit. */
 const BEHIND = 5;
 /** Over how many metres the farthest lit flame fades out as the next nearest closes on it. */
 const FADE = 2.5;
-/** The lantern: its colour, brightness, reach, and how far (m) ahead of the camera, and above, it rides. */
-const LANTERN = { colour: 0xc8d0e4, intensity: DELVER_LOOK.lantern, reach: 10, ahead: 3.2, up: 0.4 } as const;
+/** The lantern: its colour (and with `coolShadows` off), brightness, reach, and how far (m) ahead of the camera, and above, it rides. */
+const LANTERN = { colour: 0xc8d0e4, intensity: DELVER_LOOK.lantern, warm: 0xffc890, reach: 10, ahead: 3.2, up: 0.4 } as const;
 
 /** A smooth flicker in [1 - depth, 1] for flame `i` at time `t` (s): two slow waves and a quick one, out of step flame to flame. */
 const flicker = (i: number, t: number, depth = 0.22): number => {
@@ -314,7 +317,7 @@ export class TorchLights {
   ) {
     this.group.name = 'delverTorchLights';
     for (let k = 0; k < POOL; k++) {
-      const light = new THREE.PointLight(WARM, 0, FLAME_REACH, shade ? shadedDecay(FLAME_DECAY, k) : FLAME_DECAY);
+      const light = new THREE.PointLight(WARM, 0, FLAME_REACH, FLAME_DECAY);
       this.lights.push(light);
       this.group.add(light);
     }
@@ -332,13 +335,15 @@ export class TorchLights {
 
   /** Light the flames nearest `camera` (and move the lantern before it) at time `seconds`. */
   update(camera: THREE.Camera, seconds: number): void {
-    animateHalos(seconds);
+    animateHalos(seconds, halos.on);
     const c = camera.position;
     camera.getWorldDirection(this.ahead);
     this.ahead.y = 0;
     if (this.ahead.lengthSq() > 1e-6) this.ahead.normalize();
     this.lantern.position.set(c.x + this.ahead.x * LANTERN.ahead, c.y + LANTERN.up, c.z + this.ahead.z * LANTERN.ahead);
-    this.lantern.intensity = LANTERN.intensity * flicker(-1, seconds, 0.08);
+    const shaded = torchShadows.on;
+    this.lantern.color.set(coolShadows.on ? LANTERN.colour : LANTERN.warm);
+    this.lantern.intensity = (shaded ? LANTERN.intensity : UNSHADED.lantern) * flicker(-1, seconds, 0.08);
 
     const f = this.flames;
     for (let i = 0; i < f.length; i++) {
@@ -380,6 +385,7 @@ export class TorchLights {
       }
     }
     this.lights.forEach((light, k) => {
+      if (this.shade) light.decay = shaded ? shadedDecay(FLAME_DECAY, k) : FLAME_DECAY;
       const i = this.on[k]!;
       if (i < 0) {
         light.intensity = 0;
@@ -389,7 +395,7 @@ export class TorchLights {
       const fade = Math.min(1, (next - this.dist[i]!) / FADE);
       light.position.set(flame.x, flame.y + LIGHT_UP, flame.z);
       light.color.set(flame.colour);
-      light.intensity = FLAME_INTENSITY * fade * flicker(i, seconds);
+      light.intensity = (shaded ? FLAME_INTENSITY : UNSHADED.flame) * fade * flicker(i, seconds);
     });
   }
 }

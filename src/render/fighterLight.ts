@@ -1,7 +1,7 @@
 /**
  * What lifts a Fighter off a dark Delver Floor (render-only): a faint cool light along its outline, so an enemy in the dark still has an edge, and the
  * Floor's baked glow (`delverGlow.ts`) on its body, as on the Walls round it, so one by lava is lit by all of it. A few sums and one texture sample on
- * a Fighter's own pixels: no light, no pass, no draw call. The player can turn it off in the Options (`fighterLightEnabled`).
+ * a Fighter's own pixels: no light, no pass, no draw call. The player can turn it off in the Options (`fighterGlow`).
  *
  * It is on only while the Stage draws an Arena that has such a glow (a Delver Floor, a Duel room): elsewhere, and in portraits, its strength is 0. The
  * shader is the same either way, so neither the setting nor another Arena compiles anything.
@@ -9,32 +9,8 @@
 import * as THREE from 'three';
 import { GLOW_DECLARE, type GlowUniforms } from './delverGlow';
 import { DELVER_LOOK } from './delverLook';
+import { fighterGlow } from './lightSettings';
 import { patchShader } from './shaderPatch';
-
-/** Where the player's setting is remembered (absent: on). */
-export const FIGHTER_LIGHT_STORAGE_KEY = 'sword.fighterLight';
-
-let enabled = ((): boolean => {
-  try {
-    return localStorage.getItem(FIGHTER_LIGHT_STORAGE_KEY) !== 'off';
-  } catch {
-    return true;
-  }
-})();
-
-/** Whether Fighters are lit so: the player's choice, on by default. */
-export const fighterLightEnabled = (): boolean => enabled;
-
-/** Sets (and remembers) it, from the next frame on. */
-export function setFighterLightEnabled(on: boolean): void {
-  enabled = on;
-  try {
-    if (on) localStorage.removeItem(FIGHTER_LIGHT_STORAGE_KEY);
-    else localStorage.setItem(FIGHTER_LIGHT_STORAGE_KEY, 'off');
-  } catch {
-    // Storage unavailable: the choice just isn't remembered.
-  }
-}
 
 /** The outline's colour: the crypt's cool light, so it reads as more of that, not as a glow of the Fighter's own. */
 const RIM = 0xa8bce8;
@@ -52,7 +28,7 @@ const uniforms = {
 
 /** Run `draw` with the Fighters lit by `glow`, the drawn Arena's; not lit so if it has none, or the player turned it off. */
 export function withFighterLight(glow: GlowUniforms | undefined, draw: () => void): void {
-  if (!glow || !enabled) return draw();
+  if (!glow || !fighterGlow.on) return draw();
   uniforms.glowMap.value = glow.glowMap.value;
   uniforms.glowFrame.value.copy(glow.glowFrame.value);
   uniforms.fighterLight.value = 1;

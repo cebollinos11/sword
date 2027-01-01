@@ -49,7 +49,7 @@ import { goreEnabled, setGoreEnabled } from '../render/gore';
 import { damageNumbersEnabled, setDamageNumbersEnabled } from '../render/damageNumbers';
 import { dustEnabled, setDustEnabled } from '../render/dustfall';
 import { clutterEnabled, setClutterEnabled } from '../render/delverClutter';
-import { fighterLightEnabled, setFighterLightEnabled } from '../render/fighterLight';
+import { coolShadows, fighterGlow, halos, torchShadows, type Toggle } from '../render/lightSettings';
 
 const BROKER_STORAGE_KEY = 'sword.broker';
 const BODY_STORAGE_KEY = 'sword.body';
@@ -579,14 +579,13 @@ export class Menu {
     return b;
   }
 
-  /** Fighter Glow toggle (on by default): a faint edge of light and the lava's glow on the Fighters of a dark Arena, from the next frame on; remembered. */
-  private fighterLightItem(): HTMLButtonElement {
-    const on = fighterLightEnabled();
-    const b = this.navItem(`Fighter Glow: ${on ? 'On' : 'Off'}`, on ? 'Fighters stand out in the dark' : 'Fighters lit by torches alone', () => {
-      setFighterLightEnabled(!fighterLightEnabled());
+  /** One of the dark Arenas' light settings (`lightSettings.ts`, all on by default): its name, and what it says of itself on and off. */
+  private lightItem(label: string, setting: Toggle, on: string, off: string): HTMLButtonElement {
+    const b = this.navItem(`${label}: ${setting.on ? 'On' : 'Off'}`, setting.on ? on : off, () => {
+      setting.set(!setting.on);
       this.render();
     });
-    b.setAttribute('aria-pressed', String(on));
+    b.setAttribute('aria-pressed', String(setting.on));
     return b;
   }
 
@@ -656,7 +655,10 @@ export class Menu {
       this.damageNumbersItem(),
       this.dustItem(),
       this.clutterItem(),
-      this.fighterLightItem(),
+      this.lightItem('Torch Shadows', torchShadows, 'Walls and pillars block torchlight', 'Torchlight passes through walls'),
+      this.lightItem('Torch Halos', halos, 'A soft glow round every flame', 'Bare flames'),
+      this.lightItem('Cool Shadows', coolShadows, 'Blue-grey dark beside warm torches', 'Brown dark'),
+      this.lightItem('Fighter Glow', fighterGlow, 'Fighters stand out in the dark', 'Fighters lit by torches alone'),
       this.colliderItem(),
       this.viewConesItem(),
       this.footstepsItem(),

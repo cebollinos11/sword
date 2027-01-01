@@ -8,6 +8,7 @@
  */
 import * as THREE from 'three';
 import type { DelverLava } from '../sim/delver/plan';
+import { torchShadows } from './lightSettings';
 import { ROWS, shadedDecay, type TorchShade } from './torchShade';
 
 /** A lava light's point (m): over the middle of a lava Hall's largest lava rect. */
@@ -76,7 +77,7 @@ export class LavaLights {
   ) {
     this.group.name = 'delverLavaLights';
     for (let k = 0; k < LAVA_POOL; k++) {
-      const light = new THREE.PointLight(colour, 0, LAVA_REACH, shade ? shadedDecay(LAVA_DECAY, SHADE_ROW + k) : LAVA_DECAY);
+      const light = new THREE.PointLight(colour, 0, LAVA_REACH, LAVA_DECAY);
       this.lights.push(light);
       this.group.add(light);
     }
@@ -112,6 +113,7 @@ export class LavaLights {
       }
     });
     this.lights.forEach((light, k) => {
+      if (this.shade) light.decay = torchShadows.on ? shadedDecay(LAVA_DECAY, SHADE_ROW + k) : LAVA_DECAY;
       const i = this.on[k]!;
       if (i < 0) {
         light.intensity = 0;

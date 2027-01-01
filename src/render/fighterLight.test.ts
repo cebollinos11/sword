@@ -1,8 +1,9 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { fighterLightEnabled, fighterLightShader, setFighterLightEnabled, withFighterLight } from './fighterLight';
+import { fighterLightShader, withFighterLight } from './fighterLight';
+import { fighterGlow } from './lightSettings';
 
-afterEach(() => setFighterLightEnabled(true));
+afterEach(() => fighterGlow.set(true));
 
 describe('the Fighters\' light', () => {
   const material = new THREE.MeshLambertMaterial();
@@ -21,8 +22,7 @@ describe('the Fighters\' light', () => {
     expect(during(glow)).toEqual([1, true]);
     expect(shader.uniforms.fighterLight!.value).toBe(0);
     expect(during(undefined)).toEqual([0, false]);
-    setFighterLightEnabled(false);
-    expect(fighterLightEnabled()).toBe(false);
+    fighterGlow.set(false);
     expect(during(glow)).toEqual([0, false]);
   });
 });
