@@ -95,7 +95,7 @@ const longsword = {
     ]),
     attack('Thrust', 20, [
       { t: 0.35, ease: 'easeOut', rear: [0.298, 1.175, -0.218], aim: [-1.6, 12.6, -90], torso: [52.6, -10], hip: [0, 0.86, -0.13] },
-      { t: 0.48, ease: 'easeOut', rear: [0.013, 1.386, 0.767], aim: [-1.4, -0.5, -90], torso: [-13.5, 16.6], hip: [0, 0.83, 0.2] },
+      { t: 0.43, ease: 'easeOut', rear: [0.013, 1.386, 0.767], aim: [-1.4, -0.5, -90], torso: [-13.5, 16.6], hip: [0, 0.83, 0.2] },
       { t: 0.74, rear: [0.065, 1.112, 0.374], aim: [-3, 22.1, -40], torso: [15.1, 13.4] },
     ], { ...DRIVE }),
   ],
@@ -134,7 +134,7 @@ const halberd = {
     ]),
     attack('Thrust', -20, [
       { t: 0.35, ease: 'easeOut', rear: [-0.43, 1.141, -0.579], aim: [12.6, 6.3, -30], torso: [-66.7, -2.4], hip: [0, 0.85, -0.13] },
-      { t: 0.48, ease: 'easeOut', rear: [-0.216, 1.272, 0.429], aim: [6.4, 6.5, -30], torso: [-62.6, 9.8], hip: [0, 0.81, 0.22] },
+      { t: 0.43, ease: 'easeOut', rear: [-0.216, 1.272, 0.429], aim: [6.4, 6.5, -30], torso: [-62.6, 9.8], hip: [0, 0.81, 0.22] },
     ], { ...DRIVE, step: 0.45 }),
     // Its own special, the Hook and Fling: couched and driven out as the Thrust is, drawn in, and the catch heaved up on the shaft and over the head.
     {
@@ -203,17 +203,17 @@ const hammer = {
       { t: 0.18, ease: 'easeIn', rear: [-0.141, 1.243, 0.389], aim: [-25.9, 50.2, 45], torso: [-39, 18] },
       { t: 0.35, ease: 'easeOut', rear: [-0.095, 1.31, 0.25], aim: [-117, 26, 90], torso: [-40.8, 0.2], hip: [-0.05, 0.88, -0.06] },
       { t: 0.42, torso: [-58, 0] },
-      { t: 0.44, ease: 'easeIn', rear: [-0.24, 1.28, 0.43], aim: [-125, 55, 90] },
-      { t: 0.48, ease: 'linear', path: 'arc', rear: [-0.5, 1.1, 0.07], aim: [6, 11, 90], torso: [-47, 3.1], hip: [-0.01, 0.86, 0.05] },
-      { t: 0.54, ease: 'linear', path: 'arc', rear: [-0.17, 1.23, 0.33], aim: [67, 35, 90], torso: [-29, 10.4] },
-      { t: 0.6, ease: 'linear', path: 'arc', rear: [-0.03, 1.09, 0.28], aim: [126, 9, 90], torso: [10, 12], hip: [0.04, 0.82, 0.07] },
+      { t: 0.44, ease: 'easeIn', rear: [-0.37, 1.27, 0.41], aim: [-127, 54, 90] },
+      { t: 0.48, ease: 'linear', path: 'arc', rear: [-0.41, 1.11, 0.18], aim: [17, 13, 90], torso: [-56, 3.1], hip: [-0.01, 0.86, 0.05] },
+      { t: 0.54, ease: 'linear', path: 'arc', rear: [-0.2, 1.22, 0.39], aim: [53, 31, 90], torso: [-24, 10.4] },
+      { t: 0.6, ease: 'linear', path: 'arc', rear: [-0.11, 1.09, 0.32], aim: [124, 14, 90], torso: [20, 12], hip: [0.04, 0.82, 0.07] },
       { t: 0.74, ease: 'easeOut', path: 'arc', rear: [0.02, 1.14, 0.36], aim: [112, 4, 70], torso: [56, 12], hip: [0.05, 0.81, 0.05] },
     ]),
     // The Thrust: the head driven straight out like a ram.
     attack('Thrust', -20, [
       { t: 0.17, ease: 'easeIn', rear: [-0.267, 1.161, 0.107], aim: [-12.9, 5.5, 0], torso: [-52.1, 17.4] },
       { t: 0.35, ease: 'easeOut', rear: [-0.317, 1.185, -0.551], aim: [8.9, 8.9, 0], torso: [-64.1, 7.8], hip: [0, 0.85, -0.13] },
-      { t: 0.48, ease: 'easeOut', rear: [-0.164, 1.243, 0.418], aim: [13.8, 5.5, 0], torso: [-55.9, 3.2], hip: [0, 0.82, 0.2] },
+      { t: 0.43, ease: 'easeOut', rear: [-0.164, 1.243, 0.418], aim: [13.8, 5.5, 0], torso: [-55.9, 3.2], hip: [0, 0.82, 0.2] },
       { t: 0.78, rear: [-0.14, 1.12, 0.38], aim: [56, 32, 0], torso: [-12, 9] },
     ], { ...DRIVE }),
     // Its own special: the Overhead taken up higher on the toes, hung there, and slammed into the ground before the knees.
@@ -269,7 +269,7 @@ const quarterstaff = {
     attack('Thrust', -20, [
       { t: 0.17, ease: 'easeIn', rear: [-0.392, 1.109, -0.475], aim: [21.1, 3.4, 0], torso: [-28.8, -5.2] },
       { t: 0.35, ease: 'easeOut', rear: [-0.41, 1.067, -0.568], aim: [14.9, 8.3, 0], torso: [-54.3, 6.4], hip: [0, 0.87, -0.13] },
-      { t: 0.48, ease: 'easeOut', rear: [-0.191, 1.235, 0.44], aim: [5.2, 7.7, 0], torso: [-77.4, 2.7], hip: [0, 0.86, 0.19] },
+      { t: 0.43, ease: 'easeOut', rear: [-0.191, 1.235, 0.44], aim: [5.2, 7.7, 0], torso: [-77.4, 2.7], hip: [0, 0.86, 0.19] },
       { t: 0.78, rear: [-0.221, 1.082, 0.279], aim: [41.9, 26, 0], torso: [-11.8, 12.8] },
     ], { ...DRIVE }),
     block('Overhead', { rear: [-0.23, 1.78, 0.25], aim: [90, -3, 0], torso: [0, 1], hip: [0, 0.885, -0.02] }),
