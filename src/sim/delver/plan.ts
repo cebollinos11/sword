@@ -65,7 +65,7 @@ export interface DelverCover {
   readonly top: number;
 }
 
-export type DelverHallKind = 'Entrance' | 'Stairs' | 'Boss' | 'Rest' | 'Treasure' | 'Prisoner' | 'Fight' | 'Empty';
+export type DelverHallKind = 'Entrance' | 'Stairs' | 'Boss' | 'Rest' | 'Treasure' | 'Prisoner' | 'Mirror' | 'Fight' | 'Empty';
 
 /** One Hall: a rectangle on a lattice cell (a great hall: on two), with a doorway on each side a Passage leaves from at its centre. */
 export interface DelverHall {
@@ -481,11 +481,11 @@ export function forceFeatures(tuning: TuningData, forced: ForcedFeatures): Tunin
 }
 
 /**
- * Tests and the editor (docs/plans/prisoner.md): `tuning` with every Floor that may hold a Prisoner Hall rolled for one (`prisoners.percent` [100]).
+ * Tests and the editor (docs/plans/prisoner.md): `tuning` with every Floor that may hold a Prisoner Hall rolled for one (`prisoners.percent` [100]), and none holding the Mirror Hall, which would take its place.
  * The Run's first Floor and a Boss Floor still hold none.
  */
 export function onlyPrisoner(tuning: TuningData): TuningData {
-  const f = tuning.delver.floor;
+  const { mirror: _none, ...f } = tuning.delver.floor;
   return { ...tuning, delver: { ...tuning.delver, floor: { ...f, prisoners: { percent: [100] } } } };
 }
 
@@ -588,6 +588,12 @@ export function galleryReasons(t: DelverFloorTuning, plan: FloorPlan): string[] 
     return [`gallery: ${hall.id} wants ${want ? (want.room ?? want.kind) : 'no set piece'}, got ${gotRoom ?? got ?? 'none'}`];
   });
 }
+
+/** Whether `plan`'s Floor must hold the Mirror Hall (docs/plans/mirror.md): one of `mirror.floors`, never the first, a Boss Floor or the Set Piece Gallery's. */
+export const mirrorWanted = (t: DelverFloorTuning, plan: FloorPlan): boolean => !plan.gallery && !plan.markers.boss && plan.floor > 1 && (t.mirror?.floors.includes(plan.floor) ?? false);
+
+/** Why a built Floor is rerolled for its Mirror Hall: it must hold one and has none. */
+export const mirrorReasons = (t: DelverFloorTuning, plan: FloorPlan): string[] => (mirrorWanted(t, plan) && !plan.markers.mirror ? ['mirror: no Mirror Hall'] : []);
 
 /** Why a set-piece roll left its Hall plain or was undone (Stage 7f): a plan-only count, never part of the plan. */
 export interface SetPieceDrops {
@@ -750,6 +756,19 @@ export interface DelverPrisoner {
   readonly post: MarkerPoint;
 }
 
+/**
+ * A Mirror Hall's mirror (docs/plans/mirror.md): its frame a solid Block (the Hall's only solid) against wall `wall`, its glass on the side facing into the
+ * Hall, and the zone in front of it where the whole living party stands to break it. The Hall is a dead end whose one doorway has the Door that locks.
+ */
+export interface DelverMirror {
+  readonly hall: number;
+  readonly frame: Rect;
+  readonly wall: Side;
+  readonly zone: Rect;
+  /** The Hall's floor (m). */
+  readonly y: number;
+}
+
 export interface DelverMarkers {
   /** The four Entrance spawns. */
   readonly spawns: readonly MarkerPoint[];
@@ -763,6 +782,8 @@ export interface DelverMarkers {
   readonly boss?: MarkerPoint;
   /** The Floor's Prisoner Hall's cage (docs/plans/prisoner.md), at most one; absent on a Floor with none. */
   readonly prisoners?: readonly DelverPrisoner[];
+  /** The Floor's magic mirror (docs/plans/mirror.md); absent on a Floor with none. */
+  readonly mirror?: DelverMirror;
   /**
    * docs/plans/delver.md, "Dead ends": the caches, one item on a crate each, in Hall order: one in each dead end (a leaf Hall) that would hold nothing else, and in
    * some others that hold a Warband (`cachePercent`). `CACHE_GAP` m off the Hall's centre where that is clear floor, else at the centre. Absent on a Floor with none.

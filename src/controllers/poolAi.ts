@@ -12,8 +12,9 @@
  * Its memory is the binding it plays for (the Soldier and its Promotion Tick) and that AI's memory, so a Rollback across
  * a Promotion or a Demotion re-simulates the same Intents.
  */
-import { battleMapOf, IDLE_INTENT, troopOf, unawareStep, warbandStands, type Intent, type SimState, type SoldierBinding } from '../sim';
+import { battleMapOf, IDLE_INTENT, inDuel, reflectionAt, reflectionsWake, troopOf, unawareStep, warbandStands, type Intent, type SimState, type SoldierBinding } from '../sim';
 import { arenaTuning } from '../sim/delver';
+import { potionAsked } from './allyAi';
 import type { TuningData } from '../tuning';
 import { createAiController, type AiController } from './ai';
 import type { Controller } from './controller';
@@ -27,7 +28,7 @@ export const SOLDIER_DIFFICULTY = 'Beginner';
  */
 type PoolAiMemory = { readonly bound: SoldierBinding; readonly difficulty: string; readonly style: string; readonly quirks?: readonly string[]; readonly memory: unknown } | null;
 
-class PoolAi implements Controller {
+export class PoolAi implements Controller {
   private bound: SoldierBinding | null = null;
   /** The difficulty the bound Soldier's AI plays (its Troop's). */
   private difficulty = '';
@@ -70,6 +71,7 @@ class PoolAi implements Controller {
 
   intent(state: SimState, fighter: number): Intent {
     const b = state.fighters[fighter]?.soldier;
+    if (!b && state.delver?.mirror) return this.reflection(state, fighter);
     if (!b) {
       this.bound = null;
       return IDLE_INTENT;
@@ -97,6 +99,30 @@ class PoolAi implements Controller {
       return { ...IDLE_INTENT, move: { x: step.x, z: step.z }, face: step.face };
     }
     return this.ai.intent(state, fighter);
+  }
+
+  /**
+   * A Reflection's Intent (docs/plans/mirror.md), or none when the slot holds no standing one: the AI `mirror.difficulty` and `style` name, which drinks
+   * its potions as an AI ally does (`potionAsked`), once it has woken. Its memory is a Soldier's, bound to its original and the Tick the mirror burst on.
+   */
+  private reflection(state: SimState, fighter: number): Intent {
+    const mirror = state.delver!.mirror!;
+    const r = reflectionAt(mirror, fighter);
+    const rules = this.tuning.delver.floor.mirror;
+    const f = state.fighters[fighter]!;
+    if (!r || !rules || !inDuel(f)) {
+      this.bound = null;
+      return IDLE_INTENT;
+    }
+    const since = mirror.since ?? 0;
+    if (!this.bound || this.bound.index !== r.of || this.bound.since !== since) {
+      this.bound = { index: r.of, since, role: 'Attack' };
+      this.freshAi(rules.difficulty, rules.style, []);
+    }
+    if (!reflectionsWake(mirror, rules)) return IDLE_INTENT;
+    const intent = this.ai.intent(state, fighter);
+    const use = f.inventory ? potionAsked(this.tuning, f) : null;
+    return use ? { ...intent, use } : intent;
   }
 
   save(): PoolAiMemory {

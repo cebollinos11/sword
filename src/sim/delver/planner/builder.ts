@@ -153,6 +153,10 @@ export class FloorBuilder {
   prisonerRes: boolean[] = [];
   /** docs/plans/prisoner.md: the Prisoner Hall's cage (`choosePrisoner`), undefined for every other Hall. */
   cageOf: ({ cage: Rect; wall: Side } | undefined)[] = [];
+  /** docs/plans/mirror.md: whether the Floor must hold the Mirror Hall (`mirrorRolled`): its kept dead ends (`prisonerRes`) stay dead ends, reached on the flat. */
+  mirrorFloor = false;
+  /** docs/plans/mirror.md: the Mirror Hall's mirror frame (`chooseMirror`), undefined for every other Hall. */
+  frameOf: ({ frame: Rect; wall: Side } | undefined)[] = [];
   bossHall = false;
   /** 2026-12-07: the Hall the first of a Boss Floor's two plans made the Boss Hall, which prefers a Boss-preferred drawn room (`placeSetPieces`); -1: none. */
   bossHint = -1;

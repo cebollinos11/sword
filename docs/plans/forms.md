@@ -43,7 +43,7 @@ A body may be as small as 0.35 (`MIN_BODY`), the shortest Player at half its Siz
 
 - `src/tuning/forms.ts`, `src/tuning/consumables.ts` (`transform`, `lootWeight`).
 - `src/sim/form.ts`: what the Form a Fighter has means (`formOn`, `formSize`, `formedMods`, `bornSize`). `src/sim/transform.ts`: giving, stepping and ending it.
-- `FighterState.form`, `AttackAction.windUp`; protocol 117.
+- `FighterState.form`, `AttackAction.windUp`; protocol 118.
 - `src/play/formBar.ts`: the countdown.
 
 ## To try

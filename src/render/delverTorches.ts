@@ -53,6 +53,7 @@ export const FLAME_COLOUR: Readonly<Record<DelverHallKind, number>> = {
   Rest: WARM,
   Treasure: 0xffd060,
   Prisoner: WARM,
+  Mirror: 0x6fa8ff,
   Boss: 0xff3020,
   Stairs: 0x6fa8ff,
 };
@@ -109,7 +110,7 @@ function sides(r: Rect): WallSide[] {
 
 /** What `sconcesOf` reads of a Floor plan: its Halls' kinds, floors, pillars and ceilings, and its Passages (a Duel room's is one Hall, no Passage). */
 export interface SconcePlan {
-  readonly halls: readonly Pick<DelverHall, 'kind' | 'rects' | 'outline' | 'pillars' | 'top'>[];
+  readonly halls: readonly (Pick<DelverHall, 'kind' | 'rects' | 'outline' | 'pillars' | 'top'> & Partial<Pick<DelverHall, 'solids'>>)[];
   readonly passages: FloorPlan['passages'];
 }
 
@@ -154,6 +155,8 @@ export function sconcesOf(plan: SconcePlan, arena: ArenaGeometry, doors: readonl
         const ok = (x: number, z: number) => {
           const ox = x - s.nx * 0.3;
           const oz = z - s.nz * 0.3;
+          // Nor on a magic mirror's pier (docs/plans/mirror.md): its glass is there.
+          if (h.kind === 'Mirror' && h.solids?.some((p) => inside(p, ox, oz))) return false;
           const tx = Math.abs(s.nz);
           const tz = s.nx * s.nz > 0 ? -Math.abs(s.nx) : Math.abs(s.nx);
           for (const d of [-CLEAR, 0, CLEAR]) {

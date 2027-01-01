@@ -85,9 +85,11 @@ describe('angled Passages in the plan', () => {
     const count = (t: TuningData, floor: number) => Array.from({ length: 20 }, (_, k) => angled(planOf(t, k + 1, floor)).length);
     const [t1, t3] = [count(shipped, 1), count(shipped, 9)];
     expect(t3.reduce((a, b) => a + b)).toBeGreaterThan(t1.reduce((a, b) => a + b));
+    // (The Mirror Hall's Passage stays square, docs/plans/mirror.md.)
+    const mirrors = (t: TuningData, seed: number, floor: number) => planOf(t, seed, floor).halls.flatMap((h, k) => (h.kind === 'Mirror' ? [k] : []));
     for (const floor of [2, 5, 9]) {
       expect(count(forced, floor).filter((n) => n > 0).length).toBeGreaterThanOrEqual(17);
-      for (let seed = 1; seed <= 20; seed++) expect(planOf(forced, seed, floor).passages.filter((p) => p.shape === 'L')).toEqual([]);
+      for (let seed = 1; seed <= 20; seed++) expect(planOf(forced, seed, floor).passages.filter((p) => p.shape === 'L' && !mirrors(forced, seed, floor).includes(p.a) && !mirrors(forced, seed, floor).includes(p.b))).toEqual([]);
     }
   });
 

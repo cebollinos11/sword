@@ -121,7 +121,7 @@ function wanted(h: DelverHall): Spot[] {
 export function braziersOf(plan: FloorPlan, arena: ArenaGeometry, sconces: readonly Flame[] = [], colours: Readonly<Record<DelverHallKind, number>> = FLAME_COLOUR): Brazier[] {
   const out: Brazier[] = [];
   const m = plan.markers;
-  const spots = [...m.fires, ...m.pedestals, ...m.spawns, ...m.posts, ...(m.caches ?? []), ...(m.boss ? [m.boss] : []), ...(m.prisoners ?? []).flatMap((p) => [p.exit, p.post])];
+  const spots = [...m.fires, ...m.pedestals, ...m.spawns, ...m.posts, ...(m.caches ?? []), ...(m.boss ? [m.boss] : []), ...(m.prisoners ?? []).flatMap((p) => [p.exit, p.post]), ...(m.mirror ? [{ hall: m.mirror.hall, y: m.mirror.y, x: (m.mirror.zone.x0 + m.mirror.zone.x1) / 2, z: (m.mirror.zone.z0 + m.mirror.zone.z1) / 2 }] : [])];
   const lanes = plan.passages.flatMap((p) => {
     const lane = (hall: number, last: boolean) => {
       const q = last ? p.pieces[p.pieces.length - 1]! : p.pieces[0]!;

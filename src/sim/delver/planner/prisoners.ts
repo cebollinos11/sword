@@ -12,6 +12,9 @@ import { growthOf } from './skeleton';
 /** A Hall's walls by the index a slot's `d` uses (n 0, e 1, s 2, w 3). */
 const SIDES: readonly Side[] = ['n', 'e', 's', 'w'];
 
+/** Whether this Floor holds the Mirror Hall (`mirror.floors`): never the Run's first Floor, a Boss Floor or the Set Piece Gallery. */
+export const mirrorRolled = (b: FloorBuilder): boolean => !b.gallery && !b.boss && b.floor > 1 && (b.t.mirror?.floors.includes(b.floor) ?? false);
+
 /**
  * Whether this attempt's Floor is rolled for a Prisoner Hall: the Set Piece Gallery when it has one (`gallery.prisoner`, no pick); never the Run's first
  * Floor or a Boss Floor; else `prisoners.percent` of its tier.
@@ -19,7 +22,8 @@ const SIDES: readonly Side[] = ['n', 'e', 's', 'w'];
 export function prisonerRolled(b: FloorBuilder): boolean {
   const { t, floor, boss, gallery, tier, pick } = b;
   if (gallery) return gallery.prisoner !== undefined;
-  if (floor <= 1 || boss) return false;
+  // (The Mirror Hall's Floor holds no Prisoner Hall, docs/plans/mirror.md.)
+  if (floor <= 1 || boss || mirrorRolled(b)) return false;
   const percents = t.prisoners.percent;
   const p = percents[Math.min(tier, percents.length) - 1] ?? 0;
   return p > 0 && pick(0, SALT.prisoner, 100) < p;
@@ -27,7 +31,7 @@ export function prisonerRolled(b: FloorBuilder): boolean {
 
 /**
  * How many leaves a rolled Floor keeps plain for its Prisoner Hall: the Entrance and often the Stairs are leaves too, so one is not enough. A hub's Floor
- * keeps three: its cap (`hubCap`) leaves it fewer dead ends.
+ * keeps three: its cap (`hubCap`) leaves it fewer dead ends. So does the Mirror Hall's Floor (docs/plans/mirror.md), which must hold one.
  */
 const KEPT_LEAVES = 2;
 const KEPT_LEAVES_HUB = 3;
@@ -40,7 +44,9 @@ const KEPT_LEAVES_HUB = 3;
 export function reservePrisoner(b: FloorBuilder): void {
   const { halls, pick } = b;
   b.prisonerRes = halls.map(() => false);
-  if (!prisonerRolled(b)) return;
+  // (A Mirror Hall wants the same: a plain dead end.)
+  b.mirrorFloor = mirrorRolled(b);
+  if (!prisonerRolled(b) && !b.mirrorFloor) return;
   // The Set Piece Gallery keeps its one leaf off the path: its Prisoner Hall.
   if (b.gallery) {
     b.prisonerRes[b.gallery.path.length] = true;
@@ -49,7 +55,7 @@ export function reservePrisoner(b: FloorBuilder): void {
   const leaves = halls
     .flatMap((hall, h) => (!hall.great && hall.slots.filter((sl) => sl.p !== -1).length === 1 ? [{ h, key: pick(h, SALT.prisonerKeep, 0x1_0000_0000) }] : []))
     .sort((a, c) => a.key - c.key || a.h - c.h);
-  for (const { h } of leaves.slice(0, growthOf(b) === 'hub' ? KEPT_LEAVES_HUB : KEPT_LEAVES)) b.prisonerRes[h] = true;
+  for (const { h } of leaves.slice(0, b.mirrorFloor || growthOf(b) === 'hub' ? KEPT_LEAVES_HUB : KEPT_LEAVES)) b.prisonerRes[h] = true;
 }
 
 /**

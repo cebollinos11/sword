@@ -713,6 +713,13 @@ _Avoid_: jail, cell (a cell is the lattice's), prison room
 The Troop held in a Prisoner Hall's cage (`docs/plans/prisoner.md`): one of the Prefabs its Floor's tier fields, as its Expert Variant, picked by (Run seed, Floor) (`prisonerTroop`), so no state says who it is. Drawn only, not a Fighter: untouchable until the cage opens. It sits slumped against the cage's rear bars in `KnockdownWall`'s last pose, facing the door, its Weapon Sheathed (`prisonerFighter`, render only).
 _Avoid_: captive, hostage
 
+**Mirror Hall**:
+The dead end of a Delver Run's Floor 5 that holds the magic mirror (`docs/plans/mirror.md`, `delver.floor.mirror`), and nothing else. The whole living party standing before the mirror for two seconds breaks it: its Door locks and the party's Reflections step out. Its Floor holds no Prisoner Hall.
+
+**Reflection**:
+An enemy Fighter that is a copy of one of the party's, out of the magic mirror (`docs/plans/mirror.md`, ADR 0044): its Body, Weapon, Relics, Throwable, Upgrades and potions, at full HP, played by an Expert AI. No Soldier of the Crowd, so never an impostor. A Player's drops a copy of the Weapon that Player wields, for them alone.
+_Avoid_: clone, mirror enemy, doppelganger
+
 **Companion**:
 A freed Prisoner (`docs/plans/prisoner.md`): a Team 0 Fighter in the Companion slot (`companionSlot`: past the party's and the traitors', kept out of every Bubble all Run), with its Troop's Body, Weapon, Mods and Quirks but 100 max HP (`COMPANION_HP`) and the Size of that HP. At most one at a time (`RunState.companion`). It goes down the Stairs with the party, its HP carried, counts at the Stairs, heals at a fire as a Player does, and its kills earn the party XP; it takes no pickup. It has an Inventory, starting as its Troop's Weapon alone, which the Players manage (`docs/plans/ally-inventory.md`); its Troop's Mods stay whatever it holds (`Inventory.born`), and all it holds lies where it fell. The Ally AI of its Troop's difficulty, Style and Quirks drives it (`createCompanionAi`), and it is shown as any AI ally: its own HP bar labelled as an AI ally's, nothing more. It is never revived (not by a fire, a beaten Boss, a Resurrection Stone or the Stairs): once it falls it is gone for the Run, and a later cage may free another.
 _Avoid_: follower, pet, mercenary, recruit

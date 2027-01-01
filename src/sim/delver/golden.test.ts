@@ -290,28 +290,28 @@ const HOLDS: Record<string, { split: boolean; pit: boolean; dais: boolean; wrapp
 /** Floors of the Tuning as shipped, one a theme, with their drawn rooms. */
 const SHIPPED_PINS: readonly { seed: number; floor: number; theme: string; hash: string; plan: string; attempts: number }[] = [
   { seed: 1, floor: 1, theme: 'castle', hash: '3ce9c7f1', plan: '77e5f146', attempts: 1 },
-  { seed: 7, floor: 5, theme: 'palace', hash: 'aa7a4189', plan: 'd25857a7', attempts: 1 },
+  { seed: 7, floor: 5, theme: 'palace', hash: '59f6194a', plan: 'ee783ce2', attempts: 1 },
   { seed: 123456789, floor: 9, theme: 'frostkeep', hash: 'a43ab7b4', plan: 'd33262d5', attempts: 1 },
 ];
 
 /** The same with the lava pit's old weight (`rarePits`): the shipped pins before it rose, unchanged. */
 const RARE_PITS_PINS: typeof SHIPPED_PINS = [
   { seed: 1, floor: 1, theme: 'castle', hash: '5f2ece61', plan: 'a477decb', attempts: 1 },
-  { seed: 7, floor: 5, theme: 'palace', hash: 'aa7a4189', plan: 'd25857a7', attempts: 1 },
+  { seed: 7, floor: 5, theme: 'palace', hash: '59f6194a', plan: 'ee783ce2', attempts: 1 },
   { seed: 123456789, floor: 9, theme: 'frostkeep', hash: '0ff04410', plan: '08b96cad', attempts: 1 },
 ];
 
 /** The same with the vast halls of `DELVER_VERSION` 50 (`noVastBoth`): its shipped pins, unchanged. */
 const NO_VAST_BOTH_PINS: typeof SHIPPED_PINS = [
   { seed: 1, floor: 1, theme: 'castle', hash: 'd7595b4a', plan: '7d54dbea', attempts: 1 },
-  { seed: 7, floor: 5, theme: 'palace', hash: '1894062b', plan: '07bcb573', attempts: 1 },
+  { seed: 7, floor: 5, theme: 'palace', hash: '38a41e92', plan: '11c89511', attempts: 1 },
   { seed: 123456789, floor: 9, theme: 'frostkeep', hash: '0ff04410', plan: '08b96cad', attempts: 1 },
 ];
 
 /** The same without the big rooms (docs/plans/delver-big-rooms.md, `noBigRooms`): the shipped pins of `DELVER_VERSION` 49, unchanged. */
 const NO_BIG_ROOMS_PINS: readonly { seed: number; floor: number; theme: string; hash: string; plan: string; attempts: number }[] = [
   { seed: 1, floor: 1, theme: 'castle', hash: '74b5ad7b', plan: '74772149', attempts: 1 },
-  { seed: 7, floor: 5, theme: 'palace', hash: '5b6ff97f', plan: '970921c5', attempts: 1 },
+  { seed: 7, floor: 5, theme: 'palace', hash: '5801b11f', plan: 'e602f131', attempts: 1 },
   { seed: 123456789, floor: 9, theme: 'frostkeep', hash: '76368931', plan: 'c8f6b636', attempts: 1 },
 ];
 

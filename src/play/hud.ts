@@ -1,5 +1,5 @@
 import { itemName } from './loot';
-import { companionSlot, poiseLeft, poiseOf, slotSizes, descendTicks, fireAt, gateOpen, inDuel, inStairs, presentPlayers, PRISONER_DIFFICULTY, runPlayers, secondsToTicks, stairsBlocked, stairsCounters, TICK_SECONDS, traitorOf, upgradeRank, xpSpent, type FighterState, type Item, type MatchState, type SimEvent } from '../sim';
+import { beforeMirror, mirrorBlocked, companionSlot, poiseLeft, poiseOf, slotSizes, descendTicks, fireAt, gateOpen, inDuel, inStairs, presentPlayers, PRISONER_DIFFICULTY, runPlayers, secondsToTicks, stairsBlocked, stairsCounters, TICK_SECONDS, traitorOf, upgradeRank, xpSpent, type FighterState, type Item, type MatchState, type SimEvent } from '../sim';
 import { arenaTuning, floorOf, floorTroops } from '../sim/delver';
 import { BOSS } from '../sim/warband';
 import { isBossFloor, tierOf } from '../sim/delver/troops';
@@ -235,6 +235,29 @@ export function stairsHint(tuning: TuningData, match: MatchState, me: number): s
   const counting = stairsCounters(match.config, match.duel.fighters, run.away);
   const there = counting.filter((i) => inStairs(floor.plan, match.duel.fighters[i]!)).length;
   return there < counting.length ? `Waiting for the party (${there} / ${counting.length})` : null;
+}
+
+/**
+ * What the local Fighter `me` is told in the Mirror Hall (docs/plans/mirror.md), or null: before the whole mirror, what it waits for (enemies near, or how
+ * many of the living party stand in its zone); locked in with the Reflections, how many are left. Pure; render only.
+ */
+export function mirrorHint(tuning: TuningData, match: MatchState, me: number): string | null {
+  const run = match.delver;
+  const self = match.duel.fighters[me];
+  if (!run || !match.duel.crowd || run.phase !== 'Exploring' || match.status.status !== 'InProgress' || !self) return null;
+  const phase = run.mirror?.phase ?? 'Whole';
+  if (phase === 'Burst') {
+    const left = (run.mirror!.reflections ?? []).filter(({ slot }) => !match.duel.fighters[slot]!.death).length;
+    return `The door is locked: ${left} ${left === 1 ? 'reflection' : 'reflections'} left`;
+  }
+  if (phase !== 'Whole' || self.team !== 0 || !inDuel(self)) return null;
+  const plan = floorOf(tuning, match.arena)?.plan;
+  const mirror = plan?.markers.mirror;
+  if (!plan || !mirror || !beforeMirror(mirror, self)) return null;
+  if (mirrorBlocked(plan, mirror, match.duel.crowd, match.duel.fighters)) return 'Enemies near: the mirror waits';
+  const counting = stairsCounters(match.config, match.duel.fighters, run.away);
+  const there = counting.filter((i) => beforeMirror(mirror, match.duel.fighters[i]!)).length;
+  return there < counting.length ? `Waiting for the party (${there} / ${counting.length})` : 'The mirror stirs…';
 }
 
 /** A Run's end in one line (the Lobby's note after it): verdict, Floor reached, Warbands and Bosses beaten, time and seed. */
@@ -722,7 +745,7 @@ export class Hud {
     this.score.textContent = match.delver ? delverScore(tuning.delver, match.delver.floor, match.delver.floors, xpBalance(match, tuning, me)) : `${match.score[myTeam] ?? 0} – ${match.score[1 - myTeam] ?? 0}`;
     this.hint.hidden = match.status.status === 'Over' || !canSpendXp(match, tuning, me);
     this.mapButton.hidden = !match.delver && !battle;
-    const hint = match.delver ? stairsHint(tuning, match, me) : null;
+    const hint = match.delver ? (stairsHint(tuning, match, me) ?? mirrorHint(tuning, match, me)) : null;
     this.stairs.hidden = hint === null;
     if (hint !== null && this.stairs.textContent !== hint) this.stairs.textContent = hint;
     showLine(this.disarmed, disarmedLine(match, me));

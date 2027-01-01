@@ -1,6 +1,6 @@
 /**
  * Plays a Delver Run's background music (docs/plans/music.md): one looping track per mood, crossfaded over `music.fade` seconds. `calm` picks
- * up where it left off; `combat` and `boss` start from the top each time. Its own bus, at the Music volume, goes straight to the speakers: the
+ * up where it left off; the others start from the top each time. Its own bus, at the Music volume, goes straight to the speakers: the
  * Sound Effects volume never touches it. A long track is streamed from `public/` (a song decoded whole would cost tens of MB); a `gapless` one
  * is decoded whole and looped sample for sample.
  */
@@ -81,6 +81,9 @@ function gaplessTrack(ctx: AudioContext, url: string, gain: GainNode): Track {
   };
 }
 
+/** The seconds a cut from one track to silence, or into the next, takes: just enough not to click. */
+const CUT = 0.15;
+
 export class MusicPlayer {
   private bus: GainNode | null = null;
   private readonly tracks = new Map<MusicMood, Track>();
@@ -96,12 +99,16 @@ export class MusicPlayer {
   ) {}
 
   /** Plays `mood` (null: silence), crossfading from whatever played. Call it every frame; it does nothing while the mood holds. */
-  update(mood: MusicMood | null): void {
+  update(called: MusicMood | null): void {
+    // (The Mirror Hall and its fight may have no track of their own.)
+    const { mirror, mirrorFight } = this.tuning.tracks;
+    const mood = called === 'mirror' && !mirror ? 'calm' : called === 'mirrorFight' && !mirrorFight ? 'combat' : called;
     if (mood === this.playing) return;
     const ctx = this.context();
     if (!ctx) return;
     const now = ctx.currentTime;
-    const fade = this.tuning.fade;
+    // The Mirror Hall's song is cut as the glass cracks, and its fight's comes in whole as it bursts: no crossfade.
+    const fade = mood === 'mirrorFight' || (mood === null && this.playing === 'mirror') ? CUT : this.tuning.fade;
     for (const m of MUSIC_MOODS) {
       const t = this.tracks.get(m);
       if (m === mood || !t) continue;
@@ -110,8 +117,10 @@ export class MusicPlayer {
     }
     this.playing = mood;
     if (mood === null) return;
-    const spec = this.tuning.tracks[mood];
+    const spec = this.tuning.tracks[mood]!;
     const t = this.trackOf(ctx, mood, spec);
+    // Before the mirror its fight's track is loaded too, so it comes in as the glass bursts.
+    if (called === 'mirror' && mirrorFight) this.trackOf(ctx, 'mirrorFight', mirrorFight);
     // A track still fading out comes back where it is; any other fight's track starts from the top.
     const pending = this.pauses.get(mood);
     if (pending !== undefined) clearTimeout(pending);

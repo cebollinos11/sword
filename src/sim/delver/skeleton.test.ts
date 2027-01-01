@@ -70,8 +70,10 @@ describe('the skeleton', () => {
 
   it('a side room is small, a dead end, and overlaps no Hall', () => {
     let small = 0;
+    // (Without the Mirror Hall, docs/plans/mirror.md, whose kept dead ends leave few.)
+    const plain: TuningData = { ...shipped, delver: { ...shipped.delver, floor: { ...shipped.delver.floor, mirror: undefined } } };
     for (const seed of SEEDS) {
-      const p = planOf(shipped, seed, 5);
+      const p = planOf(plain, seed, 5);
       p.halls.forEach((h, k) => {
         p.halls.forEach((o, m) => m <= k || expect(apartBy(h.rect, o.rect, 1), `seed ${seed}: Halls ${k} and ${m}`).toBe(true));
         const { x0, x1, z0, z1 } = h.rect;
