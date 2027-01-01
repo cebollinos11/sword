@@ -108,8 +108,8 @@ export interface RunState {
   /** What this Floor's Prisoner Hall's cage did once the Cell Key opened it (`CageState`); absent until then, and on each new Floor. */
   readonly cage?: CageState;
   /**
-   * Whether this Boss Floor's Stairs were unlocked with the Exit Key (docs/plans/keys.md); absent while they are shut, on each new Floor and on every
-   * Floor that is no Boss Floor (its Stairs need no Key). Mirrored on `SimDelver.unlocked`.
+   * Whether this Boss or mirror Floor's Stairs were unlocked with the Exit Key (docs/plans/keys.md); absent while they are shut, on each new Floor and on every
+   * Floor with no gate (its Stairs need no Key). Mirrored on `SimDelver.unlocked`.
    */
   readonly unlocked?: true;
   /**
@@ -572,14 +572,16 @@ function bossWarband(crowd: CrowdState): number {
   return crowd.warbands?.rank.indexOf(BOSS) ?? -1;
 }
 
+/** Whether the Floor `plan` has a gate round its Stairs: a Boss Floor (its Stairs Hall is the Boss Hall), or one with a magic mirror (docs/plans/mirror.md). */
+export const gated = (plan: FloorPlan): boolean => plan.halls[plan.stairs]?.kind === 'Boss' || plan.markers.mirror !== undefined;
+
 /**
- * Whether the Stairs of the Floor count (docs/plans/delver.md, Stage 4; docs/plans/keys.md): always on a Floor that is not a Boss Floor; on a Boss Floor
- * (its Stairs Hall is the Boss Hall) only once the Exit Key the Boss Warband dropped has unlocked them (`RunState.unlocked`), or when it has no Boss
- * Warband. A rule of the Run, not geometry: the Arena never changes, and render draws the gate from this.
+ * Whether the Stairs of the Floor count (docs/plans/delver.md, Stage 4; docs/plans/keys.md): always on a Floor with no gate (`gated`); else only once the
+ * Exit Key, which the Boss Warband or the last Reflection dropped, has unlocked them (`RunState.unlocked`), or when a Boss Floor has no Boss Warband. A rule of the Run, not geometry: the Arena never changes, and render draws the gate from this.
  */
 export function gateOpen(plan: FloorPlan, crowd: CrowdState, unlocked: boolean | undefined): boolean {
-  if (plan.halls[plan.stairs]!.kind !== 'Boss') return true;
-  return bossWarband(crowd) < 0 || unlocked === true;
+  if (!gated(plan) || unlocked === true) return true;
+  return plan.markers.mirror === undefined && bossWarband(crowd) < 0;
 }
 
 /** The Bosses beaten when `run` ends: the Boss Floors before its Floor, plus the current Floor's when its Boss Warband is in `wiped`. Pure. */
@@ -854,8 +856,8 @@ function dropFallenGear(s: DelverStep, { plan, t, arena }: ExploredFloor): void 
 }
 
 /**
- * The Exit Key unlocks a Boss Floor's Stairs (docs/plans/keys.md): while they are shut, the lowest-index standing Team 0 Fighter holding it that stands in
- * the Stairs zone spends it, `KeyUsed`, and the Run is `unlocked`. Every Boss, the last one too, then heals the party in full and brings the fallen back
+ * The Exit Key unlocks a Boss or mirror Floor's Stairs (docs/plans/keys.md): while they are shut, the lowest-index standing Team 0 Fighter holding it that stands in
+ * the Stairs zone spends it, `KeyUsed`, and the Run is `unlocked`. Every Boss, the last one too, and the mirror then heals the party in full and brings the fallen back
  * at the Stairs (what its wipe did before Keys); the Run is won on the last Floor's Stairs.
  */
 function unlockStairs(s: DelverStep, { plan, t, arena }: ExploredFloor): void {
@@ -1057,7 +1059,7 @@ function restAtFires(s: DelverStep, { plan, t, arena }: ExploredFloor): void {
 }
 
 /**
- * The Stairs: on a Boss Floor only once the Exit Key has unlocked them (`gateOpen`), and never while enemies are on the party (`stairsBlocked`), they count while every
+ * The Stairs: on a Boss or mirror Floor only once the Exit Key has unlocked them (`gateOpen`), and never while enemies are on the party (`stairsBlocked`), they count while every
  * Fighter whose standing counts (`stairsCounters`: the whole living party) is in the zone; at `stairsSeconds` the party takes them.
  */
 function climbStairs(s: DelverStep, plan: FloorPlan, t: TuningData): void {

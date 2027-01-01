@@ -4,7 +4,8 @@
  * **Reflection** of each living party Fighter (the Players', the AI allies', the Companion's) steps out: a Team 1 Fighter with its Body, Size, Weapon,
  * Relics, Throwable, Upgrades and potions, at full HP. A Reflection is a Fighter from the first and no Soldier of the Crowd: it is never demoted to an
  * impostor, and while the Door is locked no Soldier is promoted. Each that falls drops the Weapon it held, as it was, for the Player it was a copy of.
- * With the last one down the Door opens. Once a Floor (`RunState.mirror`). Pure.
+ * With the last one down the Door opens and the Exit Key lies where it fell: the Stairs of a Floor with a mirror are locked until it is brought to them, as
+ * a Boss Floor's are (docs/plans/keys.md). Once a Floor (`RunState.mirror`). Pure.
  */
 import type { TuningData } from '../tuning';
 import type { DelverMirrorTuning } from '../tuning/delver';
@@ -13,12 +14,13 @@ import { clearBubble, unboundSlot } from './bubble';
 import { secondsToTicks } from './constants';
 import type { CrowdState } from './crowd';
 import { cageFacing, companionSlot } from './delverPrisoner';
+import { keyPickup } from './delverKeys';
 import { dropSpots } from './delverLoot';
 import { traitorSlot } from './delverTraitors';
 import { floorDoors, SHUT_DOOR, type DoorState } from './delver/doors';
 import type { DelverMirror, FloorPlan } from './delver/plan';
 import { inDuel } from './duel';
-import { consumableOf, holdInventory, wieldedItem, type Inventory } from './inventory';
+import { consumableOf, EXIT_KEY, holdInventory, wieldedItem, type Inventory } from './inventory';
 import type { MatchConfig, MatchEvent } from './match';
 import { daggerCapacity } from './mods';
 import { presentPlayers, stairsCounters, ZONE_HEIGHT } from './party';
@@ -132,8 +134,9 @@ export function stepMirror(
   const kept = [...(config.traitors ?? []).map((_, j) => traitorSlot(config, j)), companionSlot(config)];
 
   if (phase === 'Whole') {
+    // (With no Player alive the party's AIs break it alone: the Exit Key is the only way on.)
     const party = stairsCounters(config, duel.fighters, away);
-    const ready = party.length > 0 && party.every((i) => beforeMirror(marker, duel.fighters[i]!)) && presentPlayers(config, away).some((i) => party.includes(i)) && !mirrorBlocked(plan, marker, duel.crowd!, duel.fighters);
+    const ready = party.length > 0 && party.every((i) => beforeMirror(marker, duel.fighters[i]!)) && !mirrorBlocked(plan, marker, duel.crowd!, duel.fighters);
     if (!ready) return mirror ? { ...run, mirror: undefined } : run;
     const ticks = (mirror?.ticks ?? 0) + 1;
     if (ticks < secondsToTicks(rules.standSeconds)) return { ...run, mirror: { phase, ticks } };
@@ -195,6 +198,11 @@ export function stepMirror(
   let { doors } = run;
   if (won) {
     events.push({ type: 'MirrorBeaten', at: glass.at });
+    // The Exit Key, whether or not a Player lives: where the last to fall lies, beside its Weapon, or before the glass had none stepped out.
+    const last = left.map(({ slot }) => fighters[slot]!).reduce<FighterState | null>((a, f) => (a && a.death!.tick >= f.death!.tick ? a : f), null);
+    const fall = last ? { ...last.position, y: last.y } : { x: glass.at.x + glass.out.x * STEP_OUT, y: marker.y, z: glass.at.z + glass.out.z * STEP_OUT };
+    const spots = dropSpots(plan, arenaOf(tuning, duel.arena), tuning.battle.levels, fall.x, fall.z, fall.y, 2);
+    pickups = [...pickups, keyPickup(pickups.length, EXIT_KEY, spots[1] ?? spots[0]!)];
     if (door >= 0 && doors) {
       // It swings open by itself, as if the party had opened it from inside: it stands open.
       const opening = Math.max(1, secondsToTicks(tuning.delver.doors!.openSeconds));

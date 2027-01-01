@@ -22,4 +22,5 @@ The magic mirror breaks into a copy of each party Fighter, and the party may not
 
 - A locked Door anywhere else still needs what ADR 0037 says.
 - A Player revived outside the Hall while the others are locked in waits outside, and no Soldier near them is promoted until the Door opens.
+- The Stairs of a mirror's Floor are locked until the Exit Key the last Reflection drops is brought to them (`PROTOCOL_VERSION` 118), so the AIs break the mirror alone once no Player lives.
 - `PROTOCOL_VERSION` 117, `DELVER_VERSION` 52: every Floor 5 is another than before.

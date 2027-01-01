@@ -3,10 +3,11 @@
 > **Status:** built, with the user's song.
 
 ## The user's rules
-- A room like the Prisoner Hall, with a big magic mirror. If they want, the party stands in front of it: the whole living party, as at the Stairs.
+- A room like the Prisoner Hall, with a big magic mirror. The party stands in front of it: the whole living party, as at the Stairs.
 - A small animation, the mirror explodes, and out comes a warband that is a copy of each of the party's Fighters: same Weapon, Relics, Throwable, belt, everything. Always full Fighters, never impostors.
 - The Doors are shut: no way out until the last copy is dead.
 - The copies are all Expert, and use potions and Specials. The reward is big for that: each Player gets a copy of their Weapon.
+- It is no choice any more: Floor 5's Stairs are locked, and killing the copies drops the Key to them, as a Boss does. The Key always drops, and with every Player dead the AIs go and break the mirror.
 - Only on Floor 5, always there, with no Prisoner Hall on that Floor. The room is empty, and has a mysterious song of its own.
 
 ## Where it stands (`src/sim/delver/planner/mirrors.ts`)
@@ -17,10 +18,16 @@
 - The judge's `mirror` rule holds all of that.
 
 ## What happens (`src/sim/delverMirror.ts`, `RunState.mirror`)
-1. **Whole**: every living party Fighter, AI allies and the Companion too, stands in the zone for `standSeconds` (2 s). It waits while a Warband chases or an enemy is in the Hall. Anyone stepping out starts it over. AI allies walk in once a Player stands there.
+1. **Whole**: every living party Fighter, AI allies and the Companion too, stands in the zone for `standSeconds` (2 s). It waits while a Warband chases or an enemy is in the Hall. Anyone stepping out starts it over. AI allies walk in once a Player stands there; with no Player alive they go to it by themselves (`mirrorSpot`).
 2. **Cracking** (`crackSeconds`, 2.4 s): the Door locks, and the cracks spread.
 3. **Burst**: the Reflections step out in a row, each before its original. They stand still for `wakeSeconds` (0.8 s), then fight.
-4. **Beaten**: with the last one down the Door swings open and stays open. Once a Floor: the frame stays empty.
+4. **Beaten**: with the last one down the Door swings open and stays open. Once a Floor: the frame stays empty. The **Exit Key** lies where the last one fell.
+
+## The locked Stairs (`gated`, `gateOpen`)
+- A Floor with a mirror has the Boss Floor's gate round its Stairs, and the Exit Key works as the Boss's does (`docs/plans/keys.md`): a shared pickup, spent in the Stairs zone, where it heals the living party in full and brings the fallen back.
+- The Key drops as the mirror is `Beaten`, whoever lives and however many Reflections stepped out, on clear floor of the Hall (`dropSpots`). A Floor dealt without a mirror (every layout failed) has no gate, so no Run can be stuck.
+- With no Player alive the AIs go to the mirror, fight the Reflections, and one fetches the Key to the Stairs (`keyFetcher`). The Stairs' guard is there as before.
+- On screen: the gate's bars; "The gate is sealed: break the magic mirror" at the Stairs; "Mirror Room" on the maps once revealed.
 
 ## A Reflection
 - Its original's Body, Size, Weapon (Grade, Enchantments, Special), Relics, Throwable (full), Upgrades and healing potions, at **full HP**.

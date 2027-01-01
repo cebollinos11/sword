@@ -191,6 +191,15 @@ describe('the Stairs hint', () => {
     expect(stairsHint(bossed, { ...down, delver: { ...down.delver!, unlocked: true } }, 0)).toBeNull();
   });
 
+  it('says the magic mirror holds the gate shut, then asks for the Exit Key (docs/plans/mirror.md)', () => {
+    const shipped = loadTuningData();
+    const b = createMatch(shipped, { format: 'Gauntlet', arena: 'gen:greybox:7', bestOf: 1, seed: 7, teams: [0], delverStart: 5 });
+    const { zone: z, y } = floorOf(shipped, b.arena)!.plan.markers.stairs;
+    const on: MatchState = { ...b, duel: { ...b.duel, fighters: b.duel.fighters.map((f, i) => (i === 0 ? { ...f, position: { x: (z.x0 + z.x1) / 2, z: (z.z0 + z.z1) / 2 }, y } : f)) } };
+    expect(stairsHint(shipped, on, 0)).toBe('The gate is sealed: break the magic mirror');
+    expect(stairsHint(shipped, { ...on, delver: { ...on.delver!, mirror: { phase: 'Beaten', ticks: 0, since: 1, reflections: [] } } }, 0)).toBe('Locked: the exit key is needed');
+  });
+
   it('names an aware enemy near the Stairs before the party', () => {
     const r = at([0]);
     const e = r.duel.fighters.findIndex((f) => f.team === 1);

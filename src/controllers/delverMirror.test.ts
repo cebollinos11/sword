@@ -12,13 +12,15 @@ import { drawColours } from '../render/renderer';
 import { beforeMirror, IDLE_INTENT, type MatchState } from '../sim';
 import { floorOf } from '../sim/delver';
 import { onlyPrisoner } from '../sim/delver/plan';
-import { loadTuningData } from '../tuning';
+import { noStairsGuard } from '../sim/delver/flat.testdata';
+import { loadTuningData, type TuningData } from '../tuning';
 import { PoolAi } from './poolAi';
 import { editFighter, gauntlet, gauntletControllers, partyLineup } from './testFixtures';
 import { stepMatch } from '../sim';
 
 const tuning = loadTuningData();
 const LINEUP = partyLineup(['Expert']);
+const ALLIES = partyLineup(['Hard', 'Hard']);
 const planOf = (m: MatchState) => floorOf(tuning, m.arena)!.plan;
 /** The Fighters Player 0 would see tagged, were both the party's Fighters Players. */
 const tagged = (m: MatchState) => partyMarkers({ ...m.config, humans: 2, players: [0, 1] }, m.duel, 0).map((p) => p.fighter);
@@ -85,6 +87,25 @@ describe('the magic mirror, with its AIs', () => {
     const mineNow = end.m.delver!.pickups.slice(was).filter((p) => p.owner === 0 && p.kind === 'weapon');
     expect(mineNow).toHaveLength(1);
     expect(end.m.delver!.xp).toBeGreaterThan(0);
+  }, 120_000);
+
+  it('with every Player fallen, sends the allies from the Entrance to break it, fight, fetch the Exit Key, and take the Stairs (seeds 3, 4 and 5)', () => {
+    // Nobody else on the Floor: only the way is asked about.
+    const empty: TuningData = noStairsGuard({ ...tuning, delver: { ...tuning.delver, postFill: 0, patrolFill: 0 } });
+    for (const seed of [3, 4, 5]) {
+      let m = gauntlet(empty, `gen:greybox:${seed}`, ALLIES, { delverStart: 5 });
+      m = editFighter(m, 0, (f) => ({ ...f, hp: 0, death: { tick: 0, cause: 'Fall', blow: null } }));
+      const ais = gauntletControllers(empty, ALLIES, { intent: () => IDLE_INTENT });
+      const seen: string[] = [];
+      for (let k = 0; k < 60 * 240 && !seen.includes('StairsTaken'); k++) {
+        m = stepMatch(m, m.duel.fighters.map((_, i) => ais[i]?.intent(m.duel, i) ?? IDLE_INTENT), empty);
+        seen.push(...m.events.map((e) => e.type));
+        for (const { slot } of mirrorOf(m)?.reflections ?? []) m = editFighter(m, slot, (f) => (f.death ? f : { ...f, hp: Math.min(f.hp, 1) }));
+        for (const i of [1, 2]) m = editFighter(m, i, (f) => (f.death ? f : { ...f, hp: f.maxHp }));
+      }
+      const wanted = ['MirrorCracked', 'MirrorBurst', 'MirrorBeaten', 'ItemTaken', 'KeyUsed', 'Revived', 'StairsTaken'];
+      expect(seen.filter((e) => wanted.includes(e)), `seed ${seed}`).toEqual(wanted);
+    }
   }, 120_000);
 
   it('is played by an Expert whose memory saves and loads as a Soldier\'s does', () => {

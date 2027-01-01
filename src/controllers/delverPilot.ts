@@ -1,7 +1,7 @@
 /**
  * The Delver pilot: a Player's Fighter on an AI for tests and the dev `?autopilot` on a Delver Run (docs/plans/delver.md, Stage 2). On a
  * Floor it walks to the Rest fires nearest first, one after another (keeping to the one it chose), then into the Stairs zone, so the Run takes the party down (on a Boss Floor
- * whose gate is shut, to the Boss's post first: Stage 7c's throne stands away from the Stairs zone). While
+ * whose gate is shut, to the Boss's post first: Stage 7c's throne stands away from the Stairs zone; on a Floor with a magic mirror, to break that first). While
  * the Run is Descending, or its Fighter has fallen, it stands. A promoted enemy near (`promotedNear`) it fights with its AI before it walks its
  * route: it does not go round Warbands, it walks through, and fights those the Bubble promotes beside it. Its route done, while a chasing Warband
  * keeps the Stairs from counting (`stairsBlocked`: an ally fights it away from the zone) it goes to the nearest promoted enemy and joins in,
@@ -18,7 +18,7 @@ import { floorOf } from '../sim/delver';
 import { BOSS, CHASE } from '../sim/warband';
 import type { TuningData } from '../tuning';
 import { aiDifficulty, createAiController, type AiController } from './ai';
-import { promotedNear } from './allyAi';
+import { mirrorSpot, promotedNear } from './allyAi';
 import type { Controller } from './controller';
 
 /** How near (m, on the ground) the pilot must come for a fire to count as reached. */
@@ -121,6 +121,9 @@ class DelverPilot implements Controller {
     }
     // On a Boss Floor while its gate is shut, it goes up to the Boss's post (a throne may stand beyond a Warband's sight of the Stairs zone), so the two meet.
     if (markers.boss && bossLives(state)) return this.ai.walkTo(state, fighter, { x: markers.boss.x, y: markers.boss.y, z: markers.boss.z }, STAIRS_STOP);
+    // The magic mirror keeps the Stairs shut (docs/plans/mirror.md): it breaks it and fights the Reflections. Not while a chase keeps the mirror whole.
+    const mirror = chaseToJoin(state, self) ? null : mirrorSpot(this.tuning, state, fighter);
+    if (mirror) return this.ai.walkTo(state, fighter, mirror.at, mirror.stop);
     // The Stairs shut by a chase elsewhere (an ally holding it off): it goes to that fight (`promotedNear` takes over from 10 m) rather than wait.
     const foe = chaseToJoin(state, self);
     if (foe) return this.ai.walkTo(state, fighter, { x: foe.position.x, y: foe.y, z: foe.position.z }, FIRE_STOP);
