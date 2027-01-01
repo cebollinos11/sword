@@ -7,6 +7,10 @@ const DEFAULTS = {
   torchGlow: 0,
   /** The same of lava. 0 to about 2. */
   lavaGlow: 1.3,
+  /** How bright each of the few torches nearest you burns (candela): these cast the shadows (`torchShade.ts`), so the brighter against `lantern`, the deeper those look. */
+  torchLight: 12.5,
+  /** The lantern's brightness (candela): the light that goes with you, which fills the shadows. 3 is softer, 0 leaves only the torches. */
+  lantern: 2,
   /** Where the dark haze begins (m from the camera). */
   hazeNear: 8,
   /** Where it has swallowed everything: the end of a Hall or a Passage farther than this cannot be seen at all. 34 is murky, 60 shows a big Hall whole. */

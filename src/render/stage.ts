@@ -11,6 +11,7 @@ import { glowMapOf, glowUniforms, type GlowUniforms } from './delverGlow';
 import { LavaLights, lavaPointsOf, type LavaPoint } from './delverLava';
 import { CLUTTER, CLUTTER_SHADE, clutterEnabled, clutterModel, litterOf, clutterOf } from './delverClutter';
 import { cameraSolidsOf, mapModel } from './mapModel';
+import { type Solid, TorchShade } from './torchShade';
 import { floorCages } from './floorCages';
 import { artFlames, dressedBlocks, dressedHalls, dressedRoom, roomArt, ROOM_ART_GROUP } from './roomArt';
 import { cullRooms, KIT_GROUP, layTheme } from './kitModel';
@@ -264,6 +265,8 @@ export class Stage {
   collider: CameraCollider;
   /** The model `mapModel` drew the current Arena as in the game (a Delver Floor's, a Duel room's), or null. */
   private drawn: THREE.Object3D | null = null;
+  /** What stands in its torches' light, if it has any. */
+  private shade: TorchShade | undefined;
   private arena: string;
   /** The geometry drawn: a new copy under the same name (a regenerated Arena) is drawn again. */
   private geometry: ArenaGeometry;
@@ -322,6 +325,11 @@ export class Stage {
   /** The baked glow the current Floor's model is lit by, for what is drawn apart from it (its Doors); undefined off a Floor. */
   get glow(): GlowUniforms | undefined {
     return this.drawn?.userData.glow as GlowUniforms | undefined;
+  }
+
+  /** The Doors' leaves as they stand now: the torches' light stops at them (`torchShade`). */
+  shadeDoors(leaves: readonly Solid[]): void {
+    this.shade?.setLeaves(leaves);
   }
 
   get canvas(): HTMLCanvasElement {
@@ -428,7 +436,7 @@ export class Stage {
     const setting: Setting = field
       ? battle(name, field, () => this.arena === name, floor)
       : room
-        ? roomSetting(room)
+        ? roomSetting(room, geometry)
         : look
         ? modelled(name, look, () => this.arena === name)
         : kit && kitLook && layout
@@ -439,6 +447,7 @@ export class Stage {
     this.loaded = setting.loaded ?? Promise.resolve();
     this.animate = setting.animate;
     this.far = setting.far;
+    this.shade = setting.shade;
     this.scene.background = setting.background;
     this.scene.fog = setting.fog;
     this.scene.add(setting.root);
@@ -456,6 +465,8 @@ interface Setting {
   readonly root: THREE.Object3D;
   readonly background: THREE.Color;
   readonly fog: THREE.Fog;
+  /** What stands in its torches' light (a Delver Floor's, a Duel room's). */
+  readonly shade?: TorchShade;
   /** Resolves when the model is in (modelled Arenas only). */
   readonly loaded?: Promise<void>;
   /** Moves its moving parts to the time given (s), and anything that follows the camera. */
@@ -631,6 +642,7 @@ function battle(name: string, field: Battlefield, current: () => boolean, floor:
     setting.root.add(battleGreybox(field.arena));
     return setting;
   }
+  const shade = floor ? new TorchShade(field.arena.walls) : undefined;
   let torches: TorchLights | undefined;
   let lava: LavaLights | undefined;
   /** What moves on the map by itself, if anything does. */
@@ -668,14 +680,14 @@ function battle(name: string, field: Battlefield, current: () => boolean, floor:
         if (o instanceof THREE.PointLight) lit.push(o);
       });
       for (const o of lit) o.removeFromParent();
-      torches = new TorchLights(flames);
+      torches = new TorchLights(flames, shade);
       setting.root.add(torches.group);
     }
     // A Delver Floor's lava glows: a pair of warm lights that follow the camera over the lava Halls (`delverLava`); a Floor with none keeps the pair, dark,
     // so the number of lights never changes from Floor to Floor and no shader is recompiled.
     const lavaPoints = model.userData.lava as readonly LavaPoint[] | undefined;
     if (lavaPoints) {
-      lava = new LavaLights(lavaPoints, model.userData.lavaLamp as number | undefined);
+      lava = new LavaLights(lavaPoints, model.userData.lavaLamp as number | undefined, shade);
       setting.root.add(lava.group);
     }
     inAir(setting, model.userData.air as Air | undefined);
@@ -702,7 +714,7 @@ function battle(name: string, field: Battlefield, current: () => boolean, floor:
   // other (a frame drawn without its lights would compile every shader on screen again for those, as the party arrives on the Floor).
   if (floor) {
     apply(floor);
-    return { ...setting, loaded: floor.userData.loaded as Promise<void> | undefined, animate, far };
+    return { ...setting, loaded: floor.userData.loaded as Promise<void> | undefined, animate, far, ...(shade && { shade }) };
   }
   const loaded = (draft ?? arenaModel(`battle_${map}`, BATTLE_LAMPS))
     .then(apply)
@@ -873,7 +885,8 @@ function inAir(setting: { readonly root: THREE.Object3D; readonly background: TH
 }
 
 /** A Duel room's setting: its model in the look it names (the Delver's crypt), lit by its sconces' lights that follow the camera and its lava's glow. */
-function roomSetting(model: THREE.Object3D): Setting {
+function roomSetting(model: THREE.Object3D, arena: ArenaGeometry): Setting {
+  const shade = new TorchShade(arena.walls);
   texturedModel(model);
   const look = battleLook(skyOf(model));
   const setting = lookSetting(look);
@@ -883,9 +896,9 @@ function roomSetting(model: THREE.Object3D): Setting {
     if (o instanceof THREE.PointLight) lit.push(o);
   });
   for (const o of lit) o.removeFromParent();
-  const torches = new TorchLights(model.userData.flames as readonly Flame[]);
+  const torches = new TorchLights(model.userData.flames as readonly Flame[], shade);
   setting.root.add(torches.group);
-  const lava = new LavaLights(model.userData.lava as readonly LavaPoint[], model.userData.lavaColour as number | undefined);
+  const lava = new LavaLights(model.userData.lava as readonly LavaPoint[], model.userData.lavaColour as number | undefined, shade);
   setting.root.add(lava.group);
   inAir(setting, model.userData.air as Air | undefined);
   const dust = setting.root.children.find((o): o is Dustfall => o instanceof Dustfall);
@@ -893,6 +906,7 @@ function roomSetting(model: THREE.Object3D): Setting {
   const clutter = model.getObjectByName(CLUTTER);
   return {
     ...setting,
+    shade,
     loaded: model.userData.loaded as Promise<void> | undefined,
     animate: (seconds, camera) => {
       torches.update(camera, seconds);

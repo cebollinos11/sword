@@ -463,6 +463,7 @@ export class Renderer {
     // A body in pieces casts its shadow from the piece with the pelvis.
     this.shadows.update(poses.map((p) => p?.pieces?.poses[0] ?? p), arena);
     this.delverMarks.animate(seconds);
+    this.stage.shadeDoors(this.delverMarks.doorLeaves);
     this.pickupMarks.update(this.pickups, seconds);
     this.pickupFlights.update(seconds, (i) => (poses[i] ? this.chestOf(i) : undefined));
     const mine = curr.fighters[this.player.fighter];

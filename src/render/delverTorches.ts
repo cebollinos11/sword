@@ -16,8 +16,10 @@ import type { ArenaGeometry } from '../tuning';
 import { onPiece } from '../sim/delver/geometry';
 import type { FloorDoor } from '../sim/delver/doors';
 import type { DelverHall, DelverHallKind, FloorPlan, PassagePiece } from '../sim/delver/plan';
+import { DELVER_LOOK } from './delverLook';
 import type { Fittings } from './fittings';
 import { MeshBuckets } from './meshBuckets';
+import { shadedDecay, type TorchShade } from './torchShade';
 
 /** A flame: where it burns (m) and its light's colour. */
 export interface Flame {
@@ -272,14 +274,17 @@ function ironSconces(buckets: MeshBuckets, sconces: readonly Sconce[]): void {
 
 /** How many flames carry a light at once, and each one's brightness (candela) and reach (m). */
 const POOL = 8;
-const FLAME_INTENSITY = 7;
+const FLAME_INTENSITY = DELVER_LOOK.torchLight;
 const FLAME_REACH = 12;
+const FLAME_DECAY = 1.4;
+/** How high (m) over its flame a light hangs. */
+const LIGHT_UP = 0.15;
 /** How much farther (m) a flame straight behind the camera counts than one ahead: the few lights go to what is seen. Less than the reach, so the flame beside you is still lit. */
 const BEHIND = 5;
 /** Over how many metres the farthest lit flame fades out as the next nearest closes on it. */
 const FADE = 2.5;
 /** The lantern: its colour, brightness, reach, and how far (m) ahead of the camera, and above, it rides. */
-const LANTERN = { colour: 0xffc890, intensity: 3, reach: 10, ahead: 3.2, up: 0.4 } as const;
+const LANTERN = { colour: 0xffc890, intensity: DELVER_LOOK.lantern, reach: 10, ahead: 3.2, up: 0.4 } as const;
 
 /** A smooth flicker in [1 - depth, 1] for flame `i` at time `t` (s): two slow waves and a quick one, out of step flame to flame. */
 const flicker = (i: number, t: number, depth = 0.22): number => {
@@ -301,10 +306,14 @@ export class TorchLights {
   private readonly dist: Float32Array;
   private readonly ahead = new THREE.Vector3();
 
-  constructor(private readonly flames: readonly Flame[]) {
+  /** `shade`: what stands in the flames' light (`torchShade`, its rows 0 to `POOL`); absent, nothing does. The lantern is held by the camera: it casts no shadow worth seeing. */
+  constructor(
+    private readonly flames: readonly Flame[],
+    private readonly shade?: TorchShade,
+  ) {
     this.group.name = 'delverTorchLights';
     for (let k = 0; k < POOL; k++) {
-      const light = new THREE.PointLight(WARM, 0, FLAME_REACH, 1.4);
+      const light = new THREE.PointLight(WARM, 0, FLAME_REACH, shade ? shadedDecay(FLAME_DECAY, k) : FLAME_DECAY);
       this.lights.push(light);
       this.group.add(light);
     }
@@ -364,6 +373,8 @@ export class TorchLights {
       if (n < nearest.length) {
         this.on[k] = nearest[n]!;
         taken.add(nearest[n]!);
+        const flame = f[nearest[n]!]!;
+        this.shade?.place(k, { x: flame.x, y: flame.y + LIGHT_UP, z: flame.z }, FLAME_REACH);
       }
     }
     this.lights.forEach((light, k) => {
@@ -374,7 +385,7 @@ export class TorchLights {
       }
       const flame = f[i]!;
       const fade = Math.min(1, (next - this.dist[i]!) / FADE);
-      light.position.set(flame.x, flame.y + 0.15, flame.z);
+      light.position.set(flame.x, flame.y + LIGHT_UP, flame.z);
       light.color.set(flame.colour);
       light.intensity = FLAME_INTENSITY * fade * flicker(i, seconds);
     });

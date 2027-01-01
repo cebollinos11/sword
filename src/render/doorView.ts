@@ -9,12 +9,15 @@ import { MATERIAL_LOOKS } from '../mapEditor/look';
 import { DOOR_TALL, type DoorState, type FloorDoor } from '../sim/delver/doors';
 import type { GlowUniforms } from './delverGlow';
 import type { Fittings } from './fittings';
+import type { Solid } from './torchShade';
 import { applyTriplanar, DOOR_PLANKS, type Surface } from './triplanar';
 
 /** A leaf's thickness, the frame's posts (across the doorway, and through it) and its beam's height (m). */
 const THICK = 0.1;
 const POST = 0.16;
 const DEEP = 0.3;
+/** How far (m) up a Door keeps the light in: past any roof. */
+const OVER = 30;
 const BEAM = 0.24;
 /** A leaf's boards, one to each of its texture's, every other one standing this much (m) back; and the gap (m) round a leaf. */
 const BOARDS = 3;
@@ -44,6 +47,8 @@ export class DoorsView {
   private readonly owned: { dispose(): void }[] = [];
   /** Each Door's two leaves (their hinges, and which way each turns to open), how far open they are (`leafSwing`) and the Door's state. */
   private readonly doors: { leaves: { hinge: THREE.Group; turn: number }[]; open: number; state: DoorState }[] = [];
+  /** What the Doors keep the light from (`torchShade`), as their leaves stood when last asked for; null once one has turned. */
+  private solids: readonly Solid[] | null = null;
 
   /** `glow`: the Floor's baked torchlight (`delverGlow`), as its walls have; absent, only the scene's lights fall on the Doors. */
   constructor(
@@ -117,9 +122,33 @@ export class DoorsView {
     this.doors.forEach((d, k) => (d.state = state[k]!));
   }
 
+  /** What stands in the light: each Door's leaves as they are turned now, and its posts. The same array until a leaf turns. */
+  get leaves(): readonly Solid[] {
+    if (this.solids) return this.solids;
+    const solids: Solid[] = [];
+    this.doors.forEach((d, k) => {
+      const { a, b, bottom } = this.plan[k]!.wall;
+      const wide = Math.hypot(b.x - a.x, b.z - a.z);
+      const [ux, uz] = [(b.x - a.x) / wide, (b.z - a.z) / wide];
+      // The stone over a Door runs on up to the roof: as far as the light goes, the leaves do too.
+      const top = bottom + OVER;
+      for (const [jamb, side, { hinge }] of [[a, 1, d.leaves[0]!], [b, -1, d.leaves[1]!]] as const) {
+        const at = { x: jamb.x + side * ux * POST, z: jamb.z + side * uz * POST };
+        const [c, s] = [Math.cos(hinge.rotation.y), Math.sin(hinge.rotation.y)];
+        const half = (wide / 2 - POST) * side;
+        // Turned about the vertical as three.js turns it: x to (cos, -sin).
+        const free = { x: at.x + half * (ux * c + uz * s), z: at.z + half * (uz * c - ux * s) };
+        solids.push({ a: jamb, b: at, bottom, top }, { a: at, b: free, bottom, top });
+      }
+    });
+    return (this.solids = solids);
+  }
+
   animate(seconds: number): void {
     for (const d of this.doors) {
+      const was = d.open;
       d.open = leafSwing(d.open, d.state, seconds);
+      if (d.open !== was) this.solids = null;
       const eased = Math.sign(d.open) * d.open * d.open * (3 - 2 * Math.abs(d.open));
       for (const { hinge, turn } of d.leaves) hinge.rotation.y = turn * eased;
     }
