@@ -95,6 +95,13 @@ describe('the mood the music plays', () => {
     expect(d.update('calm', 5)).toBe('calm');
   });
 
+  it('leaves the fight with the Reflections at once, for it is over for good', () => {
+    const d = new MusicDirector({ calmAfter: 4 });
+    d.update('mirror', 0);
+    expect(d.update('mirrorFight', 1)).toBe('mirrorFight');
+    expect(d.update('calm', 2)).toBe('calm');
+  });
+
   it('stops at once with no Run, and starts at once in one', () => {
     const d = new MusicDirector({ calmAfter: 4 });
     d.update('combat', 0);

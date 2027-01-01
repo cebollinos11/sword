@@ -10,7 +10,7 @@
  * it faces, the Player's own army's with a dotted line to the Objective they are ordered to. Online (Stage 7), every other Player has an arrow too
  * (`playerMarkers`): a Player who took over a Soldier looks like every other Soldier on the field, and not on the map.
  */
-import { companionSlot, inDuel, presentPlayers, RESPAWN, traitorOf, type MapObjective, type MatchConfig, type SimState } from '../sim';
+import { mirrorLocks, companionSlot, inDuel, presentPlayers, RESPAWN, traitorOf, type MapObjective, type MatchConfig, type SimState } from '../sim';
 import type { BattleTuning } from '../tuning';
 import { objectiveLetter } from './objectiveMarks';
 import { pitMapColour } from './themeLook';
@@ -76,7 +76,8 @@ export function playerMarkers(state: SimState, me: number): PlayerMarker[] {
  * Floor's maps read it; in any other Match it is empty.
  */
 export function partyMarkers(config: Pick<MatchConfig, 'format' | 'teams' | 'humans' | 'players' | 'traitors'>, duel: SimState, me: number): PlayerMarker[] {
-  if (config.format !== 'Gauntlet') return [];
+  // From the glass's first crack to the last Reflection's fall (docs/plans/mirror.md) nobody is marked: who is the copy is for the party to find out.
+  if (config.format !== 'Gauntlet' || mirrorLocks(duel.delver?.mirror)) return [];
   // A traitor (`me` in a traitor's slot, docs/plans/delver.md, Stage 8a) marks the whole party, Players and AI allies; nobody marks a traitor.
   // (The Companion, docs/plans/prisoner.md, is one of the AI allies, `f.team` 0 while it holds the slot.)
   const party = traitorOf(config, me) >= 0 ? [...config.teams.map((_, k) => k), companionSlot(config)] : presentPlayers(config, duel.delver?.away);

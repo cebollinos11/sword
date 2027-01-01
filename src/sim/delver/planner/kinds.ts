@@ -6,6 +6,7 @@ import { ISLAND_STAIRS_HALF } from '../dims';
 import { dijkstra, type Edge } from '../geometry';
 import type { DelverHallKind } from '../plan';
 import type { FloorBuilder } from './builder';
+import { chooseMirror } from './mirrors';
 import { choosePrisoner } from './prisoners';
 import { SALT } from './salt';
 
@@ -163,6 +164,8 @@ export function chooseKinds(b: FloorBuilder): void {
 
   // Treasure: off the main path, furthest by walking from it; in a great hall when it has one to choose.
   const fromMain = dijkstra(adj, mainPath).dist;
+  // The Mirror Hall (docs/plans/mirror.md) first: its Floor must hold one.
+  chooseMirror(b, fromMain);
   for (let k = 0; k < t.treasures; k++) {
     const open = notVast(plainOf(halls.map((_, h) => h).filter((h) => !onMain[h] && kind[h] === null)));
     const pool = open.some((h) => halls[h]!.great) ? open.filter((h) => halls[h]!.great) : open;

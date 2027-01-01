@@ -356,6 +356,25 @@ export interface DoorMovedEvent {
   readonly at: PickupAt;
 }
 
+/** A Delver Floor's magic mirror starts to crack, its Hall's Door locked (docs/plans/mirror.md), at `at`, the foot of its glass. */
+export interface MirrorCrackedEvent {
+  readonly type: 'MirrorCracked';
+  readonly at: PickupAt;
+}
+
+/** The magic mirror bursts, and `reflections` Reflections step out. */
+export interface MirrorBurstEvent {
+  readonly type: 'MirrorBurst';
+  readonly reflections: number;
+  readonly at: PickupAt;
+}
+
+/** The last Reflection fell: the Mirror Hall's Door opens. */
+export interface MirrorBeatenEvent {
+  readonly type: 'MirrorBeaten';
+  readonly at: PickupAt;
+}
+
 /** Match-level events of one Match Tick. Duel events stay on `duel.events`. */
 export type MatchEvent =
   | DuelStartEvent
@@ -378,6 +397,9 @@ export type MatchEvent =
   | PrisonerKeptEvent
   | KeyUsedEvent
   | DoorMovedEvent
+  | MirrorCrackedEvent
+  | MirrorBurstEvent
+  | MirrorBeatenEvent
   | RoutEvent
   | BattleEndEvent;
 

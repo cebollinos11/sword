@@ -256,6 +256,7 @@ export {
 export { buyRefusal, descendTicks, enterFloor, fireAt, floorDuel, gateOpen, inStairs, stairsBlocked, stepDelver, type BuyRefusal, type RunState, type RestUse } from './delverRun';
 export { canChooseTraitorPrefab, freshTraitors, soldierPrefab, traitorCandidates, traitorChoosable, traitorFallback, traitorOf, traitorPick, traitorPrefabCounts, traitorPrefabPicks, traitorSlot, traitorTarget, type TraitorState } from './delverTraitors';
 export { cageDrops, cageExit, companionFighter, companionSlot, companionStands, COMPANION_HP, prisonerTroop, PRISONER_DIFFICULTY, type CageState, type CompanionState } from './delverPrisoner';
+export { beforeMirror, glassOf, mirrorBlocked, mirrorDoor, mirrorLocks, reflectedInventory, reflectionAt, reflectionsWake, type MirrorState, type Reflection } from './delverMirror';
 export { aiTakeKeys, atCage, CAGE_REACH, dropFallenKeys, holdsKey, keyHolderAt, keyPickup, keysOf, spendKey } from './delverKeys';
 export { PICKUP_RADIUS, pickupVisibleTo, rollGrade, takePickups, type LootSource, type Pickup, type PickupAt, type Taken } from './pickups';
 export { runPick, runSeed } from './dungeon';

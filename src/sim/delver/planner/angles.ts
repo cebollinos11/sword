@@ -102,6 +102,8 @@ export function anglePassages(b: FloorBuilder): void {
   const percent = list[Math.min(b.tier, list.length) - 1]!;
   if (percent <= 0) return;
   b.plannedPassages.forEach((p, n) => {
+    // (The Mirror Hall's Passage stays flat and square: its Door locks.)
+    if (b.kind[p.a] === 'Mirror' || b.kind[p.b] === 'Mirror') return;
     if (p.shape !== 'L' || b.pick(n, SALT.angled, 100) >= percent) return;
     const u = DIRS[SIDES.indexOf(p.pieces[0]!.to)]!;
     const v = DIRS[SIDES.indexOf(p.pieces[2]!.to)]!;

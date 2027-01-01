@@ -15,7 +15,7 @@ import { surfacesAt } from '../ground';
 import { hashValue } from '../hash';
 import { centreDry } from './edges';
 import { LAVA_CENTRE, OCTAGON_CUT_MIN, OUTLINE_KEEP } from './dims';
-import { noThemes, everyFloorRests, noAngled, noFreeHalls, noRooms, noSkeleton, rarePits } from './flat.testdata';
+import { noThemes, everyFloorRests, noMirror, noAngled, noFreeHalls, noRooms, noSkeleton, rarePits } from './flat.testdata';
 import { flatOf, insetBy, keepsOff, octagonOutline, pullIn } from './geometry';
 import { delverFloor, isBossFloor, judgePlan, onlyDais, onlyHall, onlyLava, onlyPillars, planFloor, tierOf, type DelverFloor, type DelverHall, type FloorPlan } from './index';
 import { floorTuningOf } from './troops';
@@ -244,7 +244,7 @@ const PINS: readonly { seed: number; floor: number; octagons: number; hash: stri
 ];
 
 describe('golden Delver Floors with octagonal Halls (Stage 11a)', () => {
-  const base = everyFloorRests(noRooms(shipped));
+  const base = everyFloorRests(noRooms(noMirror(shipped)));
   const tuning: TuningData = { ...base, delver: { ...base.delver, floor: { ...base.delver.floor, shapes: noRound(shipped).delver.floor.shapes } } };
   for (const { seed, floor, octagons, hash, plan: planHash } of PINS)
     it(`seed ${seed}, Floor ${floor}: ${octagons} octagonal, passes the judge, map hash ${hash} and plan hash ${planHash}`, () => {

@@ -12,8 +12,8 @@ import { SALT } from './salt';
 export function drawPatrols(b: FloorBuilder): DelverPatrol[] {
   const { t, halls, plannedPassages, entrance, isInLine, pick, hy } = b;
   const n = halls.length;
-  /** A Hall no patrol walks: the Entrance, and (unless `patrolsInLine`) the Halls in line with it. */
-  const offPatrol = (h: number): boolean => h === entrance || (!t.patrolsInLine && isInLine[h]!);
+  /** A Hall no patrol walks: the Entrance, the Mirror Hall, and (unless `patrolsInLine`) the Halls in line with it. */
+  const offPatrol = (h: number): boolean => h === entrance || b.kind[h] === 'Mirror' || (!t.patrolsInLine && isInLine[h]!);
   const treeEdges: Edge[][] = halls.map(() => []);
   plannedPassages.forEach((p) => {
     if (p.loop) return;

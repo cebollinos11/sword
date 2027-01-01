@@ -27,7 +27,7 @@ export interface FloorTheme {
 
 /** A Floor of no theme (`delver.floor.themes` absent): what every Floor was before themes. */
 export const PLAIN_FLOOR: FloorTheme = {
-  halls: { Entrance: 'plaster', Stairs: 'cobble', Boss: 'bloodstone', Rest: 'brick', Treasure: 'marble', Prisoner: 'dungeon', Fight: 'dungeon', Empty: 'basalt' },
+  halls: { Entrance: 'plaster', Stairs: 'cobble', Boss: 'bloodstone', Rest: 'brick', Treasure: 'marble', Mirror: 'onyx', Prisoner: 'dungeon', Fight: 'dungeon', Empty: 'basalt' },
   passage: 'stone',
   stone: 'stone',
   caverns: true,
@@ -38,7 +38,7 @@ export const PLAIN_FLOOR: FloorTheme = {
 export const FLOOR_THEMES: Readonly<Partial<Record<ThemeName, FloorTheme>>> = {
   // A castle's dungeon: rough dungeon stone where it is fought in, a keep's dressed blocks where it was lived in.
   castle: {
-    halls: { Entrance: 'keep', Stairs: 'cobble', Boss: 'bloodstone', Rest: 'keep', Treasure: 'keep', Prisoner: 'dungeon', Fight: 'dungeon', Empty: 'cobble' },
+    halls: { Entrance: 'keep', Stairs: 'cobble', Boss: 'bloodstone', Rest: 'keep', Treasure: 'keep', Mirror: 'keep', Prisoner: 'dungeon', Fight: 'dungeon', Empty: 'cobble' },
     passage: 'keep',
     stone: 'keep',
     caverns: false,
@@ -47,7 +47,7 @@ export const FLOOR_THEMES: Readonly<Partial<Record<ThemeName, FloorTheme>>> = {
   },
   // A sultan's palace at night (docs/plans/palace-dungeon.md): sand stucco and marble where people live, blue and moonlit where it is quiet. It holds one tier, three Floors.
   palace: {
-    halls: { Entrance: 'palace', Stairs: 'nightpalace', Boss: 'redpalace', Rest: 'restpalace', Treasure: 'whitepalace', Prisoner: 'barepalace', Fight: 'palace', Empty: 'nightpalace' },
+    halls: { Entrance: 'palace', Stairs: 'nightpalace', Boss: 'redpalace', Rest: 'restpalace', Treasure: 'whitepalace', Mirror: 'nightpalace', Prisoner: 'barepalace', Fight: 'palace', Empty: 'nightpalace' },
     passage: 'nightpalace',
     stone: 'marble',
     caverns: false,
@@ -56,7 +56,7 @@ export const FLOOR_THEMES: Readonly<Partial<Record<ThemeName, FloorTheme>>> = {
   },
   // A wardens' prison swallowed by ice (docs/plans/frozen-keep-dungeon.md): black slab where it is fought in, rimed where nobody has been. It too holds one tier.
   frostkeep: {
-    halls: { Entrance: 'wardstone', Stairs: 'wardstone', Boss: 'wardseal', Rest: 'wardrest', Treasure: 'wardhoard', Prisoner: 'wardcell', Fight: 'wardstone', Empty: 'wardrime' },
+    halls: { Entrance: 'wardstone', Stairs: 'wardstone', Boss: 'wardseal', Rest: 'wardrest', Treasure: 'wardhoard', Mirror: 'wardrime', Prisoner: 'wardcell', Fight: 'wardstone', Empty: 'wardrime' },
     passage: 'wardstone',
     stone: 'wardstone',
     caverns: false,

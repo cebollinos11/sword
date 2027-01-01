@@ -18,7 +18,7 @@ const SEEDS = Array.from({ length: 40 }, (_, k) => k + 1);
 const FLOORS = [1, 2, 3, 4, 5, 6, 7, 8, 9];
 
 describe('the Prisoner Hall (docs/plans/prisoner.md)', () => {
-  it('ships on (Stage 5): about one Floor in three that may hold one does, on each tier, and none on Floor 1 or a Boss Floor', { timeout: 60_000 }, () => {
+  it('ships on (Stage 5): about one Floor in three that may hold one does, on each tier, and none on Floor 1, a Boss Floor or the Mirror Hall\'s', { timeout: 60_000 }, () => {
     // [80, 40, 33]: a rolled Floor gets its Hall about 44 %, 76 % and 99 % of the time on tiers 1, 2 and 3 (Floor 2 often has no free Hall off the main path).
     expect(shipped.delver.floor.prisoners.percent).toEqual([80, 40, 33]);
     const by = new Map<number, { eligible: number; held: number }>();
@@ -26,7 +26,7 @@ describe('the Prisoner Hall (docs/plans/prisoner.md)', () => {
       for (const floor of FLOORS) {
         const plan = planOf(shipped, seed, floor);
         const held = plan.halls.some((h) => h.kind === 'Prisoner');
-        if (floor === 1 || isBossFloor(shipped.delver, floor)) {
+        if (floor === 1 || isBossFloor(shipped.delver, floor) || shipped.delver.floor.mirror!.floors.includes(floor)) {
           expect(held).toBe(false);
           continue;
         }
