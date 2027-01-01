@@ -13,6 +13,7 @@ import type { Size } from '../tuning';
 import type { Vec3 } from './vec';
 import type { TraitorState } from './delverTraitors';
 import type { CompanionState } from './delverPrisoner';
+import type { MirrorState } from './delverMirror';
 
 /** Ground-plane vector (metres): x/z, with y up. Heights are kept apart (`FighterState.y`). */
 export interface Vec2 {
@@ -860,6 +861,8 @@ export interface SimDelver {
   readonly unlocked?: true;
   /** The Floor's Doors (docs/plans/doors.md): the Run's `doors`, the very same array; absent on a Floor with none. */
   readonly doors?: readonly DoorState[];
+  /** The Floor's magic mirror (docs/plans/mirror.md): the Run's `mirror`, the very same object; absent while it is whole with nobody before it. */
+  readonly mirror?: MirrorState;
 }
 
 /**

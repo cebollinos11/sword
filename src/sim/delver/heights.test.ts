@@ -82,8 +82,10 @@ describe('the pairs', () => {
   });
 
   it('the judge passes Floors with every pair', () => {
-    const t = noRoomCount(withThem({}, ALL_PAIRS));
+    const paired = withThem({}, ALL_PAIRS);
+    const t = noRoomCount({ ...paired, delver: { ...paired.delver, floor: { ...paired.delver.floor, mirror: undefined } } });
     // Seed 2's first plan is refused for a pedestal by a Lava Bridge's lava, no pair: a Run rerolls it.
+    // (So may a layout the Mirror Hall, docs/plans/mirror.md, left on one level be: these are without.)
     for (const s of [1, 3, 4]) expect(judgeAttempt(t, planOf(t, s, 5)).reasons, `seed ${s}`).toEqual([]);
   });
 });

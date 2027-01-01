@@ -96,7 +96,9 @@ export class MusicPlayer {
   ) {}
 
   /** Plays `mood` (null: silence), crossfading from whatever played. Call it every frame; it does nothing while the mood holds. */
-  update(mood: MusicMood | null): void {
+  update(called: MusicMood | null): void {
+    // (The Mirror Hall has its own track only once one is named.)
+    const mood = called === 'mirror' && !this.tuning.tracks.mirror ? 'calm' : called;
     if (mood === this.playing) return;
     const ctx = this.context();
     if (!ctx) return;
@@ -110,7 +112,7 @@ export class MusicPlayer {
     }
     this.playing = mood;
     if (mood === null) return;
-    const spec = this.tuning.tracks[mood];
+    const spec = this.tuning.tracks[mood]!;
     const t = this.trackOf(ctx, mood, spec);
     // A track still fading out comes back where it is; any other fight's track starts from the top.
     const pending = this.pauses.get(mood);

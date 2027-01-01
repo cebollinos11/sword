@@ -7,7 +7,7 @@ import type { DelverFloorTuning } from '../../tuning/delver';
 import type { TuningData } from '../../tuning';
 import type { BuiltFloor } from './build';
 import { judgeAttempt, type FloorJudgement } from './judge';
-import { galleryFloorTuning, galleryReasons, planFloor, setPieceOf, type FloorPlan, type HallShape } from './plan';
+import { galleryFloorTuning, galleryReasons, mirrorReasons, planFloor, setPieceOf, type FloorPlan, type HallShape } from './plan';
 import { floorTuningOf, isBossFloor, tierOf } from './troops';
 
 /** A judged Floor: how many layouts were tried (1 when the first passed) and the verdict on the one returned. */
@@ -39,7 +39,7 @@ export function delverFloor(
     const plan = planFloor(t, seed, floor, attempt, boss, tierOf(tuning.delver, floor));
     const judged = judgeAttempt(tuning, plan, opts.judge);
     const built = judged.built;
-    const reasons = built ? [...judged.reasons, ...galleryReasons(t, plan)] : judged.reasons;
+    const reasons = built ? [...judged.reasons, ...galleryReasons(t, plan), ...mirrorReasons(t, plan)] : judged.reasons;
     if (!built) {
       last = reasons[reasons.length - 1]!;
       continue;
@@ -96,6 +96,7 @@ export function describeFloor(f: DelverFloor): string {
     ...(count('Rest') > 0 ? [`Rest ${named('Rest')}`] : []),
     ...(count('Treasure') > 0 ? [`Treasure ${named('Treasure')}`] : []),
     ...(count('Prisoner') > 0 ? [`Prisoner ${named('Prisoner')}`] : []),
+    ...(count('Mirror') > 0 ? [`Mirror ${named('Mirror')}`] : []),
     `${count('Fight')} Fight`,
     `${count('Empty')} Empty`,
   ];

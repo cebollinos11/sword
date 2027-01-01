@@ -43,6 +43,8 @@ const DUEL_BAR_DELAY_MS = 150;
 /** A Floor holding a prisoner: its banner's line under the Floor line (flashing 3 times, 1.5 s), and how long the banner stays. */
 const PRISONER_LINE = 'A prisoner is held on this floor';
 const PRISONER_BANNER_SECONDS = 4;
+/** And on one holding the magic mirror (docs/plans/mirror.md). */
+const MIRROR_LINE = 'A magic mirror stands on this floor';
 
 /** Scratch for the camera's direction each frame. */
 const cameraDir = new Vector3();
@@ -436,9 +438,10 @@ export class DuelScreen implements MatchScreen {
         const seed = parseGeneratedName(match.arena)?.seed;
         if (delver) {
           // A Floor holding a Prisoner Hall (docs/plans/prisoner.md) says so under the Floor line, flashing, for longer.
-          const prisoner = Boolean(floorOf(this.tuning, match.duel.arena)?.plan.markers.prisoners?.length);
+          const markers = floorOf(this.tuning, match.duel.arena)?.plan.markers;
           const floorLine = `Floor ${delver.floor} / ${delver.floors}`;
-          if (prisoner) hud.announce(floorLine, PRISONER_BANNER_SECONDS, PRISONER_LINE);
+          const line = markers?.mirror ? MIRROR_LINE : markers?.prisoners?.length ? PRISONER_LINE : null;
+          if (line) hud.announce(floorLine, PRISONER_BANNER_SECONDS, line);
           else hud.announce(floorLine, 2.5);
           this.aimAtDuelStart(match);
           continue;

@@ -397,6 +397,8 @@ export class WebAudioPlayer implements SoundPlayer {
         return this.forgeStrike(cue.power);
       case 'ForgeRestart':
         return this.forgeRestart(cue.lost);
+      case 'Mirror':
+        return this.mirror(cue.bursts);
       case 'Heal':
         return this.heal();
       case 'Revive':
@@ -1606,6 +1608,25 @@ export class WebAudioPlayer implements SoundPlayer {
     }
     this.tone(out, { freq: 120 * vary(0.06), to: 48, dur: 0.22, peak: 0.7, attack: 0.002 });
     this.hiss(out, { filter: 'bandpass', freq: 620, q: 1.5, dur: 0.09, peak: 0.6, attack: 0.001 });
+  }
+
+  /** A magic mirror cracking: ticks of splitting glass, ever closer, over a rising hum; or bursting: a boom, a crash, and its shards ringing down. */
+  private mirror(bursts: boolean): void {
+    const out = this.bus(0.6, 0.95);
+    if (!bursts) {
+      this.tone(out, { freq: 70, to: 150, dur: 2.3, peak: 0.35, attack: 1.9 });
+      this.tone(out, { freq: 211, to: 430, dur: 2.3, peak: 0.08, attack: 1.9 });
+      for (let k = 0; k < 14; k++) {
+        const at = 2.2 * (1 - (1 - k / 14) ** 1.7);
+        this.hiss(out, { filter: 'highpass', freq: 3800 * vary(0.3), q: 1.2, at, dur: 0.05, peak: 0.25 + 0.03 * k, attack: 0.001 });
+        this.ring(out, { base: 2600 * vary(0.3), partials: STEEL.slice(0, 2), at, peak: 0.05, decay: 0.16 });
+      }
+      return;
+    }
+    this.tone(out, { freq: 95, to: 32, dur: 0.9, peak: 0.95, attack: 0.002 });
+    this.hiss(out, { filter: 'highpass', freq: 2400, q: 0.6, dur: 0.5, peak: 0.95, attack: 0.001, flutter: 40 });
+    this.hiss(out, { filter: 'bandpass', freq: 5200, to: 2600, q: 0.9, at: 0.03, dur: 0.9, peak: 0.5, attack: 0.002, flutter: 27 });
+    for (let k = 0; k < 22; k++) this.ring(out, { base: 3000 * vary(0.45), partials: STEEL.slice(0, 2), at: 0.08 + 1.5 * Math.random() ** 1.6, peak: 0.07 * Math.random() + 0.02, decay: 0.3 });
   }
 
   /** Two items combined: a hammer on an anvil, then a shimmer rising (made) or a crack and a falling thud (both lost). */

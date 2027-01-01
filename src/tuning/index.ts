@@ -549,8 +549,8 @@ export interface AudioTuning extends Hearing {
   readonly music: MusicTuning;
 }
 
-/** The three moods of a Delver Run's music (docs/plans/music.md): exploring, fighting a Warband, fighting the Boss. */
-export const MUSIC_MOODS = ['calm', 'combat', 'boss'] as const;
+/** The moods of a Delver Run's music (docs/plans/music.md): exploring, in the Mirror Hall (docs/plans/mirror.md), fighting a Warband, fighting the Boss. */
+export const MUSIC_MOODS = ['calm', 'mirror', 'combat', 'boss'] as const;
 export type MusicMood = (typeof MUSIC_MOODS)[number];
 
 /** One of the Run's music tracks (`MusicTuning.tracks`). */
@@ -565,8 +565,9 @@ export interface MusicTuning {
   /**
    * Each mood's track: its file under `public/`, how loud it plays (0..1, to even the tracks out), and whether it is `gapless`: decoded whole
    * and looped sample for sample (for a short track made to loop seamlessly; a long one is streamed, its loop a moment's gap).
+   * `mirror` may be absent: `calm` plays in its place.
    */
-  readonly tracks: Readonly<Record<MusicMood, MusicTrack>>;
+  readonly tracks: Readonly<Record<Exclude<MusicMood, 'mirror'>, MusicTrack>> & { readonly mirror?: MusicTrack };
   /** Seconds a crossfade from one track to the next takes. */
   readonly fade: number;
   /** Seconds of quiet (no Warband chasing, no traitor near) before a fight's track gives way to a calmer one. */
@@ -1561,7 +1562,7 @@ function parseMusic(raw: unknown): MusicTuning {
     return { file: t.file, level: fraction(t, 'level', where), gapless: t.gapless === true };
   };
   return {
-    tracks: { calm: track('calm'), combat: track('combat'), boss: track('boss') },
+    tracks: { calm: track('calm'), ...(tr.mirror === undefined ? {} : { mirror: track('mirror') }), combat: track('combat'), boss: track('boss') },
     fade: positiveNumber(mu, 'fade', 'audio.music'),
     calmAfter: nonNegativeNumber(mu, 'calmAfter', 'audio.music'),
     traitorRange: positiveNumber(mu, 'traitorRange', 'audio.music'),

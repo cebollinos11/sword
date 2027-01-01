@@ -53,6 +53,7 @@ export function joinLoops(fb: FloorBuilder): void {
   const loopOk = (h: number, s: number, b: number, bs: number, corners: readonly Pt[] = []): boolean => {
     if (b === h || halls[b]!.slots[bs]!.p !== -1) return false;
     if (fb.side[h] || fb.side[b]) return false; // a side room stays a dead end (`drawTogether`)
+    if (fb.mirrorFloor && (fb.prisonerRes[h] || fb.prisonerRes[b])) return false; // so does one kept for the Mirror Hall
     if (fb.startGreat && (h === 0 || b === 0)) return false; // a Boss Floor's Boss Hall (Hall 0) stays a dead end (`placeHalls`)
     if (passages.some((p) => (p.a === h && p.b === b) || (p.a === b && p.b === h))) return false;
     if (apart[h]![b]! < 3) return false;

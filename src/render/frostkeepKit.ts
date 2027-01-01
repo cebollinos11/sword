@@ -74,6 +74,7 @@ const STYLES: Readonly<Record<Exclude<DelverHallKind, 'Fight'>, Style>> = {
   Rest: { ...PLAIN, tone: 'rest', ice: 0.12, stand: ['hearth', 'furs', 'bench', 'woodstack'], hang: ['cloaks', 'hooks'], whole: true },
   Treasure: { ...PLAIN, tone: 'hoard', ice: 0.7, stand: ['relics_a', 'strongbox', 'relics_b'], hang: ['keys', 'seal'], floor: 'floorseal' },
   Prisoner: { ...PLAIN, tone: 'cell', stand: ['bunk', 'cellbars', 'inmate'], hang: ['tally', 'shackles', 'tally'], lamps: false },
+  Mirror: { ...PLAIN, tone: 'rime', ice: 1.3, stand: ['drift', 'warden_b', 'drift'], hang: ['seal', 'wallchain'], floor: 'floorseal', lamps: false, aurora: true },
   Boss: { ...PLAIN, tone: 'seal', ice: 0.8, stand: ['burst', 'sealstone', 'burst'], hang: ['crackinlay', 'tornchain'], floor: 'floorseal_broken' },
   Stairs: { ...PLAIN, stand: ['shaftchain', 'warden_b', 'shaftchain'], hang: ['wallchain', 'seal'] },
   Empty: { ...PLAIN, tone: 'rime', ice: 1.3, stand: ['toppled', 'drift', 'drift'], hang: ['tornchain', 'wallchain'], lamps: false, aurora: true },

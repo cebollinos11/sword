@@ -42,6 +42,7 @@ import { countTraitorKills, freshTraitors, heldSoldiers, reservedSlots, stepTrai
 import { cageDrops, cageExit, companionFighter, companionSlot, companionStands, prisonerTroop, type CageState, type CompanionState } from './delverPrisoner';
 import { aiTakeKeys, atCage, dropFallenKeys, keyHolderAt, keyPickup, spendKey } from './delverKeys';
 import { CELL_KEY, EXIT_KEY } from './inventory';
+import { mirrorDoor, mirrorLocks, reflectionAt, stepMirror, type MirrorState } from './delverMirror';
 import { dropAll, manageAllies, managesAlly } from './allyItems';
 import { dropSpots } from './delverLoot';
 
@@ -116,6 +117,8 @@ export interface RunState {
    * Absent on a Floor with none. Mirrored on `SimDelver.doors` (the same array).
    */
   readonly doors?: readonly DoorState[];
+  /** The Floor's magic mirror (docs/plans/mirror.md); absent while it is whole with nobody before it, and on each new Floor. Mirrored on `SimDelver.mirror` (the same object). */
+  readonly mirror?: MirrorState;
 }
 
 /** One kill's XP (`killXp`): what it earned and where the fallen Fighter lay. */
@@ -138,6 +141,8 @@ export interface KillTick {
   /** The Boss Soldier's Crowd index, or -1. */
   readonly boss: number;
   readonly traitors: readonly TraitorState[] | undefined;
+  /** The Floor's magic mirror: its Reflections (docs/plans/mirror.md) earn as an elite's Soldiers do. */
+  readonly mirror?: MirrorState;
 }
 
 /**
@@ -150,7 +155,7 @@ export interface KillTick {
 export function killXp(
   tuning: Pick<TuningData, 'upgrades' | 'delver'>,
   config: Pick<MatchConfig, 'teams' | 'traitors'>,
-  { floor, events, before, after, crowd, boss, traitors }: KillTick,
+  { floor, events, before, after, crowd, boss, traitors, mirror }: KillTick,
 ): XpGain[] {
   const out: XpGain[] = [];
   const { kill, tier } = tuning.upgrades.xp;
@@ -172,7 +177,7 @@ export function killXp(
     const record = j >= 0 ? traitors?.[j] : undefined;
     const soldier = record ? record.soldier : (f.soldier?.index ?? -1);
     const band = record ? record.warband : soldier >= 0 ? (crowd.squad[soldier] ?? -1) : -1;
-    const amount = kill[rankOf(soldier, band)] * factor;
+    const amount = kill[reflectionAt(mirror, e.fighter) ? 'Elite' : rankOf(soldier, band)] * factor;
     if (amount <= 0) continue;
     const lay = after[e.fighter] ?? f;
     out.push({ amount, at: { x: lay.position.x, y: lay.y, z: lay.position.z } });
@@ -510,6 +515,7 @@ function mirrored(run: RunState): SimDelver {
     ...(run.companion === undefined ? {} : { companion: run.companion }),
     ...(run.unlocked === undefined ? {} : { unlocked: run.unlocked }),
     ...(run.doors === undefined ? {} : { doors: run.doors }),
+    ...(run.mirror === undefined ? {} : { mirror: run.mirror }),
   };
 }
 
@@ -627,7 +633,7 @@ export function stepDelver(match: MatchState, run: RunState, intents: readonly I
   if (stats !== next.stats) next = { ...next, stats };
   // The Controllers see the Floor's phase and who has left.
   const view = mirrored(next);
-  if (duel.delver?.phase !== view.phase || duel.delver?.away?.join() !== view.away?.join() || duel.delver?.pickups !== view.pickups || duel.delver?.traitors !== view.traitors || duel.delver?.companion !== view.companion || duel.delver?.unlocked !== view.unlocked || duel.delver?.doors !== view.doors) duel = { ...duel, delver: view };
+  if (duel.delver?.phase !== view.phase || duel.delver?.away?.join() !== view.away?.join() || duel.delver?.pickups !== view.pickups || duel.delver?.traitors !== view.traitors || duel.delver?.companion !== view.companion || duel.delver?.unlocked !== view.unlocked || duel.delver?.doors !== view.doors || duel.delver?.mirror !== view.mirror) duel = { ...duel, delver: view };
   return { ...match, tick, score: s.score, duel, nextDuelTick: s.nextDuelTick, status: s.status, events, delver: next };
 }
 
@@ -683,7 +689,8 @@ function floorStep(match: MatchState, run: RunState, intents: readonly Intent[],
   if (traitors) ({ duel: start, records: traitors } = stepTraitors(start, traitors, config, t0, runSeed(config.arena), run.floor, intents));
   // The Companion's slot is kept for it all Run (docs/plans/prisoner.md), as the traitors' are. With the whole party down it has the one Bubble,
   // so the enemies on it still promote and it can fight its way to the Stairs (else a chase it cannot fight keeps them shut for ever).
-  const reserved = [...reservedSlots(config, traitors), companionSlot(config)];
+  // While the party is locked in with the magic mirror (docs/plans/mirror.md) nobody is promoted: every slot is.
+  const reserved = mirrorLocks(run.mirror) ? start.fighters.map((_, i) => i) : [...reservedSlots(config, traitors), companionSlot(config)];
   const lone = run.companion ? companionSlot(config) : -1;
   const bubbled = stepBubbles(start, k, start.tick + 1, t0, intents, bossHold(floorOf(tuning, start.arena)!.plan, start.crowd!, start.fighters, config, run.away), reserved, lone);
   // The Doors as the last Tick left them: those shut are Walls to bodies, blades, Throwables and the Warbands' eyes.
@@ -697,7 +704,7 @@ function floorStep(match: MatchState, run: RunState, intents: readonly Intent[],
   const counted = countStats(run.stats, duel.events, [], bubbled.fighters, bossIndex, bubbled.crowd!.team);
   // The kills' XP, shared by the party (docs/plans/delver-xp.md).
   let xp = run.xp;
-  for (const gain of killXp(tuning, config, { floor: run.floor, events: duel.events, before: bubbled.fighters, after: duel.fighters, crowd: bubbled.crowd!, boss: bossIndex, traitors })) {
+  for (const gain of killXp(tuning, config, { floor: run.floor, events: duel.events, before: bubbled.fighters, after: duel.fighters, crowd: bubbled.crowd!, boss: bossIndex, traitors, mirror: run.mirror })) {
     xp += gain.amount;
     events.push({ type: 'XpGained', amount: gain.amount, total: xp, at: gain.at });
   }
@@ -716,6 +723,7 @@ function floorStep(match: MatchState, run: RunState, intents: readonly Intent[],
       radius: t0.fighter.radius,
       level: t0.battle.levels.height,
       soldierY: (i) => soldierHeight(map.field, crowd!.surface[i]!, crowd!.x[i]!, crowd!.z[i]!),
+      ...(mirrorLocks(run.mirror) ? { locked: mirrorDoor(plan, tuning) } : {}),
     });
     if (moved !== run.doors) next = { ...next, doors: moved };
     moved.forEach(({ ticks: n }, d) => {
@@ -752,7 +760,7 @@ interface ExploredFloor {
   readonly arena: ReturnType<typeof arenaOf>;
 }
 
-/** An Exploring Tick after the Floor's step, in order: the Reveal, the Warbands wiped, the fallen's Keys and a fallen Companion's gear, the cage, the items, the Stairs' lock, the fires, the Stairs. */
+/** An Exploring Tick after the Floor's step, in order: the Reveal, the Warbands wiped, the fallen's Keys and a fallen Companion's gear, the cage, the magic mirror, the items, the Stairs' lock, the fires, the Stairs. */
 function explore(s: DelverStep): void {
   const floor = floorOf(s.tuning, s.duel.arena)!;
   const { plan } = floor;
@@ -763,6 +771,7 @@ function explore(s: DelverStep): void {
   dropKeys(s, at);
   dropFallenGear(s, at);
   openCage(s, at);
+  breakMirror(s, at);
   useItems(s, at);
   unlockStairs(s, at);
   restAtFires(s, at);
@@ -899,6 +908,17 @@ function openCage(s: DelverStep, { plan, t, arena }: ExploredFloor): void {
   s.duel = { ...s.duel, fighters: s.duel.fighters.map((f, i) => (i === slot ? companionFighter(t, s.duel.arena, troop, cageExit(pr)) : f)) };
   s.next = { ...s.next, cage: 'Opened', companion };
   events.push({ type: 'PrisonerFreed', fighter: slot, troop, at });
+}
+
+/** The magic mirror (docs/plans/mirror.md): the party before it, its cracking, the Reflections and what they drop (`stepMirror`). */
+function breakMirror(s: DelverStep, { plan, t }: ExploredFloor): void {
+  const { mirror, doors, pickups, away } = s.next;
+  const at = { duel: s.duel, mirror, doors, pickups };
+  const now = stepMirror(at, s.match.duel.fighters, { tuning: t, config: s.config, plan, away, events: s.events });
+  if (now === at) return;
+  s.duel = now.duel;
+  const { mirror: _was, ...run } = s.next;
+  s.next = { ...run, pickups: now.pickups, ...(now.doors ? { doors: now.doors } : {}), ...(now.mirror ? { mirror: now.mirror } : {}) };
 }
 
 /** The party's items: the Inventory's wields, moves, drops and destroys, the combines, the Upgrades bought, the Consumables used, then the pickups taken. */

@@ -5,6 +5,8 @@
  * the Match locally) and Player vs Player (#23: wrap the Rollback session,
  * which already has this shape) plug into the same loop.
  */
+import { MIRROR_ZONE_DEEP, MIRROR_ZONE_GAP } from '../sim/delver/dims';
+import { glassOf } from '../sim/delverMirror';
 import { arenaOf, cageExit, canBeDisarmed, createMatch, deadlyGround, disarmFighter, groundBelow, inDuel, soldierSize, surfaceHeight, type Intent, type MatchOptions, type MatchState, type SimEvent } from '../sim';
 import { arenaTuning, floorOf } from '../sim/delver';
 import { isGiant, type Size, type TuningData } from '../tuning';
@@ -55,6 +57,7 @@ export interface PlayerVsAiOptions extends MatchOptions {
   readonly atFire?: boolean;
   /** Dev mode only (`devRunXp`, docs/plans/prisoner.md): the player's Fighter starts in front of the start Floor's cage, facing it, when it has one. */
   readonly atCage?: boolean;
+  readonly atMirror?: boolean;
   /** Dev mode only (`devRunXp`, docs/plans/delver-giants.md): the player's Fighter starts GIANT_VIEW m in front of the start Floor's giant, facing it, when it has one. */
   readonly atGiant?: boolean;
 }
@@ -62,8 +65,8 @@ export interface PlayerVsAiOptions extends MatchOptions {
 /** How far (m) from the giant `atGiant` stands the player. */
 const GIANT_VIEW = 8;
 
-/** `match` (a Delver Run's start) with `xp` XP earned and Fighter `me` by the Floor's first fire, or in front of its cage or its giant, as asked. Playtest only. */
-export function withRunStart(tuning: TuningData, match: MatchState, me: number, xp: number | undefined, atFire: boolean | undefined, atCage?: boolean, atGiant?: boolean): MatchState {
+/** `match` (a Delver Run's start) with `xp` XP earned and Fighter `me` by the Floor's first fire, or in front of its cage, its magic mirror or its giant, as asked. Playtest only. */
+export function withRunStart(tuning: TuningData, match: MatchState, me: number, xp: number | undefined, atFire: boolean | undefined, atCage?: boolean, atGiant?: boolean, atMirror?: boolean): MatchState {
   let m = match;
   if (m.delver && xp !== undefined) m = { ...m, delver: { ...m.delver, xp } };
   const fire = atFire && m.delver ? floorOf(tuning, m.duel.arena)?.plan.markers.fires[0] : undefined;
@@ -74,6 +77,15 @@ export function withRunStart(tuning: TuningData, match: MatchState, me: number, 
     const out = cageExit(cage);
     const at = { x: out.position.x + Math.sin(out.facing), z: out.position.z + Math.cos(out.facing) };
     m = { ...m, duel: { ...m.duel, fighters: m.duel.fighters.map((f, i) => (i === me ? { ...f, position: at, y: cage.exit.y, facing: out.facing + Math.PI } : f)) } };
+  }
+  const mirror = atMirror && m.delver ? floorOf(tuning, m.duel.arena)?.plan.markers.mirror : undefined;
+  if (mirror) {
+    // The whole party a step short of its zone, facing it.
+    const { at, out, along } = glassOf(mirror);
+    const party = m.config.teams.length;
+    const away = MIRROR_ZONE_GAP + MIRROR_ZONE_DEEP + 0.6;
+    const stand = (i: number) => ({ x: at.x + out.x * away + along.x * 1.2 * (i - (party - 1) / 2), z: at.z + out.z * away + along.z * 1.2 * (i - (party - 1) / 2) });
+    m = { ...m, duel: { ...m.duel, fighters: m.duel.fighters.map((f, i) => (i < party ? { ...f, position: stand(i), y: mirror.y, facing: Math.atan2(-out.x, -out.z) } : f)) } };
   }
   const crowd = atGiant && m.delver ? m.duel.crowd : undefined;
   const giant = crowd ? crowd.sizeHeight.findIndex((_, i) => isGiant(soldierSize(crowd, i))) : -1;
@@ -137,14 +149,14 @@ export function withFullRage(tuning: TuningData, match: MatchState, me: number):
  * Gauntlet, the party's Ally AIs and the Pool AIs, `lineupAis`). Throws on an invalid Lineup.
  */
 export function playerVsAi(tuning: TuningData, options: PlayerVsAiOptions): MatchDriver {
-  const { lineup, weapon, autopilot, immortal, xp, atFire, atCage, atGiant, ...matchOptions } = options;
+  const { lineup, weapon, autopilot, immortal, xp, atFire, atCage, atGiant, atMirror, ...matchOptions } = options;
   const format = matchOptions.format ?? 'Duels';
   checkLineup(tuning, lineup, 1, format);
   const me = playerFighter(lineup, 0);
   // A Run's traitor (the player on Team 1, docs/plans/delver.md, Stage 8a) drives its own Pool slot past the party's: Lineup index = Fighter
   // index, as in a Rollback session. `lineupAis` gives that slot a Pool AI, so the player's Controller replaces it there.
   const traitor = format === 'Gauntlet' && lineup[me]!.team === 1;
-  const match = withRunStart(tuning, createMatch(tuning, lineupMatch(tuning, lineup, [weapon], matchOptions)), me, xp, atFire, atCage, atGiant);
+  const match = withRunStart(tuning, createMatch(tuning, lineupMatch(tuning, lineup, [weapon], matchOptions)), me, xp, atFire, atCage, atGiant, atMirror);
   prepareAi(tuning, match.duel);
   const pilot = autopilot && format === 'Gauntlet' ? (traitor ? createTraitorPilot(tuning, 'Hard') : createDelverPilot(tuning, 'Hard')) : undefined;
   return steppedHere(tuning, match, me, lineup, (local) => lineupAis(tuning, lineup, format, matchOptions).map((ai, i) => (i === me ? (pilot ?? local) : ai ?? local)), immortal ? withImmortalParty : undefined);

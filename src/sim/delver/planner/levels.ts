@@ -85,6 +85,8 @@ export function setLevels(b: FloorBuilder): void {
     };
     // The level changes this Passage may make: by `changePercent` one up or down, unless a door it meets is raised or on a long side.
     const optionsNow = (): readonly number[] => {
+      // A dead end kept for the Mirror Hall (docs/plans/mirror.md) is reached on the flat, as its Door must lock.
+      if (b.mirrorFloor && (b.prisonerRes[parent] || b.prisonerRes[child])) return [0];
       const longSide = halls[parent]!.slots[p.fs]!.long || halls[child]!.slots[p.ts]!.long;
       if (lmax > 0 && !longSide && !raised(parent, dp) && !raised(child, dc) && pick(n, SALT.levelChange, 100) < (t.heights?.changePercent ?? t.levels.changePercent)) {
         const up = pick(n, SALT.levelUp, 2) === 1 ? 1 : -1;

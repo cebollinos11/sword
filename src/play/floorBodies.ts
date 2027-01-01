@@ -11,7 +11,7 @@ import type { TuningData } from '../tuning';
 export function floorBodies(duel: SimState, party: number, chosen: readonly (string | undefined)[], bodyOf: (soldier: number) => string, companion?: { readonly slot: number; readonly body: string | undefined }): (string | undefined)[] {
   // A traitor's slot (docs/plans/delver.md, Stage 8a) wears the Soldier it took over, as any promoted Soldier: Team 0 cannot tell it apart.
   const traitors = duel.delver?.traitors;
-  return duel.fighters.map((f, k) => {
+  const bodies = duel.fighters.map((f, k) => {
     if (k < party) return chosen[k];
     if (f.soldier) return bodyOf(f.soldier.index);
     // The Companion's slot (docs/plans/prisoner.md) wears its Troop's Body while it holds one.
@@ -19,6 +19,9 @@ export function floorBodies(duel: SimState, party: number, chosen: readonly (str
     const held = traitors?.[k - party]?.soldier ?? -1;
     return held >= 0 ? bodyOf(held) : undefined;
   });
+  // A Reflection (docs/plans/mirror.md) wears its original's.
+  for (const { slot, of } of duel.delver?.mirror?.reflections ?? []) bodies[slot] = bodies[of];
+  return bodies;
 }
 
 /**

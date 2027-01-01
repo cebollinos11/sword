@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { CameraCollider } from './cameraCollider';
-import { arenaOf, fighterPose, swingingBlade, type Layout, type MatchEvent, type Pickup, type SimState, type Vec3 } from '../sim';
+import { reflectionAt, arenaOf, fighterPose, swingingBlade, type Layout, type MatchEvent, type Pickup, type SimState, type Vec3 } from '../sim';
 import { sizedTuning, weaponByName, type TroopTuning, type TuningData } from '../tuning';
 import { BlobShadows } from './blobShadow';
 import { closeCameraFade, inHoldWith, PARTNER_FADE } from './closeCamera';
@@ -427,7 +427,9 @@ export class Renderer {
         return;
       }
       const other = this.others[i];
-      const picked = i === this.player.fighter ? this.player.body : other !== undefined && isBody(other) ? other : undefined;
+      // A Reflection (docs/plans/mirror.md) is drawn in the very Body its original is, an AI ally's random one too.
+      const original = reflectionAt(curr.delver?.mirror, i);
+      const picked = i === this.player.fighter ? this.player.body : ((original && this.views[original.of]?.body) ?? (other !== undefined && isBody(other) ? other : undefined));
       const chosen = picked !== undefined;
       // A fallen Fighter keeps the Body it fell in (a Run's Companion's Troop is no longer named once it falls).
       const body = this.forced ?? picked ?? (slot && (!slot.chosen || f.death) ? slot.body : randomBody());

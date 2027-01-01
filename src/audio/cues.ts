@@ -536,8 +536,15 @@ export interface DoorCue extends Placed {
   readonly opens: boolean;
 }
 
+/** A magic mirror (docs/plans/mirror.md) cracks, or bursts. */
+export interface MirrorCue extends Placed {
+  readonly sound: 'Mirror';
+  readonly bursts: boolean;
+}
+
 export type SoundCue =
   | DoorCue
+  | MirrorCue
   | FireworkCue
   | CountdownCue
   | SwingCue
@@ -1058,6 +1065,7 @@ export function matchCues(events: readonly MatchEvent[], fighters: readonly Pick
     else if (e.type === 'Revived') cues.push({ sound: 'Revive', fighter: e.fighter, ...whereStands(fighters[e.fighter]) });
     else if (e.type === 'ItemTaken') cues.push({ sound: 'PickUp', fighter: e.fighter, ...whereStands(fighters[e.fighter]) });
     else if (e.type === 'DoorMoved') cues.push({ sound: 'Door', opens: e.opens, at: e.at });
+    else if (e.type === 'MirrorCracked' || e.type === 'MirrorBurst') cues.push({ sound: 'Mirror', bursts: e.type === 'MirrorBurst', at: e.at });
     else if (e.type === 'PrisonerFreed') cues.push({ sound: 'PrisonerFreed', fighter: e.fighter, ...whereStands(fighters[e.fighter]) });
   }
   return cues;

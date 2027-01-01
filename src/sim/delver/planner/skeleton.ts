@@ -142,7 +142,7 @@ export function widenPassages(b: FloorBuilder): void {
   const s = b.t.skeleton;
   if (!s || b.gallery) return;
   b.plannedPassages.forEach((p, n) => {
-    if (p.shape !== 'straight') return;
+    if (p.shape !== 'straight' || b.kind[p.a] === 'Mirror' || b.kind[p.b] === 'Mirror') return;
     const q = p.pieces[0]!;
     const alongX = q.axis === 'x';
     const long = alongX ? q.rect.x1 - q.rect.x0 : q.rect.z1 - q.rect.z0;

@@ -378,6 +378,25 @@ export function stepBubbles(duel: SimState, players: number, tick: number, tunin
   return done();
 }
 
+/**
+ * `duel` with every promoted Fighter back in the Crowd at once, whatever it is doing: where it stands, with its HP; a fallen one lies there. For a moment
+ * nobody can see them (docs/plans/mirror.md: the party is shut in). `players` and `reserved` (the slots it leaves alone: a traitor's) as in `stepBubbles`.
+ */
+export function clearBubble(duel: SimState, players: number, tuning: TuningData, reserved: readonly number[] = []): SimState {
+  if (!duel.crowd) return duel;
+  const { step, done } = bubbleStep(duel, duel.crowd, players, -1, duel.tick, tuning, undefined, []);
+  duel.fighters.forEach((f, k) => {
+    if (k < players || !f.soldier || reserved.includes(k)) return;
+    const s = f.soldier.index;
+    step.demote(k);
+    if (!f.death) return;
+    const e = step.edit();
+    e.crowd.hp[s] = 0;
+    e.crowd.alive[s] = 0;
+  });
+  return done();
+}
+
 /** One `stepBubbles`' shared moves over `duel` (whose Crowd is `before`), and `done`: the state the step's edits make (`duel` if none). */
 function bubbleStep(duel: SimState, before: CrowdState, players: number, lone: number, tick: number, tuning: TuningData, boss: BossHold | undefined, reserved: readonly number[]): { step: BubbleStep; done: () => SimState } {
   const { bubble } = tuning.battle;

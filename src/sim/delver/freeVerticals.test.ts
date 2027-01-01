@@ -9,7 +9,7 @@ import { checkMap } from '../../mapEditor/checks';
 import { loadTuningData, type TuningData } from '../../tuning';
 import { hashValue } from '../hash';
 import { DAIS_RISE, DIAGONAL_PATH, JUMP_SHORTCUT_CAP } from './dims';
-import { noThemedRooms, everyFloorRests, noFreeVerticals, noRooms, noRoundRest, rarePits } from './flat.testdata';
+import { noThemedRooms, everyFloorRests, noMirror, noFreeVerticals, noRooms, noRoundRest, rarePits } from './flat.testdata';
 import { delverFloor, judgeAttempt, onlyDais, onlyGallery, planFloor, type DaisShape, type DelverDais, type FloorPlan } from './index';
 import { floorSource } from './source';
 import { floorTuningOf } from './troops';
@@ -197,7 +197,7 @@ const STAGE8_PINS: readonly { seed: number; floor: number; what: 'octagon' | 'ro
 ];
 
 describe('golden Delver Floors with free daises and spiral galleries (Stage 8)', () => {
-  const base = everyFloorRests(noRooms(shipped));
+  const base = everyFloorRests(noRooms(noMirror(shipped)));
   const f = shipped.delver.floor;
   const tuning: TuningData = { ...base, delver: { ...base.delver, floor: { ...base.delver.floor, features: { ...base.delver.floor.features, daisFree: { percent: f.features.daisFree!.percent, roundPercent: f.features.daisFree!.roundPercent } }, galleries: { ...base.delver.floor.galleries, spiralPercent: f.galleries.spiralPercent! } } } };
   const holds = (p: FloorPlan, what: string) => p.halls.some((h) => (what === 'spiral' ? !!h.gallery?.spiral : h.feature?.kind === 'dais' && h.feature.shape === what));
