@@ -18,8 +18,8 @@ A Run has no music. Three tracks will tell the player, without looking, whether 
 - **Boss** starts when the Boss Warband (`rank === BOSS`) is alerted, and ends when the whole Boss Warband is wiped, which is when the Stairs
   gate opens. While it plays it overrides combat, even if a plain Warband is also chasing.
 - **Priority:** boss > combat > mirror > calm.
-- **Mirror** (2027-01-01, `docs/plans/mirror.md`): while a Player is in the Mirror Hall before its mirror bursts. Its track (`tracks.mirror`) is optional; `calm` plays
-  until one is named.
+- **Mirror** (2027-01-01, `docs/plans/mirror.md`): while a Player is in the Mirror Hall before its mirror bursts. Its track (`tracks.mirror`, `mirror.flac`) is optional:
+  without one `calm` plays.
 - **Transitions:** a crossfade of about 2 s. `calm` resumes where it left off; `combat` and `boss` start from the beginning each time.
 - **Volume:** two independent sliders. The present "Volume" slider (today a master over everything) becomes **Sound Effects**: it scales
   effects, footsteps and voices only. A new **Music** slider scales only the music. Each slider is 0 to 100% and remembered.

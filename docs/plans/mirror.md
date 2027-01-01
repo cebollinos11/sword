@@ -1,6 +1,6 @@
 # The Mirror Hall: a magic mirror that breaks into copies of the party
 
-> **Status:** built. Its music is still to come: the user will give the song (see "Its music").
+> **Status:** built, with the user's song.
 
 ## The user's rules
 - A room like the Prisoner Hall, with a big magic mirror. If they want, the party stands in front of it: the whole living party, as at the Stairs.
@@ -31,9 +31,9 @@
 - **Reward**: a present Player's copy drops the Weapon that Player was wielding, just as it was, for that Player alone. An AI ally's or the Companion's drops nothing. A fallen Player has no copy, so no reward.
 
 ## Its music
-`src/audio/musicState.ts` calls for the mood `mirror` while a Player is in the Mirror Hall with the mirror whole or cracking, and `combat` against the Reflections. Until a track is named, `calm` plays instead. To add the song:
-1. Put the file in `public/music/`, say `mirror.mp3`.
-2. In `data/audio.json`, under `music.tracks`, add `"mirror": { "file": "music/mirror.mp3", "level": 0.8 }`.
+`src/audio/musicState.ts` calls for the mood `mirror` while a Player is in the Mirror Hall with the mirror whole or cracking, and `combat` against the Reflections. Without a `mirror` track `calm` plays instead.
+
+The track is `public/music/mirror.flac`, the user's song (2027-01-01; its tags call it "zombietombs", 2013), 62 s, `gapless`. It came as an OGG at -37.9 LUFS, so it was raised 14.9 dB, to the other tracks' loudness, and saved as FLAC.
 
 ## To try it
 `npm run dev`, then `/sword/?dev=1&delverStart=5&atMirror=1`, Delver, Fight: the party starts a step short of the zone. Add `&immortal=1` to only watch.
