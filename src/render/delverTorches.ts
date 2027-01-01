@@ -18,6 +18,7 @@ import type { FloorDoor } from '../sim/delver/doors';
 import type { DelverHall, DelverHallKind, FloorPlan, PassagePiece } from '../sim/delver/plan';
 import { DELVER_LOOK } from './delverLook';
 import { animateHalos, flameHalos } from './flameHalos';
+import type { Dimmer } from './themeLook';
 import { coolShadows, halos, torchShadows } from './lightSettings';
 import type { Fittings } from './fittings';
 import { MeshBuckets } from './meshBuckets';
@@ -310,14 +311,15 @@ export class TorchLights {
   private readonly dist: Float32Array;
   private readonly ahead = new THREE.Vector3();
 
-  /** `shade`: what stands in the flames' light (`torchShade`, its rows 0 to `POOL`); absent, nothing does. The lantern is held by the camera: it casts no shadow worth seeing. */
+  /** `dimmer`: how bright the theme has them. `shade`: what stands in the flames' light (`torchShade`, its rows 0 to `POOL`); absent, nothing does. The lantern is held by the camera: it casts no shadow worth seeing. */
   constructor(
     private readonly flames: readonly Flame[],
     private readonly shade?: TorchShade,
+    private readonly dimmer: Pick<Dimmer, 'flames' | 'reach' | 'lantern'> = { flames: 1, reach: 1, lantern: 1 },
   ) {
     this.group.name = 'delverTorchLights';
     for (let k = 0; k < POOL; k++) {
-      const light = new THREE.PointLight(WARM, 0, FLAME_REACH, FLAME_DECAY);
+      const light = new THREE.PointLight(WARM, 0, FLAME_REACH * dimmer.reach, FLAME_DECAY);
       this.lights.push(light);
       this.group.add(light);
     }
@@ -343,7 +345,7 @@ export class TorchLights {
     this.lantern.position.set(c.x + this.ahead.x * LANTERN.ahead, c.y + LANTERN.up, c.z + this.ahead.z * LANTERN.ahead);
     const shaded = torchShadows.on;
     this.lantern.color.set(coolShadows.on ? LANTERN.colour : LANTERN.warm);
-    this.lantern.intensity = (shaded ? LANTERN.intensity : UNSHADED.lantern) * flicker(-1, seconds, 0.08);
+    this.lantern.intensity = (shaded ? LANTERN.intensity : UNSHADED.lantern) * this.dimmer.lantern * flicker(-1, seconds, 0.08);
 
     const f = this.flames;
     for (let i = 0; i < f.length; i++) {
@@ -381,7 +383,7 @@ export class TorchLights {
         this.on[k] = nearest[n]!;
         taken.add(nearest[n]!);
         const flame = f[nearest[n]!]!;
-        this.shade?.place(k, { x: flame.x, y: flame.y + LIGHT_UP, z: flame.z }, FLAME_REACH);
+        this.shade?.place(k, { x: flame.x, y: flame.y + LIGHT_UP, z: flame.z }, FLAME_REACH * this.dimmer.reach);
       }
     }
     this.lights.forEach((light, k) => {
@@ -395,7 +397,7 @@ export class TorchLights {
       const fade = Math.min(1, (next - this.dist[i]!) / FADE);
       light.position.set(flame.x, flame.y + LIGHT_UP, flame.z);
       light.color.set(flame.colour);
-      light.intensity = (shaded ? FLAME_INTENSITY : UNSHADED.flame) * fade * flicker(i, seconds);
+      light.intensity = (shaded ? FLAME_INTENSITY : UNSHADED.flame) * this.dimmer.flames * fade * flicker(i, seconds);
     });
   }
 }

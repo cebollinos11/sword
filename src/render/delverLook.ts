@@ -8,9 +8,9 @@ const DEFAULTS = {
   /** The same of lava. 0 to about 2. */
   lavaGlow: 1.3,
   /** How bright each of the few torches nearest you burns (candela): these cast the shadows (`torchShade.ts`), so the brighter against `lantern`, the deeper those look. */
-  torchLight: 12.5,
+  torchLight: 9,
   /** The lantern's brightness (candela): the light that goes with you, which fills the shadows. 3 is softer, 0 leaves only the torches. */
-  lantern: 2,
+  lantern: 1.5,
   /** How strong the soft glow round every flame is (`flameHalos.ts`), near and far: 0 none, 0.4 gentle, 1 foggy. */
   halo: 0.4,
   /** How bright the cool edge on a Fighter's outline is (`fighterLight.ts`), while the player has it on: 0 none. */

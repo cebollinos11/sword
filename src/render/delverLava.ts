@@ -74,6 +74,8 @@ export class LavaLights {
     private readonly points: readonly LavaPoint[],
     colour = LAVA_LIGHT_COLOUR,
     private readonly shade?: TorchShade,
+    /** Against a castle's brightness (`Dimmer.pit`). */
+    private readonly bright = 1,
   ) {
     this.group.name = 'delverLavaLights';
     for (let k = 0; k < LAVA_POOL; k++) {
@@ -122,7 +124,7 @@ export class LavaLights {
       const q = p[i]!;
       const fade = Math.max(0, Math.min(1, (next - dist[i]!) / FADE, (NEAR - dist[i]!) / FADE));
       light.position.set(q.x, q.y, q.z);
-      light.intensity = LAVA_INTENSITY * fade * breathe(i, seconds);
+      light.intensity = LAVA_INTENSITY * this.bright * fade * breathe(i, seconds);
     });
   }
 }
