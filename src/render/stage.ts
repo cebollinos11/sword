@@ -19,6 +19,7 @@ import { disposeHalos } from './flameHalos';
 import { type Solid, TorchShade } from './torchShade';
 import { floorCages } from './floorCages';
 import { artFlames, dressedBlocks, dressedHalls, dressedRoom, roomArt, ROOM_ART_GROUP } from './roomArt';
+import { DepthFirst, drawDepthFirst } from './depthFirst';
 import { cullRooms, KIT_GROUP, layTheme } from './kitModel';
 import { dressesRooms, hasKit, kitFlames, kitFloorOf, kitHallOf, kitPillars, layKit, type KitFloor } from './themeKit';
 import type { DelverHall } from '../sim/delver/plan';
@@ -762,7 +763,8 @@ const floorModels = new Map<string, THREE.Object3D>();
 function disposeModel(model: THREE.Object3D): void {
   (model.userData.glow as GlowUniforms | undefined)?.glowMap.value.dispose();
   model.traverse((o) => {
-    if (!(o instanceof THREE.Mesh)) return;
+    // (A mesh's depth is of its own geometry, in a material every model shares.)
+    if (!(o instanceof THREE.Mesh) || o instanceof DepthFirst) return;
     o.geometry.dispose();
     for (const m of Array.isArray(o.material) ? o.material : [o.material]) m.dispose();
   });
@@ -826,7 +828,10 @@ function floorModelOf(tuning: TuningData, name: string): THREE.Object3D | null {
     const { group, loaded } = roomArt(dressed.values(), drawn.userData.glow as GlowUniforms);
     model.add(group);
     const kit = kitted ? layTheme(model, kitted, pillars, drawn.userData.glow as GlowUniforms, regions) : undefined;
-    model.userData.loaded = Promise.all([loaded, kit]).then(() => undefined);
+    const stone = model;
+    drawDepthFirst(stone);
+    // ...and what of it is still loading, once it is in.
+    model.userData.loaded = Promise.all([loaded, kit]).then(() => drawDepthFirst(stone));
     if (floorModels.size >= KEPT_FLOOR_MODELS) {
       // The oldest goes: never the one just asked for, nor the one still drawn (one of the two latest before it: the Stage swaps settings in
       // order, and builds at most the next Floor's ahead, `prepare`).
@@ -889,7 +894,10 @@ function roomModelOf(tuning: TuningData, name: string): THREE.Object3D | null {
     const { group, loaded } = roomArt(dressed, drawn.userData.glow as GlowUniforms);
     model.add(group);
     const kitted = kit ? layTheme(model, kit, square, drawn.userData.glow as GlowUniforms, regions) : undefined;
-    model.userData.loaded = Promise.all([loaded, kitted]).then(() => undefined);
+    const stone = model;
+    drawDepthFirst(stone);
+    // ...and what of it is still loading, once it is in.
+    model.userData.loaded = Promise.all([loaded, kitted]).then(() => drawDepthFirst(stone));
     if (roomModels.size >= KEPT_ROOM_MODELS) {
       const oldest = roomModels.keys().next().value!;
       disposeModel(roomModels.get(oldest)!);

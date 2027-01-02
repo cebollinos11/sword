@@ -75,6 +75,11 @@ export class ShaderWarmUp {
 
     const box = new THREE.BoxGeometry(1, 1, 1);
     this.owned.push(box);
+    // Empty-handed, a view's Weapon meshes hold no vertices, and a shader compiled for those is not the one a Weapon in hand needs.
+    for (const v of this.views)
+      v.root.traverse((o) => {
+        if (o instanceof THREE.Mesh && !(o.geometry as THREE.BufferGeometry).getAttribute('position')) o.geometry = box;
+      });
 
     // Every kind of material a Body model is drawn with, whole and fading, bloodied as a Fighter's view bloodies it.
     const texture = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);

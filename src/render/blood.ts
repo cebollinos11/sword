@@ -230,6 +230,12 @@ const MAX_FRESH = 256;
 const MAX_DROPLETS = 512;
 /** Most stains kept: past this the oldest are overwritten. */
 const MAX_STAINS = 2500;
+/**
+ * Most stains lying in one patch of floor or Wall, `PATCH` metres across: one more takes the place of the oldest there. Each is see-through and a few metres wide, so a
+ * long fight in one spot would otherwise draw the same pixels a hundred times over; under this many the ground is red already, and the oldest hardly shows.
+ */
+export const PATCH_STAINS = 8;
+const PATCH = 1.5;
 /** Droplets per spurt at full strength. */
 const DROPLETS = 14;
 /** A droplet that has not landed after this long (s) is dropped. */
@@ -266,6 +272,20 @@ export function keptStains(ticks: ArrayLike<number>, stained: number, next: numb
     if (ticks[slot]! <= tick) kept.push(slot);
   }
   return kept;
+}
+
+/** The patch (`PATCH`) a stain at (x, y, z) lies in, as one number. */
+export const patchOf = (x: number, y: number, z: number): number => ((Math.floor(x / PATCH) + 4096) * 8192 + Math.floor(z / PATCH) + 4096) * 8192 + Math.floor(y / PATCH) + 4096;
+
+/** The slot of the oldest (least `laid`) stain of `patch` among the first `stained`, if it holds all it may (`PATCH_STAINS`); -1 if there is room. */
+export function crowdedSlot(patches: ArrayLike<number>, laid: ArrayLike<number>, stained: number, patch: number): number {
+  let [held, oldest] = [0, -1];
+  for (let i = 0; i < stained; i++) {
+    if (patches[i] !== patch) continue;
+    held++;
+    if (oldest < 0 || laid[i]! < laid[oldest]!) oldest = i;
+  }
+  return held >= PATCH_STAINS ? oldest : -1;
 }
 
 const FORWARD = new THREE.Vector3(0, 0, 1);
@@ -308,6 +328,10 @@ export class BloodEffects {
   private readonly tickOf = new Float64Array(MAX_DROPLETS);
   /** Each stain's Tick: when its blood was sprayed or dripped, so a rewind washes only the stains after it. */
   private readonly stainTick = new Float64Array(MAX_STAINS);
+  /** Each stain's patch (`patchOf`), and its place in the order they were laid. */
+  private readonly stainPatch = new Float64Array(MAX_STAINS);
+  private readonly stainLaid = new Float64Array(MAX_STAINS);
+  private laid = 0;
   /** The Tick the blood sprayed or dripped now belongs to. */
   private tick = -Infinity;
   /** Spurts not yet heard landing, by serial: their strength, and when they were sprayed (effect time). */
@@ -489,12 +513,16 @@ export class BloodEffects {
     const oldMatrices = matrices.slice();
     const oldColours = colours?.slice();
     const oldTicks = this.stainTick.slice();
+    const oldPatches = this.stainPatch.slice();
+    const oldLaid = this.stainLaid.slice();
     const moved = new Map<number, number>();
     kept.forEach((from, to) => {
       moved.set(from, to);
       for (let k = 0; k < 16; k++) matrices[to * 16 + k] = oldMatrices[from * 16 + k]!;
       if (colours && oldColours) for (let k = 0; k < 3; k++) colours[to * 3 + k] = oldColours[from * 3 + k]!;
       this.stainTick[to] = oldTicks[from]!;
+      this.stainPatch[to] = oldPatches[from]!;
+      this.stainLaid[to] = oldLaid[from]!;
     });
     this.stained = this.stains.count = kept.length;
     this.nextStain = kept.length % MAX_STAINS;
@@ -652,11 +680,17 @@ export class BloodEffects {
   /** Lay a stain `scale` times a spurt's size at (x, y, z) on a surface whose normal is (nx, ny, nz), of blood from Tick `tick`; most droplets leave one, every drip (and a `sure` one: a spurt with a most `stains` lays all it may). */
   private stain(x: number, y: number, z: number, nx: number, ny: number, nz: number, scale: number, tick: number, sure = false): void {
     if (!sure && scale >= 1 && Math.random() > STAIN_CHANCE) return;
-    const slot = this.nextStain;
-    this.nextStain = (slot + 1) % MAX_STAINS;
-    this.stained = Math.min(MAX_STAINS, this.stained + 1);
-    this.stains.count = this.stained;
+    const patch = patchOf(x, y, z);
+    let slot = crowdedSlot(this.stainPatch, this.stainLaid, this.stained, patch);
+    if (slot < 0) {
+      slot = this.nextStain;
+      this.nextStain = (slot + 1) % MAX_STAINS;
+      this.stained = Math.min(MAX_STAINS, this.stained + 1);
+      this.stains.count = this.stained;
+    }
     this.stainTick[slot] = tick;
+    this.stainPatch[slot] = patch;
+    this.stainLaid[slot] = this.laid++;
     const onWall = ny < 0.5;
     if (onWall) {
       // Upright on the Wall (its sprite's up is the world's), so it can run straight down.

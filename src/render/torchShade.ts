@@ -201,6 +201,12 @@ const PLACE = /* glsl */ `
  * theirs are compiled without this.
  */
 const SHADED = /* glsl */ `
+		// A light that is out, too far off or behind the face gives it nothing: found out first, before anything is worked out for it.
+		vec3 toLight = pointLight.position - geometryPosition;
+		if ( pointLight.color == vec3( 0.0 ) || ( pointLight.distance > 0.0 && dot( toLight, toLight ) >= pointLight.distance * pointLight.distance ) ) continue;
+		#if defined( LAMBERT ) || defined( PHONG )
+		if ( dot( geometryNormal, toLight ) <= 0.0 ) continue;
+		#endif
 		#if NUM_POINT_LIGHTS >= ${ROWS}
 		float shadeRow = floor( pointLight.decay / ${ROW_DECAY}.0 );
 		pointLight.decay -= shadeRow * ${ROW_DECAY}.0;

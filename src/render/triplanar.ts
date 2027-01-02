@@ -8,6 +8,7 @@
  */
 import * as THREE from 'three';
 import { GLOW_ADD, GLOW_DECLARE, type GlowUniforms } from './delverGlow';
+import { markStone } from './depthFirst';
 import { applyLava, liquidOf } from './lavaMaterial';
 
 /** A texture (public/textures/battle/<name>.png) and how many times it repeats per metre. */
@@ -349,6 +350,8 @@ export function applyTriplanar(material: THREE.Material, surface: Surface, glow?
   const slots = [f.wall, f.floor, f.ceiling].map((s) => ({ t: textureOf(s.tex), tint: { value: new THREE.Color(s.tint) }, scale: { value: s.scale } }));
   // Where a texture is read, and the way its face looks: the world's, or the mesh's own.
   const [at, face] = local ? ['vTpAt', 'vTpFace'] : ['vTpPos', 'vTpNormal'];
+  // A Floor's own stone, which stands still (`depthFirst.ts`).
+  if (glow && !local) markStone(material);
   material.onBeforeCompile = (shader) => {
     if (glow) Object.assign(shader.uniforms, glow);
     SLOTS.forEach((name, k) => {
@@ -378,13 +381,17 @@ export function applyTriplanar(material: THREE.Material, surface: Surface, glow?
         ${glow ? GLOW_DECLARE : ''}
         // A texel-snapped sample: the nearest texel's colour, blended with its neighbour only across the pixel-wide edge between them.
         // The mip is picked from the unsnapped coordinates, so the snapping makes no seams.
-        vec3 tpSample(sampler2D map, vec2 uv) {
+        // A plane with next to no weight (most faces look along one axis) is not read at all.
+        vec3 tpSample(sampler2D map, vec2 uv, float weight) {
           vec2 size = vec2(textureSize(map, 0));
           vec2 px = uv * size;
           vec2 box = clamp(fwidth(px), 1e-5, 1.0);
           vec2 tx = px - 0.5 * box;
           vec2 offset = smoothstep(1.0 - box, vec2(1.0), fract(tx));
-          return textureGrad(map, (floor(tx) + 0.5 + offset) / size, dFdx(uv), dFdy(uv)).rgb;
+          vec2 dx = dFdx(uv);
+          vec2 dy = dFdy(uv);
+          if (weight < 0.002) return vec3(0.0);
+          return textureGrad(map, (floor(tx) + 0.5 + offset) / size, dx, dy).rgb;
         }`,
       )
       .replace(
@@ -396,17 +403,17 @@ export function applyTriplanar(material: THREE.Material, surface: Surface, glow?
           vec3 w = pow(abs(n), vec3(${SHARPNESS.toFixed(1)}));
           w /= w.x + w.y + w.z;
           vec3 pw = ${at} * tpWallScale;
-          vec3 side = (tpSample(tpWallMap, pw.zy) * w.x + tpSample(tpWallMap, pw.xy) * w.z) / tpWallMean * tpWallTint;
-          // Both sampled, outside any branch, so their screen derivatives are defined.
-          vec3 floorC = tpSample(tpFloorMap, ${at}.xz * tpFloorScale) / tpFloorMean * tpFloorTint;
-          vec3 ceilC = tpSample(tpCeilMap, ${at}.xz * tpCeilScale) / tpCeilMean * tpCeilTint;
+          vec3 side = (tpSample(tpWallMap, pw.zy, w.x) * w.x + tpSample(tpWallMap, pw.xy, w.z) * w.z) / tpWallMean * tpWallTint;
+          // Both called, outside any branch, so their screen derivatives are defined.
+          vec3 floorC = tpSample(tpFloorMap, ${at}.xz * tpFloorScale, n.y >= 0.0 ? w.y : 0.0) / tpFloorMean * tpFloorTint;
+          vec3 ceilC = tpSample(tpCeilMap, ${at}.xz * tpCeilScale, n.y >= 0.0 ? 0.0 : w.y) / tpCeilMean * tpCeilTint;
           vec3 top = n.y >= 0.0 ? floorC : ceilC;
           diffuseColor.rgb *= side + top * w.y;
         }`,
       );
     if (glow) shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\n${GLOW_ADD}`);
   };
-  material.customProgramCacheKey = () => `triplanar4${glow ? '+glow' : ''}${local ? '+local' : ''}`;
+  material.customProgramCacheKey = () => `triplanar5${glow ? '+glow' : ''}${local ? '+local' : ''}`;
   material.needsUpdate = true;
 }
 
