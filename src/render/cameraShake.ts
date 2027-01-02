@@ -1,13 +1,13 @@
 /**
  * Camera Shake: the third-person camera jolts when the player's Fighter is hit, lands a Hit,
- * Chambers or is Chambered, is kicked down, lands hard or fires a cannon; a Whirlwind's Hits shake too (heavily for its victim, lightly for the spinner), and
+ * Chambers or is Chambered, is kicked down, lands hard, fires a cannon or is near a boulder breaking up; a Whirlwind's Hits shake too (heavily for its victim, lightly for the spinner), and
  * a giant crashing down shakes everyone near it, harder than anything else. Like impact effects, it lives outside the Simulation and only
  * listens to its events (ADR 0001). Which events shake is pure, and the shake's wobble is a
  * fixed sum of sines rather than random, so the same events always shake the same way.
  */
 import type * as THREE from 'three';
 import type { FighterState, SimEvent, Vec3 } from '../sim';
-import { isGiant } from '../tuning';
+import { isGiant, type TuningData } from '../tuning';
 
 /** Shake (0..1, before squaring) for being Hit... */
 const HIT_TAKEN = 0.6;
@@ -43,6 +43,10 @@ const QUAKE_NEAR = 14;
 /** ...for an explosion (a Fireworks Cannon's), at its middle, fading to nothing over this far (m). */
 const BLAST_FELT = 0.95;
 const BLAST_NEAR = 16;
+/** ...for a boulder breaking up: felt whole within `BOULDER_NEAR` m, fading to nothing at `BOULDER_FAR`... */
+const BOULDER_FELT = 1;
+const BOULDER_NEAR = 4;
+const BOULDER_FAR = 20;
 /** ...and for the kickback of one's own cannon going off. */
 const KICKBACK = 0.9;
 /**
@@ -68,8 +72,8 @@ function giantDown(e: SimEvent, fighters: readonly Shaker[]): Shaker | null {
   return f && isGiant(f.size) && !f.air && f.action.kind === 'Knockdown' && f.action.phase === 'Down' ? f : null;
 }
 
-/** How much each of this Tick's events shakes the camera of the player whose Fighter is `me`, standing `at` (it feels a shock near it), in event order (0..1 each, a giant's fall more). `fighters`: everyone after this Tick. */
-export function shakeFor(events: readonly SimEvent[], me: number, at?: { readonly x: number; readonly z: number }, fighters: readonly Shaker[] = []): number[] {
+/** How much each of this Tick's events shakes the camera of the player whose Fighter is `me`, standing `at` (it feels a shock near it), in event order (0..1 each, a giant's fall more). `fighters`: everyone after this Tick. `tuning` tells a boulder's blow from a rocket's. */
+export function shakeFor(events: readonly SimEvent[], me: number, at?: { readonly x: number; readonly z: number }, fighters: readonly Shaker[] = [], tuning?: Pick<TuningData, 'throwables'>): number[] {
   const impulses: number[] = [];
   let whirlDealt = false;
   // Kept its feet (a Buckler Rim): the blow shakes as a Hit, not a Knockdown.
@@ -105,8 +109,10 @@ export function shakeFor(events: readonly SimEvent[], me: number, at?: { readonl
       if (e.fighter === me) impulses.push(QUAKE_DEALT);
       else if (near > 0 && !events.some((h) => h.type === 'ShockHit' && h.defender === me)) impulses.push(QUAKE_FELT * near);
     } else if (e.type === 'Blast') {
-      const near = at ? 1 - Math.hypot(at.x - e.point.x, at.z - e.point.z) / BLAST_NEAR : 0;
-      if (near > 0) impulses.push(BLAST_FELT * near);
+      const far = at ? Math.hypot(at.x - e.point.x, at.z - e.point.z) : Infinity;
+      const boulder = tuning?.throwables[e.kind]?.look === 'boulder';
+      const near = boulder ? Math.min(1, (BOULDER_FAR - far) / (BOULDER_FAR - BOULDER_NEAR)) : 1 - far / BLAST_NEAR;
+      if (near > 0) impulses.push((boulder ? BOULDER_FELT : BLAST_FELT) * near);
     } else if (e.type === 'Slam' || e.type === 'WallSlam') {
       const near = at ? 1 - Math.hypot(at.x - e.point.x, at.z - e.point.z) / QUAKE_NEAR : 0;
       if (e.defender === me) impulses.push(e.absorbed ? BLOCKING : QUAKE_TAKEN);
@@ -134,7 +140,7 @@ export const reducedMotion = (): boolean => typeof matchMedia === 'function' && 
 const wobble = (t: number, phase: number) => 0.6 * Math.sin(t * 47 + phase) + 0.4 * Math.sin(t * 29 + phase * 2.3);
 
 /**
- * Shakes a camera. Any loop that drives a Simulation calls `onTick(tick, events, me, at, fighters)` after each step,
+ * Shakes a camera. Any loop that drives a Simulation calls `onTick(tick, events, me, at, fighters, tuning)` after each step,
  * `update(seconds)` before each draw (with the time that passed, scaled by slow-motion, 0 while paused),
  * then `apply(camera, strength)` once the camera is placed. As with ImpactEffects, each Tick shakes at most
  * once (so rollback re-simulation does not repeat a shake); call `seek(tick)` when the loop jumps.
@@ -146,10 +152,10 @@ export class CameraShake {
   private clock = 0;
   private lastTick = -Infinity;
 
-  onTick(tick: number, events: readonly SimEvent[], me: number, at?: Pick<Vec3, 'x' | 'z'>, fighters?: readonly Shaker[]): void {
+  onTick(tick: number, events: readonly SimEvent[], me: number, at?: Pick<Vec3, 'x' | 'z'>, fighters?: readonly Shaker[], tuning?: Pick<TuningData, 'throwables'>): void {
     if (tick <= this.lastTick) return;
     this.lastTick = tick;
-    for (const impulse of shakeFor(events, me, at, fighters)) this.trauma = Math.min(Math.max(1, this.trauma, impulse), this.trauma + impulse);
+    for (const impulse of shakeFor(events, me, at, fighters, tuning)) this.trauma = Math.min(Math.max(1, this.trauma, impulse), this.trauma + impulse);
   }
 
   /** The loop jumped to `tick`: stop shaking; Ticks after it will shake. */

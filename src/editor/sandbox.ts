@@ -747,7 +747,7 @@ export function startSandbox(container: HTMLElement, loaded: TuningData): void {
   const hear = (t: number) => {
     audio.onTick(t, run.duel(t).events, run.duel(t), tuning);
     impacts.onTick(t, run.duel(t), tuning);
-    shake.onTick(t, run.duel(t).events, 0, run.duel(t).fighters[0]?.position, run.duel(t).fighters);
+    shake.onTick(t, run.duel(t).events, 0, run.duel(t).fighters[0]?.position, run.duel(t).fighters, session.tuning);
     heard = t;
   };
   pane.addBinding(audio, 'muted', { label: 'mute sound' });

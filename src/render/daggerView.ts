@@ -36,7 +36,9 @@ import {
   type FumaTilt,
   type SpearEmbed,
   type ThrowableMaterials,
+  BOULDER_RADIUS,
   boulderHeld,
+  boulderLift,
   boulderTurn,
 } from './throwableLooks';
 
@@ -224,7 +226,7 @@ function trailEdge(look: DrawnLook, mesh: THREE.Object3D, velocity?: Vec3): { in
   if (look === 'fuma' || look === 'card' || look === 'boulder') {
     const flat = velocity ? Math.hypot(velocity.x, velocity.z) : 0;
     const side = flat > 1e-6 ? { x: velocity!.z / flat, z: -velocity!.x / flat } : { x: 1, z: 0 };
-    const r = look === 'card' ? 0.022 : look === 'boulder' ? 0.3 : FUMA_REACH * 0.8;
+    const r = look === 'card' ? 0.022 : look === 'boulder' ? BOULDER_RADIUS * 0.67 : FUMA_REACH * 0.8;
     const p = mesh.position;
     return { inner: { x: p.x - side.x * r, y: p.y, z: p.z - side.z * r }, tip: { x: p.x + side.x * r, y: p.y, z: p.z + side.z * r } };
   }
@@ -424,6 +426,7 @@ export class DaggerViews {
       }
       // The Simulation's Throwable is a point: a dagger's centre of mass, which the blade spins about; a Spear's grip; a Fuma's ring.
       placeAt(look, mesh, lerp(from, d.position, a));
+      if (look === 'boulder') mesh.position.y += boulderLift((d.ticks + a - 1) * TICK_SECONDS);
       if (look === 'rocket') {
         // Out of its bore, a little over the hand the Simulation launches it from.
         mesh.position.y += CANNON_LIFT * Math.max(0, 1 - (d.ticks + a - 1) / BORE_TICKS);
@@ -515,7 +518,7 @@ export class DaggerViews {
         mesh.visible = size > 0;
         mesh.scale.setScalar(Math.max(0.01, size));
         mesh.quaternion.setFromAxisAngle(UP, lerpAngle(g.facing, f.facing, alpha)).multiply(spin.setFromEuler(boulderTurn(0)));
-        mesh.position.set(leftHand.x, leftHand.y, leftHand.z);
+        mesh.position.set(leftHand.x, leftHand.y + boulderLift(0) * size, leftHand.z);
       } else {
         const { centre, toward, normal } = heldFuma(pose);
         // Spinning up in the hand through the Wind-up, so its opponent sees the whirl coming.

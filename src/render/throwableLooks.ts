@@ -180,9 +180,10 @@ function cannonModel(): ThrowableModel {
   };
 }
 
-/** A boulder's rough size (m), its middle at the origin: the Simulation's `radius`. */
-const BOULDER_RADIUS = 0.45;
-const STONES = [0x8d8a84, 0x7a766f, 0x9b978f, 0x6c6963] as const;
+/** A boulder's rough size (m), its middle at the origin: drawn well over the Simulation's `radius` (0.45), so it looks as heavy as it lands. */
+export const BOULDER_RADIUS = 0.72;
+/** The greys of its faces, and of what it breaks into. */
+export const BOULDER_GREYS = [0x8d8a84, 0x7a766f, 0x9b978f, 0x6c6963] as const;
 
 /** A giant's Boulder: a lump of rock, each of its faces a grey of its own, its corners knocked in and out. */
 function boulderModel(): ThrowableModel {
@@ -194,10 +195,10 @@ function boulderModel(): ThrowableModel {
   for (let i = 0; i < at.count; i++) {
     p.fromBufferAttribute(at, i);
     // (By where the corner is, so the faces that share it stay joined.)
-    const n = Math.sin(p.x * 23.1 + p.y * 41.7 + p.z * 17.3) * 43758.5;
+    const n = Math.sin((p.x * 23.1 + p.y * 41.7 + p.z * 17.3) / BOULDER_RADIUS) * 43758.5;
     p.multiplyScalar(0.88 + 0.26 * (n - Math.floor(n)));
     at.setXYZ(i, p.x, p.y * 0.9, p.z);
-    colour.setHex(STONES[(Math.floor(i / 3) * 7) % STONES.length]!).toArray(colours, i * 3);
+    colour.setHex(BOULDER_GREYS[(Math.floor(i / 3) * 7) % BOULDER_GREYS.length]!).toArray(colours, i * 3);
   }
   rock.setAttribute('color', new THREE.BufferAttribute(colours, 3));
   rock.computeVertexNormals();
@@ -211,6 +212,14 @@ const BOULDER_GROWS = 0.25;
 
 /** How a boulder `seconds` into its flight is turned. */
 export const boulderTurn = (seconds: number): THREE.Euler => new THREE.Euler(seconds * BOULDER_TUMBLE, 0.6, 0.3);
+
+/** How far (m) over the hand a full-grown boulder's middle is drawn, so it rests on the hand and clears a man-sized head. */
+const BOULDER_LIFT = 0.58;
+/** How long (s) into its flight it takes to come down to the Simulation's point, which leaves from the hand. */
+const BOULDER_SETTLES = 0.35;
+
+/** How far (m) over the Simulation's point a boulder is drawn `seconds` into its flight; 0 is as it leaves the hand. */
+export const boulderLift = (seconds: number): number => BOULDER_LIFT * Math.max(0, 1 - Math.max(0, seconds) / BOULDER_SETTLES);
 
 /** At what size (0 to 1) a boulder is drawn in the hand `seconds` into its Throw. */
 export const boulderHeld = (seconds: number): number => Math.max(0, Math.min(1, (seconds - BOULDER_FROM) / BOULDER_GROWS));
