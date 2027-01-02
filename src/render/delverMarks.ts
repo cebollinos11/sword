@@ -7,6 +7,7 @@ import { pedestalRings, StairsStandIn } from './delverStandIns';
 import { PrisonerCage, type CageView } from './prisonerCage';
 import { MagicMirror, type MirrorView } from './magicMirror';
 import { DoorsView } from './doorView';
+import type { Solid } from './torchShade';
 import { fittingsOf } from './themeLook';
 import type { GlowUniforms } from './delverGlow';
 import type { DoorState, FloorDoor } from '../sim/delver/doors';
@@ -62,6 +63,8 @@ export interface DelverMarksView {
 
 /** How each fire of the Floor burns for the local Player (plan order): lit until they are among those who took its heal, then embers. Render only. */
 export const fireStates = (restUsed: readonly RestUse[], viewer: number): FireState[] => restUsed.map((u) => fireState(u.healed, viewer));
+
+const NO_LEAVES: readonly Solid[] = [];
 
 /**
  * Stand-in marks for a Delver Run's Floor (docs/plans/delver.md, Stage 2; Stage 5's stand-ins until #62): the Stairs' pit (`StairsStandIn`),
@@ -119,6 +122,11 @@ export class DelverMarks {
       this.rings[k]?.color.setHex(state === 'lit' ? RING_LIT : RING_SPENT);
       if (this.rings[k]) this.rings[k]!.opacity = state === 'lit' ? 0.5 : 0.25;
     });
+  }
+
+  /** What the Floor's Doors keep the torchlight from (`DoorsView.leaves`); none: nothing. */
+  get doorLeaves(): readonly Solid[] {
+    return this.doors?.leaves ?? NO_LEAVES;
   }
 
   /** Flicker the fires, `seconds` of wall time after the last call. */

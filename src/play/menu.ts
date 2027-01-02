@@ -49,6 +49,7 @@ import { goreEnabled, setGoreEnabled } from '../render/gore';
 import { damageNumbersEnabled, setDamageNumbersEnabled } from '../render/damageNumbers';
 import { dustEnabled, setDustEnabled } from '../render/dustfall';
 import { clutterEnabled, setClutterEnabled } from '../render/delverClutter';
+import { combatFlashes, coolShadows, fighterGlow, halos, toneMapping, torchShadows, type Toggle } from '../render/lightSettings';
 
 const BROKER_STORAGE_KEY = 'sword.broker';
 const BODY_STORAGE_KEY = 'sword.body';
@@ -239,6 +240,8 @@ export class Menu {
     private readonly tuning: TuningData,
     private readonly handlers: MenuHandlers,
     private readonly sound: (ui: UiSound) => void = () => undefined,
+    /** Temporary (`lightPanel.ts`). */
+    private readonly lightPanel?: { open: boolean },
   ) {
     ensurePlayStyles();
     this.listenForSounds();
@@ -578,6 +581,28 @@ export class Menu {
     return b;
   }
 
+  /** One of the dark Arenas' light settings (`lightSettings.ts`, all on by default): its name, and what it says of itself on and off. */
+  private lightItem(label: string, setting: Toggle, on: string, off: string): HTMLButtonElement {
+    const b = this.navItem(`${label}: ${setting.on ? 'On' : 'Off'}`, setting.on ? on : off, () => {
+      setting.set(!setting.on);
+      this.render();
+    });
+    b.setAttribute('aria-pressed', String(setting.on));
+    return b;
+  }
+
+  /** Temporary: shows the panel that turns the Delve's light as you play (`lightPanel.ts`). */
+  private lightPanelItem(): HTMLButtonElement | null {
+    const panel = this.lightPanel;
+    if (!panel) return null;
+    const b = this.navItem(`Light Panel: ${panel.open ? 'On' : 'Off'}`, 'Temporary: change the Delve light live (O in a Delve)', () => {
+      panel.open = !panel.open;
+      this.render();
+    });
+    b.setAttribute('aria-pressed', String(panel.open));
+    return b;
+  }
+
   /** Toggles the collider view; stays on this screen. Null without ?dev=1. */
   private colliderItem(): HTMLButtonElement | null {
     if (!devMode()) return null;
@@ -644,6 +669,13 @@ export class Menu {
       this.damageNumbersItem(),
       this.dustItem(),
       this.clutterItem(),
+      this.lightItem('Torch Shadows', torchShadows, 'Walls and pillars block torchlight', 'Torchlight passes through walls'),
+      this.lightItem('Torch Halos', halos, 'A soft glow round every flame', 'Bare flames'),
+      this.lightItem('Cool Shadows', coolShadows, 'Blue-grey dark beside warm torches', 'Brown dark'),
+      this.lightItem('Fighter Glow', fighterGlow, 'Fighters stand out in the dark', 'Fighters lit by torches alone'),
+      this.lightItem('Combat Flashes', combatFlashes, 'Clashing steel lights the room', 'Sparks light nothing'),
+      this.lightItem('Tone Mapping', toneMapping, 'Bright light keeps its colour', 'Bright light burns out flat'),
+      this.lightPanelItem(),
       this.colliderItem(),
       this.viewConesItem(),
       this.footstepsItem(),

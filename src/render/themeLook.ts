@@ -23,14 +23,6 @@ export type { Fittings } from './fittings';
 /** What stands in a fall that kills. */
 export type PitLook = 'lava' | 'spikes' | 'oil' | 'water';
 
-export interface Air {
-  readonly motes: number;
-  readonly haze: number;
-  readonly hemisphere: readonly [number, number];
-  readonly ambient: number;
-  readonly sides: readonly [number, number];
-}
-
 interface ThemeLook {
   /** A drawn room's materials that do not belong in the theme, and what each is drawn as. */
   readonly materials: Readonly<Partial<Record<MapMaterial, MapMaterial>>>;
@@ -42,8 +34,8 @@ interface ThemeLook {
   readonly fittings: Fittings;
   /** Its flames' colours. */
   readonly flames: FlameColours;
-  /** Its air, where it is not a crypt's: the colour of its motes, its haze, and its dim room lights' (sky and ground, all round, and the two from the sides), as bright as the crypt's. */
-  readonly air?: Air;
+  /** Its motes' colour, where its air is its own cold one and not a crypt's: then Cool Shadows changes nothing of its room lights. (How each theme is lit: `KIT_LIGHTS`, `delverLook.ts`.) */
+  readonly motes?: number;
 }
 
 const PLAIN: ThemeLook = { materials: {}, timber: 'wood', pit: 'lava', fittings: 'iron', flames: FLAME_COLOUR };
@@ -72,13 +64,13 @@ const LOOKS: Readonly<Partial<Record<ThemeName, ThemeLook>>> = {
     fittings: 'frost',
     // The wardens' hearth is the only warm fire in it; an Empty Hall's lamps are all but dead, and a prisoner's burns low.
     flames: { Entrance: KEEP_BLUE, Fight: KEEP_BLUE, Stairs: KEEP_BLUE, Passage: KEEP_BLUE, Rest: KEEP_FIRE, Treasure: KEEP_GOLD, Boss: KEEP_VIOLET, Prisoner: 0x5078a8, Mirror: KEEP_VIOLET, Empty: 0x4c8c80 },
-    air: { motes: 0xb8d8ff, haze: 0x040609, hemisphere: [0x6c7e94, 0x1a2230], ambient: 0x28303e, sides: [0xb8d4f4, 0x7a88b0] },
+    motes: 0xb8d8ff,
   },
 };
 const lookOf = (theme: ThemeName | undefined): ThemeLook => (theme && LOOKS[theme]) ?? PLAIN;
 
 export const fittingsOf = (theme: ThemeName | undefined): Fittings => lookOf(theme).fittings;
-export const airOf = (theme: ThemeName | undefined): Air | undefined => lookOf(theme).air;
+export const motesOf = (theme: ThemeName | undefined): number | undefined => lookOf(theme).motes;
 export const flameColours = (theme: ThemeName | undefined): FlameColours => lookOf(theme).flames;
 export const pitLook = (theme: ThemeName | undefined): PitLook => lookOf(theme).pit;
 

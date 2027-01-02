@@ -215,6 +215,8 @@ export async function loadBodyModel(body: BodyModelName, colour: number, skeleto
     if (!(o instanceof THREE.SkinnedMesh)) return;
     // The model is placed in world space by its bones, far from where its bind-pose bounds say.
     o.frustumCulled = false;
+    // Never culled, it is only sorted by this: left out, three.js would work it out on the CPU, skinning every vertex, on the frame each new Body is first drawn.
+    o.boundingSphere = new THREE.Sphere();
     o.material = bodyMaterial(o.material as THREE.MeshStandardMaterial, colour, GHOSTS.has(body));
   });
   return { root, rig: new BodyRig(root, skeleton) };

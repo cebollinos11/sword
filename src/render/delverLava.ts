@@ -8,6 +8,9 @@
  */
 import * as THREE from 'three';
 import type { DelverLava } from '../sim/delver/plan';
+import { KIT_LIGHTS, type KitLight } from './delverLook';
+import { torchShadows } from './lightSettings';
+import { ROWS, shadedDecay, type TorchShade } from './torchShade';
 
 /** A lava light's point (m): over the middle of a lava Hall's largest lava rect. */
 export interface LavaPoint {
@@ -52,6 +55,8 @@ export const LAVA_POOL = 2;
 export const LAVA_INTENSITY = 55;
 export const LAVA_REACH = 20;
 const LAVA_DECAY = 1.6;
+/** The lava lights' first row of the shade (`torchShade`): past the flames'. */
+const SHADE_ROW = ROWS - LAVA_POOL;
 /** A light is lit within this many metres of the camera, fading in over the last `FADE`, and as the next nearest closes on it. */
 const NEAR = 30;
 const FADE = 4;
@@ -69,6 +74,9 @@ export class LavaLights {
   constructor(
     private readonly points: readonly LavaPoint[],
     colour = LAVA_LIGHT_COLOUR,
+    private readonly shade?: TorchShade,
+    /** How bright the theme has them. */
+    private readonly kit: Pick<KitLight, 'pit'> = KIT_LIGHTS.plain,
   ) {
     this.group.name = 'delverLavaLights';
     for (let k = 0; k < LAVA_POOL; k++) {
@@ -104,9 +112,11 @@ export class LavaLights {
       if (n < nearest.length) {
         this.on[k] = nearest[n]!;
         taken.add(nearest[n]!);
+        this.shade?.place(SHADE_ROW + k, p[nearest[n]!]!, LAVA_REACH);
       }
     });
     this.lights.forEach((light, k) => {
+      if (this.shade) light.decay = torchShadows.on ? shadedDecay(LAVA_DECAY, SHADE_ROW + k) : LAVA_DECAY;
       const i = this.on[k]!;
       if (i < 0) {
         light.intensity = 0;
@@ -115,7 +125,7 @@ export class LavaLights {
       const q = p[i]!;
       const fade = Math.max(0, Math.min(1, (next - dist[i]!) / FADE, (NEAR - dist[i]!) / FADE));
       light.position.set(q.x, q.y, q.z);
-      light.intensity = LAVA_INTENSITY * fade * breathe(i, seconds);
+      light.intensity = LAVA_INTENSITY * this.kit.pit * fade * breathe(i, seconds);
     });
   }
 }

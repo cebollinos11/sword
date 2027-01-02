@@ -109,6 +109,14 @@ export function glowUniforms(m: GlowMap): GlowUniforms {
   return { glowMap: { value: texture }, glowFrame: { value: new THREE.Vector4(m.x0, m.z0, 1 / (m.width * GLOW_CELL), 1 / (m.height * GLOW_CELL)) } };
 }
 
+/** Put `data`, the same map in another strength, in the place of what `glow` reads. */
+export function reglow(glow: GlowUniforms, { data }: GlowMap): void {
+  const texture = glow.glowMap.value;
+  const half = texture.image.data as unknown as Uint16Array;
+  for (let k = 0; k < half.length; k++) half[k] = THREE.DataUtils.toHalfFloat(data[k]!);
+  texture.needsUpdate = true;
+}
+
 /** The shader's part: declarations, and the light added to a pixel at world `vTpPos` facing `vTpNormal` (`triplanar.ts`). */
 export const GLOW_DECLARE = /* glsl */ `
   uniform sampler2D glowMap;

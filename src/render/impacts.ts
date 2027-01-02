@@ -17,6 +17,8 @@ import type { DrawnPose } from './fighterView';
 import { isBloodless } from './bodyModel';
 import { goreEnabled } from './gore';
 import type { BodySways } from './bodySway';
+import { burstFlash, type Flash } from './combatFlash';
+import { QUAKE_COLOUR } from './effectColours';
 import { FireworkEffects } from './fireworks';
 import { Strikes } from './strike';
 
@@ -474,6 +476,8 @@ export class ImpactEffects {
   sways: BodySways | null = null;
   /** Whether Fighter `i`'s Body never bleeds (`isBloodless`): a Hit on it sheds and leaves no blood, and its stumps are dry. */
   bloodless: (i: number) => boolean = () => false;
+  /** Told of each burst that throws light (none: it lights nothing). */
+  onFlash: ((flash: Flash) => void) | null = null;
   private lastTick = -Infinity;
   /** Each body in pieces' time since its Death as last drawn (`DrawnPose.since`), so its stumps gush for the time gone by since. */
   private readonly bled: (number | undefined)[] = [];
@@ -516,6 +520,7 @@ export class ImpactEffects {
     this.effects?.onTick(duel, tuning);
     // (A boulder breaks up on the ground: `castView.ts`.)
     for (const e of duel.events) if (e.type === 'Blast' && throwableTuning(tuning, e.kind).look !== 'boulder') this.fireworks.blast(e.point);
+    for (const e of duel.events) if (e.type === 'Shockwave') this.onFlash?.({ at: e.from, colour: QUAKE_COLOUR, power: 14, life: 0.35 });
     for (const d of dustPuffs(tick, duel)) this.puff(d);
   }
 
@@ -594,7 +599,10 @@ export class ImpactEffects {
     this.shapes.dispose();
   }
 
-  private burst({ kind, point, strength, ring, push, bloodless }: ImpactBurst): void {
+  private burst(burst: ImpactBurst): void {
+    const { kind, point, strength, ring, push, bloodless } = burst;
+    const lit = burstFlash(burst);
+    if (lit) this.onFlash?.(lit);
     const look = LOOKS[kind];
     const by = kind === 'Ward' ? WARD_RING_SCALE : 1;
     if (ring) this.shapes.add({ look: 'ring', at: ring, colour: kind === 'Ward' ? WARD_RING_COLOUR : SOAK_RING_COLOUR, life: SOAK_RING_LIFE * by, from: SOAK_RING_FROM * by, to: SOAK_RING_TO * by, axis: UP });

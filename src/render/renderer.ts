@@ -1,3 +1,4 @@
+import type { KitName } from './delverLook';
 import * as THREE from 'three';
 import type { CameraCollider } from './cameraCollider';
 import { reflectionAt, arenaOf, fighterPose, swingingBlade, type Layout, type MatchEvent, type Pickup, type SimState, type Vec3 } from '../sim';
@@ -155,6 +156,7 @@ export class Renderer {
     this.whirls = new WhirlwindEffects(this.stage.scene);
     this.effects = new EffectViews(this.stage.scene);
     this.impacts.effects = this.effects;
+    this.impacts.onFlash = this.impacts.fireworks.onFlash = (flash) => this.stage.flash(flash);
     this.daggers.fireworks = this.impacts.fireworks;
     this.impacts.sways = this.sways;
     this.impacts.bloodless = (i) => isBloodless(this.bodyOf(i));
@@ -278,6 +280,11 @@ export class Renderer {
   /** Resolves once the Arena last drawn is in (its model loaded), at once for one drawn without a model. */
   ready(): Promise<void> {
     return this.stage.ready();
+  }
+
+  /** The kit the drawn Delver Floor or Duel room is lit as; null in any other Arena. */
+  get kit(): KitName | null {
+    return this.stage.kit;
   }
 
   /** Draw the Arena's collision geometry over a see-through model (a developer view), or not. */
@@ -463,6 +470,7 @@ export class Renderer {
     // A body in pieces casts its shadow from the piece with the pelvis.
     this.shadows.update(poses.map((p) => p?.pieces?.poses[0] ?? p), arena);
     this.delverMarks.animate(seconds);
+    this.stage.shadeDoors(this.delverMarks.doorLeaves);
     this.pickupMarks.update(this.pickups, seconds);
     this.pickupFlights.update(seconds, (i) => (poses[i] ? this.chestOf(i) : undefined));
     const mine = curr.fighters[this.player.fighter];
@@ -471,6 +479,7 @@ export class Renderer {
     this.daggers.update(prev, curr, alpha, seconds, poses, arena, world.tuning);
     this.impacts.drip(poses, seconds);
     this.impacts.update(seconds);
+    this.stage.fadeFlash(seconds);
     this.restores.update(seconds);
     // A flail's trail follows its drawn ball (on the simulated one through Release, so it traces what hits).
     // A dual Weapon's trail and whirl follow the sword that swings.

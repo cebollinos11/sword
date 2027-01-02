@@ -139,6 +139,8 @@ export class BodyCut {
       if (cap) {
         const mesh = new THREE.SkinnedMesh(undefined, flesh);
         mesh.frustumCulled = false;
+        // As its Body's (`bodyModel.ts`): not worked out.
+        mesh.boundingSphere = new THREE.Sphere();
         copy.add(mesh);
         bind(mesh, cap);
       }

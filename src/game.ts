@@ -22,6 +22,7 @@ import { mapKeyAction } from './play/floorMap';
 import { companionBody, floorBodyOf } from './play/floorBodies';
 import { Hud } from './play/hud';
 import { Menu } from './play/menu';
+import { LIGHT_PANEL_KEY, LightPanel } from './play/lightPanel';
 import { FinalBlowShot } from './play/finalBlow';
 import { LobbyFlow } from './play/lobbyFlow';
 import { MenuScene } from './play/menuScene';
@@ -67,7 +68,8 @@ export function startGame(container: HTMLElement, given: TuningData): void {
   const local = new LocalController();
   local.watchSight(cameraSight(renderer.camera));
   local.watchWeapons((weapon) => tuning.weapons[weapon]?.attacks);
-  const mouseInput = bindLocalInput(local, renderer.canvas, { mouseLook: () => !inventoryScreen.open && !hud.map.open });
+  const lightPanel = new LightPanel(container, isTouchDevice());
+  const mouseInput = bindLocalInput(local, renderer.canvas, { mouseLook: () => !inventoryScreen.open && !hud.map.open && !lightPanel.inHand });
   const touchInput = isTouchDevice() ? bindTouchInput(local, container) : null;
   /** Gamepad (Standard mapping: DualShock / Xbox): polled each frame into the same Local Controller. */
   const gamepadInput = bindGamepadInput(local, {
@@ -153,7 +155,7 @@ export function startGame(container: HTMLElement, given: TuningData): void {
     onColliders(on) {
       renderer.setColliders(on);
     },
-  }, (sound) => ui.play(sound));
+  }, (sound) => ui.play(sound), lightPanel);
   renderer.setColliders(menu.colliders);
 
   const shell: Shell = { container, tuning, arenaWorld, renderer, audio, ui, local, hud, menu, inventoryScreen, partyTags, damageNumbers, spottedMarks, shake, firstPerson, finalBlow, touchInput };
@@ -275,6 +277,17 @@ export function startGame(container: HTMLElement, given: TuningData): void {
 
   addEventListener('keydown', (e) => {
     if (e.code === INVENTORY_LIST_KEY && !e.repeat) toggleInventory();
+    // (Temporary: `lightPanel.ts`.) Opens it, or frees the mouse for it; with the mouse free, closes it.
+    if (e.code === LIGHT_PANEL_KEY && !e.repeat && match() && !menu.visible && renderer.kit) {
+      if (lightPanel.inHand) {
+        lightPanel.open = false;
+        lockPointer();
+      } else {
+        lightPanel.open = true;
+        local.releaseAll();
+        if (document.pointerLockElement) document.exitPointerLock();
+      }
+    }
     // Only in play, so typing a P into the menu (a name, a Room code) does not flip it.
     if (e.code === FIRST_PERSON_KEY && !e.repeat && match() && !menu.visible) firstPerson.toggle();
     // Dev mode only (docs/plans/disarm.md): strike a Weapon away, in a Match stepped here (an online driver has no `strikeWeapon`).
@@ -296,7 +309,7 @@ export function startGame(container: HTMLElement, given: TuningData): void {
   });
   document.addEventListener('pointerlockchange', () => {
     // Esc frees the mouse first (and some browsers swallow that Esc): freeing it in a Match opens the menu.
-    if (document.pointerLockElement || !match() || menu.visible || !mouseInput.enabled || hud.map.open || inventoryScreen.open) return;
+    if (document.pointerLockElement || !match() || menu.visible || !mouseInput.enabled || hud.map.open || inventoryScreen.open || lightPanel.inHand) return;
     pausedAt = performance.now();
     openPause();
   });
@@ -375,7 +388,8 @@ export function startGame(container: HTMLElement, given: TuningData): void {
     accumulator += elapsed * speed;
     last = now;
     // A Skirmish pauses with its menu open; an online Match runs on (the other players are still fighting).
-    const frozen = menu.paused && !lobby?.online;
+    lightPanel.update(match() ? renderer.kit : null);
+    const frozen = (menu.paused || lightPanel.paused) && !lobby?.online;
     const on = match();
     // A Match's first state (Tick 0, with its first DuelStart) is never stepped into: hear it once it exists.
     if (on?.driver.state && !on.inShot) audio.onMatchTick(on.driver.state, on.tuning, on.driver.localFighter);

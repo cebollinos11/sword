@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { loadTuningData, sizedTuning, withWeapon } from '../tuning';
 import { attack, runDuel, createInitialState, duelPlacements, fighterPose, type SkeletonPose } from '../sim';
-import { bloodSpurts, KILL_STAINS, keptStains, RUN_SECONDS, SPLAT_SECONDS, stainShape, PULSE_SECONDS, STUMP_BLEED_SECONDS, stumpGush, stumpPulses, stumpSpurts } from './blood';
+import { crowdedSlot, patchOf, PATCH_STAINS, bloodSpurts, KILL_STAINS, keptStains, RUN_SECONDS, SPLAT_SECONDS, stainShape, PULSE_SECONDS, STUMP_BLEED_SECONDS, stumpGush, stumpPulses, stumpSpurts } from './blood';
 import { severing } from './dismember';
 
 const tuning = loadTuningData();
@@ -180,5 +180,19 @@ describe('keptStains', () => {
   it('a full ring buffer is read from its oldest stain, the one the next overwrites', () => {
     // Slots 2 and 3 are the oldest (Ticks 1, 2); 0 and 1 overwrote theirs later (Ticks 7, 8).
     expect(keptStains([7, 8, 1, 2], 4, 2, 4, 7)).toEqual([2, 3, 0]);
+  });
+});
+
+describe('crowdedSlot', () => {
+  it('names the oldest stain of a patch that holds all it may, wherever it is kept, and no slot while there is room', () => {
+    const [here, there] = [patchOf(0.2, 0, 0.2), patchOf(9, 0, -9)];
+    expect(here).not.toBe(there);
+    expect(patchOf(0.4, 0.01, 0.9)).toBe(here);
+    // One of another patch first, the oldest of all.
+    const patches = [there, ...Array.from({ length: PATCH_STAINS }, () => here)];
+    const laid = patches.map((_, i) => (i === 3 ? 0.5 : i));
+    expect(crowdedSlot(patches, laid, patches.length - 1, here)).toBe(-1);
+    expect(crowdedSlot(patches, laid, patches.length, here)).toBe(3);
+    expect(crowdedSlot(patches, laid, patches.length, there)).toBe(-1);
   });
 });

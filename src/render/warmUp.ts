@@ -15,10 +15,13 @@
  */
 import * as THREE from 'three';
 import type { TuningData } from '../tuning';
+import { fighterLightShader } from './fighterLight';
 import { bodyMaterial } from './bodyModel';
 import { bodyBloodShader, bodyBloodUniforms } from './bodyBlood';
 import { setDitherFade } from './dither';
 import { bladeBloodMaterial, fleshMaterial, FighterView } from './fighterView';
+import { RopeLine } from './ropeLine';
+import { bladeSteel } from './steel';
 import { ribbonMaterial } from './swingTrail';
 
 /** The share of a model a warm-up stand-in is faded to: anything below 1 compiles the dithered shader. */
@@ -72,6 +75,11 @@ export class ShaderWarmUp {
 
     const box = new THREE.BoxGeometry(1, 1, 1);
     this.owned.push(box);
+    // Empty-handed, a view's Weapon meshes hold no vertices, and a shader compiled for those is not the one a Weapon in hand needs.
+    for (const v of this.views)
+      v.root.traverse((o) => {
+        if (o instanceof THREE.Mesh && !(o.geometry as THREE.BufferGeometry).getAttribute('position')) o.geometry = box;
+      });
 
     // Every kind of material a Body model is drawn with, whole and fading, bloodied as a Fighter's view bloodies it.
     const texture = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
@@ -90,6 +98,7 @@ export class ShaderWarmUp {
               const material = bodyMaterial(from, 0xffffff, ghost);
               from.dispose();
               bodyBloodShader(material, bodyBloodUniforms());
+              fighterLightShader(material);
               this.owned.push(material);
               group.add(skinnedStandIn(box, material, this.owned));
             }
@@ -113,8 +122,13 @@ export class ShaderWarmUp {
     // A plain see-through material (what is made as it is first needed: marks, flights) and a swing's ribbon.
     const spark = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, depthWrite: false });
     const ribbon = ribbonMaterial();
-    this.owned.push(spark, ribbon);
-    this.root.add(wholeLazy, fading, new THREE.Mesh(box, spark), new THREE.Mesh(box, ribbon));
+    // What is thrown (`daggerView.ts`): its steel, and its grip or paint; a hook's rope; and the glow of a card that stuck.
+    const steel = bladeSteel();
+    const fittings = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+    const glow = new THREE.SpriteMaterial({ map: texture, blending: THREE.AdditiveBlending, depthWrite: false });
+    const rope = new RopeLine().mesh;
+    this.owned.push(spark, ribbon, rope, steel, fittings, glow);
+    this.root.add(wholeLazy, fading, new THREE.Mesh(box, steel), new THREE.Mesh(box, fittings), rope, new THREE.Sprite(glow), new THREE.Mesh(box, spark), new THREE.Mesh(box, ribbon));
   }
 }
 

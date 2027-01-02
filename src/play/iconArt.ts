@@ -339,7 +339,8 @@ const lightSide = (f: Frame): Mask => {
 function blade(c: Canvas, f: Frame, pts: readonly Pt[], from: number, to: number, mat: Material = STEEL, groove = true): void {
   const m = fpoly(f, pts);
   c.part(m, mat, { shade: 'flat', tone: -1 });
-  c.part(meet(m, lightSide(f)), mat, { shade: 'flat', tone: 1, outline: false });
+  const bright = lightSide(f);
+  c.part(meet(m, bright), mat, { shade: 'flat', tone: 1, outline: false });
   // The lit edge: the blade's pixels whose outer neighbour towards the light is ink.
   const lit = mat.ramp[mat.ramp.length - 1]!;
   const [ox, oy] = f(0, 0);
@@ -348,7 +349,7 @@ function blade(c: Canvas, f: Frame, pts: readonly Pt[], from: number, to: number
   const sy = Math.sign(Math.round(vy - oy));
   for (let y = 0; y < N; y++)
     for (let x = 0; x < N; x++) {
-      if (!m[at(x, y)] || !lightSide(f)[at(x, y)]) continue;
+      if (!m[at(x, y)] || !bright[at(x, y)]) continue;
       const nx = x + sx;
       const ny = y + sy;
       if (!inside(nx, ny) || !m[at(nx, ny)]) c.set(x, y, lit);

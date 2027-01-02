@@ -6,19 +6,26 @@ import { compileDraft } from '../map/compile';
 import { floorDoors } from '../sim/delver/doors';
 import { sconceMeshes, sconcesOf, TorchLights, type Flame } from './delverTorches';
 import { braziersOf, brazierMeshes, pillarSconcesOf } from './delverBraziers';
-import { DELVER_LOOK } from './delverLook';
-import { glowMapOf, glowUniforms, type GlowUniforms } from './delverGlow';
+import { DELVER_LOOK, KIT_LIGHTS, kitNameOf, type KitLight, type KitName } from './delverLook';
+import { glowMapOf, glowUniforms, reglow, type GlowMap, type GlowUniforms } from './delverGlow';
 import { LavaLights, lavaPointsOf, type LavaPoint } from './delverLava';
 import { CLUTTER, CLUTTER_SHADE, clutterEnabled, clutterModel, litterOf, clutterOf } from './delverClutter';
 import { cameraSolidsOf, mapModel } from './mapModel';
+import { CombatFlash, type Flash } from './combatFlash';
+import { coolShadows, toneMapping } from './lightSettings';
+import { setToneMap, useToneMap } from './toneMap';
+import { withFighterLight } from './fighterLight';
+import { disposeHalos } from './flameHalos';
+import { type Solid, TorchShade } from './torchShade';
 import { floorCages } from './floorCages';
 import { artFlames, dressedBlocks, dressedHalls, dressedRoom, roomArt, ROOM_ART_GROUP } from './roomArt';
+import { DepthFirst, drawDepthFirst } from './depthFirst';
 import { cullRooms, KIT_GROUP, layTheme } from './kitModel';
 import { dressesRooms, hasKit, kitFlames, kitFloorOf, kitHallOf, kitPillars, layKit, type KitFloor } from './themeKit';
 import type { DelverHall } from '../sim/delver/plan';
 import { breakSnow } from './keepAir';
 import { overPit } from './overPit';
-import { deadlyLook, fittingsOf, flameColours, madeOver, airOf, type Air, pitLamp, pitLight, pitGlows, pitLook, pitSurface } from './themeLook';
+import { deadlyLook, fittingsOf, flameColours, madeOver, motesOf, pitLamp, pitLight, pitGlows, pitLook, pitSurface } from './themeLook';
 import { SEAM_SHADE, seamShadeMaterial } from './seamShade';
 import type { ArenaGeometry, Kit, TuningData } from '../tuning';
 import { CameraCollider } from './cameraCollider';
@@ -217,14 +224,14 @@ const BATTLE_LOOKS: Readonly<Record<Exclude<BattleSky, 'dusk'>, BattlefieldLook>
     far: 420,
     sky: { deep: 0x101a52, glow: 0x3b3f9c, highlight: 0x9c8ae0, horizon: 0x232a63, moon: { at: [-0.42, 0.36, 0.76], colour: 0xfff2cf } },
   },
-  // Underground (a Delver Floor's): warm stone light from above, a brown bounce off the floors onto the ceilings, and a dark smoky haze, no sky.
+  // Underground (a Delver Floor's): a dim blue-grey light from all round, so what the warm torches do not reach is cold, and a dark smoky haze, no sky.
   // The room light is kept low: most of the light comes from the torches (a Delver Floor's sconces, `delverTorches`), and a near, dark, smoky
   // haze shows the room you stand in but swallows the end of a big Hall or a long Passage (`delverLook.ts` sets how far you see).
   crypt: {
     lights: () => [
-      new THREE.HemisphereLight(0x8a7c6c, 0x2a2018, 0.7),
-      new THREE.AmbientLight(0x3a2e26, 0.4),
-      directional(0xffd2a0, 0.22, 6, 14, -4),
+      new THREE.HemisphereLight(0x6c7c9c, 0x1a2232, 0.7),
+      new THREE.AmbientLight(0x283042, 0.4),
+      directional(0xc4d4f4, 0.22, 6, 14, -4),
       directional(0x7a88b0, 0.12, -6, 8, 7),
     ],
     haze: 0x070504,
@@ -264,6 +271,10 @@ export class Stage {
   collider: CameraCollider;
   /** The model `mapModel` drew the current Arena as in the game (a Delver Floor's, a Duel room's), or null. */
   private drawn: THREE.Object3D | null = null;
+  /** What stands in its torches' light, if it has any. */
+  private shade: TorchShade | undefined;
+  /** The light a fight's flashes throw, on a Delver Floor or in a Duel room. */
+  private readonly flashes = new CombatFlash();
   private arena: string;
   /** The geometry drawn: a new copy under the same name (a regenerated Arena) is drawn again. */
   private geometry: ArenaGeometry;
@@ -292,6 +303,7 @@ export class Stage {
     private tuning: TuningData,
   ) {
     this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    useToneMap(this.renderer);
     this.renderer.domElement.style.imageRendering = 'pixelated';
     container.appendChild(this.renderer.domElement);
 
@@ -324,6 +336,26 @@ export class Stage {
     return this.drawn?.userData.glow as GlowUniforms | undefined;
   }
 
+  /** The kit the drawn Delver Floor or Duel room is lit as; null in any other Arena. */
+  get kit(): KitName | null {
+    return this.drawn ? ((this.drawn.userData.kit as KitName | undefined) ?? 'plain') : null;
+  }
+
+  /** The Doors' leaves as they stand now: the torches' light stops at them (`torchShade`). */
+  shadeDoors(leaves: readonly Solid[]): void {
+    this.shade?.setLeaves(leaves);
+  }
+
+  /** A blow, a wave or a shell lights up what is round it (`combatFlash`); nothing in a daylight Arena. */
+  flash(flash: Flash): void {
+    if (this.drawn) this.flashes.flash(flash, this.camera.position);
+  }
+
+  /** `seconds` of the Duel went by: its flash dies away. */
+  fadeFlash(seconds: number): void {
+    this.flashes.update(seconds);
+  }
+
   get canvas(): HTMLCanvasElement {
     return this.renderer.domElement;
   }
@@ -343,6 +375,7 @@ export class Stage {
     const geometry = arenaOf(arenaTuning(tuning, name), name);
     if (name === this.arena && geometry === this.geometry) return;
     this.scene.remove(this.setting);
+    disposeHalos(this.setting);
     this.arena = name;
     this.geometry = geometry;
     this.layout = layout;
@@ -410,7 +443,8 @@ export class Stage {
       this.camera.updateProjectionMatrix();
     }
     bakeSkies(this.renderer);
-    this.renderer.render(this.scene, this.camera);
+    setToneMap(this.renderer, this.glow !== undefined && toneMapping.on);
+    withFighterLight(this.glow, () => this.renderer.render(this.scene, this.camera));
   }
 
   private build(name: string, geometry: ArenaGeometry): THREE.Object3D {
@@ -428,7 +462,7 @@ export class Stage {
     const setting: Setting = field
       ? battle(name, field, () => this.arena === name, floor)
       : room
-        ? roomSetting(room)
+        ? roomSetting(room, geometry)
         : look
         ? modelled(name, look, () => this.arena === name)
         : kit && kitLook && layout
@@ -439,9 +473,12 @@ export class Stage {
     this.loaded = setting.loaded ?? Promise.resolve();
     this.animate = setting.animate;
     this.far = setting.far;
+    this.shade = setting.shade;
     this.scene.background = setting.background;
     this.scene.fog = setting.fog;
     this.scene.add(setting.root);
+    this.flashes.enter(setting.shade);
+    if (this.drawn) setting.root.add(this.flashes.light);
     this.overlay = colliderView(geometry);
     this.overlayArena = geometry;
     this.overlayJumps = false;
@@ -456,6 +493,8 @@ interface Setting {
   readonly root: THREE.Object3D;
   readonly background: THREE.Color;
   readonly fog: THREE.Fog;
+  /** What stands in its torches' light (a Delver Floor's, a Duel room's). */
+  readonly shade?: TorchShade;
   /** Resolves when the model is in (modelled Arenas only). */
   readonly loaded?: Promise<void>;
   /** Moves its moving parts to the time given (s), and anything that follows the camera. */
@@ -631,6 +670,7 @@ function battle(name: string, field: Battlefield, current: () => boolean, floor:
     setting.root.add(battleGreybox(field.arena));
     return setting;
   }
+  const shade = floor ? new TorchShade(field.arena.walls) : undefined;
   let torches: TorchLights | undefined;
   let lava: LavaLights | undefined;
   /** What moves on the map by itself, if anything does. */
@@ -668,17 +708,17 @@ function battle(name: string, field: Battlefield, current: () => boolean, floor:
         if (o instanceof THREE.PointLight) lit.push(o);
       });
       for (const o of lit) o.removeFromParent();
-      torches = new TorchLights(flames);
+      torches = new TorchLights(flames, shade, kitLightOf(model));
       setting.root.add(torches.group);
     }
     // A Delver Floor's lava glows: a pair of warm lights that follow the camera over the lava Halls (`delverLava`); a Floor with none keeps the pair, dark,
     // so the number of lights never changes from Floor to Floor and no shader is recompiled.
     const lavaPoints = model.userData.lava as readonly LavaPoint[] | undefined;
     if (lavaPoints) {
-      lava = new LavaLights(lavaPoints, model.userData.lavaLamp as number | undefined);
+      lava = new LavaLights(lavaPoints, model.userData.lavaLamp as number | undefined, shade, kitLightOf(model));
       setting.root.add(lava.group);
     }
-    inAir(setting, model.userData.air as Air | undefined);
+    tintMotes(setting, model);
     // The look's dust, if it has any, is lit by the flames: a Delver Floor's that follow the camera, else the map's own torches.
     const dust = setting.root.children.find((o): o is Dustfall => o instanceof Dustfall);
     if (dust) {
@@ -690,6 +730,7 @@ function battle(name: string, field: Battlefield, current: () => boolean, floor:
     }
   };
   const animate = (seconds: number, camera: THREE.Camera): void => {
+    if (floor) lightRoom(setting, floor);
     torches?.update(camera, seconds);
     lava?.update(camera, seconds);
     animateLava(seconds);
@@ -702,7 +743,7 @@ function battle(name: string, field: Battlefield, current: () => boolean, floor:
   // other (a frame drawn without its lights would compile every shader on screen again for those, as the party arrives on the Floor).
   if (floor) {
     apply(floor);
-    return { ...setting, loaded: floor.userData.loaded as Promise<void> | undefined, animate, far };
+    return { ...setting, loaded: floor.userData.loaded as Promise<void> | undefined, animate, far, ...(shade && { shade }) };
   }
   const loaded = (draft ?? arenaModel(`battle_${map}`, BATTLE_LAMPS))
     .then(apply)
@@ -722,7 +763,8 @@ const floorModels = new Map<string, THREE.Object3D>();
 function disposeModel(model: THREE.Object3D): void {
   (model.userData.glow as GlowUniforms | undefined)?.glowMap.value.dispose();
   model.traverse((o) => {
-    if (!(o instanceof THREE.Mesh)) return;
+    // (A mesh's depth is of its own geometry, in a material every model shares.)
+    if (!(o instanceof THREE.Mesh) || o instanceof DepthFirst) return;
     o.geometry.dispose();
     for (const m of Array.isArray(o.material) ? o.material : [o.material]) m.dispose();
   });
@@ -775,17 +817,21 @@ function floorModelOf(tuning: TuningData, name: string): THREE.Object3D | null {
     drawn.userData.lavaColour = pitLight(theme);
     drawn.userData.lavaLamp = pitLamp(theme);
     drawn.userData.lava = lavaPointsOf(lit);
-    drawn.userData.glow = glowUniforms(glowMapOf(lit, drawn.userData.flames as Flame[], undefined, pitLight(theme)));
+    bakeGlow(drawn, kitNameOf(theme), (strengths) => glowMapOf(lit, drawn.userData.flames as Flame[], strengths, pitLight(theme)));
     // Its clutter (rubble, bones, cobwebs, chains, cracked tiles), its webs lit by those flames.
     const clutter = clutterOf(floor.plan, draft.arena, { fireRadius: tuning.delver.fireRadius, flames: drawn.userData.flames as Flame[], braziers, dressed: new Set(dressed.keys()) });
     drawn.add(clutterModel(litterOf(clutter, floor.plan, fittings), fittings));
     model = drawnMapModel(drawn);
     for (const air of [overPit(theme, draft, surface), breakSnow(regions)]) if (air) model.add(air);
-    model.userData.air = airOf(theme);
+    model.userData.motes = motesOf(theme);
+    model.userData.kit = kitNameOf(theme);
     const { group, loaded } = roomArt(dressed.values(), drawn.userData.glow as GlowUniforms);
     model.add(group);
     const kit = kitted ? layTheme(model, kitted, pillars, drawn.userData.glow as GlowUniforms, regions) : undefined;
-    model.userData.loaded = Promise.all([loaded, kit]).then(() => undefined);
+    const stone = model;
+    drawDepthFirst(stone);
+    // ...and what of it is still loading, once it is in.
+    model.userData.loaded = Promise.all([loaded, kit]).then(() => drawDepthFirst(stone));
     if (floorModels.size >= KEPT_FLOOR_MODELS) {
       // The oldest goes: never the one just asked for, nor the one still drawn (one of the two latest before it: the Stage swaps settings in
       // order, and builds at most the next Floor's ahead, `prepare`).
@@ -840,14 +886,18 @@ function roomModelOf(tuning: TuningData, name: string): THREE.Object3D | null {
     drawn.userData.lavaColour = pitLight(theme);
     drawn.userData.lavaLamp = pitLamp(theme);
     drawn.userData.lava = poolLava ? lavaPointsOf({ halls: [{ lava: poolLava }] }) : [];
-    drawn.userData.glow = glowUniforms(glowMapOf({ halls: [{ rect: room.rect, y: room.y, top: built.room.top, lava: poolLava }], passages: [] }, drawn.userData.flames as Flame[], undefined, pitLight(theme)));
+    bakeGlow(drawn, kitNameOf(theme), (strengths) => glowMapOf({ halls: [{ rect: room.rect, y: room.y, top: built.room.top, lava: poolLava }], passages: [] }, drawn.userData.flames as Flame[], strengths, pitLight(theme)));
     model = drawnMapModel(drawn);
     for (const air of [overPit(theme, draft, surface), breakSnow(regions)]) if (air) model.add(air);
-    model.userData.air = airOf(theme);
+    model.userData.motes = motesOf(theme);
+    model.userData.kit = kitNameOf(theme);
     const { group, loaded } = roomArt(dressed, drawn.userData.glow as GlowUniforms);
     model.add(group);
     const kitted = kit ? layTheme(model, kit, square, drawn.userData.glow as GlowUniforms, regions) : undefined;
-    model.userData.loaded = Promise.all([loaded, kitted]).then(() => undefined);
+    const stone = model;
+    drawDepthFirst(stone);
+    // ...and what of it is still loading, once it is in.
+    model.userData.loaded = Promise.all([loaded, kitted]).then(() => drawDepthFirst(stone));
     if (roomModels.size >= KEPT_ROOM_MODELS) {
       const oldest = roomModels.keys().next().value!;
       disposeModel(roomModels.get(oldest)!);
@@ -858,22 +908,57 @@ function roomModelOf(tuning: TuningData, name: string): THREE.Object3D | null {
   return model;
 }
 
-/** Put `setting`'s lights, haze and motes in a theme's own colours (`themeLook.ts`); as they are for a theme with none. */
-function inAir(setting: { readonly root: THREE.Object3D; readonly background: THREE.Color; readonly fog: THREE.Fog }, air: Air | undefined): void {
-  if (!air) return;
+/** The room lights' colours with `coolShadows` off: brown, as bright. */
+const WARM_TINT: Pick<KitLight, 'sky' | 'ground' | 'around' | 'sideA' | 'sideB'> = { sky: 0x8a7c6c, ground: 0x2a2018, around: 0x3a2e26, sideA: 0xffd2a0, sideB: 0x7a88b0 };
+
+/** How a Floor's or a Duel room's drawn model is lit. */
+const kitLightOf = (model: THREE.Object3D): KitLight => KIT_LIGHTS[(model.userData.kit as KitName | undefined) ?? 'plain'];
+
+type Strengths = { readonly torchGlow: number; readonly lavaGlow: number };
+
+/** Give `model` its baked glow, `map` of how strong its flames and what kills are; and `userData.reglow`, which bakes it again if those have changed since. */
+function bakeGlow(model: THREE.Object3D, kit: KitName, map: (strengths: Strengths) => GlowMap): void {
+  const now = (): Strengths => ({ torchGlow: DELVER_LOOK.torchGlow, lavaGlow: DELVER_LOOK.lavaGlow * KIT_LIGHTS[kit].pit });
+  let baked = now();
+  const glow = glowUniforms(map(baked));
+  model.userData.glow = glow;
+  model.userData.reglow = (): void => {
+    const next = now();
+    if (next.torchGlow === baked.torchGlow && next.lavaGlow === baked.lavaGlow) return;
+    baked = next;
+    reglow(glow, map(baked));
+  };
+}
+
+/** Put `setting`'s room lights and haze as `model`'s kit has them now (and the player: Cool Shadows). Each frame: they may be turned as you play (`lightPanel.ts`). */
+function lightRoom(setting: { readonly root: THREE.Object3D; readonly background: THREE.Color; readonly fog: THREE.Fog }, model: THREE.Object3D): void {
+  const kit = kitLightOf(model);
+  const tint = coolShadows.on || model.userData.motes !== undefined ? kit : WARM_TINT;
   let side = 0;
   for (const o of setting.root.children) {
-    if (o instanceof THREE.HemisphereLight) (o.color.set(air.hemisphere[0]), o.groundColor.set(air.hemisphere[1]));
-    else if (o instanceof THREE.AmbientLight) o.color.set(air.ambient);
-    else if (o instanceof THREE.DirectionalLight) o.color.set(air.sides[side++ % 2]!);
-    else if (o instanceof Dustfall) o.tint(air.motes);
+    if (o instanceof THREE.HemisphereLight) (o.color.set(tint.sky), o.groundColor.set(tint.ground));
+    else if (o instanceof THREE.AmbientLight) o.color.set(tint.around);
+    else if (o instanceof THREE.DirectionalLight) o.color.set(side++ % 2 === 0 ? tint.sideA : tint.sideB);
+    else continue;
+    const light = o as THREE.Light;
+    light.intensity = (light.userData.full ??= light.intensity) * kit.room;
   }
-  setting.background.set(air.haze);
-  setting.fog.color.set(air.haze);
+  setting.background.set(kit.haze);
+  setting.fog.color.set(kit.haze);
+  setting.fog.near = DELVER_LOOK.hazeNear;
+  setting.fog.far = Math.max(DELVER_LOOK.hazeFar, DELVER_LOOK.hazeNear + 1);
+  (model.userData.reglow as (() => void) | undefined)?.();
+}
+
+/** Put the motes in the air in the colour of `model`'s theme, if it has its own. */
+function tintMotes(setting: { readonly root: THREE.Object3D }, model: THREE.Object3D): void {
+  const motes = model.userData.motes as number | undefined;
+  if (motes !== undefined) for (const o of setting.root.children) if (o instanceof Dustfall) o.tint(motes);
 }
 
 /** A Duel room's setting: its model in the look it names (the Delver's crypt), lit by its sconces' lights that follow the camera and its lava's glow. */
-function roomSetting(model: THREE.Object3D): Setting {
+function roomSetting(model: THREE.Object3D, arena: ArenaGeometry): Setting {
+  const shade = new TorchShade(arena.walls);
   texturedModel(model);
   const look = battleLook(skyOf(model));
   const setting = lookSetting(look);
@@ -883,18 +968,21 @@ function roomSetting(model: THREE.Object3D): Setting {
     if (o instanceof THREE.PointLight) lit.push(o);
   });
   for (const o of lit) o.removeFromParent();
-  const torches = new TorchLights(model.userData.flames as readonly Flame[]);
+  const kit = kitLightOf(model);
+  const torches = new TorchLights(model.userData.flames as readonly Flame[], shade, kit);
   setting.root.add(torches.group);
-  const lava = new LavaLights(model.userData.lava as readonly LavaPoint[], model.userData.lavaColour as number | undefined);
+  const lava = new LavaLights(model.userData.lava as readonly LavaPoint[], model.userData.lavaColour as number | undefined, shade, kit);
   setting.root.add(lava.group);
-  inAir(setting, model.userData.air as Air | undefined);
+  tintMotes(setting, model);
   const dust = setting.root.children.find((o): o is Dustfall => o instanceof Dustfall);
   if (dust) dust.lights = torches.flameLights;
   const clutter = model.getObjectByName(CLUTTER);
   return {
     ...setting,
+    shade,
     loaded: model.userData.loaded as Promise<void> | undefined,
     animate: (seconds, camera) => {
+      if (skyOf(model) === 'crypt') lightRoom(setting, model);
       torches.update(camera, seconds);
       lava.update(camera, seconds);
       animateLava(seconds);
