@@ -447,7 +447,8 @@ export class CastViews {
       }
     }
     this.rubble.count = n;
-    this.rubble.instanceMatrix.needsUpdate = true;
+    this.rubble.visible = n > 0;
+    if (n > 0) this.rubble.instanceMatrix.needsUpdate = true;
 
     for (const d of curr.daggers) {
       if (d.unblockable) {

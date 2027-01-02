@@ -74,7 +74,7 @@ export class FootstepRings {
   constructor() {
     // A flat ring of radius 1, scaled per step; additive, so a fading ring dims to nothing.
     const geometry = new THREE.RingGeometry(0.86, 1, 32).rotateX(-Math.PI / 2);
-    const material = new THREE.MeshBasicMaterial({ transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+    const material = new THREE.MeshBasicMaterial({ transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true });
     this.mesh = new THREE.InstancedMesh(geometry, material, MAX_RINGS);
     this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.mesh.frustumCulled = false;
@@ -116,6 +116,8 @@ export class FootstepRings {
       this.mesh.setColorAt(k, ringColour(r.step, this.colour).multiplyScalar(ringLight(r.step, age)));
     });
     this.mesh.count = this.rings.length;
+    this.mesh.visible = this.rings.length > 0;
+    if (!this.mesh.visible) return;
     this.mesh.instanceMatrix.needsUpdate = true;
     if (this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true;
   }

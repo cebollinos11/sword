@@ -40,7 +40,7 @@ export class ViewCones {
   constructor() {
     this.geometry.setAttribute('position', new THREE.BufferAttribute(this.positions, 3).setUsage(THREE.DynamicDrawUsage));
     this.geometry.setAttribute('color', new THREE.BufferAttribute(this.colours, 3).setUsage(THREE.DynamicDrawUsage));
-    const material = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: OPACITY, depthWrite: false, side: THREE.DoubleSide });
+    const material = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: OPACITY, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true });
     const mesh = new THREE.Mesh(this.geometry, material);
     mesh.frustumCulled = false;
     mesh.renderOrder = 2;

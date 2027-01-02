@@ -107,7 +107,7 @@ export class RestoreEffects {
   private readonly tint = new THREE.Color();
 
   constructor() {
-    const additive = { transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide } as const;
+    const additive = { transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true } as const;
     this.rings = new THREE.InstancedMesh(new THREE.RingGeometry(0.82, 1, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial(additive), MAX_BURSTS);
     this.pillars = new THREE.InstancedMesh(new THREE.CylinderGeometry(PILLAR_RADIUS, PILLAR_RADIUS * 0.8, PILLAR_HEIGHT, 24, 1, true).translate(0, PILLAR_HEIGHT / 2, 0), new THREE.MeshBasicMaterial({ ...additive, opacity: 0.55 }), MAX_BURSTS);
     for (const m of [this.rings, this.pillars]) {
@@ -186,6 +186,9 @@ export class RestoreEffects {
         n++;
       }
     });
+    // With no burst going (nearly always) there is nothing to draw.
+    this.root.visible = this.live.length > 0;
+    if (!this.root.visible) return;
     this.rings.count = this.live.length;
     this.pillars.count = pillars;
     this.rings.instanceMatrix.needsUpdate = this.pillars.instanceMatrix.needsUpdate = true;

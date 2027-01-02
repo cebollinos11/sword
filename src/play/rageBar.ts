@@ -6,6 +6,7 @@
  */
 import { effectColour, WAVE_COLOUR } from '../render/effectColours';
 import { effectOn, effectSeconds, inDuel, isSwitch, owedRage, specialOf, specialOn, TICK_SECONDS, waveArmTicks, type FighterState } from '../sim';
+import { setText } from './disarmedLine';
 import { specialIcon } from './icons';
 import { RageFire, fireHeat } from './rageFire';
 import type { TuningData } from '../tuning';
@@ -123,8 +124,8 @@ export class RageBar {
       this.iconOf = shown;
       this.icon.innerHTML = specialIcon(shown);
     }
-    this.name.textContent = running ? `${running.name} ${running.seconds.toFixed(1)}` : denied ? 'Not enough Rage' : `${gauge.special}${gauge.armed !== undefined ? (gauge.armed ? ': let go' : gauge.on ? ': hold' : '') : gauge.on === undefined ? '' : gauge.on ? ': on' : ': off'}`;
-    this.times.textContent = gauge.charges > 1 ? `×${gauge.charges}` : '';
+    setText(this.name, running ? `${running.name} ${running.seconds.toFixed(1)}` : denied ? 'Not enough Rage' : `${gauge.special}${gauge.armed !== undefined ? (gauge.armed ? ': let go' : gauge.on ? ': hold' : '') : gauge.on === undefined ? '' : gauge.on ? ': on' : ': off'}`);
+    setText(this.times, gauge.charges > 1 ? `×${gauge.charges}` : '');
     this.fill.style.width = percent(gauge.fill);
     this.notch.style.left = percent(gauge.notch);
     this.root.style.setProperty('--rage', gauge.fill.toFixed(3));

@@ -352,6 +352,9 @@ export class BloodEffects {
   private stained = 0;
   private nextStain = 0;
   private stainsDirty = false;
+  /** The slots changed since the stains were last sent to the GPU, from the first to the last: only those are sent (most frames a few of thousands). */
+  private firstDirty = Infinity;
+  private lastDirty = -1;
   /** Stains still splatting or running. */
   private fresh: Fresh[] = [];
   private world: World | null = null;
@@ -388,6 +391,7 @@ export class BloodEffects {
       opacity: 0.92,
       depthWrite: false,
       side: THREE.DoubleSide,
+      forceSinglePass: true,
       polygonOffset: true,
       polygonOffsetFactor: -2,
       polygonOffsetUnits: -2,
@@ -402,7 +406,12 @@ export class BloodEffects {
     this.stains.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     // Made now rather than by the first stain's `setColorAt`: it changes the shader, which would then compile mid-play.
     this.stains.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(MAX_STAINS * 3), 3).setUsage(THREE.DynamicDrawUsage);
+    this.stains.instanceMatrix.onUpload(() => {
+      this.firstDirty = Infinity;
+      this.lastDirty = -1;
+    });
     this.stains.count = 0;
+    this.stains.visible = false;
     this.stains.frustumCulled = false;
     this.stains.renderOrder = 1;
     this.root.add(this.stains, this.points);
@@ -531,7 +540,15 @@ export class BloodEffects {
       if (to !== undefined) f.slot = to;
       return to !== undefined;
     });
+    this.dirty(0);
+    this.dirty(kept.length - 1);
+  }
+
+  /** Stain `slot` has changed: it is sent to the GPU before the next frame is drawn. */
+  private dirty(slot: number): void {
     this.stainsDirty = true;
+    this.firstDirty = Math.min(this.firstDirty, slot);
+    this.lastDirty = Math.max(this.lastDirty, slot);
   }
 
   private clearStains(): void {
@@ -553,8 +570,11 @@ export class BloodEffects {
       for (const [serial, s] of this.unheard) if (this.clock - s.at > DROPLET_LIFE) this.unheard.delete(serial);
       for (const [serial, o] of this.owed) if (this.clock - o.at > DROPLET_LIFE) this.owed.delete(serial);
       this.points.geometry.setDrawRange(0, this.live);
-      this.points.geometry.attributes.position!.needsUpdate = true;
-      this.points.geometry.attributes.color!.needsUpdate = true;
+      this.points.visible = this.live > 0;
+      if (this.points.visible) {
+        this.points.geometry.attributes.position!.needsUpdate = true;
+        this.points.geometry.attributes.color!.needsUpdate = true;
+      }
     }
     if (this.fresh.length > 0) {
       this.fresh = this.fresh.filter((f) => {
@@ -563,9 +583,14 @@ export class BloodEffects {
         return age < (f.onWall ? RUN_SECONDS : SPLAT_SECONDS);
       });
     }
+    this.stains.visible = this.stains.count > 0;
     if (this.stainsDirty) {
-      this.stains.instanceMatrix.needsUpdate = true;
-      if (this.stains.instanceColor) this.stains.instanceColor.needsUpdate = true;
+      for (const a of [this.stains.instanceMatrix, this.stains.instanceColor]) {
+        if (!a) continue;
+        a.clearUpdateRanges();
+        a.addUpdateRange(this.firstDirty * a.itemSize, (this.lastDirty + 1 - this.firstDirty) * a.itemSize);
+        a.needsUpdate = true;
+      }
       this.stainsDirty = false;
     }
   }
@@ -674,7 +699,7 @@ export class BloodEffects {
     this.at.y -= s.drop * f.size;
     this.size.set(f.width * s.width, f.size * s.height, 1);
     this.stains.setMatrixAt(f.slot, this.matrix.compose(this.at, f.quat, this.size));
-    this.stainsDirty = true;
+    this.dirty(f.slot);
   }
 
   /** Lay a stain `scale` times a spurt's size at (x, y, z) on a surface whose normal is (nx, ny, nz), of blood from Tick `tick`; most droplets leave one, every drip (and a `sure` one: a spurt with a most `stains` lays all it may). */
@@ -715,6 +740,6 @@ export class BloodEffects {
       this.place(fresh, Infinity);
     }
     this.stains.setColorAt(slot, this.tint.copy(BLOOD_COLOUR).multiplyScalar(0.6 + 0.4 * Math.random()));
-    this.stainsDirty = true;
+    this.dirty(slot);
   }
 }

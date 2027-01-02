@@ -142,6 +142,8 @@ export class Renderer {
     private readonly world: ArenaWorld = () => ({ tuning }),
   ) {
     this.stage = new Stage(container, tuning);
+    this.resized.observe(this.stage.canvas);
+    for (const e of ['resize', 'scroll']) window.addEventListener(e, this.forgetRect, true);
     this.pickupMarks = new PickupMarks(tuning);
     this.pickupFlights = new PickupFlights(tuning);
     this.lostMark = new LostWeaponMark(tuning.disarm.reach);
@@ -170,6 +172,11 @@ export class Renderer {
     this.stage.scene.add(this.restores.root);
   }
 
+  /** Where the canvas is in the page, read once and again only when it may have moved (`forgetRect`): each read after the HUD wrote to the page lays the whole page out. */
+  private canvasRect: DOMRect | null = null;
+  private readonly forgetRect = (): void => void (this.canvasRect = null);
+  private readonly resized = new ResizeObserver(this.forgetRect);
+
   /**
    * Where the point (Arena metres) was drawn on screen in the last frame, in CSS px from the canvas's top left, or null
    * when it is behind the camera (or off to the side by more than the screen): for labels the HUD floats over the Arena.
@@ -177,7 +184,7 @@ export class Renderer {
   toScreen(p: { readonly x: number; readonly y: number; readonly z: number }): { x: number; y: number } | null {
     const v = this.projected.set(p.x, p.y, p.z).project(this.stage.camera);
     if (v.z > 1 || Math.abs(v.x) > 1.2 || Math.abs(v.y) > 1.2) return null;
-    const rect = this.stage.canvas.getBoundingClientRect();
+    const rect = (this.canvasRect ??= this.stage.canvas.getBoundingClientRect());
     return { x: rect.left + ((v.x + 1) / 2) * rect.width, y: rect.top + ((1 - v.y) / 2) * rect.height };
   }
 
@@ -220,6 +227,8 @@ export class Renderer {
 
   /** Take the canvas out of the page and let go of the WebGL context (see `Stage.dispose`). */
   dispose(): void {
+    this.resized.disconnect();
+    for (const e of ['resize', 'scroll']) window.removeEventListener(e, this.forgetRect, true);
     this.whirls.dispose();
     this.effects.dispose();
     this.impacts.dispose();

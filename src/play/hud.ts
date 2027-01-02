@@ -16,7 +16,7 @@ import { iconSpan } from './dom';
 import { itemIcon, specialIcon, upgradeIcon, weaponIcon } from './icons';
 import { ammoWords, BELT_KEY_LABELS, itemLabel, itemSpecial, hpLeftWords, pickupInfoLines, TRAIT_LINE } from './inventoryView';
 import { daggerCapacity, playerName, type RunBuild } from './runBuilds';
-import { disarmedLine, showLine } from './disarmedLine';
+import { disarmedLine, setText, showLine } from './disarmedLine';
 import { ChargeRing } from './chargeRing';
 import { FormBar } from './formBar';
 import { RageBar } from './rageBar';
@@ -714,7 +714,7 @@ export class Hud {
       const hp = f && inDuel(f) ? Math.max(0, f.hp) * (refilling ? this.refilled() : 1) : 0;
       const max = f?.maxHp ?? this.tuning.fighter.maxHp;
       bar.fill.style.width = `${Math.min(100, (100 * hp) / max)}%`;
-      bar.value.textContent = hpText(hp);
+      setText(bar.value, hpText(hp));
       bar.fill.parentElement!.classList.toggle('refill', refilling);
       bar.box.classList.toggle('fallen', Boolean(f?.death));
     }
@@ -741,14 +741,14 @@ export class Hud {
     const tuning = this.matchTuning ?? this.tuning;
     const battle = match.config.format === 'Battle';
     this.battle.update(battle ? match : null, tuning.battle, myTeam);
-    if (this.statusLine) this.statusLine.textContent = battleStatusLine(match.duel, me, tuning.battle);
+    if (this.statusLine) setText(this.statusLine, battleStatusLine(match.duel, me, tuning.battle));
     this.score.hidden = battle;
-    this.score.textContent = match.delver ? delverScore(tuning.delver, match.delver.floor, match.delver.floors, xpBalance(match, tuning, me)) : `${match.score[myTeam] ?? 0} – ${match.score[1 - myTeam] ?? 0}`;
+    setText(this.score, match.delver ? delverScore(tuning.delver, match.delver.floor, match.delver.floors, xpBalance(match, tuning, me)) : `${match.score[myTeam] ?? 0} – ${match.score[1 - myTeam] ?? 0}`);
     this.hint.hidden = match.status.status === 'Over' || !canSpendXp(match, tuning, me);
     this.mapButton.hidden = !match.delver && !battle;
     const hint = match.delver ? (stairsHint(tuning, match, me) ?? mirrorHint(tuning, match, me)) : null;
     this.stairs.hidden = hint === null;
-    if (hint !== null && this.stairs.textContent !== hint) this.stairs.textContent = hint;
+    if (hint !== null) setText(this.stairs, hint);
     showLine(this.disarmed, disarmedLine(match, me));
     this.map.setMe(me);
     this.map.update(match, tuning);
@@ -775,7 +775,7 @@ export class Hud {
   /** A developer view's line of text under the stats (null: none). */
   setDevLine(text: string | null): void {
     this.devLine.hidden = text === null;
-    if (text !== null && this.devLine.textContent !== text) this.devLine.textContent = text;
+    if (text !== null) setText(this.devLine, text);
   }
 
   /**

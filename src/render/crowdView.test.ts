@@ -92,6 +92,25 @@ describe('CrowdView', () => {
     expect([0, 1, 2, 3, 4, 5, 6, 7].map((d) => fallCells(d)[CLIP_FRAMES.death - 1])).toContain(shown());
   });
 
+  it('draws only the looks someone is seen in, as far as the last of them', () => {
+    const match = createMatch(tuning, { format: 'Battle', bestOf: 1, seed: 2 });
+    const hf = battlefieldOf(tuning.battle, match.arena)!.heights;
+    const view = new CrowdView(atlas, tuning.battle, new THREE.Texture());
+    const [near, far] = view.root.children as THREE.Mesh[];
+    const places = (m: THREE.Mesh) => (m.visible ? (m.geometry as THREE.InstancedBufferGeometry).instanceCount : 0);
+    const show = (shown: (i: number) => boolean) => view.update(match.duel.crowd!, match.duel.tick, 0, hf, new THREE.PerspectiveCamera(), new Float32Array(2 * army).map((_, i) => (shown(i) ? 1 : 0)));
+    show(() => true);
+    expect([places(near!), places(far!)]).toEqual([army, army]);
+    // All of Team 0 promoted, and all of Team 1 but its Soldiers 3 and 7.
+    show((i) => i === army + 3 || i === army + 7);
+    expect([places(near!), places(far!)]).toEqual([0, 8]);
+    // One comes back: its look is drawn again, with what changed meanwhile sent.
+    const sent = (near!.geometry.getAttribute('aFeet') as THREE.InstancedBufferAttribute).version;
+    show((i) => i === 0);
+    expect([places(near!), places(far!)]).toEqual([1, 0]);
+    expect((near!.geometry.getAttribute('aFeet') as THREE.InstancedBufferAttribute).version).toBe(sent + 1);
+  });
+
   it('updates 400 Soldiers well inside the Stage 0 render budget, through the march and the first fighting', () => {
     let match: MatchState = createMatch(tuning, { format: 'Battle', bestOf: 1, seed: 1 });
     const hf = battlefieldOf(tuning.battle, match.arena)!.heights;

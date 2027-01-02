@@ -147,6 +147,7 @@ export function edgeKeep(ctx: AiContext, state: SimState, self: FighterState, in
   };
   const foe = fighting && ctx.wary ? enemyWithin(ctx, self, WARY_ENEMY) : null;
   const wary = foe !== null;
+  if (!lavaMayBeNear(arena, self.position, wary ? WARY_KEEP : EDGE_KEEP)) return intent;
   // Wary, it looks along each way at every half metre out to its keep, so a thin strip of floor between it and the Lava is no screen.
   const within = (r: number): Vec2 | null => {
     if (!wary) return ring(r);
@@ -388,13 +389,28 @@ const EDGE_DIRS: readonly (readonly [number, number])[] = (() => {
     [d, -d],
   ] as const;
 })();
-const lavaArenas = new WeakMap<ArenaGeometry, boolean>();
+/** The bounds from above of each Lava Walk Surface of an Arena: minX, maxX, minZ, maxZ (once per Arena; the key is its `walk`, which the Arena with its Doors shut shares). */
+const lavaBounds = new WeakMap<ArenaGeometry['walk'], readonly (readonly [number, number, number, number])[]>();
+function lavaOf(arena: ArenaGeometry): readonly (readonly [number, number, number, number])[] {
+  let of = lavaBounds.get(arena.walk);
+  if (!of) {
+    of = arena.walk.filter((w) => w.lava === true).map(({ points }) => {
+      const xs = points.map((p) => p.x);
+      const zs = points.map((p) => p.z);
+      return [Math.min(...xs), Math.max(...xs), Math.min(...zs), Math.max(...zs)] as const;
+    });
+    lavaBounds.set(arena.walk, of);
+  }
+  return of;
+}
 
-/** Whether any Walk Surface of the Arena is Lava (once per Arena). */
-export function hasLava(arena: ArenaGeometry): boolean {
-  let has = lavaArenas.get(arena);
-  if (has === undefined) lavaArenas.set(arena, (has = arena.walk.some((w) => w.lava === true)));
-  return has;
+/** Whether any Walk Surface of the Arena is Lava. */
+export const hasLava = (arena: ArenaGeometry): boolean => lavaOf(arena).length > 0;
+
+/** Whether any Lava may lie within `r` (m, flat) of `at`: false only where there is surely none, which most places are, at little cost. */
+export function lavaMayBeNear(arena: ArenaGeometry, at: Vec2, r: number): boolean {
+  const far = r + 1e-3;
+  return lavaOf(arena).some(([x0, x1, z0, z1]) => at.x > x0 - far && at.x < x1 + far && at.z > z0 - far && at.z < z1 + far);
 }
 
 /**
@@ -428,16 +444,26 @@ export function stepIsSafe(arena: ArenaGeometry, tuning: TuningData, at: Vec2, y
  * SAFETY_PROBE, each from the ground found under the point before (none: not safe). A Wall in the way is not safe either.
  */
 export function pathIsSafe(arena: ArenaGeometry, tuning: TuningData, at: Vec2, y: number, dir: Vec2, length: number): boolean {
+  return safePath(arena, tuning, at, y, dir)(length);
+}
+
+/** `pathIsSafe` for one path asked about at several lengths: what it found safe already it does not look at again. */
+export function safePath(arena: ArenaGeometry, tuning: TuningData, at: Vec2, y: number, dir: Vec2): (length: number) => boolean {
   let x = at.x;
   let z = at.z;
   let feet = y;
-  for (let covered = 0; covered < length; covered += SAFETY_PROBE) {
-    if (!stepIsSafe(arena, tuning, { x, z }, feet, dir)) return false;
-    x += dir.x * SAFETY_PROBE;
-    z += dir.z * SAFETY_PROBE;
-    const g = groundBelow(arena, x, z, feet + tuning.fall.stepUp);
-    if (!g) return false;
-    feet = g.y;
-  }
-  return true;
+  let covered = 0;
+  // How long a path along it is safe, once found: as far as the step that is not.
+  let end = Infinity;
+  return (length) => {
+    for (; end === Infinity && covered < length; covered += SAFETY_PROBE) {
+      const safe = stepIsSafe(arena, tuning, { x, z }, feet, dir);
+      x += dir.x * SAFETY_PROBE;
+      z += dir.z * SAFETY_PROBE;
+      const g = safe ? groundBelow(arena, x, z, feet + tuning.fall.stepUp) : null;
+      if (g) feet = g.y;
+      else end = covered;
+    }
+    return length <= end;
+  };
 }

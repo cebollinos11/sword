@@ -176,8 +176,12 @@ const CORNER_PIXELS = CORNER / MINIMAP_PIXEL;
 export class Minimap {
   readonly canvas = document.createElement('canvas');
   private readonly ctx: CanvasRenderingContext2D;
+  /** The plan last painted (`drawDelver`), with nobody on it, and what it was painted for. */
+  private readonly plan = document.createElement('canvas');
+  private planned: { readonly plan: FloorPlan; readonly revealed: readonly number[]; readonly x: number; readonly z: number } | null = null;
 
   constructor() {
+    this.plan.width = this.plan.height = CORNER_PIXELS;
     this.canvas.width = this.canvas.height = CORNER_PIXELS;
     this.canvas.style.width = this.canvas.style.height = `${CORNER}px`;
     this.canvas.style.imageRendering = 'pixelated';
@@ -195,28 +199,48 @@ export class Minimap {
    * revealed Hall as a stub dithering away, `delverDoorStubs`) in a window of DELVER_MINIMAP_RADIUS metres round Fighter `me` (turned as the
    * Battle's: up is +z, +x to the left), then the promoted enemies in the window, the revealed Halls' markers written as names (`markLabel`), the
    * party's arrows and `me`'s, big and red. Unrevealed space is bare paper. It is painted at one map pixel to `MINIMAP_PIXEL` CSS pixels.
+   * The window moves a quarter of a map pixel at a time, and the paper and the plan, most of the work, are painted again only when it has moved.
    */
   drawDelver(plan: FloorPlan, revealed: readonly number[], fighters: readonly FighterState[], me: number, status: DelverMapStatus): void {
     const { ctx } = this;
     const n = this.canvas.width;
-    ctx.imageSmoothingEnabled = false;
-    ctx.drawImage(paperSheet(n), 0, 0);
     const f = fighters[me];
     // Without a living Fighter to follow, the map rests on the Entrance Hall.
     const home = plan.halls[plan.entrance]!;
-    const centre = f && inDuel(f) ? { x: f.position.x, z: f.position.z } : { x: home.cx, z: home.cz };
     const scale = n / (2 * DELVER_MINIMAP_RADIUS);
+    const snap = (v: number) => Math.round(v * scale * 4) / (scale * 4);
+    const centre = f && inDuel(f) ? { x: snap(f.position.x), z: snap(f.position.z) } : { x: home.cx, z: home.cz };
     const at = (x: number, z: number) => ({ x: n / 2 - (x - centre.x) * scale, y: n / 2 - (z - centre.z) * scale });
     const box = (rect: FloorPlan['halls'][number]['rect']): PixelRect => {
       const a = at(rect.x1, rect.z1);
       const b = at(rect.x0, rect.z0);
       return { x0: a.x, y0: a.y, x1: b.x, y1: b.y };
     };
-    // The plan stays inside the paper's frame.
-    ctx.save();
-    ctx.beginPath();
-    ctx.rect(4, 4, n - 8, n - 8);
-    ctx.clip();
+    // The plan, and all on it, stays inside the paper's frame.
+    const framed = (paint: () => void): void => {
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(4, 4, n - 8, n - 8);
+      ctx.clip();
+      paint();
+      ctx.restore();
+    };
+    ctx.imageSmoothingEnabled = false;
+    const was = this.planned;
+    if (was && was.plan === plan && was.x === centre.x && was.z === centre.z && was.revealed.length === revealed.length && was.revealed.every((v, i) => v === revealed[i])) {
+      ctx.drawImage(this.plan, 0, 0);
+    } else {
+      ctx.drawImage(paperSheet(n), 0, 0);
+      framed(() => this.paintFloor(plan, revealed, at, box, scale));
+      this.plan.getContext('2d')!.drawImage(this.canvas, 0, 0);
+      this.planned = { plan, revealed: [...revealed], ...centre };
+    }
+    framed(() => this.paintMarks(plan, revealed, fighters, me, status, at));
+  }
+
+  /** The revealed Halls and Passages of `plan`, their lava and the stubs of the ways on. */
+  private paintFloor(plan: FloorPlan, revealed: readonly number[], at: (x: number, z: number) => { x: number; y: number }, box: (rect: FloorPlan['halls'][number]['rect']) => PixelRect, scale: number): void {
+    const { ctx } = this;
     paintPlan(
       ctx,
       plan.passages.flatMap((p, i) =>
@@ -250,6 +274,12 @@ export class Minimap {
       if (d.slant) paintSlantStub(ctx, at(d.slant.from.x, d.slant.from.z), at(d.slant.to.x, d.slant.to.z), d.slant.half * scale);
       else paintStub(ctx, box(d.rect), STUB_EDGE[d.toward]);
     }
+  }
+
+  /** What moves or changes on the plan: the enemies, the markers and the arrows. */
+  private paintMarks(plan: FloorPlan, revealed: readonly number[], fighters: readonly FighterState[], me: number, status: DelverMapStatus, at: (x: number, z: number) => { x: number; y: number }): void {
+    const { ctx } = this;
+    const f = fighters[me];
     ctx.fillStyle = ENEMY;
     fighters.forEach((e, i) => {
       if (e.team === 0 || i === me || !inDuel(e)) return;
@@ -277,6 +307,5 @@ export class Minimap {
       const d = minimapHeading(f.facing);
       paintArrow(ctx, p.x, p.y, d.x, d.y, 7, ME, INK);
     }
-    ctx.restore();
   }
 }

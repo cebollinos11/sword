@@ -224,6 +224,7 @@ export class FireworkEffects {
     this.scraps = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 0.7), new THREE.MeshLambertMaterial({ side: THREE.DoubleSide }), PAPER_MAX);
     this.scraps.setColorAt(0, new THREE.Color());
     this.scraps.count = 0;
+    this.scraps.visible = false;
     this.scraps.frustumCulled = false;
     this.root.add(points, this.scraps);
     scene.add(this.root);
@@ -334,6 +335,7 @@ export class FireworkEffects {
     });
     if (this.papers.length === 0 && this.scraps.count === 0) return;
     this.scraps.count = this.papers.length;
+    this.scraps.visible = this.papers.length > 0;
     this.scraps.instanceMatrix.needsUpdate = true;
     this.scraps.instanceColor!.needsUpdate = true;
   }

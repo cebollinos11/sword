@@ -77,7 +77,7 @@ export class StairsStandIn {
 /** A gold ring on the floor at each pedestal point, at the marker's own height `y` (the item itself stands on its crate, as `pickupView` draws it). Returns the meshes (add them to a group) and what to dispose. */
 export function pedestalRings(points: readonly (Pick<MarkerPoint, 'x' | 'z'> & { readonly y?: number })[]): { readonly meshes: THREE.Mesh[]; readonly owned: { dispose(): void }[] } {
   const geometry = new THREE.RingGeometry(PLINTH_INNER, PLINTH_OUTER, 24);
-  const material = new THREE.MeshBasicMaterial({ color: PLINTH_COLOR, transparent: true, opacity: 0.7, side: THREE.DoubleSide, depthWrite: false });
+  const material = new THREE.MeshBasicMaterial({ color: PLINTH_COLOR, transparent: true, opacity: 0.7, side: THREE.DoubleSide, forceSinglePass: true, depthWrite: false });
   const meshes = points.map((p) => {
     const mesh = new THREE.Mesh(geometry, material);
     mesh.rotation.x = -Math.PI / 2;

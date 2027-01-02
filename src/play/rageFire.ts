@@ -17,6 +17,8 @@ const COLOURS: readonly (readonly [number, number, number, number])[] = [
   [6, 130, 24, 22],
   [2, 74, 14, 20],
 ];
+/** The colour of each heat a cell can have (undefined: no fire). */
+const COLOUR_OF = Array.from({ length: 256 }, (_, heat) => COLOURS.find(([from]) => heat >= from));
 
 /** How hot the fire burns under a bar `fill` (0 to 1) full, 0 to 1: none in a near-empty bar, a jump once the Special is `ready`. */
 export function fireHeat(fill: number, ready: boolean): number {
@@ -66,7 +68,7 @@ export class RageFire {
     const { data } = this.image;
     let burning = false;
     for (let i = 0; i < this.cells.length; i++) {
-      const c = COLOURS.find(([from]) => this.cells[i]! >= from);
+      const c = COLOUR_OF[this.cells[i]!];
       data[i * 4 + 3] = c ? 255 : 0;
       if (!c) continue;
       burning = true;

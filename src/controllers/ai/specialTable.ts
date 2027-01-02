@@ -101,6 +101,9 @@ export const GOOD_THROW = 3;
 /** How good a throw is: into a hazard best, then into the victim's friends or a Wall (a Wall Slam); never into its own. */
 export const throwScore = (l: Landing): number => (l.mates > 0 ? -20 : l.wall ? GOOD_THROW : (l.deadly ? 10 : 0) + 3 * Math.min(2, l.foes));
 
+/** The best a throw can be (`throwScore`). */
+export const BEST_THROW = throwScore({ wall: false, deadly: true, foes: 2, mates: 0 });
+
 /** How it fights an enemy whose effect (or Primed Blade) it has read. */
 export interface Answer {
   /** It keeps out of the enemy's reach while it lasts. */

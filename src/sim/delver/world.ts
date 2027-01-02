@@ -61,8 +61,12 @@ function builtFloor(base: TuningData, name: string, parsed: { seed: number; floo
   return floor;
 }
 
+/** The entry `entryOf` gave last, and for what: a Tick asks for its own Floor's hundreds of times. The entry it gave last is the most recently used already. */
+let last: { readonly asked: TuningData; readonly base: TuningData; readonly battle: BattleTuning; readonly delver: DelverTuning; readonly name: string; readonly entry: { floor: DelverFloor; tuning: TuningData } } | null = null;
+
 /** The kept entry of Floor arena `name` under `tuning` (its base, for a copy); null for a name that is not a Floor's. */
 function entryOf(tuning: TuningData, name: string): { floor: DelverFloor; tuning: TuningData } | null {
+  if (last && last.asked === tuning && last.name === name && last.battle === last.base.battle && last.delver === last.base.delver) return last.entry;
   const parsed = parseFloorArena(name);
   if (!parsed) return null;
   const base = bases.get(tuning) ?? tuning;
@@ -78,7 +82,9 @@ function entryOf(tuning: TuningData, name: string): { floor: DelverFloor; tuning
     makeRoom(kept);
   }
   kept.set(name, copy);
-  return { floor, tuning: copy };
+  const entry = { floor, tuning: copy };
+  last = { asked: tuning, base, battle: base.battle, delver: base.delver, name, entry };
+  return entry;
 }
 
 /** The built Floor of a Floor's Arena name, else null. Built once per (Tuning Data, name) and kept (`KEPT_FLOORS`, most recently used last). Throws if no layout builds. */

@@ -177,7 +177,7 @@ export class WhirlwindEffects {
   private make(i: number): FighterEffects {
     const fan = new THREE.Mesh(
       fanGeometry(),
-      new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, side: THREE.DoubleSide, depthWrite: false }),
+      new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, side: THREE.DoubleSide, forceSinglePass: true, depthWrite: false }),
     );
     fan.frustumCulled = false;
     fan.renderOrder = GLOW_ORDER;
@@ -188,7 +188,7 @@ export class WhirlwindEffects {
     glint.visible = false;
     const ring = new THREE.Mesh(
       new THREE.RingGeometry(0.9, 1, 48).rotateX(-Math.PI / 2),
-      new THREE.MeshBasicMaterial({ color: GLINT_COLOUR, transparent: true, side: THREE.DoubleSide, depthWrite: false }),
+      new THREE.MeshBasicMaterial({ color: GLINT_COLOUR, transparent: true, side: THREE.DoubleSide, forceSinglePass: true, depthWrite: false }),
     );
     ring.visible = false;
     this.root.add(fan, glint, ring);

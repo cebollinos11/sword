@@ -107,6 +107,8 @@ class TeamImpostors {
   readonly shade: THREE.InstancedBufferAttribute;
   /** Each billboard's tint (linear RGB): its Team's colour until a Troop's own is set (`CrowdView.update`). */
   readonly tint: THREE.InstancedBufferAttribute;
+  /** How many of its places, from the first, hold every Soldier it shows this frame (`show`). */
+  private shown = 0;
 
   constructor(
     readonly atlas: ImpostorAtlas,
@@ -158,6 +160,20 @@ class TeamImpostors {
     this.mesh = new THREE.Mesh(geometry, material);
     // Its Soldiers are all over the field: the vertices are placed in the shader, so the bounds would be wrong anyway.
     this.mesh.frustumCulled = false;
+  }
+
+  /** Place `k` shows a Soldier this frame. */
+  show(k: number): void {
+    if (k >= this.shown) this.shown = k + 1;
+  }
+
+  /** Its places are set for this frame. A look nobody is drawn in (most of a Floor's, most of the time) is not drawn, nor sent to the GPU. */
+  send(): void {
+    this.mesh.visible = this.shown > 0;
+    (this.mesh.geometry as THREE.InstancedBufferGeometry).instanceCount = this.shown;
+    this.shown = 0;
+    if (!this.mesh.visible) return;
+    for (const a of [this.feet, this.cell, this.mirror, this.fade, this.size, this.tint]) a.needsUpdate = true;
   }
 
   dispose(): void {
@@ -254,6 +270,7 @@ export class CrowdView {
       team.tint.setXYZ(k, tint[0], tint[1], tint[2]);
       const fade = fades ? fades[i]! : crowd.slot[i]! >= 0 ? 0 : 1;
       team.fade.setX(k, fade);
+      if (fade > 0) team.show(k);
       soldierAt(crowd, i, tick, tick + alpha, stagger, army, at);
       const [x, z] = at;
       // On its own Walk Surface (a map of several levels: in the tunnel, not on the bridge over it).
@@ -292,14 +309,7 @@ export class CrowdView {
       size.setScalar(2 * SHADOW_RADIUS * (alive ? thick : 1.3 * height) * (fade > 0.5 ? 1 : 0));
       this.shadows.setMatrixAt(i, matrix.compose(place, tilt, size));
     }
-    for (const t of this.teams.flat()) {
-      t.feet.needsUpdate = true;
-      t.cell.needsUpdate = true;
-      t.mirror.needsUpdate = true;
-      t.fade.needsUpdate = true;
-      t.size.needsUpdate = true;
-      t.tint.needsUpdate = true;
-    }
+    for (const t of this.teams.flat()) t.send();
     this.shadows.instanceMatrix.needsUpdate = true;
   }
 

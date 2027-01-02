@@ -30,7 +30,7 @@ export class LostWeaponMark {
   private readonly ringGeometry: THREE.RingGeometry;
   private readonly beamGeometry = new THREE.CylinderGeometry(BEAM_RADIUS, BEAM_RADIUS, BEAM_HEIGHT, 12, 1, true).translate(0, BEAM_HEIGHT / 2, 0);
   private readonly ringMaterial = new THREE.MeshBasicMaterial({ color: MARK_COLOUR, transparent: true, opacity: RING_OPACITY, blending: THREE.AdditiveBlending, depthWrite: false });
-  private readonly beamMaterial = new THREE.MeshBasicMaterial({ color: MARK_COLOUR, transparent: true, opacity: BEAM_OPACITY, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, vertexColors: true });
+  private readonly beamMaterial = new THREE.MeshBasicMaterial({ color: MARK_COLOUR, transparent: true, opacity: BEAM_OPACITY, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, vertexColors: true });
   private readonly ring: THREE.Mesh;
   private time = 0;
 

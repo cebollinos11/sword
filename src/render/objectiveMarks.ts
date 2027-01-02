@@ -103,7 +103,7 @@ export class ObjectiveMarks {
         const geometry = ringGeometry(hf, site.x, site.z, inner, outer, site.y);
         // Rebased on the ground at the centre, so the mesh sits at the Objective's own height and the ring's vertices follow the slope.
         geometry.translate(0, -root.position.y, 0);
-        const material = new THREE.MeshBasicMaterial({ color: NEUTRAL, transparent: true, opacity, side: THREE.DoubleSide, depthWrite: false });
+        const material = new THREE.MeshBasicMaterial({ color: NEUTRAL, transparent: true, opacity, side: THREE.DoubleSide, forceSinglePass: true, depthWrite: false });
         this.disposables.push(geometry, material);
         return new THREE.Mesh(geometry, material);
       };

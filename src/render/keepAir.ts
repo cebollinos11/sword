@@ -22,7 +22,7 @@ export function waterMist(draft: DraftMap, surface: (x: number, z: number, y: nu
   if (position.length === 0) return null;
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
-  const material = new THREE.MeshBasicMaterial({ name: 'Map_WaterMist', color: 0x9cc4e0, transparent: true, depthWrite: false, side: THREE.DoubleSide });
+  const material = new THREE.MeshBasicMaterial({ name: 'Map_WaterMist', color: 0x9cc4e0, transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true });
   material.onBeforeCompile = (shader) => {
     shader.uniforms.kaTime = lavaClock;
     shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vKa;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvKa = position.xz;');

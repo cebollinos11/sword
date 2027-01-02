@@ -195,7 +195,7 @@ export class DelverMarks {
       const fire = new RestFire({ x: at.x, y: at.y, z: at.z });
       this.fires.push(fire);
       this.root.add(fire.root);
-      const material = this.own(new THREE.MeshBasicMaterial({ color: RING_LIT, transparent: true, opacity: 0.5, side: THREE.DoubleSide, depthWrite: false }));
+      const material = this.own(new THREE.MeshBasicMaterial({ color: RING_LIT, transparent: true, opacity: 0.5, side: THREE.DoubleSide, forceSinglePass: true, depthWrite: false }));
       this.rings.push(material);
       const mesh = new THREE.Mesh(ring, material);
       mesh.rotation.x = -Math.PI / 2;

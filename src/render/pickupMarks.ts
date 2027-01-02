@@ -95,7 +95,7 @@ export class PickupMarks {
   private readonly spriteMaterials: THREE.SpriteMaterial[] = [];
   private readonly ringGeometry = new THREE.RingGeometry(RING_INNER, RING_OUTER, 32).rotateX(-Math.PI / 2);
   private readonly beamGeometry = new THREE.CylinderGeometry(BEAM_TOP, BEAM_FOOT, BEAM_HEIGHT, 16, 1, true);
-  private readonly beamMaterial = new THREE.MeshBasicMaterial({ color: KEY_COLOUR, transparent: true, opacity: BEAM_OPACITY, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+  private readonly beamMaterial = new THREE.MeshBasicMaterial({ color: KEY_COLOUR, transparent: true, opacity: BEAM_OPACITY, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true });
   private readonly lights = Array.from({ length: GLOW_LIGHTS }, () => new THREE.PointLight(0xffffff, 0, GLOW_DISTANCE));
   private readonly slots: Slot[] = [];
   private time = 0;

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { arenaOf } from './arena';
 import { arenaTuning, floorArenaName } from './delver';
-import { groundBelow, wallHit, withDoors } from './ground';
+import { floorBetween, groundBelow, onSurface, surfaceHeight, wallHit, withDoors } from './ground';
 import { loadTuningData, parseArena, type ArenaGeometry, type TuningData } from '../tuning';
 import { resolveBodies } from './collision';
 import { createInitialState, hold, runScript, walk, type Placement, type SimState } from './index';
@@ -148,5 +148,65 @@ describe('wallHit', () => {
       }
     });
     expect(met).toBeGreaterThan(100);
+  });
+
+  it.each(['chamber', floorArenaName(1234, 3), floorArenaName(1, 7)])('passes over, along a long segment, only Walls a look at every Wall finds it does not cross (%s)', (name) => {
+    const arena = arenaOf(arenaTuning(repo, name), name);
+    groundBelow(arena, 0, 0, 0);
+    const all = everyWall(arena);
+    let met = 0;
+    const random = randomFrom(2);
+    for (let k = 0; k < 4000; k++) {
+      // From beside one Wall: every third to another's end, and every seventh along the axes, as the Walls run.
+      const w = arena.walls[Math.floor(random() * arena.walls.length)]!;
+      const to = arena.walls[Math.floor(random() * arena.walls.length)]!;
+      const a = { x: w.a.x + (random() - 0.5) * 2, y: w.bottom + 1, z: w.a.z + (random() - 0.5) * 2 };
+      const r = 1 + random() * 15;
+      const yaw = k % 7 === 0 ? (Math.floor(random() * 4) * Math.PI) / 2 : random() * 2 * Math.PI;
+      const b = k % 3 === 0 ? { x: to.b.x, y: to.bottom + 1, z: to.b.z } : { x: a.x + Math.sin(yaw) * r, y: a.y, z: a.z + Math.cos(yaw) * r };
+      const hit = wallHit(a, b, arena);
+      const want = wallHit(a, b, all);
+      if (hit) met++;
+      if (hit?.wall !== want?.wall || hit?.t !== want?.t) expect(hit).toEqual(want);
+    }
+    expect(met).toBeGreaterThan(500);
+  });
+});
+
+/** A generator of numbers in 0..1, the same ones every run. */
+function randomFrom(seed: number): () => number {
+  return () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+}
+
+describe('floorBetween', () => {
+  it.each(['chamber', floorArenaName(1234, 3), floorArenaName(1, 7)])('finds, in the cells under a line, a floor wherever a look at every Walk Surface finds one (%s)', (name) => {
+    const arena = arenaOf(arenaTuning(repo, name), name);
+    const bounds = arena.walk.map(({ points }) => [Math.min(...points.map((p) => p.x)), Math.max(...points.map((p) => p.x)), Math.min(...points.map((p) => p.z)), Math.max(...points.map((p) => p.z))] as const);
+    const every = (x: number, y: number, z: number, tx: number, ty: number, tz: number): boolean =>
+      arena.walk.some((_, i) => {
+        const [x0, x1, z0, z1] = bounds[i]!;
+        if (Math.max(x, tx) < x0 || Math.min(x, tx) > x1 || Math.max(z, tz) < z0 || Math.min(z, tz) > z1) return false;
+        const over = y - surfaceHeight(arena, i, x, z);
+        const under = ty - surfaceHeight(arena, i, tx, tz);
+        const t = over / (over - under);
+        return over * under < 0 && onSurface(arena, i, x + (tx - x) * t, z + (tz - z) * t);
+      });
+    const random = randomFrom(3);
+    let between = 0;
+    let wrong = 0;
+    for (let k = 0; k < 20000; k++) {
+      const s = arena.walk[Math.floor(random() * arena.walk.length)]!;
+      const p = s.points[Math.floor(random() * s.points.length)]!;
+      // Lines of all lengths about the corners of the Walk Surfaces, some straight along an axis or straight down, some along an edge or from off the map.
+      const long = k % 4 === 0 ? 0.4 : k % 4 === 1 ? 4 : 30;
+      const on = k % 5 === 0 ? 0 : 1;
+      const from = { x: p.x + on * (random() - 0.5) * 4, y: p.y + (random() - 0.3) * 4, z: p.z + on * (random() - 0.5) * 4 };
+      const to = { x: k % 11 < 2 ? from.x : from.x + (random() - 0.5) * long, y: from.y + (random() - 0.5) * 6, z: k % 11 === 1 || k % 11 === 5 ? from.z : from.z + (random() - 0.5) * long };
+      const want = every(from.x, from.y, from.z, to.x, to.y, to.z);
+      if (want) between++;
+      if (floorBetween(arena, from.x, from.y, from.z, to.x, to.y, to.z) !== want) wrong++;
+    }
+    expect(wrong).toBe(0);
+    expect(between).toBeGreaterThan(1000);
   });
 });

@@ -111,7 +111,7 @@ export class TakeoverMark {
 
   constructor() {
     // Clear of the fog, so a Soldier far off is still marked on the horizon.
-    const ringMaterial = new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false });
+    const ringMaterial = new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, fog: false });
     this.ring = new THREE.Mesh(new THREE.RingGeometry(RING.inner, RING.outer, SEGMENTS), ringMaterial);
     this.ring.rotation.x = -Math.PI / 2;
     this.ring.position.y = 0.08;
@@ -123,7 +123,7 @@ export class TakeoverMark {
     const shade = new Float32Array(heights.count * 3);
     for (let i = 0; i < heights.count; i++) shade.fill((1 - heights.getY(i) / BEAM.height) ** 2, i * 3, i * 3 + 3);
     beamGeometry.setAttribute('color', new THREE.BufferAttribute(shade, 3));
-    const beamMaterial = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, fog: false });
+    const beamMaterial = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, blending: THREE.AdditiveBlending, fog: false });
     this.beam = new THREE.Mesh(beamGeometry, beamMaterial);
     this.root.add(this.ring, this.beam);
     this.root.visible = false;

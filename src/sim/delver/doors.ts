@@ -130,6 +130,10 @@ function apart(w: WallSegment, x: number, z: number): number {
   return Math.hypot(x - w.a.x - ex * t, z - w.a.z - ez * t);
 }
 
+/** Whether (x, z) lies more than `m` from segment `w` along x or z alone: cheap, and true of nearly all of a Floor's Soldiers, none of which `apart` puts within `m`. */
+const wellClear = (w: WallSegment, x: number, z: number, m: number): boolean =>
+  x < Math.min(w.a.x, w.b.x) - m - 1e-6 || x > Math.max(w.a.x, w.b.x) + m + 1e-6 || z < Math.min(w.a.z, w.b.z) - m - 1e-6 || z > Math.max(w.a.z, w.b.z) + m + 1e-6;
+
 /** Whether the line (x, z) to (tx, tz) crosses segment `w`, seen from above. */
 function crosses(w: WallSegment, x: number, z: number, tx: number, tz: number): boolean {
   const ex = w.b.x - w.a.x;
@@ -167,7 +171,7 @@ export function stepDoors(doors: readonly FloorDoor[], state: readonly DoorState
     const standing = fighters.flatMap((f, i) => (inDuel(f) && f.hp > 0 && here(f.y) ? [{ f, i, d: apart(wall, f.position.x, f.position.z) }] : []));
     const aware = (f: FighterState) => f.soldier?.role !== 'Unaware';
     /** The living Soldiers in the Crowd within `m` of it. */
-    const crowdIn = (m: number): number[] => crowd.x.flatMap((x, i) => (crowd.alive[i] === 1 && crowd.slot[i]! < 0 && apart(wall, x, crowd.z[i]!) < m && here(tick.soldierY(i)) ? [i] : []));
+    const crowdIn = (m: number): number[] => crowd.x.flatMap((x, i) => (crowd.alive[i] === 1 && crowd.slot[i]! < 0 && !wellClear(wall, x, crowd.z[i]!, m) && apart(wall, x, crowd.z[i]!) < m && here(tick.soldierY(i)) ? [i] : []));
     if (door.party && was > 0) {
       const taken = standing.some(({ f, d }) => f.team !== 0 && d < TAKES && calm(f.soldier?.index)) || crowdIn(TAKES).some(calm);
       return taken ? { ticks: hold, way: door.way } : door;
@@ -194,7 +198,7 @@ export function stepDoors(doors: readonly FloorDoor[], state: readonly DoorState
     // A Soldier walks through no Door: it is open by the time it gets there.
     const coming = (): number =>
       crowd.x.findIndex((x, i) => {
-        if (!crowd.alive[i] || crowd.slot[i]! >= 0) return false;
+        if (!crowd.alive[i] || crowd.slot[i]! >= 0 || wellClear(wall, x, crowd.z[i]!, AHEAD)) return false;
         const [vx, vz] = [crowd.vx[i]!, crowd.vz[i]!];
         const speed = Math.hypot(vx, vz);
         if (speed < 1e-3) return false;

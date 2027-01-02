@@ -14,6 +14,8 @@ import { type AiContext, chance, carriedReach, isThreat, random } from './contex
 /** An effect's glow flickers for this many Ticks before it ends: its last second. */
 const FLICKER = secondsToTicks(1);
 
+type Mutable<T> = { -readonly [K in keyof T]: T[K] };
+
 /** What is seen of every Fighter in `state`, by one who saw `prev` the Tick before (nothing, when undefined). */
 function sightings(prev: Observation | undefined, state: SimState): Observation {
   const fighters = state.fighters.map((o, i): Sighting => {
@@ -27,7 +29,9 @@ function sightings(prev: Observation | undefined, state: SimState): Observation 
     const rise = before ? o.y - before.y : 0;
     const airStart = o.air === undefined ? null : before?.airborne && before.airStart !== null ? before.airStart : state.tick;
     const moving = velocity.x !== 0 || velocity.z !== 0;
-    return {
+    const windUp = windUpOf(o);
+    // (Every Fighter, every Tick: what is only there at times is put in where there is some, which costs far less than spreading it in.)
+    const s: Mutable<Sighting> = {
       position: o.position,
       y: o.y,
       velocity,
@@ -38,8 +42,6 @@ function sightings(prev: Observation | undefined, state: SimState): Observation 
       airborne: o.air !== undefined,
       hp: o.hp,
       weapon: o.weapon,
-      ...(o.size && { size: o.size }),
-      ...(windUpOf(o) !== 1 && { windUp: windUpOf(o) }),
       team: o.team,
       fallen: !inDuel(o),
       facing: o.facing,
@@ -48,10 +50,13 @@ function sightings(prev: Observation | undefined, state: SimState): Observation 
       attackStart,
       airStart,
       sheathed: o.sheathed,
-      ...(weaponless(o) && { noWeapon: true as const }),
-      ...(o.throwable !== undefined && { throwable: o.throwable }),
-      ...(o.special && { special: { name: o.special.name, ...(o.special.until !== undefined && o.special.until - state.tick <= FLICKER && { fading: true as const }) } }),
     };
+    if (o.size) s.size = o.size;
+    if (windUp !== 1) s.windUp = windUp;
+    if (weaponless(o)) s.noWeapon = true;
+    if (o.throwable !== undefined) s.throwable = o.throwable;
+    if (o.special) s.special = { name: o.special.name, ...(o.special.until !== undefined && o.special.until - state.tick <= FLICKER && { fading: true as const }) };
+    return s;
   });
   return { tick: state.tick, fighters };
 }

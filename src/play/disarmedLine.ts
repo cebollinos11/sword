@@ -12,5 +12,10 @@ export function disarmedLine(match: Pick<MatchState, 'duel' | 'status'>, me: num
 /** Show `text` on HUD line `el`, or hide it (null). */
 export function showLine(el: HTMLElement, text: string | null): void {
   el.hidden = text === null;
-  if (text !== null && el.textContent !== text) el.textContent = text;
+  if (text !== null) setText(el, text);
+}
+
+/** Make `text` what `el` says, if it is not already: writing the same text again still makes the browser lay the page out again. */
+export function setText(el: HTMLElement, text: string): void {
+  if (el.textContent !== text) el.textContent = text;
 }

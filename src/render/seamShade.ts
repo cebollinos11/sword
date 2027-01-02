@@ -67,6 +67,8 @@ export function seamShadeMaterial(): THREE.MeshBasicMaterial {
     polygonOffsetFactor: -2,
     polygonOffsetUnits: -2,
     side: THREE.DoubleSide,
+    // Drawn once: three.js draws what is two-sided and seen through twice (backs, then fronts), and looks its shaders up again each time.
+    forceSinglePass: true,
     fog: true,
   });
 }

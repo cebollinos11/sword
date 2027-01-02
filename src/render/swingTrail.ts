@@ -50,7 +50,7 @@ export const SWING_STYLE: RibbonStyle = { life: LIFE, tipAlpha: TIP_ALPHA, inner
 
 /** The vertex-coloured, see-through material every Ribbon is drawn with. */
 export const ribbonMaterial = (): THREE.MeshBasicMaterial =>
-  new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, side: THREE.DoubleSide, depthWrite: false });
+  new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, side: THREE.DoubleSide, forceSinglePass: true, depthWrite: false });
 
 /**
  * A fading ribbon swept by a moving edge (inner point to tip): each `update` while live adds the edge where it is now, and

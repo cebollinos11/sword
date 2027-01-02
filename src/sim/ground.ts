@@ -39,6 +39,11 @@ interface ArenaIndex {
   last: { readonly x: number; readonly z: number; readonly at: readonly number[] } | null;
   /** Per Wall (in file order), its bounds from above: minX, maxX, minZ, maxZ. */
   readonly wallBounds: Float64Array;
+  /** Per Wall (in file order), the way it runs from above: x, then z, from its `a` to its `b`. */
+  readonly wallRuns: Float64Array;
+  /** Per surface, the `floorBetween` that last looked into it, and how many there have been: one that reaches over several cells is looked into once. */
+  readonly looked: Uint32Array;
+  looks: number;
   /** Per body radius, per grid cell, the Walls (ascending) that come within two radii of it: built on first use. */
   readonly wallCells: Map<number, readonly (readonly number[])[]>;
   /** `[i]` for each surface i, shared, so a lookup that finds one surface allocates nothing. */
@@ -87,7 +92,8 @@ function buildIndex(arena: ArenaGeometry): ArenaIndex {
   for (const w of arena.walk) for (const p of w.points) if (p.y < lowest) lowest = p.y;
   const wallBounds = new Float64Array(arena.walls.length * 4);
   arena.walls.forEach((w, i) => wallBounds.set([Math.min(w.a.x, w.b.x), Math.max(w.a.x, w.b.x), Math.min(w.a.z, w.b.z), Math.max(w.a.z, w.b.z)], i * 4));
-  return { surfaces, x0, z0, cols, rows, cells, last: null, wallBounds, wallCells: new Map(), one: surfaces.map((_, i) => [i]), lowest };
+  const wallRuns = new Float64Array(arena.walls.flatMap((w) => [w.b.x - w.a.x, w.b.z - w.a.z]));
+  return { surfaces, x0, z0, cols, rows, cells, last: null, wallBounds, wallRuns, looked: new Uint32Array(surfaces.length), looks: 0, wallCells: new Map(), one: surfaces.map((_, i) => [i]), lowest };
 }
 
 function indexOf(arena: ArenaGeometry): ArenaIndex {
@@ -166,22 +172,57 @@ export function groundBelow(arena: ArenaGeometry, x: number, z: number, maxY: nu
   return best;
 }
 
+/** How far (m) to either side of a line `floorBetween` looks for the cells it goes over: far more than any rounding, and than `EDGE_EPS`. */
+const LINE_WIDE = 1e-3;
+
 /**
  * Whether a Walk Surface (a Deck, a ledge's floor, a ramp, a roof) lies across the straight line from (x, y, z) to (tx, ty, tz): the line passes
- * through its plane, from either side, inside its outline. Only the surfaces the line's bounds overlap, with an end on each side, are looked into.
+ * through its plane, from either side, inside its outline. Only the surfaces the line's bounds overlap, with an end on each side, are looked into:
+ * those of the grid cells the line goes over, for the point where it passes through one lies in such a cell. (Any one will do, so their order is nothing.)
  */
 export function floorBetween(arena: ArenaGeometry, x: number, y: number, z: number, tx: number, ty: number, tz: number): boolean {
   const minX = Math.min(x, tx);
   const maxX = Math.max(x, tx);
   const minZ = Math.min(z, tz);
   const maxZ = Math.max(z, tz);
-  for (const s of indexOf(arena).surfaces) {
-    if (maxX < s.minX || minX > s.maxX || maxZ < s.minZ || minZ > s.maxZ) continue;
-    const over = y - (s.a * x + s.c * z + s.d);
-    const under = ty - (s.a * tx + s.c * tz + s.d);
-    if (over * under >= 0) continue;
-    const t = over / (over - under);
-    if (inside(s, x + (tx - x) * t, z + (tz - z) * t)) return true;
+  const index = indexOf(arena);
+  const { x0, z0, cols, rows, cells, surfaces, looked } = index;
+  if (index.looks === 0xffffffff) {
+    looked.fill(0);
+    index.looks = 0;
+  }
+  const look = ++index.looks;
+  const r0 = Math.max(0, Math.floor((minZ - LINE_WIDE - z0) / CELL));
+  const r1 = Math.min(rows - 1, Math.floor((maxZ + LINE_WIDE - z0) / CELL));
+  // How far along x the line goes per metre along z. One that hardly leaves its row (or is a point) is looked at over its whole length.
+  const slope = maxZ - minZ > LINE_WIDE ? (tx - x) / (tz - z) : null;
+  for (let r = r0; r <= r1; r++) {
+    // The stretch of the line over this row of cells.
+    let from = minX;
+    let to = maxX;
+    if (slope !== null) {
+      const p = x + (z0 + r * CELL - LINE_WIDE - z) * slope;
+      const q = x + (z0 + (r + 1) * CELL + LINE_WIDE - z) * slope;
+      from = Math.max(from, Math.min(p, q));
+      to = Math.min(to, Math.max(p, q));
+    }
+    const c0 = Math.max(0, Math.floor((from - LINE_WIDE - x0) / CELL));
+    const c1 = Math.min(cols - 1, Math.floor((to + LINE_WIDE - x0) / CELL));
+    for (let c = c0; c <= c1; c++) {
+      const list = cells[r * cols + c]!;
+      for (let k = 0; k < list.length; k++) {
+        const i = list[k]!;
+        if (looked[i] === look) continue;
+        looked[i] = look;
+        const s = surfaces[i]!;
+        if (maxX < s.minX || minX > s.maxX || maxZ < s.minZ || minZ > s.maxZ) continue;
+        const over = y - (s.a * x + s.c * z + s.d);
+        const under = ty - (s.a * tx + s.c * tz + s.d);
+        if (over * under >= 0) continue;
+        const t = over / (over - under);
+        if (inside(s, x + (tx - x) * t, z + (tz - z) * t)) return true;
+      }
+    }
   }
   return false;
 }
@@ -267,12 +308,17 @@ export function wallCrossing(a: Vec3, b: Vec3, arena: Pick<ArenaGeometry, 'walls
 /** A segment no longer than this (m) along x and z is only tried against the Walls about its start: half of `WALLS_AROUND`, so none it could cross is ever left out. */
 const SHORT = 0.5;
 
+/** A segment that passes a Wall's bounds by more than this (m) does not cross it, and the two are not so near parallel (the cross product of their runs) that rounding could say it does. */
+const CLEAR_BY = 1e-3;
+const PARALLEL = 1e-6;
+
 /** `wallsAround`, for whatever Walls a segment is tried against: null too where they are no indexed Arena's. */
 const wallsAbout = (arena: Pick<ArenaGeometry, 'walls' | 'doors'>, x: number, z: number): readonly number[] | null => (indexes.has(arena as ArenaGeometry) ? wallsAround(arena as ArenaGeometry, x, z) : null);
 
 /**
  * `wallCrossing`, also naming the Wall crossed (for a render-only effect that needs its face's direction). A short segment (a step of a shock, a Tick of a
- * Throwable's flight) only looks at the Walls near it, in file order, so it finds what a look at every one would: a deep Delver Floor has over 600.
+ * Throwable's flight) only looks at the Walls near it, in file order, so it finds what a look at every one would: a deep Delver Floor has over 600. A longer
+ * one passes over those whose bounds it stays clear of.
  */
 export function wallHit(a: Vec3, b: Vec3, arena: Pick<ArenaGeometry, 'walls' | 'doors'>): { t: number; point: Vec3; wall: WallSegment } | null {
   let best: { t: number; point: Vec3; wall: WallSegment } | null = null;
@@ -281,7 +327,16 @@ export function wallHit(a: Vec3, b: Vec3, arena: Pick<ArenaGeometry, 'walls' | '
   const near = Math.abs(dx) <= SHORT && Math.abs(dz) <= SHORT ? wallsAbout(arena, a.x, a.z) : null;
   const walls = near ? near.length : arena.walls.length;
   const count = walls + (arena.doors?.length ?? 0);
+  const index = near ? undefined : indexes.get(arena as ArenaGeometry);
+  const minX = Math.min(a.x, b.x) - CLEAR_BY;
+  const maxX = Math.max(a.x, b.x) + CLEAR_BY;
+  const minZ = Math.min(a.z, b.z) - CLEAR_BY;
+  const maxZ = Math.max(a.z, b.z) + CLEAR_BY;
   for (let k = 0; k < count; k++) {
+    if (index && k < walls) {
+      const { wallBounds: box, wallRuns: run } = index;
+      if ((maxX < box[k * 4]! || minX > box[k * 4 + 1]! || maxZ < box[k * 4 + 2]! || minZ > box[k * 4 + 3]!) && Math.abs(dx * run[k * 2 + 1]! - dz * run[k * 2]!) > PARALLEL) continue;
+    }
     const w = k < walls ? arena.walls[near ? near[k]! : k]! : arena.doors![k - walls]!;
     const ex = w.b.x - w.a.x;
     const ez = w.b.z - w.a.z;

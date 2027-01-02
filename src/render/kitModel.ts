@@ -164,21 +164,33 @@ const frustum = new THREE.Frustum();
 const viewProjection = new THREE.Matrix4();
 const view = new THREE.Box3();
 const corner = new THREE.Vector3();
-const world = new THREE.Box3();
-/** Leave out of the next drawing what of `group` (a kit, or modelled rooms) is out of `camera`'s sight, by each part's box: a Hall is wide and flat, so the sphere three.js tests by itself also takes in Halls beside the view and behind it. A box can pass every side of the view and still lie off its corner, so the view's own box is tried too. */
+/** Each part's box in the world, read the first time it is asked for: nothing of a Floor's model moves. */
+const boxes = new WeakMap<THREE.Object3D, THREE.Box3>();
+function boxOf(mesh: THREE.Mesh): THREE.Box3 {
+  let box = boxes.get(mesh);
+  if (!box) {
+    const geometry = mesh.geometry as THREE.BufferGeometry;
+    if (!geometry.boundingBox) geometry.computeBoundingBox();
+    mesh.updateWorldMatrix(true, false);
+    boxes.set(mesh, (box = geometry.boundingBox!.clone().applyMatrix4(mesh.matrixWorld)));
+  }
+  return box;
+}
+const inView = (box: THREE.Box3): boolean => view.intersectsBox(box) && frustum.intersectsBox(box);
+
+/** Leave out of the next drawing what of `group` (a kit, or modelled rooms: its meshes are its own children) is out of `camera`'s sight, by each part's box: a Hall is wide and flat, so the sphere three.js tests by itself also takes in Halls beside the view and behind it. A box can pass every side of the view and still lie off its corner, so the view's own box is tried too. */
 export function cullRooms(group: THREE.Object3D, camera: THREE.Camera): void {
+  const inSight = sightOf(camera);
+  for (const o of group.children) if (o instanceof THREE.Mesh) o.visible = inSight(boxOf(o));
+}
+
+/** Whether a box in the world is in `camera`'s sight, as `cullRooms` tells it. Good until asked for another camera, or the camera moves. */
+export function sightOf(camera: THREE.Camera): (box: THREE.Box3) => boolean {
   camera.updateMatrixWorld();
-  group.updateWorldMatrix(true, true);
   frustum.setFromProjectionMatrix(viewProjection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
   view.makeEmpty();
   for (let k = 0; k < 8; k++) view.expandByPoint(corner.set(k & 1 ? 1 : -1, k & 2 ? 1 : -1, k & 4 ? 1 : -1).unproject(camera));
-  group.traverse((o) => {
-    if (!(o instanceof THREE.Mesh)) return;
-    const geometry = o.geometry as THREE.BufferGeometry;
-    if (!geometry.boundingBox) geometry.computeBoundingBox();
-    world.copy(geometry.boundingBox!).applyMatrix4(o.matrixWorld);
-    o.visible = view.intersectsBox(world) && frustum.intersectsBox(world);
-  });
+  return inView;
 }
 
 /** Lay its theme's kit over `floor` into `model`, the `pillars` it draws plain stone until it is read. Resolves once it is in. */

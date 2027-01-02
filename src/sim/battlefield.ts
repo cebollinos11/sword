@@ -429,6 +429,8 @@ interface Kept {
   readonly field: Battlefield;
 }
 const built = new WeakMap<BattleTuning, Map<string, Kept>>();
+/** The map's field `battlefieldOf` gave last, and for what: a Tick asks for its own hundreds of times, and the one given last is the most recently used already. */
+let last: { readonly battle: BattleTuning; readonly name: string; readonly mapName: string; readonly kept: Kept } | null = null;
 
 /**
  * Battlefield `name` (`battle:<seed>`, or `battle:<map>` for a map of `battle.maps`) built from `battle`, once and then reused while it stays
@@ -436,6 +438,7 @@ const built = new WeakMap<BattleTuning, Map<string, Kept>>();
  * map swapped under one name in the same `battle` is built again too). Null for a name that is not battle:, or a map `battle` does not have.
  */
 export function battlefieldOf(battle: BattleTuning, name: string): Battlefield | null {
+  if (last && last.battle === battle && last.name === name && battle.maps?.[last.mapName] === last.kept.map) return last.kept.field;
   const seed = parseBattleName(name);
   const mapName = seed === null ? battleMapName(name) : null;
   const map = mapName !== null && battle.maps && Object.hasOwn(battle.maps, mapName) ? battle.maps[mapName]! : null;
@@ -450,5 +453,6 @@ export function battlefieldOf(battle: BattleTuning, name: string): Battlefield |
     if (kept.size >= KEPT) kept.delete(kept.keys().next().value!);
   }
   kept.set(name, entry);
+  if (mapName !== null) last = { battle, name, mapName, kept: entry };
   return entry.field;
 }

@@ -1,7 +1,8 @@
-import { describe, expect, it } from 'vitest';
+import * as THREE from 'three';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { loadTuningData, sizedTuning, withWeapon } from '../tuning';
 import { attack, runDuel, createInitialState, duelPlacements, fighterPose, type SkeletonPose } from '../sim';
-import { crowdedSlot, patchOf, PATCH_STAINS, bloodSpurts, KILL_STAINS, keptStains, RUN_SECONDS, SPLAT_SECONDS, stainShape, PULSE_SECONDS, STUMP_BLEED_SECONDS, stumpGush, stumpPulses, stumpSpurts } from './blood';
+import { BloodEffects, crowdedSlot, patchOf, PATCH_STAINS, bloodSpurts, KILL_STAINS, keptStains, RUN_SECONDS, SPLAT_SECONDS, stainShape, PULSE_SECONDS, STUMP_BLEED_SECONDS, stumpGush, stumpPulses, stumpSpurts } from './blood';
 import { severing } from './dismember';
 
 const tuning = loadTuningData();
@@ -194,5 +195,52 @@ describe('crowdedSlot', () => {
     expect(crowdedSlot(patches, laid, patches.length - 1, here)).toBe(-1);
     expect(crowdedSlot(patches, laid, patches.length, here)).toBe(3);
     expect(crowdedSlot(patches, laid, patches.length, there)).toBe(-1);
+  });
+});
+
+describe('BloodEffects', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it('sends the GPU every stain that changed, and no more than those about them', () => {
+    const g = { beginPath() {}, arc() {}, fill() {} };
+    vi.stubGlobal('document', { createElement: () => ({ getContext: () => g }) });
+    vi.spyOn(THREE.TextureLoader.prototype, 'load').mockReturnValue(new THREE.Texture());
+    const scene = new THREE.Scene();
+    const blood = new BloodEffects(scene, tuning);
+    let stains!: THREE.InstancedMesh;
+    scene.traverse((o) => o instanceof THREE.InstancedMesh && (stains = o));
+    const sent = [stains.instanceMatrix, stains.instanceColor!].map((a) => ({ a, copy: a.array.slice(), version: a.version }));
+    /** The most stains sent at once. */
+    let most = 0;
+    /** What three.js does before it draws: the ranges given (a whole buffer only at first). */
+    const draw = (): void => {
+      if (!stains.visible) return;
+      for (const s of sent) {
+        if (s.a.version === s.version) continue;
+        for (const { start, count } of s.a.updateRanges) {
+          s.copy.set(s.a.array.subarray(start, start + count), start);
+          most = Math.max(most, count / s.a.itemSize);
+        }
+        s.a.clearUpdateRanges();
+        s.version = s.a.version;
+        s.a.onUploadCallback();
+      }
+    };
+    for (let t = 0; t < 600; t++) {
+      blood.setTick(t);
+      if (t % 20 === 0 && t < 400) blood.spurt({ point: { x: t / 10, y: 1, z: 0 }, dir: { x: 0, z: 1 }, strength: 1, floorY: 0 });
+      // Rewound once: the stains kept are packed into the first slots.
+      if (t === 300) blood.seek(200);
+      blood.update(1 / 60);
+      // Some frames are not drawn: what changed in them is sent with the next that is.
+      if (t % 3 !== 1) draw();
+    }
+    draw();
+    expect(stains.count).toBeGreaterThan(50);
+    expect(most).toBeLessThan(stains.instanceMatrix.count / 4);
+    for (const { a, copy } of sent) expect(copy.slice(0, stains.count * a.itemSize)).toEqual(a.array.slice(0, stains.count * a.itemSize));
   });
 });

@@ -20,7 +20,8 @@ import { type Solid, TorchShade } from './torchShade';
 import { floorCages } from './floorCages';
 import { artFlames, dressedBlocks, dressedHalls, dressedRoom, roomArt, ROOM_ART_GROUP } from './roomArt';
 import { DepthFirst, drawDepthFirst } from './depthFirst';
-import { cullRooms, KIT_GROUP, layTheme } from './kitModel';
+import { tileFloor, type TiledMesh } from './floorTiles';
+import { cullRooms, KIT_GROUP, layTheme, sightOf } from './kitModel';
 import { dressesRooms, hasKit, kitFlames, kitFloorOf, kitHallOf, kitPillars, layKit, type KitFloor } from './themeKit';
 import type { DelverHall } from '../sim/delver/plan';
 import { breakSnow } from './keepAir';
@@ -677,8 +678,9 @@ function battle(name: string, field: Battlefield, current: () => boolean, floor:
   let motion: ReturnType<typeof mapMotion> = null;
   /** A Delver Floor's clutter, shown or hidden each frame as the menu's setting says. */
   let clutter: THREE.Object3D | undefined;
-  /** A Delver Floor's theme kit and its modelled rooms. */
+  /** A Delver Floor's theme kit and its modelled rooms, and its meshes as wide as it: what of them is out of sight is left out. */
   let dressing: THREE.Object3D[] = [];
+  let tiled: readonly TiledMesh[] = [];
   /** Whether the map's look has no sky, so its haze hides all past the fog (see `Setting.far`). */
   let skyless = false;
   const apply = (model: THREE.Object3D): void => {
@@ -700,6 +702,7 @@ function battle(name: string, field: Battlefield, current: () => boolean, floor:
     motion = mapMotion(model);
     clutter = model.getObjectByName(CLUTTER);
     dressing = [KIT_GROUP, ROOM_ART_GROUP].flatMap((n) => model.getObjectByName(n) ?? []);
+    tiled = (model.userData.tiled as readonly TiledMesh[] | undefined) ?? [];
     // A Delver Floor's flames: its fires' static lights give way to the few that follow the camera from flame to flame.
     const flames = model.userData.flames as readonly Flame[] | undefined;
     if (flames) {
@@ -737,6 +740,10 @@ function battle(name: string, field: Battlefield, current: () => boolean, floor:
     motion?.(seconds);
     if (clutter) clutter.visible = clutterEnabled();
     for (const g of dressing) cullRooms(g, camera);
+    if (tiled.length > 0) {
+      const inSight = sightOf(camera);
+      for (const t of tiled) t.show(inSight);
+    }
   };
   const far = (): number | undefined => (skyless ? setting.fog.far + PAST_FOG : undefined);
   // A Delver Floor is drawn from its generated source, built already (no file to load): put in at once, so its first frame is lit as every
@@ -822,6 +829,7 @@ function floorModelOf(tuning: TuningData, name: string): THREE.Object3D | null {
     const clutter = clutterOf(floor.plan, draft.arena, { fireRadius: tuning.delver.fireRadius, flames: drawn.userData.flames as Flame[], braziers, dressed: new Set(dressed.keys()) });
     drawn.add(clutterModel(litterOf(clutter, floor.plan, fittings), fittings));
     model = drawnMapModel(drawn);
+    model.userData.tiled = tileFloor(model);
     for (const air of [overPit(theme, draft, surface), breakSnow(regions)]) if (air) model.add(air);
     model.userData.motes = motesOf(theme);
     model.userData.kit = kitNameOf(theme);
