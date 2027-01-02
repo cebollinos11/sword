@@ -33,6 +33,8 @@ const DELIVERY: Readonly<Record<VoiceLine, { wet: number; jitter: number }>> = {
   pickup: { wet: 0.2, jitter: 0.03 },
   freed: { wet: 0.25, jitter: 0.02 },
   revive: { wet: 0.25, jitter: 0.02 },
+  earth: { wet: 0.3, jitter: 0.02 },
+  shaker: { wet: 0.4, jitter: 0.02 },
 };
 /** A Crowd Soldier's death cry: quieter than a Fighter's, and varied more, so a Crowd of them are not all one voice. */
 const CROWD_LEVEL = 0.75;
@@ -66,6 +68,9 @@ export function speechFor(cue: SoundCue, voices: VoiceTuning): Speech | null {
       break;
     case 'FumaCry':
       [line, speaker] = ['fuma', fighterSpeaker(cue.fighter, cue.soldier)];
+      break;
+    case 'EarthshakerCry':
+      [line, speaker] = [cue.half, fighterSpeaker(cue.fighter, cue.soldier)];
       break;
     case 'PickUp':
       [line, speaker] = ['pickup', fighterSpeaker(cue.fighter, cue.soldier)];

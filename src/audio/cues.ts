@@ -524,6 +524,13 @@ export interface FumaCryCue extends Placed, Voiced {
   readonly fighter: number;
 }
 
+/** A Fighter's Earthshaker, yelled in two halves: `earth` as it begins the cast, `shaker` as the blow strikes the ground (whoever it fells, if anyone). */
+export interface EarthshakerCryCue extends Placed, Voiced {
+  readonly sound: 'EarthshakerCry';
+  readonly fighter: number;
+  readonly half: 'earth' | 'shaker';
+}
+
 /** A Fighter took up an item: one in every `audio.voices.pickupEvery` of its takes is spoken of (`SimAudio` drops the rest). */
 export interface PickUpCue extends Placed, Voiced {
   readonly sound: 'PickUp';
@@ -614,11 +621,14 @@ export type SoundCue =
   | CrowdFallCue
   | SpottedCue
   | FumaCryCue
+  | EarthshakerCryCue
   | PickUpCue
   | PrisonerFreedCue
   | ReviveCryCue
   | UiCue;
 
+/** The Special whose name its caster yells (`EarthshakerCry`): told by name, since the yell is that name. */
+const EARTHSHAKER = 'Earthshaker';
 /** Damage at which a Hit sound plays at full strength (about a head hit with repo Tuning Data). */
 const FULL_STRENGTH_DAMAGE = 45;
 /** A blade meeting a Wall at this Blade Speed (m/s) or faster knocks at full strength. */
@@ -800,6 +810,7 @@ export function soundCues(events: readonly SimEvent[], now?: SimState, tuning?: 
         break;
       case 'Shockwave':
         cues.push({ sound: 'Quake', fighter: e.fighter, at: e.from });
+        if (e.name === EARTHSHAKER) cues.push({ sound: 'EarthshakerCry', fighter: e.fighter, half: 'shaker', at: body(e.fighter) });
         break;
       case 'Slam':
         if (e.absorbed) {
@@ -836,6 +847,7 @@ export function soundCues(events: readonly SimEvent[], now?: SimState, tuning?: 
       case 'CastPhase': {
         const special = tuning?.specials.specials[e.name];
         if (e.phase === 'Wind-up' && special?.kind === 'cast') cues.push({ sound: 'Cast', fighter: e.fighter, of: special.dash ? 'dash' : special.shock || special.stomp ? 'shock' : 'shots', at: body(e.fighter) });
+        if (e.phase === 'Wind-up' && e.name === EARTHSHAKER) cues.push({ sound: 'EarthshakerCry', fighter: e.fighter, half: 'earth', at: body(e.fighter) });
         if (e.phase === 'Release' && special?.kind === 'cast' && special.dash) cues.push({ sound: 'Cast', fighter: e.fighter, of: 'dashed', at: body(e.fighter) });
         break;
       }

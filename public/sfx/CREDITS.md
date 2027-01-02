@@ -116,6 +116,10 @@ commercial release.
 | `voice-male-pain-3` | "[short pained grunt] Ugh!" (voice Roger - Laid-Back, eleven_v3, tools/voice-clips) |
 | `voice-male-pain-4` | "[winces sharply] Agh!" (voice Roger - Laid-Back, eleven_v3, tools/voice-clips) |
 | `voice-male-pain-5` | "[winces sharply] Agh!" (voice Roger - Laid-Back, eleven_v3, tools/voice-clips) |
+| `voice-male-earth-0` | "[yelling a battle cry, drawn out] EEEEEARTH...!" (voice Roger - Laid-Back, eleven_v3, tools/voice-clips) |
+| `voice-male-earth-1` | "[yelling a battle cry, drawn out] EEEEEARTH...!" (voice Roger - Laid-Back, eleven_v3, tools/voice-clips) |
+| `voice-male-shaker-0` | "[shouting at the top of his lungs] SHAKER!!" (voice Roger - Laid-Back, eleven_v3, tools/voice-clips) |
+| `voice-male-shaker-1` | "[shouting at the top of his lungs] SHAKER!!" (voice Roger - Laid-Back, eleven_v3, tools/voice-clips) |
 
 ## Pixabay
 

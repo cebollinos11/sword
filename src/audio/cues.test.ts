@@ -338,6 +338,39 @@ describe('Spear and Fuma sounds (docs/plans/throwables.md, Stage 2)', () => {
   });
 });
 
+describe('the Earthshaker’s yell', () => {
+  const cries = (special: string, other: number, staggeredAt = -1) => {
+    const t = withWeapon(tuning, { special }, 'Sledge Hammer');
+    let s = createInitialState(t, 1, duelPlacements(other), ['Sledge Hammer', 'Longsword']);
+    const out: { half: string; fighter: number; tick: number }[] = [];
+    let quake = -1;
+    for (let n = 0; n < 120; n++) {
+      if (n === staggeredAt) s = { ...s, fighters: s.fighters.map((f, i) => (i === 0 ? { ...f, action: { kind: 'Idle' as const } } : f)) };
+      s = step(s, [{ ...IDLE_INTENT, special: n === 3 }, IDLE_INTENT], t);
+      for (const c of soundCues(s.events, s, t)) {
+        if (c.sound === 'EarthshakerCry') out.push({ half: c.half, fighter: c.fighter, tick: n });
+        if (c.sound === 'Quake' && quake < 0) quake = n;
+      }
+    }
+    return { out, quake };
+  };
+
+  it('“EARTH” as the cast begins and “SHAKER” as it strikes the ground, whether it fells anyone or not', () => {
+    for (const distance of [2, 30]) {
+      const { out, quake } = cries('Earthshaker', distance);
+      expect(quake).toBeGreaterThan(3);
+      expect(out).toEqual([{ half: 'earth', fighter: 0, tick: 3 }, { half: 'shaker', fighter: 0, tick: quake }]);
+    }
+  });
+
+  it('one broken off before its blow never gets to “SHAKER”, and a Stomp, which shakes the ground too, yells neither', () => {
+    expect(cries('Earthshaker', 30, 10).out.map((c) => c.half)).toEqual(['earth']);
+    const stomp = cries('Stomp', 30);
+    expect(stomp.quake).toBeGreaterThan(3);
+    expect(stomp.out).toEqual([]);
+  });
+});
+
 describe('Dagger sounds', () => {
   const point = { x: 1, y: 1, z: 2 };
   it('a thrown dagger whooshes, a Hit thumps like any Hit, a Block clinks and a stuck dagger thunks', () => {

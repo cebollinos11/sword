@@ -22,6 +22,9 @@ Every Fighter cried out in the same voice: the goblin, the vampiress and the tem
   `revive` (a fallen Fighter brought back by a fire, a beaten Boss or a Resurrection Stone, said by the one revived, over the revive sound; of
   several brought back together only the first speaks). Only the male pack has clips, so the others borrow them. Taking the Stairs also brings
   the fallen back, but with no `Revived` event, so nobody speaks then.
+  `earth` and `shaker` are the two halves of an Earthshaker's yell: "EEEEEARTH...!" as the cast begins, "SHAKER!!" as its blow strikes the ground,
+  whether or not it fells anyone. `shaker` cuts off what is left of `earth`; a cast broken off never gets to it. A Stomp yells neither. Only the
+  male pack has clips.
 - **No per-enemy Voices.** An Elite or a Boss sounds like any other Fighter wearing its Body.
 
 ## How it works

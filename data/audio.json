@@ -111,7 +111,9 @@
       "fuma": 0.9,
       "pickup": 0.8,
       "freed": 1,
-      "revive": 1
+      "revive": 1,
+      "earth": 1,
+      "shaker": 1.2
     },
     "packs": {
       "male": {
@@ -122,7 +124,9 @@
         "fuma": ["voice-male-fuma-0"],
         "pickup": ["voice-male-pickup-0"],
         "freed": ["voice-male-freed-0"],
-        "revive": ["voice-male-revive-0", "voice-male-revive-1", "voice-male-revive-2", "voice-male-revive-3", "voice-male-revive-4", "voice-male-revive-5"]
+        "revive": ["voice-male-revive-0", "voice-male-revive-1", "voice-male-revive-2", "voice-male-revive-3", "voice-male-revive-4", "voice-male-revive-5"],
+        "earth": ["voice-male-earth-0", "voice-male-earth-1"],
+        "shaker": ["voice-male-shaker-0", "voice-male-shaker-1"]
       },
       "female": {
         "spotted": ["voice-female-spotted-0", "voice-female-spotted-1", "voice-female-spotted-2", "voice-female-spotted-3", "voice-female-spotted-4", "voice-female-spotted-5", "voice-female-spotted-6", "voice-female-spotted-7"],
@@ -132,7 +136,9 @@
         "fuma": ["voice-female-fuma-0"],
         "pickup": ["voice-female-pickup-0"],
         "freed": ["voice-female-freed-0"],
-        "revive": []
+        "revive": [],
+        "earth": [],
+        "shaker": []
       },
       "monster": {
         "spotted": ["voice-monster-spotted-0", "voice-monster-spotted-1", "voice-monster-spotted-2"],
@@ -142,7 +148,9 @@
         "fuma": ["voice-monster-fuma-0"],
         "pickup": ["voice-monster-pickup-0"],
         "freed": ["voice-monster-freed-0"],
-        "revive": []
+        "revive": [],
+        "earth": [],
+        "shaker": []
       }
     },
     "bodies": {

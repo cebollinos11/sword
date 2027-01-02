@@ -48,6 +48,7 @@ function speakerOf(cue: SoundCue): { fighter: number } | { soldier: number } | n
     case 'Death':
     case 'WhirlwindCry':
     case 'FumaCry':
+    case 'EarthshakerCry':
     case 'PickUp':
     case 'PrisonerFreed':
     case 'ReviveCry':

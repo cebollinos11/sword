@@ -413,6 +413,7 @@ export class WebAudioPlayer implements SoundPlayer {
       case 'WhirlwindCry':
       case 'Spotted':
       case 'FumaCry':
+      case 'EarthshakerCry':
       case 'PickUp':
       case 'PrisonerFreed':
       case 'ReviveCry':

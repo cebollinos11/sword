@@ -142,6 +142,24 @@ describe('pain', () => {
   });
 });
 
+describe('the Earthshaker’s yell', () => {
+  it('is two lines of one speaker, so the second cuts off the first; packs without clips borrow the male ones', () => {
+    for (const body of ['monk', 'female', 'goblin']) for (const half of ['earth', 'shaker'] as const) {
+      const clips = voices.packs.male[half];
+      expect(clips.length).toBeGreaterThan(0);
+      expect(speechFor({ sound: 'EarthshakerCry', fighter: 1, half, body }, voices), body).toMatchObject({ line: half, speaker: 'f1', clips, rate: voiceOf(voices, body).pitch });
+    }
+  });
+
+  it('SimAudio gives it the Body of its caster', () => {
+    const played: SoundCue[] = [];
+    const audio = new SimAudio({ play: (cue) => played.push(cue) });
+    audio.setBodies({ fighter: () => 'goblin', soldier: () => undefined });
+    audio.playCue({ sound: 'EarthshakerCry', fighter: 1, half: 'earth' });
+    expect(played).toEqual([{ sound: 'EarthshakerCry', fighter: 1, half: 'earth', body: 'goblin' }]);
+  });
+});
+
 describe('the revive line', () => {
   it('is said by whoever is back up, in its own Body’s Voice; a pack with no clip borrows the male one', () => {
     const revive = (clips: Partial<Record<'male' | 'female', string[]>>): VoiceTuning => ({
@@ -188,6 +206,7 @@ describe('the dead fall silent', () => {
   it('a death silences whoever speaks any other line, and nothing else does', () => {
     const lines: SoundCue[] = [
       { sound: 'FumaCry', fighter: 1, body: 'goblin' },
+      { sound: 'EarthshakerCry', fighter: 1, half: 'earth', body: 'goblin' },
       { sound: 'PickUp', fighter: 1, body: 'goblin' },
       { sound: 'PrisonerFreed', fighter: 1, body: 'goblin' },
       { sound: 'WhirlwindCry', fighter: 1, body: 'goblin' },

@@ -11,9 +11,9 @@ export type VoicePack = (typeof VOICE_PACKS)[number];
 /**
  * What a Voice says: calling out on spotting the party, falling, being hurt, letting go into a Whirlwind's Spin, winding up a Fuma Shuriken's Throw, taking up an
  * item (one in every `pickupEvery`), stepping out of a cage as a freed Prisoner, and
- * getting back up when revived.
+ * getting back up when revived, and the two halves of an Earthshaker's yell: beginning it (`earth`), and its blow striking the ground (`shaker`).
  */
-export const VOICE_LINES = ['spotted', 'death', 'pain', 'cry', 'fuma', 'pickup', 'freed', 'revive'] as const;
+export const VOICE_LINES = ['spotted', 'death', 'pain', 'cry', 'fuma', 'pickup', 'freed', 'revive', 'earth', 'shaker'] as const;
 export type VoiceLine = (typeof VOICE_LINES)[number];
 
 /** How one Body speaks: its pack, and multipliers that set it apart from other Bodies on the same pack. */
