@@ -8,6 +8,7 @@
  * - a `dash` (a Flèche) heats its Weapon up as it is wound up and runs sparks out along the ground it will cross, then leaves a streak of light where it passed.
  * - a hold with a tell (a Hook and Fling's `chargeSeconds`) lights its Weapon up in venom green as it is wound up, flares, and burns until it reaches out.
  * - a Grappling Hook held back (`tether.chargeSeconds`; not a cast, but lit as a hold's tell is) gathers fire as it is whirled, flares as no Block can stop it any more, burns on, and trails fire as it flies.
+ * - a boulder breaking up strikes the ground as a small shock does, and bursts into chunks and dust (`boulderBreak.ts`).
  * - a thrown body coming down (a hold's `Slam`) cracks the ground under it as a small shock does.
  *
  * Render only and pure functions of the state, the drawn Tick and the Tick each shock fell on (as `effectView.ts`), so a scrub, a Rollback or a replay draws the same.
@@ -17,6 +18,7 @@ import { castOf, castTimings, dashOf, footfall, groundBelow, groundStompOf, hook
 import type { ArenaGeometry, CastShock, TuningData } from '../tuning';
 import { DASH_COLOUR, FIRE_COLOUR, HOOK_COLOUR, CARD_COLOUR, QUAKE_COLOUR } from './effectColours';
 import { GLOW_ORDER, LIGHT_OVER, scatter, type Mote } from './motes';
+import { breakDust, breakUp, ChunkMesh, type Chunk } from './boulderBreak';
 import { chargedBlade, litPath } from './waveView';
 import type { DrawnPose } from './fighterView';
 import { HOOK_RING, whirledHook } from './throwableLooks';
@@ -355,6 +357,9 @@ interface Shook {
   readonly name?: string;
   /** How wide, if its event says (a Stomp's, a boulder's blow): else its cast's. */
   readonly radius?: number;
+  /** Whether it is a boulder breaking up, and its chunks (found as they are first drawn). */
+  readonly boulder?: boolean;
+  chunks?: readonly Chunk[];
   field?: readonly (readonly number[])[];
   ground?: Ground;
 }
@@ -368,7 +373,10 @@ export class CastViews {
   private readonly spare: Ground[] = [];
   private readonly rubble = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(1, 0), new THREE.MeshLambertMaterial({ color: 0x8b7c68, flatShading: true }), STONES * 3);
 
+  private readonly chunks = new ChunkMesh();
+
   constructor(private readonly root: THREE.Object3D) {
+    this.root.add(this.chunks.mesh);
     this.rubble.frustumCulled = false;
     this.rubble.count = 0;
     this.root.add(this.rubble);
@@ -380,7 +388,7 @@ export class CastViews {
     this.drop((s) => s.tick > duel.tick - MARK_TICKS && s.tick < duel.tick);
     for (const e of duel.events) {
       if (e.type === 'Shockwave') this.shocks.push({ tick: duel.tick, from: e.from, name: e.name, ...(e.radius !== undefined && { radius: e.radius }) });
-      else if (e.type === 'Blast' && tuning?.throwables[e.kind]?.look === 'boulder') this.shocks.push({ tick: duel.tick, from: e.point, radius: tuning.throwables[e.kind]!.blast!.radius });
+      else if (e.type === 'Blast' && tuning?.throwables[e.kind]?.look === 'boulder') this.shocks.push({ tick: duel.tick, from: e.point, radius: tuning.throwables[e.kind]!.blast!.radius, boulder: true });
       // (One that fell out of the Arena lands on nothing.)
       else if (e.type === 'Slam' && (e.damage > 0 || e.absorbed)) this.shocks.push({ tick: duel.tick, from: e.point });
     }
@@ -421,6 +429,7 @@ export class CastViews {
     for (let i = curr.fighters.length; i < this.warnings.length; i++) if (this.warnings[i]) this.warnings[i]!.ground.mesh.visible = false;
 
     let n = 0;
+    this.chunks.begin();
     for (const s of this.shocks) {
       const age = tick - s.tick;
       const special = s.name === undefined ? undefined : tuning.specials.specials[s.name];
@@ -436,6 +445,10 @@ export class CastViews {
       // The blow itself, for a few Ticks.
       if (age < 9) motes.push({ at: { x: s.from.x, y: s.from.y + 0.7, z: s.from.z }, colour: [1, 0.78, 0.45], size: (1.7 + 0.15 * age) * Math.min(1, 0.4 + 0.6 * (radius / FULL_RADIUS)), alpha: 0.6 * (1 - age / 9) ** 2 });
       motes.push(...shockDust(s.field, s.from, radius, age));
+      if (s.boulder) {
+        motes.push(...breakDust(s.from, age * TICK_SECONDS));
+        this.chunks.add((s.chunks ??= breakUp(s.from, arena)), age * TICK_SECONDS);
+      }
       if (n + STONES > this.rubble.instanceMatrix.count) continue;
       for (const { at, turn, size } of stones(s.field, s.from, radius, age * TICK_SECONDS).slice(0, Math.ceil(STONES * Math.min(1, radius / FULL_RADIUS)))) {
         if (size === 0) continue;
@@ -446,6 +459,7 @@ export class CastViews {
         this.rubble.setMatrixAt(n++, placed.matrix);
       }
     }
+    this.chunks.end();
     this.rubble.count = n;
     this.rubble.instanceMatrix.needsUpdate = true;
 
@@ -474,6 +488,7 @@ export class CastViews {
     this.rubble.geometry.dispose();
     (this.rubble.material as THREE.Material).dispose();
     this.rubble.dispose();
+    this.chunks.dispose();
   }
 
   private dashMotes(was: FighterState, f: FighterState, pose: DrawnPose, long: number, tick: number, currTick: number, alpha: number, tuning: TuningData): Mote[] {
