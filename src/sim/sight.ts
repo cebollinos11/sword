@@ -2,6 +2,7 @@
  * What a Warband's Soldier sees (docs/plans/delver.md, "Stealth"): a line from its eyes to the other body's shoulders, in three dimensions, so
  * heights, Sizes and a crouch all count. One line a pair, tested only once the pair is within reach and inside the view cone.
  */
+import * as DMath from '../detMath';
 import type { ArenaGeometry, DelverTuning, WallSegment } from '../tuning';
 import { rayClear } from './levels';
 
@@ -50,5 +51,5 @@ export function inView(rules: Pick<DelverTuning, 'sight' | 'sightCone' | 'sense'
   if (d2 > rules.sight * rules.sight) return false;
   if (!cone || facing !== facing || d2 <= rules.sense * rules.sense) return true;
   // Inside the cone: the angle off its facing at most half the cone.
-  return Math.sin(facing) * dx + Math.cos(facing) * dz >= Math.cos(((rules.sightCone / 2) * Math.PI) / 180) * Math.sqrt(d2);
+  return DMath.sin(facing) * dx + DMath.cos(facing) * dz >= DMath.cos(((rules.sightCone / 2) * Math.PI) / 180) * Math.sqrt(d2);
 }

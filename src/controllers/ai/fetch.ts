@@ -6,6 +6,7 @@
  * Whirlwind, a Kick) it answers as one with no Weapon does (`slip`), drifting on to its Weapon. It keeps nothing: every Tick is decided from the
  * state and what it sees, and nothing is drawn.
  */
+import * as DMath from '../../detMath';
 import { blockedAt, deadlyGround, type FighterState, groundBelow, IDLE_INTENT, type Intent, secondsToTicks, type SimState, type Vec2 } from '../../sim';
 import { pushOutOfWalls } from '../../sim/ground';
 import type { Enemy } from './types';
@@ -48,7 +49,7 @@ export function fetchWeapon(ctx: AiContext, state: SimState, self: FighterState,
   const { at } = lost;
   const dx = at.x - self.position.x;
   const dz = at.z - self.position.z;
-  const far = Math.hypot(dx, dz);
+  const far = DMath.hypot(dx, dz);
   const level = Math.abs(at.y - self.y) < LEVEL;
   if (far <= FETCH_STOP && level) return { ...stand, move: ZERO };
   if (enemies.length > 0 && keepsOffFor(ctx, state, self, at)) return null;
@@ -69,7 +70,7 @@ export function fetchWeapon(ctx: AiContext, state: SimState, self: FighterState,
 }
 
 /** Walking along `move`, looking where it goes. */
-const running = (move: Vec2): Intent => ({ ...IDLE_INTENT, move, face: move.x === 0 && move.z === 0 ? null : Math.atan2(move.x, move.z) });
+const running = (move: Vec2): Intent => ({ ...IDLE_INTENT, move, face: move.x === 0 && move.z === 0 ? null : DMath.atan2(move.x, move.z) });
 
 /** An enemy standing in the way: where it is by now (`dx`, `dz` from this Fighter, led as it was seen moving), and how near it is. */
 interface Blocker {
@@ -92,8 +93,8 @@ function inTheWay(ctx: AiContext, self: FighterState, enemies: readonly Enemy[],
     const dz = o.position.z + o.velocity.z * ctx.reactionTicks - self.position.z;
     const along = dx * way.x + dz * way.z;
     const off = way.x * dz - way.z * dx;
-    const flat = Math.hypot(dx, dz);
-    const on = Math.hypot(along - far, off) < ON_IT;
+    const flat = DMath.hypot(dx, dz);
+    const on = DMath.hypot(along - far, off) < ON_IT;
     if (along > 0 && (on || (along < far && Math.abs(off) < IN_WAY)) && (!best || flat < best.flat)) best = { dx, dz, flat, off, way, on };
   }
   return best;
@@ -127,7 +128,7 @@ function straightThere(ctx: AiContext, state: SimState, self: FighterState, way:
     const g = groundBelow(arena, x, z, y + stepUp);
     if (!g || y - g.y > stepUp + 1e-9 || deadlyGround(arena, x, z, g.y) || blockedAt(arena, x, z, y, tn)) return false;
     const free = pushOutOfWalls({ x, z }, g.y, arena, tn);
-    if (Math.hypot(free.x - x, free.z - z) > tn.fighter.radius * GRAZE) return false;
+    if (DMath.hypot(free.x - x, free.z - z) > tn.fighter.radius * GRAZE) return false;
     y = g.y;
   }
   return true;

@@ -2,6 +2,7 @@
  * Footwork: where it stands and how it circles (`footwork`, `spacingOf`, `idleLife`), where it looks (`aim`), not
  * swinging through an ally (`keepClear`), and a Battle's waiting ring (`waitAtRing`).
  */
+import * as DMath from '../../detMath';
 import { bubblePlayer, type FighterState, IDLE_INTENT, inDuel, type Intent, type SimState, TICK_SECONDS, type Vec2 } from '../../sim';
 import { atan2Angle } from '../../math';
 import type { Enemy, Pinch, Sighting, Strafe, TeamView } from './types';
@@ -87,15 +88,15 @@ export function waitAtRing(ctx: AiContext, state: SimState, self: FighterState):
   let near = Infinity;
   for (const [i, o] of state.fighters.entries()) {
     if (!inDuel(o) || o.team === self.team || !(floor || bubblePlayer(state, i))) continue;
-    const d = Math.hypot(o.position.x - self.position.x, o.position.z - self.position.z);
+    const d = DMath.hypot(o.position.x - self.position.x, o.position.z - self.position.z);
     if (d < near) [player, near] = [o, d];
   }
   if (!player) return IDLE_INTENT;
   const from = near > 1e-6 ? { x: (self.position.x - player.position.x) / near, z: (self.position.z - player.position.z) / near } : { x: 0, z: -1 };
   const { radius } = ctx.tuning.battle.ring;
   const to = { x: player.position.x + from.x * radius - self.position.x, z: player.position.z + from.z * radius - self.position.z };
-  const face = Math.atan2(player.position.x - self.position.x, player.position.z - self.position.z);
-  return { ...IDLE_INTENT, face, move: Math.hypot(to.x, to.z) > RING_ARRIVE ? (floor || hasLava(world(ctx, state).arena) ? safeMove(ctx, state, self, unit(to)) : unit(to)) : ZERO };
+  const face = DMath.atan2(player.position.x - self.position.x, player.position.z - self.position.z);
+  return { ...IDLE_INTENT, face, move: DMath.hypot(to.x, to.z) > RING_ARRIVE ? (floor || hasLava(world(ctx, state).arena) ? safeMove(ctx, state, self, unit(to)) : unit(to)) : ZERO };
 }
 
 /** Idle life for its next while of circling (`idleLife`, rolled with the side): a spacing of its own, maybe no circling, maybe a short pause first. */
@@ -134,7 +135,7 @@ export function footwork(ctx: AiContext, state: SimState, self: FighterState, di
   const tangent = (s: number): Vec2 => ({ x: -toward.z * s, z: toward.x * s });
   if (slotted) {
     // To its slot: a positive side turns its bearing from the target up.
-    const off = team.slot - Math.atan2(-toward.x, -toward.z);
+    const off = team.slot - DMath.atan2(-toward.x, -toward.z);
     side = Math.max(-1, Math.min(1, atan2Angle(off) * 2));
     if (side !== 0 && !safe(ctx, state, self, unit(tangent(side)))) side = 0;
   } else if (side !== 0 && !safe(ctx, state, self, unit(tangent(side)))) {
@@ -147,14 +148,14 @@ export function footwork(ctx: AiContext, state: SimState, self: FighterState, di
     for (const { o } of team.allies) {
       const dx = self.position.x - o.position.x;
       const dz = self.position.z - o.position.z;
-      const d = Math.hypot(dx, dz);
+      const d = DMath.hypot(dx, dz);
       if (d > 1e-6 && d < CROWD) {
         m.x += (dx / d) * (1 - d / CROWD) * 2;
         m.z += (dz / d) * (1 - d / CROWD) * 2;
       }
     }
   }
-  const len = Math.hypot(m.x, m.z);
+  const len = DMath.hypot(m.x, m.z);
   if (len < 0.15) return ZERO;
   return safeMove(ctx, state, self, len > 1 ? { x: m.x / len, z: m.z / len } : m);
 }
@@ -169,7 +170,7 @@ export function pincerOf(ctx: AiContext, self: FighterState, target: Sighting, e
   if (ctx.skill.keepInView <= 0 || ctx.memory.strafe.view === false || (team !== null && ctx.memory.strafe.flank && team.slot !== null)) return null;
   const tx = target.position.x - self.position.x;
   const tz = target.position.z - self.position.z;
-  const td = Math.hypot(tx, tz);
+  const td = DMath.hypot(tx, tz);
   if (td < 1e-6) return null;
   const others: Sighting[] = [];
   let wide = false;
@@ -178,7 +179,7 @@ export function pincerOf(ctx: AiContext, self: FighterState, target: Sighting, e
     others.push(o);
     const x = o.position.x - self.position.x;
     const z = o.position.z - self.position.z;
-    if (Math.abs(Math.atan2(x * tz - z * tx, x * tx + z * tz)) > VIEW_EDGE) wide = true;
+    if (Math.abs(DMath.atan2(x * tz - z * tx, x * tx + z * tz)) > VIEW_EDGE) wide = true;
   }
   if (!wide) return null;
   if (ctx.memory.strafe.view === null) ctx.memory.strafe = { ...ctx.memory.strafe, view: chance(ctx, ctx.skill.keepInView) };
@@ -205,9 +206,9 @@ export function unpinch(ctx: AiContext, state: SimState, self: FighterState, kee
     for (const o of others) {
       const ox = o.x - x;
       const oz = o.z - z;
-      worst = Math.max(worst, Math.abs(Math.atan2(ox * tz - oz * tx, ox * tx + oz * tz)) - VIEW_COMFORT);
+      worst = Math.max(worst, Math.abs(DMath.atan2(ox * tz - oz * tx, ox * tx + oz * tz)) - VIEW_COMFORT);
     }
-    return worst + PINCH_KEEP * Math.abs(Math.hypot(tx, tz) - keep);
+    return worst + PINCH_KEEP * Math.abs(DMath.hypot(tx, tz) - keep);
   };
   const step = ctx.tuning.fighter.walkSpeed * TICK_SECONDS * PINCH_AHEAD * strength;
   const { x, z } = self.position;
@@ -215,7 +216,7 @@ export function unpinch(ctx: AiContext, state: SimState, self: FighterState, kee
   let least = cost(x, z);
   for (let k = 0; k < PINCH_WAYS; k++) {
     const a = (k / PINCH_WAYS) * 2 * Math.PI;
-    const dir = { x: Math.sin(a), z: Math.cos(a) };
+    const dir = { x: DMath.sin(a), z: DMath.cos(a) };
     const c = cost(x + dir.x * step, z + dir.z * step);
     if (c < least && safe(ctx, state, self, dir)) [best, least] = [dir, c];
   }
@@ -252,5 +253,5 @@ export function aim(ctx: AiContext, self: FighterState, o: Sighting, flat: numbe
   const crouchDrop = ctx.tuning.fighter.crouchDepth / ctx.tuning.fighter.height;
   const theirs = sweeping(ctx, self, o) ? SWEEP_AIM * (o.size?.height ?? 1) : o.action.kind === 'Knockdown' ? LYING_AIM * (o.size?.height ?? 1) : AIM_HEIGHT * (o.size?.height ?? 1) * (1 - crouchDrop * o.crouch);
   const mine = AIM_HEIGHT * (self.size?.height ?? 1) * (1 - crouchDrop * self.crouch);
-  return Math.atan2(o.y + theirs - (self.y + mine), Math.max(flat, 0.5));
+  return DMath.atan2(o.y + theirs - (self.y + mine), Math.max(flat, 0.5));
 }

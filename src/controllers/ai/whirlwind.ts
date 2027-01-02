@@ -2,6 +2,7 @@
  * The Whirlwind: beginning and steering its own (`spinMoment`, `ownWhirlwind`, `spinSteer`), and answering an
  * enemy's (`answerWhirlwind`).
  */
+import * as DMath from '../../detMath';
 import { canThrow, type FighterState, hasRageFor, IDLE_INTENT, type Intent, mirrorDirection, type SimState, specialOf, throwTimings, TICK_SECONDS, type Vec2, whirlwindTimings } from '../../sim';
 import type { Ally, Enemy, Observation, Sighting, TeamView } from './types';
 import { LEVEL, ZERO } from './constants';
@@ -64,7 +65,7 @@ export function spinMoment(ctx: AiContext, state: SimState, self: FighterState, 
   const alone = !down && enemies.filter((e) => e.level && e.flat <= within && !answerTo(ctx, e.o)?.spare).length < 2;
   if (alone && (ctx.skill.whirlwindAlone <= 0 || focused.flat > within)) return null;
   // With its focus on its own spot it has no direction: the drive goes along its facing.
-  const dir = toward.x === 0 && toward.z === 0 ? { x: Math.sin(self.facing), z: Math.cos(self.facing) } : toward;
+  const dir = toward.x === 0 && toward.z === 0 ? { x: DMath.sin(self.facing), z: DMath.cos(self.facing) } : toward;
   if (!driveClear(ctx, state, self, dir, mates)) return null;
   if (!chance(ctx, ctx.skill.whirlwindRate)) return null;
   if (alone && !chance(ctx, ctx.skill.whirlwindAlone)) return null;
@@ -82,7 +83,7 @@ function driveClear(ctx: AiContext, state: SimState, self: FighterState, dir: Ve
     const rx = o.position.x - self.position.x;
     const rz = o.position.z - self.position.z;
     const along = Math.min(drive, Math.max(0, rx * dir.x + rz * dir.z));
-    if (Math.hypot(rx - dir.x * along, rz - dir.z * along) <= allyWithin) return false;
+    if (DMath.hypot(rx - dir.x * along, rz - dir.z * along) <= allyWithin) return false;
   }
   const { tuning: tn, arena } = world(ctx, state);
   return pathIsSafe(arena, tn, self.position, self.y, dir, drive);
@@ -104,13 +105,13 @@ export function ownWhirlwind(ctx: AiContext, state: SimState, self: FighterState
     const aim = aimAt(focused.o, dist);
     // Unarmed, it is still turning to its focus: judge the drive it will face (its focus bearing), not the bearings it sweeps past.
     const facing = a.armed ? self.facing : (aim.face ?? self.facing);
-    const clear = driveClear(ctx, state, self, { x: Math.sin(facing), z: Math.cos(facing) }, mates);
+    const clear = driveClear(ctx, state, self, { x: DMath.sin(facing), z: DMath.cos(facing) }, mates);
     if (!a.armed) {
       return clear ? { ...aim, special: true, move: dist > swingReach(ctx, self) ? safeMove(ctx, state, self, toward) : ZERO } : { ...aim, special: false };
     }
     if (clear || a.ticks - whirlwindTimings(ctx.tuning).armTicks >= SPIN_WAIT) return { ...aim, special: false, move: dist > swingReach(ctx, self) ? safeMove(ctx, state, self, toward) : ZERO };
     const bearing = aim.face ?? self.facing;
-    const turn = [bearing, bearing + Math.PI / 2, bearing - Math.PI / 2, bearing + Math.PI].find((f) => driveClear(ctx, state, self, { x: Math.sin(f), z: Math.cos(f) }, mates));
+    const turn = [bearing, bearing + Math.PI / 2, bearing - Math.PI / 2, bearing + Math.PI].find((f) => driveClear(ctx, state, self, { x: DMath.sin(f), z: DMath.cos(f) }, mates));
     return { ...aim, special: true, face: turn ?? bearing };
   }
   if (a.phase === 'Spin') return { ...IDLE_INTENT, face: spinSteer(ctx, state, self, a.heading ?? 0, enemies, mates) };
@@ -177,7 +178,7 @@ export function answerWhirlwind(ctx: AiContext, state: SimState, self: FighterSt
 
   // A Spin: how many Ticks before the blade can reach it, the spinner driving along its heading (less than full speed when not at it).
   const heading = spin.heading ?? 0;
-  const closing = Math.max(0.3, Math.sin(heading) * -toward.x + Math.cos(heading) * -toward.z);
+  const closing = Math.max(0.3, DMath.sin(heading) * -toward.x + DMath.cos(heading) * -toward.z);
   const reachIn = dist <= R ? 0 : (dist - R) / (ctx.tuning.whirlwind.driveSpeed * TICK_SECONDS * closing);
   if (attacksOf(ctx, self).includes('Thrust') && dist <= myReach + thrustReach(ctx, self) && dist > R && !turnOf(ctx, state.tick, self, team, toward, dist, myReach + thrustReach(ctx, self)).line) {
     const { windUpEnd, releaseEnd } = ownTimings(ctx, self, 'Thrust');
@@ -208,13 +209,13 @@ function spinSteer(ctx: AiContext, state: SimState, self: FighterState, heading:
   };
   for (const e of enemies) if (e.level && e.flat <= SPIN_LOOK) pull(e.o, e.flat, 1);
   for (const al of mates) {
-    const flat = Math.hypot(al.o.position.x - self.position.x, al.o.position.z - self.position.z);
+    const flat = DMath.hypot(al.o.position.x - self.position.x, al.o.position.z - self.position.z);
     if (flat <= SPIN_LOOK && Math.abs(al.o.y - self.y) < LEVEL) pull(al.o, flat, -1.5);
   }
-  const chosen = Math.hypot(x, z) < 1e-6 ? heading : Math.atan2(x, z);
+  const chosen = DMath.hypot(x, z) < 1e-6 ? heading : DMath.atan2(x, z);
   const { tuning: tn, arena } = world(ctx, state);
   for (const f of [chosen, heading, heading + Math.PI / 2, heading - Math.PI / 2, heading + Math.PI]) {
-    if (pathIsSafe(arena, tn, self.position, self.y, { x: Math.sin(f), z: Math.cos(f) }, SPIN_AHEAD)) return f;
+    if (pathIsSafe(arena, tn, self.position, self.y, { x: DMath.sin(f), z: DMath.cos(f) }, SPIN_AHEAD)) return f;
   }
   return heading;
 }

@@ -15,6 +15,7 @@
  * another way. It is not invulnerable: it can be hit throughout, and a Hit's push takes over from the roll's. A shield-bearer never rolls while its shield is
  * drawn: it lies its whole `kick.knockdownTicks` (the shield's cost, docs/plans/sword-and-shield.md); Sheathed, it rolls like anyone.
  */
+import * as DMath from '../../detMath';
 import { evades } from '../form';
 import { hasShield, weaponMotion, type TuningData } from '../../tuning';
 import { secondsToTicks } from '../constants';
@@ -36,7 +37,7 @@ export const ROLL_MOTIONS: { readonly [W in RollWay]: string } = { Left: 'Recove
 export const ROLL_MIN_LEAN = 0.3;
 
 /** The Fighter's right (unit, on the ground) for a facing: forward is (sin f, cos f). */
-export const rightOf = (facing: number): { readonly x: number; readonly z: number } => ({ x: -Math.cos(facing), z: Math.sin(facing) });
+export const rightOf = (facing: number): { readonly x: number; readonly z: number } => ({ x: -DMath.cos(facing), z: DMath.sin(facing) });
 
 /** How much further back than sideways (of its length) `move` must lean for a roll to go back: an even diagonal rolls to its side. */
 const ROLL_BACK_MARGIN = 0.01;
@@ -49,13 +50,13 @@ export function rollWay(f: Pick<FighterState, 'facing'>, intent: Intent): RollWa
   if (intent.roll !== true) return null;
   const { x, z } = intent.move;
   const right = rightOf(f.facing);
-  const back = -(x * Math.sin(f.facing) + z * Math.cos(f.facing));
-  return back > Math.abs(x * right.x + z * right.z) + ROLL_BACK_MARGIN * Math.hypot(x, z) ? 'Back' : leanSide(f, intent);
+  const back = -(x * DMath.sin(f.facing) + z * DMath.cos(f.facing));
+  return back > Math.abs(x * right.x + z * right.z) + ROLL_BACK_MARGIN * DMath.hypot(x, z) ? 'Back' : leanSide(f, intent);
 }
 
 /** The side `intent.move` leans to from the Fighter's facing (by at least `ROLL_MIN_LEAN`), or null when it leans to neither. */
 export function leanSide(f: Pick<FighterState, 'facing'>, intent: Intent): RollSide | null {
-  const len = Math.hypot(intent.move.x, intent.move.z);
+  const len = DMath.hypot(intent.move.x, intent.move.z);
   if (len === 0) return null;
   const right = rightOf(f.facing);
   const lean = (intent.move.x * right.x + intent.move.z * right.z) / len;
@@ -65,7 +66,7 @@ export function leanSide(f: Pick<FighterState, 'facing'>, intent: Intent): RollS
 
 /** The Slide that carries a Fighter through a Recovery Roll `way`: `kick.rollDistance` that way (`kick.rollBackDistance` back), over the roll's Motion. */
 export function rollSlideTo(f: Pick<FighterState, 'facing' | 'weapon'>, way: RollWay, tuning: TuningData): Slide {
-  if (way === 'Back') return recoverySlide(-Math.sin(f.facing), -Math.cos(f.facing), tuning.kick.rollBackDistance, f.weapon, ROLL_MOTIONS.Back, tuning);
+  if (way === 'Back') return recoverySlide(-DMath.sin(f.facing), -DMath.cos(f.facing), tuning.kick.rollBackDistance, f.weapon, ROLL_MOTIONS.Back, tuning);
   const right = rightOf(f.facing);
   const sign = way === 'Left' ? -1 : 1;
   return recoverySlide(right.x * sign, right.z * sign, tuning.kick.rollDistance, f.weapon, ROLL_MOTIONS[way], tuning);

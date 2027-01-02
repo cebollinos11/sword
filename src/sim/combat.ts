@@ -14,6 +14,7 @@
  *   3. resolveContact: a Block, a Chamber (the attacker Staggers, cause Chambered), a hit that Staggers the victim (or, in the air or
  *      from a Heavy Blow, knocks it down and pushes it), or a blade stopped by a Wall, which makes the attacker recoil.
  */
+import * as DMath from '../detMath';
 import { wallCrossing } from './ground';
 import { shieldFrame } from './shield';
 import { hasShield, isGiant, isHeavyBlow, isHeavyHit, projectileTuning, sizedTuning, spinUpSpeed, throwableTuning, weaponByName, type ArenaGeometry, type CastDash, type CastShock, type HitZone, type ProjectileTuning, type TuningData, type WeaponTuning } from '../tuning';
@@ -423,7 +424,7 @@ export function rewardKill(out: FighterState[], killer: number, hpBefore: number
 
 /** The unit direction along the ground a Throwable flying `velocity` pushes its victim (away from its thrower if it falls straight down). */
 function flightAlong(velocity: Vec3, thrower: FighterState, defender: FighterState): [number, number] {
-  const flat = Math.hypot(velocity.x, velocity.z);
+  const flat = DMath.hypot(velocity.x, velocity.z);
   if (flat > 0) return [velocity.x / flat, velocity.z / flat];
   const { dx, dz } = awayFrom(thrower, defender);
   return [dx, dz];
@@ -581,7 +582,7 @@ export function caughtInBlast(before: readonly FighterState[], out: FighterState
   const [ax, az] = flightAlong(d.velocity, thrower, defender);
   const short = zone === null ? 0 : BLAST_BEFORE;
   const [x, z] = [defender.position.x - centre.x + ax * short, defender.position.z - centre.z + az * short];
-  const flat = Math.hypot(x, z);
+  const flat = DMath.hypot(x, z);
   // Blown up on its very axis (over its head, at its feet): on along the flight.
   const [dx, dz] = flat > 1e-3 ? [x / flat, z / flat] : [ax, az];
   const absorbed = absorbs(defender, tuning);
@@ -711,7 +712,7 @@ export function resists(f: FighterState, index: number, seed: number): boolean {
 
 /** An airborne Fighter pushed along (dx, dz) (any length; none at all pushes nothing): its velocity gains `distance` spread over `ticks`, as the mean speed of that Slide. */
 export function pushInAir(f: FighterState, dx: number, dz: number, distance: number, ticks: number): FighterState {
-  const d = Math.hypot(dx, dz);
+  const d = DMath.hypot(dx, dz);
   if (!f.air || d === 0) return f;
   const speed = distance / (ticks * TICK_SECONDS);
   return { ...f, air: { ...f.air, vx: f.air.vx + (dx / d) * speed, vz: f.air.vz + (dz / d) * speed } };
@@ -745,8 +746,8 @@ function push(f: FighterState, dx: number, dz: number, distance: number, ticks: 
 function awayFrom(attacker: FighterState, defender: FighterState): { dx: number; dz: number } {
   const dx = defender.position.x - attacker.position.x;
   const dz = defender.position.z - attacker.position.z;
-  const d = Math.hypot(dx, dz);
-  return d > 0 ? { dx: dx / d, dz: dz / d } : { dx: Math.sin(attacker.facing), dz: Math.cos(attacker.facing) };
+  const d = DMath.hypot(dx, dz);
+  return d > 0 ? { dx: dx / d, dz: dz / d } : { dx: DMath.sin(attacker.facing), dz: DMath.cos(attacker.facing) };
 }
 
 /**
@@ -924,8 +925,8 @@ function resolveWhirlwindContact(before: readonly FighterState[], out: FighterSt
     emit({ type: 'Hit', attacker: a, defender: d, direction, zone, point, bladeSpeed, head, heavy: false, damage: 0, blade, travel, whirlwind: true, ...(absorbed && { absorbed }) });
     // Aside: perpendicular to the heading, on the side the ally stands (exactly on the line: the heading turned +90 degrees of yaw).
     const heading = attacker.action.heading ?? attacker.facing;
-    const hx = Math.sin(heading);
-    const hz = Math.cos(heading);
+    const hx = DMath.sin(heading);
+    const hz = DMath.cos(heading);
     const side = hz * (defender.position.x - attacker.position.x) - hx * (defender.position.z - attacker.position.z) < 0 ? -1 : 1;
     const pushed = push(dropChain(out[d]!), side * hz, -side * hx, whirlwind.allySlide, whirlwind.allySlideTicks);
     // An armoured or invulnerable ally is pushed aside but not Staggered (Poise: a teammate's blade never Staggers it).
@@ -1058,7 +1059,7 @@ export function runThrough(before: readonly FighterState[], out: FighterState[],
   const defender = before[d]!;
   const absorbed = absorbs(defender, tuning);
   const damage = absorbed ? 0 : dash.damage * specialShare(attacker, tuning) * modsOf(attacker).damage * modsOf(defender).damageTaken;
-  const travel = { x: Math.sin(attacker.facing), y: 0, z: Math.cos(attacker.facing) };
+  const travel = { x: DMath.sin(attacker.facing), y: 0, z: DMath.cos(attacker.facing) };
   emit({ type: 'Hit', attacker: a, defender: d, direction: 'Thrust', zone: 'torso', point, bladeSpeed: speed, head: true, heavy: false, damage, blade: { hilt: attacker.blade.hilt, tip: attacker.blade.tip }, travel, dash: true, ...(absorbed && { absorbed }) });
   if (absorbed) return;
   const hurt = out[d]!;
@@ -1126,7 +1127,7 @@ export function resolveChainKnockdowns(before: readonly FighterState[], fighters
       if (Math.abs(carrier.y - target.y) >= (carrier.y < target.y ? own.height : other.height)) continue;
       const dx = target.position.x - carrier.position.x;
       const dz = target.position.z - carrier.position.z;
-      if (Math.hypot(dx, dz) > own.radius + other.radius + CHAIN_TOUCH) continue;
+      if (DMath.hypot(dx, dz) > own.radius + other.radius + CHAIN_TOUCH) continue;
       // Only a body the push drives into: one beside or behind a sliding body is not struck.
       if (dx * push.vx + dz * push.vz <= 0) continue;
       const starter = fighters[source]!;

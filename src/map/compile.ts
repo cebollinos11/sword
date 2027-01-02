@@ -35,6 +35,7 @@
  * Pure and deterministic: no trig, no `Math.random`, every tie broken by Brush order then row-major cell order, so the same source always
  * compiles to the same bytes, and every id comes from a Brush id, so a small edit gives a small diff.
  */
+import * as DMath from '../detMath';
 import { LOBBY_KEYS, parseBattleMap, STEP_RISE, type ArenaGeometry, type ArenaPoint, type BattleMapTuning, type BattleTuning, type WalkSurface, type WallBlock, type WallSegment } from '../tuning';
 import { TuningDataError } from '../tuning/validate';
 import { blockWalls } from '../sim/battlefield';
@@ -414,10 +415,10 @@ function sharpCorners(arena: ArenaGeometry, owner: readonly string[], levels: Pi
             const cross = u.x * v.z - u.z * v.x;
             if (dot <= EPS || Math.abs(cross) <= EPS) continue;
             // In along the bisector (the two unit directions summed).
-            const [lu, lv] = [Math.hypot(u.x, u.z), Math.hypot(v.x, v.z)];
+            const [lu, lv] = [DMath.hypot(u.x, u.z), DMath.hypot(v.x, v.z)];
             const bx = u.x / lu + v.x / lv;
             const bz = u.z / lu + v.z / lv;
-            const lb = Math.hypot(bx, bz);
+            const lb = DMath.hypot(bx, bz);
             const probe = { x: meet.x + (bx / lb) * WEDGE_PROBE, z: meet.z + (bz / lb) * WEDGE_PROBE };
             if (standable(probe.x, probe.z, w, o)) refuse(i, j, meet, 'meet');
           }
@@ -485,7 +486,7 @@ function closest(w: WallSegment, o: WallSegment): { p: GroundPoint; q: GroundPoi
   let best = { p: w.a, q: onto(w.a, o), d: Infinity };
   for (const [e, s, mine] of [[w.a, o, true], [w.b, o, true], [o.a, w, false], [o.b, w, false]] as const) {
     const f = onto(e, s);
-    const d = Math.hypot(e.x - f.x, e.z - f.z);
+    const d = DMath.hypot(e.x - f.x, e.z - f.z);
     if (d < best.d) best = mine ? { p: e, q: f, d } : { p: f, q: e, d };
   }
   return best;
@@ -1167,7 +1168,7 @@ function slantedLines(brushes: readonly Brush[], levels: readonly number[]): { o
     for (const e of enclosureEdges(b)) {
       if (e.key === 'n' || e.key === 'e' || e.key === 's' || e.key === 'w') continue;
       const [p, q] = e.a.x < e.b.x ? [e.a, e.b] : [e.b, e.a];
-      const len = Math.hypot(q.x - p.x, q.z - p.z);
+      const len = DMath.hypot(q.x - p.x, q.z - p.z);
       const [ux, uz] = [(q.x - p.x) / len, (q.z - p.z) / len];
       const off = (l: Line, v: GroundPoint) => Math.abs(l.ux * (v.z - l.o.z) - l.uz * (v.x - l.o.x));
       let line = lines.find((l) => off(l, p) <= ON_LINE && off(l, q) <= ON_LINE);
@@ -1203,14 +1204,14 @@ function doorwayGaps(brushes: readonly Brush[], levels: readonly number[]): void
   for (const r of rooms)
     for (const e of r.edges) {
       if (e.door === undefined) continue;
-      const len = Math.hypot(e.b.x - e.a.x, e.b.z - e.a.z);
+      const len = DMath.hypot(e.b.x - e.a.x, e.b.z - e.a.z);
       const [ux, uz] = [(e.b.x - e.a.x) / len, (e.b.z - e.a.z) / len];
       const mid = { x: (e.a.x + e.b.x) / 2, z: (e.a.z + e.b.z) / 2 };
       for (const o of rooms) {
         // Only a room at the height the doorway is open: one passing over its lintel is nothing it opens on.
         if (o === r || (r.b.group !== undefined && r.b.group === o.b.group) || !(isFree(r.b) || isFree(o.b)) || o.b.y >= Math.min(r.b.y + DOOR_HEIGHT, r.top) - EPS || r.b.y >= o.top - EPS) continue;
         for (const f of o.edges) {
-          const flen = Math.hypot(f.b.x - f.a.x, f.b.z - f.a.z);
+          const flen = DMath.hypot(f.b.x - f.a.x, f.b.z - f.a.z);
           // Facing it: the other way round, on lines side by side.
           const [vx, vz] = [(f.b.x - f.a.x) / flen, (f.b.z - f.a.z) / flen];
           if (ux * vx + uz * vz > -0.99) continue;

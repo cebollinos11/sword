@@ -13,6 +13,7 @@
  * And for the swings of the whole body (the same plan, Stage 7): all nine changed; with the Attack Motions as they were they still played out as recorded.
  * And for the chest Kick and the Stomp (docs/plans/kick-mechanic.md): the Kick's poses and reach changed, so every Match with a Kick in it plays on differently.
  * And for the Arming Sword's own Attacks and the raised elbow (docs/plans/animation-polish.md, Stage 8): all nine changed, as every one has an Arming Sword in it.
+ * And for our own math functions (`src/detMath.ts`), the same in every engine: all nine changed, by the last bit of a number at first.
  * And for the two-handed Weapons' own guards, swings and Blocks (the same Stage 8): all nine changed; only Motion files did, no code of the Simulation.
  * And again for their Left swings, whose Wind-ups came down from upright to out on the left.
  *

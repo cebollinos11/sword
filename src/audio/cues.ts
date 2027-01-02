@@ -536,6 +536,12 @@ export interface PrisonerFreedCue extends Placed, Voiced {
   readonly fighter: number;
 }
 
+/** A fallen Fighter is back on its feet and says so, over the `Revive` sound. Of those brought back together only the first speaks, so they do not all say the same line at once. */
+export interface ReviveCryCue extends Placed, Voiced {
+  readonly sound: 'ReviveCry';
+  readonly fighter: number;
+}
+
 /** A Door of a Delver Floor creaks open, or falls shut. */
 export interface DoorCue extends Placed {
   readonly sound: 'Door';
@@ -610,6 +616,7 @@ export type SoundCue =
   | FumaCryCue
   | PickUpCue
   | PrisonerFreedCue
+  | ReviveCryCue
   | UiCue;
 
 /** Damage at which a Hit sound plays at full strength (about a head hit with repo Tuning Data). */
@@ -1078,7 +1085,11 @@ export function matchCues(events: readonly MatchEvent[], fighters: readonly Pick
     else if (e.type === 'ItemCombined') cues.push({ sound: 'Forge', failed: e.result === null, at: e.at });
     else if (e.type === 'Rested' || (e.type === 'ItemUsed' && e.effect === 'heal')) cues.push({ sound: 'Heal', fighter: e.fighter, ...whereStands(fighters[e.fighter]) });
     else if (e.type === 'ItemUsed' && e.effect === 'transform') cues.push({ sound: 'Effect', fighter: e.fighter, on: true, of: shrinks(e.item.name) ? 'shrink' : 'grow', ...whereStands(fighters[e.fighter]) });
-    else if (e.type === 'Revived') cues.push({ sound: 'Revive', fighter: e.fighter, ...whereStands(fighters[e.fighter]) });
+    else if (e.type === 'Revived') {
+      const first = !cues.some((c) => c.sound === 'Revive');
+      cues.push({ sound: 'Revive', fighter: e.fighter, ...whereStands(fighters[e.fighter]) });
+      if (first) cues.push({ sound: 'ReviveCry', fighter: e.fighter, ...whereStands(fighters[e.fighter]) });
+    }
     else if (e.type === 'ItemTaken') cues.push({ sound: 'PickUp', fighter: e.fighter, ...whereStands(fighters[e.fighter]) });
     else if (e.type === 'DoorMoved') cues.push({ sound: 'Door', opens: e.opens, at: e.at });
     else if (e.type === 'MirrorCracked' || e.type === 'MirrorBurst') cues.push({ sound: 'Mirror', bursts: e.type === 'MirrorBurst', at: e.at });

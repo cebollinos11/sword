@@ -37,6 +37,7 @@
  * edges exactly; every height a Brush stands at is one of the source's `levels`. Directions are the compass of the maps: north is +z
  * (toward Team 1), east +x.
  */
+import * as DMath from '../detMath';
 import { STEP_RISE } from '../tuning/arena';
 import { checkSites, MAX_MAP_NAME, parseMapLobby, type BattleMapLobby } from '../tuning/battle';
 import { array, finiteNumber, nonEmptyString, positiveNumber, record, TuningDataError } from '../tuning/validate';
@@ -286,7 +287,7 @@ export function inEnclosure(e: Pick<EnclosureBrush, 'rect' | 'outline'>, x: numb
   if (e.outline === undefined) return over(x - e.rect.x0) && over(e.rect.x1 - x) && over(z - e.rect.z0) && over(e.rect.z1 - z);
   return e.outline.every((a, k) => {
     const b = e.outline![(k + 1) % e.outline!.length]!;
-    return over(((b.x - a.x) * (z - a.z) - (b.z - a.z) * (x - a.x)) / Math.hypot(b.x - a.x, b.z - a.z));
+    return over(((b.x - a.x) * (z - a.z) - (b.z - a.z) * (x - a.x)) / DMath.hypot(b.x - a.x, b.z - a.z));
   });
 }
 

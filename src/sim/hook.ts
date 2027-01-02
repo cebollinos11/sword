@@ -12,6 +12,7 @@
  * - **The end** (`resolveHooks`): at the thrower's feet, at a Wall, or on any wounding blow to the thrower, the victim is let go where it is. Whatever ground is there has
  *   it: over a drop it falls, and lava or water under it is its thrower's kill (`thrown`, `resolveSlams`).
  */
+import * as DMath from '../detMath';
 import { isGiant, sizedTuning, throwableTuning, projectileTuning, type ArenaGeometry, type TetherTuning, type TuningData } from '../tuning';
 import { IDLE_ACTION, idleMotionFor, ropeOut } from './actions';
 import { secondsToTicks, TICK_SECONDS } from './constants';
@@ -62,7 +63,7 @@ function stopAt(h: FighterState, f: FighterState, tuning: TuningData): number {
   return sizedTuning(tuning, h.size).fighter.radius + sizedTuning(tuning, f.size).fighter.radius + gap;
 }
 
-const flat = (a: Vec2, b: Vec2): number => Math.hypot(a.x - b.x, a.z - b.z);
+const flat = (a: Vec2, b: Vec2): number => DMath.hypot(a.x - b.x, a.z - b.z);
 
 /**
  * Hooked Fighter `f`, drawn one Tick nearer thrower `h` (as it stands this Tick) from where it was (`was`): along the floor while there is safe floor within a step under it, else

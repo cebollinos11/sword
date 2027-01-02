@@ -13,6 +13,7 @@
  * Its memory (the Floor, which fires it has reached and what it is on its way to) is plain data in `save`, with its AI's, so Rollback and the Editor sandbox
  * give the same Intents again.
  */
+import * as DMath from '../detMath';
 import { addItem, IDLE_INTENT, inDuel, isKey, pickupVisibleTo, slotSizes, type Dropped, type FighterState, type Intent, type Inventory, type SimState } from '../sim';
 import { floorOf } from '../sim/delver';
 import { BOSS, CHASE } from '../sim/warband';
@@ -53,7 +54,7 @@ function chaseToJoin(state: SimState, self: FighterState): FighterState | null {
   let bestD = Infinity;
   for (const o of state.fighters) {
     if (o.team !== 1 || !inDuel(o)) continue;
-    const d = Math.hypot(o.position.x - self.position.x, o.position.z - self.position.z);
+    const d = DMath.hypot(o.position.x - self.position.x, o.position.z - self.position.z);
     if (d < bestD) [best, bestD] = [o, d];
   }
   return best;
@@ -88,7 +89,7 @@ class DelverPilot implements Controller {
     if (!run || run.phase === 'Descending' || !inDuel(self)) return IDLE_INTENT;
     if (this.memory.floor !== run.floor) this.memory = freshMemory(run.floor);
     const { markers } = floorOf(this.tuning, state.arena)!.plan;
-    const dist = (p: { readonly x: number; readonly z: number }): number => Math.hypot(p.x - self.position.x, p.z - self.position.z);
+    const dist = (p: { readonly x: number; readonly z: number }): number => DMath.hypot(p.x - self.position.x, p.z - self.position.z);
     // A fire it fights at counts as reached, so this comes before it turns to a promoted enemy near.
     markers.fires.forEach((fire, k) => {
       if (!this.memory.reached.includes(k) && dist(fire) <= FIRE_REACH) this.memory.reached.push(k);

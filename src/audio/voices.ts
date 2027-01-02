@@ -32,6 +32,7 @@ const DELIVERY: Readonly<Record<VoiceLine, { wet: number; jitter: number }>> = {
   fuma: { wet: 0.25, jitter: 0.04 },
   pickup: { wet: 0.2, jitter: 0.03 },
   freed: { wet: 0.25, jitter: 0.02 },
+  revive: { wet: 0.25, jitter: 0.02 },
 };
 /** A Crowd Soldier's death cry: quieter than a Fighter's, and varied more, so a Crowd of them are not all one voice. */
 const CROWD_LEVEL = 0.75;
@@ -72,6 +73,9 @@ export function speechFor(cue: SoundCue, voices: VoiceTuning): Speech | null {
     case 'PrisonerFreed':
       [line, speaker] = ['freed', fighterSpeaker(cue.fighter, cue.soldier)];
       break;
+    case 'ReviveCry':
+      [line, speaker] = ['revive', fighterSpeaker(cue.fighter, cue.soldier)];
+      break;
     case 'Spotted':
       [line, speaker] = ['spotted', cue.soldier >= 0 ? `s${cue.soldier}` : `w${cue.warband}`];
       break;
@@ -88,6 +92,16 @@ export function speechFor(cue: SoundCue, voices: VoiceTuning): Speech | null {
   if (clips.length === 0) return null;
   const d = DELIVERY[line];
   return { line, speaker, clips, rate: voice.pitch, jitter: jitter ?? d.jitter, level: level * voices.levels[line] * voice.volume, wet: d.wet };
+}
+
+/** Counts the painful Hits in earshot, whoever they hurt, to let one in every `audio.voices.painEvery` be groaned at. */
+export class PainCount {
+  private hits = 0;
+  /** Counts one more; whether it is one to groan at (the `every`th, twice that, …). */
+  next(every: number): boolean {
+    this.hits = (this.hits + 1) % every;
+    return this.hits === 0;
+  }
 }
 
 /** Every clip any pack plays, once each, to load up front. */

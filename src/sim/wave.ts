@@ -8,6 +8,7 @@
  * pitch. What is its own is here: it is a row of lines across its way (`waveLines`), bowed and leaning, each swept like a Throwable's one path. A Wall, a shut
  * Door or the ground stops it when they meet its middle, and cut its side off there when they meet that (`WaveState.span`).
  */
+import * as DMath from '../detMath';
 import type { ArcTuning, ArenaGeometry, TuningData } from '../tuning';
 import { projectileTuning } from '../tuning';
 import { rightOf } from './actions/knockdown';
@@ -48,11 +49,11 @@ export const waveLineCount = ({ width }: Pick<ArcTuning, 'width'>): number => 2 
 /** Where a share `u` of the way (-1 at its thrower's left end, 1 at its right) along a wave is, from its middle: what cuts, and what is drawn. */
 export function waveOffset(arc: ArcTuning, velocity: Vec3, swing: WaveState['swing'], u: number): Vec3 {
   const ahead = normalize(velocity);
-  const right = rightOf(Math.atan2(ahead.x, ahead.z));
+  const right = rightOf(DMath.atan2(ahead.x, ahead.z));
   const side = (u * arc.width) / 2;
   const back = arc.bow * u * u;
   // The swing comes down across the body from the side it is named for, and leans the wave with it.
-  const up = -u * (arc.width / 2) * Math.tan(arc.tilt * DEG) * (swing === 'Right' ? -1 : 1);
+  const up = -u * (arc.width / 2) * DMath.tan(arc.tilt * DEG) * (swing === 'Right' ? -1 : 1);
   return { x: right.x * side - ahead.x * back, y: up - ahead.y * back, z: right.z * side - ahead.z * back };
 }
 
@@ -100,11 +101,11 @@ const AIM_FROM = 1;
 
 /** The way (a unit vector) a wave leaving from `body` flies: at `target`, what its Player's `sight` meets; without a sight, along `f`'s facing and pitch. */
 function aimed(f: FighterState, body: Vec3, aim: WaveAim | undefined): Vec3 {
-  const level = Math.cos(f.pitch);
-  const along = { x: Math.sin(f.facing) * level, y: Math.sin(f.pitch), z: Math.cos(f.facing) * level };
+  const level = DMath.cos(f.pitch);
+  const along = { x: DMath.sin(f.facing) * level, y: DMath.sin(f.pitch), z: DMath.cos(f.facing) * level };
   if (!aim) return along;
   const to = sub(aim.target, body);
-  return normalize(Math.hypot(to.x, to.z) < AIM_FROM ? aim.sight.dir : to, along);
+  return normalize(DMath.hypot(to.x, to.z) < AIM_FROM ? aim.sight.dir : to, along);
 }
 
 /** What a Player aims a wave by: the sight, and the point it meets. */

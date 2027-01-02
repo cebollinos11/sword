@@ -10,6 +10,7 @@
  * A Disarmed Fighter fights so too, while it does not go for its Weapon (`ai/fetch.ts`).
  * Its plans are kept in the memory an armed AI uses (`defencePlan`, `attackPlan`), so nothing new is saved.
  */
+import * as DMath from '../../detMath';
 import { type Action, type FighterState, IDLE_INTENT, type Intent, kickTimings, mirrorDirection, punchSlowed, punchTimings, secondsToTicks, type SimState, TICK_SECONDS, type Vec2 } from '../../sim';
 import type { AttackPlan, Enemy, Sighting, TeamView, Turn } from './types';
 import { ZERO } from './constants';
@@ -77,10 +78,10 @@ function led(ctx: AiContext, b: Bout): Bout {
   const ticks = ctx.reactionTicks;
   const out = Math.max(Math.min(dist, TOUCHING), dist + (x * toward.x + z * toward.z) * ticks);
   const round = Math.max(-MOST_ROUND, Math.min(MOST_ROUND, ((x * toward.z - z * toward.x) * ticks) / Math.max(dist, TOUCHING)));
-  const c = Math.cos(round);
-  const s = Math.sin(round);
+  const c = DMath.cos(round);
+  const s = DMath.sin(round);
   const to = { x: toward.x * c + toward.z * s, z: toward.z * c - toward.x * s };
-  return { ...b, dist: out, toward: to, base: { ...b.base, face: Math.atan2(to.x, to.z) } };
+  return { ...b, dist: out, toward: to, base: { ...b.base, face: DMath.atan2(to.x, to.z) } };
 }
 
 /** How far (m) it runs in over the next `ticks` Ticks from now, Punching from the first: the Punch slows it as it goes (`punchSlowed`). */
@@ -171,7 +172,7 @@ export function fleeWhirlwind(ctx: AiContext, state: SimState, self: FighterStat
   const spinner = enemies.find(({ o, flat, near }) => near && o.action.kind === 'Whirlwind' && o.action.phase !== 'Recovery' && flat <= swingReach(ctx, o) + SPIN_CLEAR);
   if (!spinner || spinner.flat < 1e-6) return null;
   const move = safeMove(ctx, state, self, { x: (self.position.x - spinner.o.position.x) / spinner.flat, z: (self.position.z - spinner.o.position.z) / spinner.flat });
-  return { ...IDLE_INTENT, move, face: move.x === 0 && move.z === 0 ? null : Math.atan2(move.x, move.z) };
+  return { ...IDLE_INTENT, move, face: move.x === 0 && move.z === 0 ? null : DMath.atan2(move.x, move.z) };
 }
 
 /** Press a Punch at `target`, `dist` (m) off, running in. */

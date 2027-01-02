@@ -5,6 +5,7 @@
  * decides when it lands: at the blade, the shield or the body, whichever the Blade Sweep reaches first.
  * A shield-bearer's Block (the Shield Block, ADR 0031) guards every Direction once it has been held `shield.raiseSeconds`.
  */
+import * as DMath from '../../detMath';
 import { hasShield, mirrorName, weaponByName, weaponMotion, type TuningData, type WeaponTuning } from '../../tuning';
 import { secondsToTicks, TICK_SECONDS } from '../constants';
 import { mirrorDirection, type Direction } from '../intent';
@@ -126,11 +127,11 @@ export function applyGuard(targets: PoseTargets, direction: Direction, tuning: T
 export function roughlyFaces(f: FighterState, other: FighterState, tuning: TuningData): boolean {
   const dx = other.position.x - f.position.x;
   const dz = other.position.z - f.position.z;
-  const dist = Math.hypot(dx, dz);
+  const dist = DMath.hypot(dx, dz);
   if (dist === 0) return true;
   // Facing f looks along (sin f, cos f) on the ground plane.
-  const cos = (Math.sin(f.facing) * dx + Math.cos(f.facing) * dz) / dist;
-  return cos >= Math.cos((tuning.block.facingHalfAngle * Math.PI) / 180);
+  const cos = (DMath.sin(f.facing) * dx + DMath.cos(f.facing) * dz) / dist;
+  return cos >= DMath.cos((tuning.block.facingHalfAngle * Math.PI) / 180);
 }
 
 /** How hard a Blocked blow can shake the hand, as multiples of a blow at the Weapon's reference Blade Speed. */
@@ -175,7 +176,7 @@ export function advanceBlockImpact(impact: BlockImpact, tuning: TuningData): Blo
 export function blockImpactShake(impact: BlockImpact, tuning: TuningData): number {
   const { impactFrequency, impactDuration } = tuning.block;
   const t = impact.tick * TICK_SECONDS;
-  return impact.strength * Math.exp((-3 * t) / impactDuration) * Math.sin(2 * Math.PI * impactFrequency * t);
+  return impact.strength * DMath.exp((-3 * t) / impactDuration) * DMath.sin(2 * Math.PI * impactFrequency * t);
 }
 
 /**

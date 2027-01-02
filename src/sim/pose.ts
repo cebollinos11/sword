@@ -1,3 +1,4 @@
+import * as DMath from '../detMath';
 import { defaultWeaponName, hasShield, holdMotions, slamsDown, weaponByName, type TuningData, type WeaponTuning } from '../tuning';
 import { applyBlockImpact, applyGuard, castOf, castTimings, holdOf, holdTimings, isDual, offHandFree, SHEATHED_IDLE_MOTION, whirlwindLastTick, whirlwindLowMotion } from './actions';
 import { footPitch, footPose, hipShift, toLocal } from './gait';
@@ -49,7 +50,7 @@ export function playbackPose(tuning: TuningData, playback: MotionPlayback, place
 export function applyLook(targets: PoseTargets, pitch: number, tuning: TuningData): PoseTargets {
   if (pitch === 0) return targets;
   const lean = -pitch * tuning.fighter.lookLean;
-  const hip = { ...targets.hip, z: targets.hip.z - Math.sin(lean) * tuning.fighter.lookHipShift };
+  const hip = { ...targets.hip, z: targets.hip.z - DMath.sin(lean) * tuning.fighter.lookHipShift };
   return { ...targets, hip, torso: { ...targets.torso, lean: targets.torso.lean + (lean * 180) / Math.PI } };
 }
 
@@ -144,7 +145,7 @@ function aimAzimuth(f: FighterState, targets: PoseTargets, tuning: TuningData): 
   const hand = isDual(tuning, f.weapon) && f.action.direction === 'Left' ? targets.leftHand : targets.rightHand;
   const dx = hand.position.x - targets.hip.x;
   const dz = hand.position.z - targets.hip.z;
-  return dx * dx + dz * dz < 1e-4 ? 0 : Math.atan2(dx, dz);
+  return dx * dx + dz * dz < 1e-4 ? 0 : DMath.atan2(dx, dz);
 }
 
 /**

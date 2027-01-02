@@ -1,3 +1,4 @@
+import * as DMath from '../detMath';
 import { wrapAngle } from '../math';
 import { secondsToTicks, type Direction, type FighterState, type Intent, type InventoryCombine, type InventoryPlace, type InventoryRef, type Sight, type SimState } from '../sim';
 import type { Controller } from './controller';
@@ -230,7 +231,7 @@ export class LocalController implements Controller {
     this.look(dx * sensitivity, dy * sensitivity);
     this.travel.x += dx;
     this.travel.y += dy;
-    if (Math.hypot(this.travel.x, this.travel.y) < GESTURE_PX) return;
+    if (DMath.hypot(this.travel.x, this.travel.y) < GESTURE_PX) return;
     this.gestured = gestureDirection(this.travel.x, this.travel.y);
     if (this.gestured === 'Left' || this.gestured === 'Right') this.horizontal = this.gestured;
     this.travel = { x: 0, y: 0 };
@@ -541,11 +542,11 @@ export class LocalController implements Controller {
     const right = Number(this.moving.right) - Number(this.moving.left);
     if (fwd === 0 && right === 0) return { x: 0, z: 0 };
     // forward = (sin f, cos f); right = (-cos f, sin f)
-    const sin = Math.sin(yaw);
-    const cos = Math.cos(yaw);
+    const sin = DMath.sin(yaw);
+    const cos = DMath.cos(yaw);
     const x = fwd * sin - right * cos;
     const z = fwd * cos + right * sin;
-    const len = Math.hypot(x, z);
+    const len = DMath.hypot(x, z);
     return { x: x / len + 0, z: z / len + 0 };
   }
 }

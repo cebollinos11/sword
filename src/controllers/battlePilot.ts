@@ -7,6 +7,7 @@
  *
  * It reads only the Simulation state, and its memory is the AI's, so a Rollback re-simulates the same Intents.
  */
+import * as DMath from '../detMath';
 import { DEFAULT_STYLE, type AiStyle, type TuningData } from '../tuning';
 import { IDLE_INTENT, inDuel, type Intent, type SimState } from '../sim';
 import { createAiController } from './ai';
@@ -28,7 +29,7 @@ class BattlePilot implements Controller {
     let bestD = Infinity;
     for (let s = 0; s < crowd.x.length; s++) {
       if (!crowd.alive[s] || crowd.team[s] === self.team) continue;
-      const d = Math.hypot(crowd.x[s]! - self.position.x, crowd.z[s]! - self.position.z);
+      const d = DMath.hypot(crowd.x[s]! - self.position.x, crowd.z[s]! - self.position.z);
       if (d < bestD) [best, bestD] = [s, d];
     }
     // Keep the AI's clock running, so it is not caught out when an enemy steps up.
@@ -38,7 +39,7 @@ class BattlePilot implements Controller {
     if (best < 0 || bestD < 1e-6) return IDLE_INTENT;
     const dx = (crowd.x[best]! - self.position.x) / bestD;
     const dz = (crowd.z[best]! - self.position.z) / bestD;
-    return { ...IDLE_INTENT, move: { x: dx, z: dz }, face: Math.atan2(dx, dz) };
+    return { ...IDLE_INTENT, move: { x: dx, z: dz }, face: DMath.atan2(dx, dz) };
   }
 
   save(): unknown {

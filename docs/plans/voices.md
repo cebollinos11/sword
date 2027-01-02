@@ -1,7 +1,7 @@
 # Voices: each Fighter speaks with its Body's Voice Pack
 
 > **Status:** v1 built. The female and monster packs are recorded (ElevenLabs, free plan: see `public/sfx/CREDITS.md`). The male pack
-> still uses the stand-in clips (today's recordings) and has no pain lines, so male Bodies do not groan yet. Each Body's pitch applies.
+> still uses the stand-in clips (today's recordings) for `spotted`, `death` and `cry`; its `pain` and `revive` lines are ElevenLabs' Roger. Each Body's pitch applies.
 
 ## Why
 Every Fighter cried out in the same voice: the goblin, the vampiress and the templar sounded alike. Each Body now speaks with one of three
@@ -19,6 +19,9 @@ Every Fighter cried out in the same voice: the goblin, the vampiress and the tem
   into a Whirlwind's Spin).
 - **Lines added since:** `fuma` (starting the Wind-up of a Fuma Shuriken's Throw), `pickup` (taking up an item: only one in every `pickupEvery`, counted per
   Fighter, its 4th, 8th…) and `freed` (a Prisoner stepping out of its cage, said by the Prisoner). Each has a clip in every pack.
+  `revive` (a fallen Fighter brought back by a fire, a beaten Boss or a Resurrection Stone, said by the one revived, over the revive sound; of
+  several brought back together only the first speaks). Only the male pack has clips, so the others borrow them. Taking the Stairs also brings
+  the fallen back, but with no `Revived` event, so nobody speaks then.
 - **No per-enemy Voices.** An Elite or a Boss sounds like any other Fighter wearing its Body.
 
 ## How it works
@@ -27,9 +30,10 @@ Every Fighter cried out in the same voice: the goblin, the vampiress and the tem
   - `packs.<pack>.<line>` is the list of clips for that line: file names under `public/sfx/` without `.mp3`. One plays at random, never the
     same one twice running.
   - **A pack with no clips for a line borrows the male pack's**, at its own Body's pitch. So nothing goes silent while a pack is still being
-    recorded. A line with no clips in any pack (`pain`, until it is recorded) is not heard at all.
+    recorded. A line with no clips in any pack is not heard at all.
   - `bodies.<body>` is `{ pack, pitch?, volume? }`. A Body not listed speaks male at pitch 1.
   - `levels.<line>` is how loud each line plays. `painMin` is the weakest Hit (0 to 1, the Hit sound's strength) that draws a groan.
+    Only one in every `painEvery` of those Hits is groaned at, counted over everyone in earshot together.
     `painGap` is the seconds before the same Fighter can groan again. `pickupEvery` is how many items a Fighter takes up per `pickup` line.
 - **Who is speaking:** `SimAudio` fills in each voiced cue's `body` from what the game draws (`SimAudio.setBodies`, set in `game.ts`).
   - A Fighter's Body comes from `Renderer.bodyOf`, so an AI's random Body speaks as it looks.
@@ -48,6 +52,22 @@ Every Fighter cried out in the same voice: the goblin, the vampiress and the tem
 - **A Crowd Soldier's death cry** plays quieter and varies more in pitch than a Fighter's, so a Battle's falls are not all one voice. The
   Crowd's existing rate limit on cries still applies.
 - **Not voiced:** the Crowd's background din of war cries keeps using the shared `shout` clips.
+
+## Making clips with ElevenLabs
+`tools/voice-clips/voice.mjs` generates lines with ElevenLabs text to speech and does every step of "Adding recordings" below. Two steps, so
+that a person listens before anything enters the game:
+
+1. `npm run voice -- make male pain "[grunts in pain] Argh!"` writes takes to `tools/voice-clips/takes/` (not in git). Sounds and
+   moods go in square brackets. It makes two takes unless `--takes` says otherwise.
+2. `npm run voice -- keep male-pain-take-0 male-pain-take-2` moves the chosen ones into the game. Then run `npm test`.
+
+**New lines are made with Roger (the `male` pack), two takes each,** unless the author asks for another pack: the other packs borrow them.
+
+**Each pack has one fixed voice, chosen by the game's author. Use no other:** male is Roger (Laid-Back), female is Aria (Sultry Villain),
+monster is Crazy Eddie. Aria and Crazy Eddie are Voice Library voices: ElevenLabs refuses them over the API on its free plan.
+
+The key: in a Claude Code cloud session it is a network secret for `api.elevenlabs.io` on the environment (header `xi-api-key`), added to
+requests by the proxy. Elsewhere set `ELEVENLABS_API_KEY`. Never commit it. It needs only the Text to Speech permission.
 
 ## Adding recordings
 1. Process each clip like the existing ones: mono, leading and trailing silence trimmed, peak-normalised, saved as mp3.

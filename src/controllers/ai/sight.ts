@@ -3,6 +3,7 @@
  * Duel: `observation`), the one it acts on this Tick (`sight`, with a late notice: `reactionJitter`), and the timings of
  * Attacks as seen.
  */
+import * as DMath from '../../detMath';
 import { type AttackTimings, attackTimings, bindTicks, type Direction, type FighterState, inDuel, kickTimings, type SimState, staggerTicks, secondsToTicks, TICK_SECONDS, weaponless, effectOn, paceOf, swingTuning, windUpOf } from '../../sim';
 import { atan2Angle } from '../../math';
 import type { Observation, Sighting, Strafe, Tactic } from './types';
@@ -144,8 +145,8 @@ function edgeLate(ctx: AiContext, self: FighterState, o: Sighting): number {
   const edge = ctx.skill.sight ?? ctx.tuning.ai.sight ?? 180;
   const dx = o.position.x - self.position.x;
   const dz = o.position.z - self.position.z;
-  if (Math.hypot(dx, dz) < 1e-6) return 0;
-  const off = Math.abs(atan2Angle(Math.atan2(dx, dz) - self.facing)) * (180 / Math.PI);
+  if (DMath.hypot(dx, dz) < 1e-6) return 0;
+  const off = Math.abs(atan2Angle(DMath.atan2(dx, dz) - self.facing)) * (180 / Math.PI);
   if (off <= focus || off > edge) return 0;
   return Math.ceil((ctx.edgeTicks * (off - focus)) / (edge - focus));
 }
@@ -170,7 +171,7 @@ export function sight(ctx: AiContext, state: SimState, fighter: number): Observa
   let edge = 0;
   now.fighters.forEach((o, i) => {
     if (i === fighter || o.fallen || o.team === self.team || !isThreat(o.action) || o.attackStart === null || Math.abs(o.y - self.y) >= DEFEND_LEVEL) return;
-    if (Math.hypot(o.position.x - self.position.x, o.position.z - self.position.z) > reach) return;
+    if (DMath.hypot(o.position.x - self.position.x, o.position.z - self.position.z) > reach) return;
     const late = edgeLate(ctx, self, o);
     if (o.attackStart > newest) [newest, edge] = [o.attackStart, late];
     else if (o.attackStart === newest) edge = Math.min(edge, late);

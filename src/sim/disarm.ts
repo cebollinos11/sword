@@ -6,6 +6,7 @@
  *
  * What Disarms is not decided here: an early Chamber and a Primed Blade's Block both do it by a Bind (`src/sim/bind.ts`).
  */
+import * as DMath from '../detMath';
 import { sizedTuning, type ArenaGeometry, type TuningData } from '../tuning';
 import { IDLE_ACTION, IDLE_MOTION, idleMotionFor, weaponless } from './actions';
 import { secondsToTicks } from './constants';
@@ -79,18 +80,18 @@ const PAST = 1;
  */
 function flungTo(striker: FighterState, f: FighterState, direction: Direction | undefined, distance: number, arena: ArenaGeometry, tuning: TuningData): Vec3 {
   const land = (along: Vec2): Vec3 => landingSpot(f, along, distance, arena, tuning);
-  const ahead = { x: Math.sin(striker.facing), z: Math.cos(striker.facing) };
+  const ahead = { x: DMath.sin(striker.facing), z: DMath.cos(striker.facing) };
   if (striker === f) return land(ahead);
   const dx = f.position.x - striker.position.x;
   const dz = f.position.z - striker.position.z;
-  const gap = Math.hypot(dx, dz);
+  const gap = DMath.hypot(dx, dz);
   const away = gap > 0 ? { x: dx / gap, z: dz / gap } : ahead;
   // The right of (x, z) is (-z, x) (`rightOf`).
   const angle = (tuning.disarm.shoulderAngle * Math.PI) / 180;
-  const c = Math.cos(angle);
-  const s = Math.sin(angle);
+  const c = DMath.cos(angle);
+  const s = DMath.sin(angle);
   const over = (side: 1 | -1): Vec3 => land({ x: away.x * c - side * away.z * s, z: away.z * c + side * away.x * s });
-  const far = (at: Vec3): number => Math.hypot(at.x - f.position.x, at.z - f.position.z);
+  const far = (at: Vec3): number => DMath.hypot(at.x - f.position.x, at.z - f.position.z);
   const farther = (a: Vec3, b: Vec3): Vec3 => (far(b) > far(a) + FARTHER ? b : a);
   const side = direction === 'Right' ? -1 : 1;
   const own = over(side);
@@ -124,7 +125,7 @@ function landingSpot(f: FighterState, along: Vec2, distance: number, arena: Aren
     const level = y ?? f.y;
     const next = standable(x, z, level + stepUp);
     const free = pushOutOfWalls({ x, z }, next ?? level, arena, own);
-    if (blockedAt(arena, x, z, level, own) || Math.hypot(free.x - x, free.z - z) > near) break;
+    if (blockedAt(arena, x, z, level, own) || DMath.hypot(free.x - x, free.z - z) > near) break;
     if (next !== null && (y === null || y - next <= stepUp + 1e-9)) {
       // The first ground found by an owner over none: nothing before it counts.
       if (y === null) spots.length = 0;
@@ -164,7 +165,7 @@ export function recoverWeapons(fighters: readonly FighterState[], tick: number, 
 
 /** Whether `f` stands where it takes its lying Weapon up: Idle on the ground, unfrozen, within `disarm.reach` of it and on its level. */
 const takesUp = (f: FighterState, { at }: LostWeapon, tuning: TuningData): boolean =>
-  f.action.kind === 'Idle' && !f.air && !f.hitStop && Math.abs(f.y - at.y) < tuning.fighter.height && Math.hypot(f.position.x - at.x, f.position.z - at.z) <= tuning.disarm.reach;
+  f.action.kind === 'Idle' && !f.air && !f.hitStop && Math.abs(f.y - at.y) < tuning.fighter.height && DMath.hypot(f.position.x - at.x, f.position.z - at.z) <= tuning.disarm.reach;
 
 /** Where a Lost Weapon is at one moment (`lostWeaponAt`). */
 export interface LostWeaponPose {

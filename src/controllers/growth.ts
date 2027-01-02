@@ -2,6 +2,7 @@
  * When an AI drinks a potion that makes it a giant (docs/plans/forms.md): an AI ally, a Reflection and a promoted Soldier whose Troop carries one
  * (`FighterState.potion`). A potion that makes it smaller it never drinks. It reads the state alone, so it has no memory and a Rollback needs nothing more.
  */
+import * as DMath from '../detMath';
 import { arenaOf, bornSize, canTransform, consumableOf, formByName, grownSize, headroom, grows, inDuel, wallCrossing, type FighterState, type InventoryRef, type SimState } from '../sim';
 import { arenaTuning, floorDoors, floorOf, shutDoors } from '../sim/delver';
 import { isGiant, sizedTuning, type ArenaGeometry, type TuningData } from '../tuning';
@@ -36,7 +37,7 @@ export function growthAsked(tuning: TuningData, state: SimState, fighter: number
   if (!inDuel(self) || self.hp <= 0 || self.form || isGiant(self.size) || self.action.kind !== 'Idle' || self.air || !canTransform(self)) return null;
   const potion = held(tuning, self);
   if (!potion) return null;
-  const near = state.fighters.filter((o) => o.team !== self.team && inDuel(o) && o.hp > 0 && Math.abs(o.y - self.y) < GROW_LEVEL && Math.hypot(o.position.x - self.position.x, o.position.z - self.position.z) <= GROW_NEAR);
+  const near = state.fighters.filter((o) => o.team !== self.team && inDuel(o) && o.hp > 0 && Math.abs(o.y - self.y) < GROW_LEVEL && DMath.hypot(o.position.x - self.position.x, o.position.z - self.position.z) <= GROW_NEAR);
   if (near.length === 0) return null;
   const arena = arenaOf(arenaTuning(tuning, state.arena), state.arena);
   const plan = floorOf(tuning, state.arena)?.plan;

@@ -6,6 +6,7 @@
  * to the next Floor, the Bubbles, the Duel and the Crowd under the Floor's Tuning Data (`arenaTuning`), and a wipe of Team 0, a Defeat. This
  * file imports `match.ts` for types only.
  */
+import * as DMath from '../detMath';
 import type { DelverTuning, TuningData } from '../tuning';
 import { arenaOf } from './arena';
 import type { SimEvent } from './events';
@@ -582,7 +583,7 @@ export function stairsBlocked(plan: FloorPlan, crowd: CrowdState, fighters: read
       inDuel(f) &&
       !(f.soldier !== undefined && soldierUnaware(crowd, battle, f.soldier.index)) &&
       Math.abs(f.y - y) < battle.levels.height &&
-      Math.hypot(f.position.x - cx, f.position.z - cz) <= clear,
+      DMath.hypot(f.position.x - cx, f.position.z - cz) <= clear,
   );
 }
 

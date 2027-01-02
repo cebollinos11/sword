@@ -2,6 +2,7 @@
  * `planFloor`'s last steps (docs/plans/delver.md, Stage 1): 9, the markers (spawns, the Stairs, fires, pedestals, posts and the Boss), and the Halls as
  * the plan gives them.
  */
+import * as DMath from '../../../detMath';
 import { CACHE_GAP, CAGE_EXIT, DAIS_DEPTH, LAVA_KEEP, DECK_POST, GALLERY_STOREY, HALL_STOREY, LEVEL_RISE, PEDESTAL_GAP, SPAWN_OFFSET, STAIRS_HALF } from '../dims';
 import { floorRects, insetBy } from '../geometry';
 import type { Rect } from '../../../map/source';
@@ -113,7 +114,7 @@ function cacheSpot(b: FloorBuilder, h: number): MarkerPoint {
     const dz = q.z - a.z;
     const l2 = dx * dx + dz * dz;
     const t = l2 === 0 ? 0 : Math.max(0, Math.min(1, ((x - a.x) * dx + (z - a.z) * dz) / l2));
-    return Math.hypot(x - (a.x + t * dx), z - (a.z + t * dz));
+    return DMath.hypot(x - (a.x + t * dx), z - (a.z + t * dz));
   };
   const blocked: Rect[] = [...hallSolids[h]!, ...hallPillars[h]!];
   if (f && 'steps' in f) blocked.push(...f.steps.map((st) => st.rect));
@@ -126,7 +127,7 @@ function cacheSpot(b: FloorBuilder, h: number): MarkerPoint {
     // An Uphill Room's: on its high landing (where its centre is), 2 m from its ledge, as the judge keeps every marker.
     if (f?.kind === 'uphill' && !inside(f.high, x, z, UPHILL_LEDGE)) return false;
     if (f?.kind === 'split' && !f.tiers.some((tier) => tier.y === centre.y && inside(tier.rect, x, z, CACHE_CLEAR))) return false;
-    if (f?.kind === 'pit' && (!inside(f.pit, x, z, CACHE_CLEAR) || (f.round && Math.hypot(x - (f.pit.x0 + f.pit.x1) / 2, z - (f.pit.z0 + f.pit.z1) / 2) > Math.min(f.pit.x1 - f.pit.x0, f.pit.z1 - f.pit.z0) / 2 - 2 * CACHE_CLEAR))) return false;
+    if (f?.kind === 'pit' && (!inside(f.pit, x, z, CACHE_CLEAR) || (f.round && DMath.hypot(x - (f.pit.x0 + f.pit.x1) / 2, z - (f.pit.z0 + f.pit.z1) / 2) > Math.min(f.pit.x1 - f.pit.x0, f.pit.z1 - f.pit.z0) / 2 - 2 * CACHE_CLEAR))) return false;
     if (blocked.some((r) => near(r, x, z, CACHE_CLEAR))) return false;
     if (lava.some((r) => near(r, x, z, LAVA_KEEP))) return false;
     return !(hallCover[h] ?? []).some((c) => segGap(c.a, c.b, x, z) < CACHE_COVER);

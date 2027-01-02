@@ -2,6 +2,7 @@
  * Its Cartwheels as an Attack (`cartwheelAttack`, `cartwheelSwing`): it turns a shoulder toward its target, Cartwheels in past it
  * and swings in the flight. Those to get off a Throwable's path are in `ai/defence.ts`; the room both need is `wheelIsClear`.
  */
+import * as DMath from '../../detMath';
 import { BACKFLIP_MAX_CROUCH, backflipFlightTicks, canThrow, cartwheelFlightTicks, type Direction, type FighterState, inDuel, type Intent, mirrorDirection, rightOf, type SimState, TICK_SECONDS, type Vec2 } from '../../sim';
 import { atan2Angle } from '../../math';
 import type { Ally, Sighting, TeamView } from './types';
@@ -46,7 +47,7 @@ export function wheelIsClear(ctx: AiContext, state: SimState, self: FighterState
 /** Whether a Backflip, straight back from how it faces, does. */
 export function flipIsClear(ctx: AiContext, state: SimState, self: FighterState): boolean {
   const { tuning: tn } = world(ctx, state);
-  return leapIsClear(ctx, state, self, { x: -Math.sin(self.facing), z: -Math.cos(self.facing) }, tn.fall.backflipBackSpeed * backflipFlightTicks(tn) * TICK_SECONDS + 2 * tn.fighter.radius);
+  return leapIsClear(ctx, state, self, { x: -DMath.sin(self.facing), z: -DMath.cos(self.facing) }, tn.fall.backflipBackSpeed * backflipFlightTicks(tn) * TICK_SECONDS + 2 * tn.fighter.radius);
 }
 
 /** Whether the `length` m along `dir` are safe ground with nobody in the way. */
@@ -94,7 +95,7 @@ function releaseWithin(ctx: AiContext, self: FighterState, target: Sighting, dir
     const x = target.position.x + target.velocity.x * lead - (self.position.x + dir.x * fall.cartwheelSideSpeed * t);
     const z = target.position.z + target.velocity.z * lead - (self.position.z + dir.z * fall.cartwheelSideSpeed * t);
     const up = self.y + fall.cartwheelUpSpeed * t - (fall.gravity * t * t) / 2 - target.y;
-    return up <= WHEEL_ABOVE && Math.hypot(x, z) <= reach;
+    return up <= WHEEL_ABOVE && DMath.hypot(x, z) <= reach;
   };
   for (let at = windUpEnd + 1; at + middle + WHEEL_CUT <= flight; at++) {
     let meets = true;
@@ -119,8 +120,8 @@ function clearOfMates(ctx: AiContext, self: FighterState, target: Sighting, mate
     const at = { x: self.position.x + dir.x * flown * k, z: self.position.z + dir.z * flown * k };
     const line = unit({ x: target.position.x + target.velocity.x * lead - at.x, z: target.position.z + target.velocity.z * lead - at.z });
     const struck = (x: number, z: number): boolean => {
-      const d = Math.hypot(x, z);
-      return d <= CROWD || (d <= within && (x * line.x + z * line.z) / d > Math.cos(WHEEL_SWEEP));
+      const d = DMath.hypot(x, z);
+      return d <= CROWD || (d <= within && (x * line.x + z * line.z) / d > DMath.cos(WHEEL_SWEEP));
     };
     for (const { o } of mates) {
       const x = o.position.x - at.x;
@@ -157,7 +158,7 @@ export function cartwheelAttack(ctx: AiContext, state: SimState, self: FighterSt
   const direction = wheelDirection(ctx, self, target, solo);
   if (direction === null) return null;
   const turnStep = ctx.tuning.fighter.turnSpeed * DEG * TICK_SECONDS;
-  const line = Math.atan2(toward.x, toward.z);
+  const line = DMath.atan2(toward.x, toward.z);
   const first: 1 | -1 = ctx.memory.strafe.sign >= 0 ? 1 : -1;
   for (const angle of WHEEL_ANGLES) {
     for (const side of [first, -first as 1 | -1]) {

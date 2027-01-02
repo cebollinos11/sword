@@ -4,6 +4,7 @@
  * army, then slots the Bubbles bind to Soldiers near them (`stepBubbles`). Each Tick: the Bubbles, the Fighters, then
  * the Crowd, which keeps out of the full Fighters' reach and never fights them.
  */
+import * as DMath from '../detMath';
 import type { TuningData } from '../tuning';
 import { secondsToTicks } from './constants';
 import { stepBubbles } from './bubble';
@@ -84,11 +85,11 @@ export function crowdFighters(duel: SimState, bubbled: SimState, players: number
     const was = bubbled.fighters[k]!.position;
     const ox = f.position.x - was.x;
     const oz = f.position.z - was.z;
-    const d = Math.hypot(ox, oz);
+    const d = DMath.hypot(ox, oz);
     const moving = d > TRAVEL_EPSILON;
     const dx = moving ? ox / d : 0;
     const dz = moving ? oz / d : 0;
-    return [{ x: f.position.x, z: f.position.z, ...(layered ? { y: f.y } : {}), team: f.team, dx, dz, slot: k, facing: f.facing, tall: f.size?.height ?? 1, low: f.crouch * crouchDepth, ...(k < players && !away(k) ? { ahead: moving ? Math.atan2(dx, dz) : f.facing } : {}) }];
+    return [{ x: f.position.x, z: f.position.z, ...(layered ? { y: f.y } : {}), team: f.team, dx, dz, slot: k, facing: f.facing, tall: f.size?.height ?? 1, low: f.crouch * crouchDepth, ...(k < players && !away(k) ? { ahead: moving ? DMath.atan2(dx, dz) : f.facing } : {}) }];
   });
 }
 

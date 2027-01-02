@@ -3,6 +3,7 @@
  * that Blocks it, or in a Wall or the floor (`SimState.lodged`), goes wherever that body goes, and `fuse` Ticks later blows up there (`resolveBlasts`). One in a shield goes
  * off at once if its bearer puts the shield away, takes up another Weapon or is Disarmed. Pure functions of the state.
  */
+import * as DMath from '../detMath';
 import { hasShield, sizedTuning, throwableTuning, type ArenaGeometry, type TuningData } from '../tuning';
 import type { Battlefield } from './battlefield';
 import type { CrowdState } from './crowd';
@@ -22,8 +23,8 @@ const LODGES_AT: readonly JointName[] = ['pelvis', 'chest', 'head', 'leftHip', '
 const LODGES_WITHIN = 0.24;
 
 /** `v` turned from the world into the frame of one facing `facing` (x to its right, z ahead), and back. */
-const inward = (v: Vec3, facing: number): Vec3 => ((c, s) => ({ x: v.x * c - v.z * s, y: v.y, z: v.x * s + v.z * c }))(Math.cos(facing), Math.sin(facing));
-const outward = (v: Vec3, facing: number): Vec3 => ((c, s) => ({ x: v.x * c + v.z * s, y: v.y, z: -v.x * s + v.z * c }))(Math.cos(facing), Math.sin(facing));
+const inward = (v: Vec3, facing: number): Vec3 => ((c, s) => ({ x: v.x * c - v.z * s, y: v.y, z: v.x * s + v.z * c }))(DMath.cos(facing), DMath.sin(facing));
+const outward = (v: Vec3, facing: number): Vec3 => ((c, s) => ({ x: v.x * c + v.z * s, y: v.y, z: -v.x * s + v.z * c }))(DMath.cos(facing), DMath.sin(facing));
 
 /** How many Ticks after it lodged one of `kind` blows up; undefined for a kind that does not lodge. */
 export const fuseOf = (kind: string | undefined, tuning: Pick<TuningData, 'throwables' | 'dagger'>): number | undefined => (kind !== undefined && Object.hasOwn(tuning.throwables, kind) ? throwableTuning(tuning, kind).blast?.fuse : undefined);
@@ -44,7 +45,7 @@ export function lodgeInFighter(d: DaggerState, i: number, f: FighterState, point
     // On its face, where it met it, well within the rim.
     const off = sub(point, frame.centre);
     const [u, s] = [dot(off, frame.up), dot(off, normalize(cross(frame.normal, frame.up)))];
-    const k = Math.min(1, (frame.radius * 0.6) / Math.max(1e-6, Math.hypot(u, s)));
+    const k = Math.min(1, (frame.radius * 0.6) / Math.max(1e-6, DMath.hypot(u, s)));
     const on: LodgedOn = { fighter: i, ...bound, shield: f.weapon, offset: { x: s * k, y: u * k, z: frame.thickness / 2 } };
     return { dagger: { ...at, position: placeOn(on, f, joints, tuning) }, since: tick, on };
   }

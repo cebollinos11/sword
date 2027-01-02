@@ -199,6 +199,7 @@
  * Observation of every Fighter (`observation`), and how near each ally's nearest enemy is (`nearestOf`). Only shortcuts:
  * every AI decides exactly as it would working it all out alone, so its Intents and its memory are the same either way.
  */
+import * as DMath from '../detMath';
 import { pow } from '../math';
 import { type Action, arenaOf, bubblePlayer, canThrow, createRng, drawnTakeOffShare, type FighterState, IDLE_INTENT, type Intent, jumpArc, jumpIsSafe, type JumpLink, navMesh, poiseLeft, rightOf, roundIn, type RollSide, type RollWay, rollWay, secondsToTicks, type SimState, TICK_SECONDS, type Vec2, weaponless } from '../sim';
 import { arenaTuning } from '../sim/delver';
@@ -444,7 +445,7 @@ function recoveryRoll(ctx: AiContext, m: Moment): Intent | null {
   const lean = away.x * right.x + away.z * right.z;
   const first: RollSide = Math.abs(lean) < ROLL_EITHER ? (random(ctx) < 0.5 ? 'Left' : 'Right') : lean > 0 ? 'Right' : 'Left';
   const sides: readonly RollWay[] = [first, first === 'Left' ? 'Right' : 'Left'];
-  const behind = { x: -Math.sin(self.facing), z: -Math.cos(self.facing) };
+  const behind = { x: -DMath.sin(self.facing), z: -DMath.cos(self.facing) };
   const ahead = away.x * behind.x + away.z * behind.z > 0;
   const ways: readonly RollWay[] = !ahead ? sides : Math.abs(lean) < ROLL_EITHER && random(ctx) < ROLL_BACK ? ['Back', ...sides] : [...sides, 'Back'];
   const { tuning, arena } = world(ctx, state);
@@ -480,9 +481,9 @@ function lookAround(ctx: AiContext, state: SimState, seen: Observation, fighter:
       continue;
     }
     if (role === 'Waiting' && bubblePlayer(state, i)) continue;
-    const flat = Math.hypot(o.position.x - self.position.x, o.position.z - self.position.z);
+    const flat = DMath.hypot(o.position.x - self.position.x, o.position.z - self.position.z);
     const up = o.y - self.y;
-    enemies.push({ o, i, flat, level: Math.abs(up) < LEVEL, dist: Math.hypot(flat, up), near: Math.abs(up) < DEFEND_LEVEL });
+    enemies.push({ o, i, flat, level: Math.abs(up) < LEVEL, dist: DMath.hypot(flat, up), near: Math.abs(up) < DEFEND_LEVEL });
   }
   enemies.sort((a, b) => a.dist - b.dist || a.i - b.i);
   return { enemies, allies, mates };
@@ -491,7 +492,7 @@ function lookAround(ctx: AiContext, state: SimState, seen: Observation, fighter:
 /** Whom it fights (`chooseFocus`), its tactic and circling side (`think`), and what it sees of its team on that enemy (`teamView`). */
 function orient(ctx: AiContext, state: SimState, seen: Observation, fighter: number, role: string | undefined, enemies: readonly Enemy[], allies: readonly Ally[], mates: readonly Ally[]): Omit<Moment, 'fetch'> {
   const self = state.fighters[fighter]!;
-  const aimAt = (o: Sighting, flat: number): Intent => ({ ...IDLE_INTENT, face: Math.atan2(o.position.x - self.position.x, o.position.z - self.position.z), pitch: aim(ctx, self, o, flat) });
+  const aimAt = (o: Sighting, flat: number): Intent => ({ ...IDLE_INTENT, face: DMath.atan2(o.position.x - self.position.x, o.position.z - self.position.z), pitch: aim(ctx, self, o, flat) });
   const threatReach = THREAT_REACH * ctx.tuning.ai.attackRange;
   const focused = chooseFocus(ctx, state, self, fighter, worthFighting(ctx, enemies), threatReach, allies);
 
@@ -574,8 +575,8 @@ function defence(ctx: AiContext, m: Moment): Intent | null {
       const back = (): Intent => {
         const dx = self.position.x - kicker.o.position.x;
         const dz = self.position.z - kicker.o.position.z;
-        const len = Math.hypot(dx, dz);
-        const away = len > 1e-6 ? { x: dx / len, z: dz / len } : { x: -Math.sin(self.facing), z: -Math.cos(self.facing) };
+        const len = DMath.hypot(dx, dz);
+        const away = len > 1e-6 ? { x: dx / len, z: dz / len } : { x: -DMath.sin(self.facing), z: -DMath.cos(self.facing) };
         return { ...base, move: retreat(ctx, state, self, away) };
       };
       const answer = answerKickWithShield(ctx, self, base, back);
@@ -724,7 +725,7 @@ function getThere(ctx: AiContext, m: Moment): Intent | null {
     // Another level, a Wall between them, or a Jump on the way: find the way there, looking where it walks (and starting nothing on the way).
     const way = approach(ctx, state, self, target);
     const { move } = way;
-    return { ...IDLE_INTENT, ...way, face: move.x === 0 && move.z === 0 ? base.face : Math.atan2(move.x, move.z) };
+    return { ...IDLE_INTENT, ...way, face: move.x === 0 && move.z === 0 ? base.face : DMath.atan2(move.x, move.z) };
   }
   return null;
 }
@@ -841,7 +842,7 @@ function reposition(ctx: AiContext, m: Moment, { myReach, startAt, theirReach, t
       const link = navMesh(arena, tn).links[escape] as JumpLink;
       ctx.memory.jumpRun = newJumpRun(ctx, state.tick, self, escape, link, true);
       const way = takeJump(ctx, state, self, escape, link);
-      return { ...base, ...way, face: Math.atan2(way.move.x, way.move.z) };
+      return { ...base, ...way, face: DMath.atan2(way.move.x, way.move.z) };
     }
   }
 
@@ -1058,7 +1059,7 @@ class RuleAi implements AiController {
     const self = state.fighters[fighter]!;
     // Disarmed, its Weapon comes first.
     if (self.lost) [to, stop] = [self.lost.at, FETCH_STOP];
-    const there = Math.hypot(to.x - self.position.x, to.z - self.position.z) <= stop && Math.abs(to.y - self.y) < LEVEL;
+    const there = DMath.hypot(to.x - self.position.x, to.z - self.position.z) <= stop && Math.abs(to.y - self.y) < LEVEL;
     if (there && !ctx.memory.jumpRun) {
       ctx.memory.route = null;
       return edgeKeep(ctx, state, self, flying(ctx, state, self, IDLE_INTENT));
@@ -1066,7 +1067,7 @@ class RuleAi implements AiController {
     const way = approach(ctx, state, self, { position: { x: to.x, z: to.z }, y: to.y, airborne: false }, true);
     const move = ctx.memory.jumpRun || shove ? way.move : sidestep(ctx, state, self, fighter, way.move);
     const held = holdForLanding(ctx, state, self, fighter, move);
-    return jumpAtDrawnPace(ctx, self, edgeKeep(ctx, state, self, flying(ctx, state, self, { ...IDLE_INTENT, ...way, move: held, face: move.x === 0 && move.z === 0 ? null : Math.atan2(move.x, move.z) })));
+    return jumpAtDrawnPace(ctx, self, edgeKeep(ctx, state, self, flying(ctx, state, self, { ...IDLE_INTENT, ...way, move: held, face: move.x === 0 && move.z === 0 ? null : DMath.atan2(move.x, move.z) })));
   }
 }
 

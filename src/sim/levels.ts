@@ -13,6 +13,7 @@
  * Soldiers alike. The Crowd, the Squads' anchors and the destination fields all move by `trace`, so the fields only ever lead a Squad
  * where its Soldiers can walk.
  */
+import * as DMath from '../detMath';
 import { floorBetween, deadly, onSurface, surfaceHeight, surfacesAt } from './ground';
 import type { ArenaGeometry, LevelsTuning, WallSegment } from '../tuning';
 
@@ -146,7 +147,7 @@ function stepOff(arena: ArenaGeometry, lv: LevelsTuning, y: number, px: number, 
  */
 export function trace(arena: ArenaGeometry, lv: LevelsTuning, s: number, x0: number, z0: number, x1: number, z1: number, drops: boolean): number {
   if (onSurface(arena, s, x1, z1)) return s;
-  const n = Math.max(1, Math.ceil(Math.hypot(x1 - x0, z1 - z0) / SUB));
+  const n = Math.max(1, Math.ceil(DMath.hypot(x1 - x0, z1 - z0) / SUB));
   let cur = s;
   let px = x0;
   let pz = z0;
@@ -155,7 +156,7 @@ export function trace(arena: ArenaGeometry, lv: LevelsTuning, s: number, x0: num
     const qx = k === n ? x1 : x0 + ((x1 - x0) * k) / n;
     const qz = k === n ? z1 : z0 + ((z1 - z0) * k) / n;
     if (!onSurface(arena, cur, qx, qz)) {
-      const back = BACK / Math.hypot(x1 - x0, z1 - z0);
+      const back = BACK / DMath.hypot(x1 - x0, z1 - z0);
       if (k > 1 && walled(arena, lv, px - (x1 - x0) * back, pz - (z1 - z0) * back, px, pz, y)) return -1;
       cur = stepOff(arena, lv, y, px, pz, qx, qz, drops);
       if (cur < 0) return -1;
@@ -240,7 +241,7 @@ export function edgesOf(arena: ArenaGeometry, i: number): { px: number; pz: numb
   const w = Math.sign(area);
   return pts.map((p, k) => {
     const q = pts[(k + 1) % pts.length]!;
-    const length = Math.hypot(q.x - p.x, q.z - p.z);
+    const length = DMath.hypot(q.x - p.x, q.z - p.z);
     const dx = (q.x - p.x) / length;
     const dz = (q.z - p.z) / length;
     return { px: p.x, pz: p.z, qx: q.x, qz: q.z, length, nx: w * dz, nz: -w * dx };

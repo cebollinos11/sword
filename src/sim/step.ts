@@ -1,3 +1,4 @@
+import * as DMath from '../detMath';
 import { defaultWeaponName, hasShield, isGiant, projectileTuning, sizedTuning, slamsDown, storedSize, throwableTuning, weaponByName, type ArenaGeometry, type Size, type StompSpecial, type TuningData, type WallSegment } from '../tuning';
 import { advanceBlockImpact, backflip, kickTimings, stompMeasures, stompsOver, stompSpot, castOf, castTimings, dashOf, groundStompOf, roundIn, cartwheel, cartwheelPlayback, cartwheelSide, atRelease, holdOf, holdTimings, ropeOut, BACKFLIP_MAX_CROUCH, fall, spinFacing, IDLE_MOTION, IDLE_ACTION, idleMotionFor, LAND_SOFT_MOTION, SHEATHED_IDLE_MOTION, SHEATHED_RUN_MOTION, updateAction, advancePunchSlow, punchSlowed, rollSlideTo, shieldLowering, sheatheTimings, type ActionUpdate } from './actions';
 import { advanceSlide, startSlide } from './slide';
@@ -185,13 +186,13 @@ function sheathedPace(f: FighterState, tuning: TuningData): number {
 function walk(f: FighterState, intent: Intent, tuning: TuningData, drawnPace = false): FighterState['position'] {
   if (locked(f)) return f.position;
   let { x: mx, z: mz } = intent.move;
-  const len = Math.hypot(mx, mz);
+  const len = DMath.hypot(mx, mz);
   if (len === 0) return f.position;
   if (len > 1) {
     mx /= len;
     mz /= len;
   }
-  const backness = Math.max(0, -(mx * Math.sin(f.facing) + mz * Math.cos(f.facing)) / Math.hypot(mx, mz));
+  const backness = Math.max(0, -(mx * DMath.sin(f.facing) + mz * DMath.cos(f.facing)) / DMath.hypot(mx, mz));
   const backward = 1 - (1 - tuning.fighter.backwardWalkFactor) * backness;
   const speed = backward * slowFactor(f, tuning) * (drawnPace ? 1 : walkSpeedOf(f)) * (drawnPace ? 1 : 1 + (tuning.fighter.sheathedWalkFactor - 1) * sheathedPace(f, tuning)) * (f.action.kind === 'Stagger' ? RECOIL_WALK_FACTOR : 1) * throwWalk(f, tuning) * blockWalkFactor(f, tuning) * (giantSwings(f, f.action) ? tuning.giant.swingWalk : 1) * (f.action.kind === 'Whirlwind' && f.action.phase === 'Wind-up' ? tuning.whirlwind.holdWalkFactor : 1) * (f.action.kind === 'Cast' ? castOf(f.action, tuning).walk : f.action.kind === 'Hold' ? holdOf(f.action, tuning).walk : 1) * (1 + (tuning.fighter.crouchWalkFactor - 1) * f.crouch);
   const d = tuning.fighter.walkSpeed * TICK_SECONDS * speed;
@@ -254,9 +255,9 @@ function kickAim(f: FighterState, aim: number, others: readonly FighterState[], 
     if (o.team === f.team || !canBeStruck(o) || o.action.kind === 'Knockdown' || Math.abs(o.y - f.y) >= tuning.fighter.height) continue;
     const dx = o.position.x - f.position.x;
     const dz = o.position.z - f.position.z;
-    const distance = Math.hypot(dx, dz);
+    const distance = DMath.hypot(dx, dz);
     if (distance === 0 || distance > assistRange || distance >= nearest) continue;
-    const bearing = Math.atan2(dx, dz);
+    const bearing = DMath.atan2(dx, dz);
     if (Math.abs(wrapYaw(bearing - aim)) > cone) continue;
     nearest = distance;
     face = bearing;
@@ -307,7 +308,7 @@ export const drawnTakeOffShare = (f: FighterState, tuning: TuningData): number =
  * (slowed by a dagger Hit), unless it is locked. A dash made in a Jump goes its way over the ground as it falls, and leaves the Jump's own speed as it was. `action` is the Action it has after this Tick (a Backflip or a Cartwheel flies from its take-off on). A Whirlwind's Spin neither steers nor slows in the air: its flight carries what it took off with.
  */
 function fly(f: FighterState, air: Airborne, intent: Intent, tuning: TuningData, action: Action): Pick<FighterState, 'position' | 'y' | 'air'> {
-  const speed = Math.hypot(air.vx, air.vz);
+  const speed = DMath.hypot(air.vx, air.vz);
   const dashed = air.jumped && dashOf(action, f.weapon, tuning) ? drive(f, action, tuning) : undefined;
   if (dashed) {
     const flown = flyBody(f, air, { x: 0, z: 0 }, intent.jumpHeld === true, 0, tuning);
@@ -345,7 +346,7 @@ function idleAs(m: MotionPlayback, sheathed: boolean, running = false): MotionPl
  * at the Gait's run speed or more (which only a Sheathed Fighter reaches). Sideways and backward it keeps upright, however fast.
  */
 function runsForward(f: FighterState, to: FighterState['position'], tuning: TuningData): boolean {
-  const forward = (to.x - f.position.x) * Math.sin(f.facing) + (to.z - f.position.z) * Math.cos(f.facing);
+  const forward = (to.x - f.position.x) * DMath.sin(f.facing) + (to.z - f.position.z) * DMath.cos(f.facing);
   return forward >= tuning.gait.runSpeed * TICK_SECONDS - 1e-9;
 }
 
@@ -359,10 +360,10 @@ const flips = (f: FighterState, intent: Intent): boolean => intent.backflip === 
 /** Where a Whirlwind's Spin drives a grounded Fighter this Tick before collision, `driveSpeed` along the updated heading, or a cast's dash (in a Jump too, `fly`), the way it faces (no Intent, crouch, Slow or backwardness scales either). */
 function drive(f: FighterState, action: Action, tuning: TuningData): FighterState['position'] | undefined {
   const dash = dashOf(action, f.weapon, tuning);
-  if (dash) return { x: f.position.x + Math.sin(f.facing) * dash.step, z: f.position.z + Math.cos(f.facing) * dash.step };
+  if (dash) return { x: f.position.x + DMath.sin(f.facing) * dash.step, z: f.position.z + DMath.cos(f.facing) * dash.step };
   if (action.kind !== 'Whirlwind' || action.phase !== 'Spin' || action.heading === undefined) return undefined;
   const d = tuning.whirlwind.driveSpeed * TICK_SECONDS;
-  return { x: f.position.x + Math.sin(action.heading) * d, z: f.position.z + Math.cos(action.heading) * d };
+  return { x: f.position.x + DMath.sin(action.heading) * d, z: f.position.z + DMath.cos(action.heading) * d };
 }
 
 /**
@@ -401,7 +402,7 @@ function kickLungeSlide(f: FighterState, action: Action, aim: number, others: re
   if (action.phase !== 'Release' || (f.action.kind === 'Kick' && f.action.phase === 'Release')) return undefined;
   const { lungeDistance, lungeTicks } = tuning.kick;
   if (lungeDistance <= 0 || lungeTicks < 1) return undefined;
-  return startSlide(Math.sin(f.facing), Math.cos(f.facing), lungeDistance, lungeTicks);
+  return startSlide(DMath.sin(f.facing), DMath.cos(f.facing), lungeDistance, lungeTicks);
 }
 
 /**
@@ -418,7 +419,7 @@ function stompStepSlide(f: FighterState, action: KickAction, aim: number, others
   const spot = stompSpot(f, aim, others, tuning, false, null);
   const step = spot ? Math.min(measures.step, spot.distance - measures.reach) : 0;
   if (!spot || step <= 0) return undefined;
-  return startSlide(Math.sin(spot.bearing), Math.cos(spot.bearing), step, Math.max(1, starts ? windUpEnd : releaseEnd - windUpEnd));
+  return startSlide(DMath.sin(spot.bearing), DMath.cos(spot.bearing), step, Math.max(1, starts ? windUpEnd : releaseEnd - windUpEnd));
 }
 
 /** ...and the one a Stomp that shakes the ground does: as it starts, once only, so who sees it coming may yet get out from under it; and back off whom it stands over, the same. */
@@ -428,12 +429,12 @@ function groundStepSlide(f: FighterState, action: KickAction | CastAction, speci
   const spot = stompSpot(f, aim, others, tuning, false, special.stomp);
   const { step, reach } = stompMeasures(f, tuning, special.stomp);
   const far = spot ? Math.min(step, spot.distance - reach) : 0;
-  return spot && far > 0 ? startSlide(Math.sin(spot.bearing), Math.cos(spot.bearing), far, Math.max(1, windUpEnd)) : undefined;
+  return spot && far > 0 ? startSlide(DMath.sin(spot.bearing), DMath.cos(spot.bearing), far, Math.max(1, windUpEnd)) : undefined;
 }
 
 /** The Slide straight back, over `ticks`, that takes a Stomping Fighter clear of every body it stands over; undefined when it stands over none. */
 function stepOff(f: FighterState, others: readonly FighterState[], ticks: number, tuning: TuningData): FighterState['slide'] {
-  const [bx, bz] = [-Math.sin(f.facing), -Math.cos(f.facing)];
+  const [bx, bz] = [-DMath.sin(f.facing), -DMath.cos(f.facing)];
   let back = 0;
   for (const o of others) {
     if (!stompsOver(f, o, tuning) || !canBeStruck(o) || Math.abs(o.y - f.y) >= tuning.fighter.height) continue;
@@ -451,7 +452,7 @@ function stepOff(f: FighterState, others: readonly FighterState[], ticks: number
 function thrustLungeSlide(f: FighterState, action: Action, tuning: TuningData): FighterState['slide'] {
   if (action.kind !== 'Attack' || action.direction !== 'Thrust' || action.rear || action.phase !== 'Release' || (f.action.kind === 'Attack' && f.action.phase === 'Release')) return undefined;
   const { lunge } = weaponByName(tuning, f.weapon);
-  return lunge && startSlide(Math.sin(f.facing), Math.cos(f.facing), lunge.distance, lunge.ticks);
+  return lunge && startSlide(DMath.sin(f.facing), DMath.cos(f.facing), lunge.distance, lunge.ticks);
 }
 
 /** The Slide a hold's Holder steps in on as it reaches out (`HoldSpecial.lunge`), over the Ticks it catches in. Undefined on any other Tick, or without a lunge. */
@@ -459,7 +460,7 @@ function grabLungeSlide(f: FighterState, action: Action, tuning: TuningData): Fi
   if (!atRelease(f.action, action)) return undefined;
   const special = holdOf(action, tuning);
   const { windUpEnd, releaseEnd } = holdTimings(tuning, f.weapon, special);
-  return special.lunge > 0 ? startSlide(Math.sin(f.facing), Math.cos(f.facing), special.lunge, Math.max(1, releaseEnd - windUpEnd)) : undefined;
+  return special.lunge > 0 ? startSlide(DMath.sin(f.facing), DMath.cos(f.facing), special.lunge, Math.max(1, releaseEnd - windUpEnd)) : undefined;
 }
 
 /**
@@ -539,7 +540,7 @@ function stepFighter(was: FighterState, index: number, tick: number, intent: Int
   // As the leg extends, a grounded Kick steps forward, taking over from whatever Slide is left (its carry, which is over by then at the default tuning).
   const lunge = air ? undefined : (kickLungeSlide(f, update.action, intent.face ?? f.facing, others, tuning) ?? grabLungeSlide(f, update.action, tuning) ?? thrustLungeSlide(f, update.action, tuning));
   // A cannon going off throws its thrower back, away from where it faces (in the air, `pushInAir` below), over any push it was still under.
-  const back = { x: -Math.sin(next.facing), z: -Math.cos(next.facing) };
+  const back = { x: -DMath.sin(next.facing), z: -DMath.cos(next.facing) };
   const recoiled = kickback && !air ? startSlide(back.x, back.z, kickback.distance, kickback.ticks) : undefined;
   // A Knockdown's chain (`knockedBy`) lasts while the Fighter is down and its push still moved it this Tick (a Slide, or its flight), or a hook's rope has it.
   const chain = knockedBy !== undefined && update.action.kind === 'Knockdown' && (f.slide !== undefined || f.air !== undefined || f.hookedBy !== undefined);
@@ -737,7 +738,7 @@ function fellingBlow(events: readonly SimEvent[], defender: number, fighters: re
     if (by >= 0 && (e.type === 'KickLanded' || e.type === 'ShockHit' || e.type === 'Slam' || e.type === 'WallSlam' || e.type === 'ChainKnockdown') && e.damage > 0) {
       const { x, z } = fighters[by]!.position;
       const v = fighters[defender]!.slide ?? fighters[defender]!.air;
-      return pushed({ point: e.point, bladeSpeed: v ? Math.hypot(v.vx, v.vz) : 0, direction: 'Thrust', from: { x, z } });
+      return pushed({ point: e.point, bladeSpeed: v ? DMath.hypot(v.vx, v.vz) : 0, direction: 'Thrust', from: { x, z } });
     }
     if (e.type === 'PunchLanded' && e.defender === defender && e.damage > 0) {
       const { x, z } = fighters[e.attacker]!.position;
