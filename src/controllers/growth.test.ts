@@ -97,7 +97,8 @@ describe('the Wizard\'s potion', () => {
     expect(message(m)).not.toBeNull();
     // Over, it is as it was, and a Fighter made of the same Soldier again has none to drink.
     let over: MatchState = { ...m, duel: { ...m.duel, fighters: m.duel.fighters.map((g, i) => (i === SLOT ? { ...g, form: { ...g.form!, until: m.duel.tick + 1 } } : g)) } };
-    for (let k = 0; k < secondsToTicks(0.6); k++) over = stepMatch(over, over.duel.fighters.map(() => IDLE_INTENT), tuning);
+    // (Its swing lands meanwhile, and the freeze of a Hit holds it back.)
+    for (let k = 0; k < secondsToTicks(0.9); k++) over = stepMatch(over, over.duel.fighters.map(() => IDLE_INTENT), tuning);
     const back = over.duel.fighters[SLOT]!;
     expect(modsOf(back)).toEqual(own);
     expect(back.size).toEqual(before.size);

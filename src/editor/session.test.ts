@@ -140,19 +140,19 @@ describe('EditorSession', () => {
 describe('EditorSession Motion overrides', () => {
   it("creates a Weapon's override from the default in one step, edits it apart from the default, and saves it to its own folder", () => {
     const session = new EditorSession(tuning);
-    expect(session.hasOverride('Halberd', 'Right')).toBe(false);
-    session.createOverride('Halberd', 'Right');
-    expect(session.hasOverride('Halberd', 'Right')).toBe(true);
-    expect(weaponMotion(session.tuning, 'Halberd', 'Right')).toEqual(tuning.motions.Right);
+    expect(session.hasOverride('Rapier', 'Right')).toBe(false);
+    session.createOverride('Rapier', 'Right');
+    expect(session.hasOverride('Rapier', 'Right')).toBe(true);
+    expect(weaponMotion(session.tuning, 'Rapier', 'Right')).toEqual(tuning.motions.Right);
 
-    session.draft('Right', 'Halberd').duration = 1.4;
-    const file = session.motionFile('Right', 'Halberd');
+    session.draft('Right', 'Rapier').duration = 1.4;
+    const file = session.motionFile('Right', 'Rapier');
     expect(file.fileName).toBe('right.json');
-    expect(file.path).toBe('data/motions/halberd/right.json');
-    expect(weaponMotion(session.tuning, 'Halberd', 'Right')!.duration).toBe(1.4);
+    expect(file.path).toBe('data/motions/rapier/right.json');
+    expect(weaponMotion(session.tuning, 'Rapier', 'Right')!.duration).toBe(1.4);
     // The default and every other Weapon are untouched.
     expect(session.tuning.motions.Right).toBe(tuning.motions.Right);
-    expect(weaponMotion(session.tuning, 'Longsword', 'Right')).toBe(tuning.motions.Right);
+    expect(weaponMotion(session.tuning, 'Longsword', 'Right')).toBe(tuning.motionOverrides.Longsword!.Right);
     // The saved file reloads to the live override.
     const reloaded = parseTuningData({
       ...session.tuning,
@@ -161,7 +161,7 @@ describe('EditorSession Motion overrides', () => {
       // The repo's own overrides, and this one saved alongside them.
       motionOverrides: {
         ...Object.fromEntries(Object.entries(tuning.motionOverrides).map(([w, own]) => [w, Object.values(own)])),
-        Halberd: [...Object.values(tuning.motionOverrides.Halberd ?? {}), JSON.parse(file.text)],
+        Rapier: [...Object.values(tuning.motionOverrides.Rapier ?? {}), JSON.parse(file.text)],
       },
     });
     expect(reloaded.motionOverrides).toEqual(session.tuning.motionOverrides);
@@ -169,28 +169,28 @@ describe('EditorSession Motion overrides', () => {
 
   it('saves an unchanged override as the default it was copied from', () => {
     const session = new EditorSession(tuning);
-    session.createOverride('Halberd', 'Right');
-    expect(session.motionFile('Right', 'Halberd').text).toBe(session.motionFile('Right').text);
+    session.createOverride('Rapier', 'Right');
+    expect(session.motionFile('Right', 'Rapier').text).toBe(session.motionFile('Right').text);
   });
 
   it('refuses to save an override that drops a marker its Action needs', () => {
     const session = new EditorSession(tuning);
-    session.createOverride('Halberd', 'Right');
-    delete session.draft('Right', 'Halberd').markers.windUpEnd;
-    expect(() => session.motionFile('Right', 'Halberd')).toThrow(/^motionOverrides\/Halberd\/Right\.markers\.windUpEnd is required/);
+    session.createOverride('Rapier', 'Right');
+    delete session.draft('Right', 'Rapier').markers.windUpEnd;
+    expect(() => session.motionFile('Right', 'Rapier')).toThrow(/^motionOverrides\/Rapier\/Right\.markers\.windUpEnd is required/);
   });
 
   it('removing an override falls back to the default', () => {
     const session = new EditorSession(tuning);
-    session.createOverride('Halberd', 'Idle');
-    session.draft('Idle', 'Halberd').duration = 3;
-    session.commit('Idle', 'Halberd');
-    expect(session.removeOverride('Halberd', 'Idle')).toBe('data/motions/halberd/idle.json');
-    expect(session.hasOverride('Halberd', 'Idle')).toBe(false);
-    expect(weaponMotion(session.tuning, 'Halberd', 'Idle')).toBe(tuning.motions.Idle);
+    session.createOverride('Halberd', 'BindCaught');
+    session.draft('BindCaught', 'Halberd').duration = 3;
+    session.commit('BindCaught', 'Halberd');
+    expect(session.removeOverride('Halberd', 'BindCaught')).toBe('data/motions/halberd/bindcaught.json');
+    expect(session.hasOverride('Halberd', 'BindCaught')).toBe(false);
+    expect(weaponMotion(session.tuning, 'Halberd', 'BindCaught')).toBe(tuning.motions.BindCaught);
     expect(session.tuning.motionOverrides).toEqual(tuning.motionOverrides);
     // A fresh override starts from the default again, not the dropped edit.
-    session.createOverride('Halberd', 'Idle');
-    expect(session.draft('Idle', 'Halberd').duration).toBe(tuning.motions.Idle!.duration);
+    session.createOverride('Halberd', 'BindCaught');
+    expect(session.draft('BindCaught', 'Halberd').duration).toBe(tuning.motions.BindCaught!.duration);
   });
 });

@@ -161,7 +161,7 @@ describe('Interrupting the spinner', () => {
   it('a Trade of the spinner\'s blade and a Thrust on one Tick lands both, and the Spin ends', () => {
     const fs = run({
       placements: [SPINNER, in1(0, 1.94, Math.PI)],
-      weapons: ['Dagger', 'Quarterstaff'],
+      weapons: ['Dagger', 'Longsword'],
       teams: [0, 1],
       give: (at) => [{}, { direction: 'Thrust', attack: at < 12 }],
     });

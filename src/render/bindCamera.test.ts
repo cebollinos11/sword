@@ -120,7 +120,7 @@ describe('the Bind Shot', () => {
       s = { ...s, fighters: [...s.fighters, { ...fight[0]!.fighters[1]!, team: 2, position: from, facing: Math.atan2(f.position.x - from.x, f.position.z - from.z) }] } as SimState;
       const out: SimState[] = [];
       for (let k = 0; k < 120; k++) {
-        s = step(s, [IDLE_INTENT, IDLE_INTENT, { ...IDLE_INTENT, attack: k === 0, direction: 'Thrust' }], tuning);
+        s = step(s, [IDLE_INTENT, IDLE_INTENT, { ...IDLE_INTENT, attack: k === 0, direction: 'Overhead' }], tuning);
         events.push(...s.events.map((e) => e.type));
         out.push(s);
       }

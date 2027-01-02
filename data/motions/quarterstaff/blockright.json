@@ -1,0 +1,81 @@
+{
+  "name": "BlockRight",
+  "duration": 0.35,
+  "loop": false,
+  "poseKeys": [
+    {
+      "time": 0,
+      "ease": "linear",
+      "rightHand": "idle",
+      "leftHand": "idle",
+      "torso": "idle",
+      "hip": "idle",
+      "leftFoot": "idle",
+      "rightFoot": "idle"
+    },
+    {
+      "time": 0.15,
+      "ease": "easeOut",
+      "rightHand": {
+        "position": {
+          "x": 0.23,
+          "y": 1.458,
+          "z": 0.439
+        },
+        "rotation": {
+          "x": -76,
+          "y": 62,
+          "z": 90
+        }
+      },
+      "torso": {
+        "twist": 29.9,
+        "lean": 7
+      },
+      "hip": {
+        "x": 0,
+        "y": 0.858,
+        "z": -0.037
+      },
+      "leftHand": {
+        "position": {
+          "x": 0.134,
+          "y": 1.021,
+          "z": 0.388
+        }
+      }
+    },
+    {
+      "time": 0.35,
+      "ease": "easeInOut",
+      "rightHand": {
+        "position": {
+          "x": 0.224,
+          "y": 1.477,
+          "z": 0.411
+        },
+        "rotation": {
+          "x": -76,
+          "y": 62,
+          "z": 90
+        }
+      },
+      "torso": {
+        "twist": 26,
+        "lean": 2
+      },
+      "hip": {
+        "x": 0,
+        "y": 0.88,
+        "z": -0.025
+      },
+      "leftHand": {
+        "position": {
+          "x": 0.128,
+          "y": 1.04,
+          "z": 0.36
+        }
+      }
+    }
+  ]
+}

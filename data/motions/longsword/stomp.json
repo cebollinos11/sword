@@ -49,21 +49,21 @@
       "ease": "easeInOut",
       "rightHand": {
         "position": {
-          "x": 0.077,
-          "y": 1.39,
-          "z": 0.25
+          "x": 0.176,
+          "y": 1.571,
+          "z": 0.264
         },
         "rotation": {
-          "x": -59,
-          "y": 11.3,
+          "x": -57.6,
+          "y": 10,
           "z": 0
         }
       },
       "leftHand": {
         "position": {
-          "x": 0.063,
-          "y": 1.27,
-          "z": 0.18
+          "x": 0.163,
+          "y": 1.453,
+          "z": 0.19
         }
       },
       "torso": {
@@ -81,29 +81,6 @@
         "y": 0.76,
         "z": 0.24,
         "flex": 72
-      }
-    },
-    {
-      "time": 0.333,
-      "ease": "easeIn",
-      "rightHand": {
-        "position": {
-          "x": 0.11,
-          "y": 1.379,
-          "z": 0.317
-        },
-        "rotation": {
-          "x": -47.5,
-          "y": -3.2,
-          "z": 9.3
-        }
-      },
-      "leftHand": {
-        "position": {
-          "x": 0.115,
-          "y": 1.276,
-          "z": 0.223
-        }
       }
     },
     {
@@ -127,36 +104,13 @@
       }
     },
     {
-      "time": 0.367,
-      "ease": "linear",
-      "rightHand": {
-        "position": {
-          "x": 0.101,
-          "y": 1.314,
-          "z": 0.403
-        },
-        "rotation": {
-          "x": -49.2,
-          "y": -3.7,
-          "z": 6.4
-        }
-      },
-      "leftHand": {
-        "position": {
-          "x": 0.107,
-          "y": 1.208,
-          "z": 0.312
-        }
-      }
-    },
-    {
       "time": 0.44,
-      "ease": "linear",
+      "ease": "easeIn",
       "rightHand": {
         "position": {
           "x": 0.082,
-          "y": 1.176,
-          "z": 0.587
+          "y": 1.15,
+          "z": 0.662
         },
         "rotation": {
           "x": -53,
@@ -166,9 +120,9 @@
       },
       "leftHand": {
         "position": {
-          "x": 0.088,
-          "y": 1.064,
-          "z": 0.503
+          "x": 0.089,
+          "y": 1.038,
+          "z": 0.578
         }
       },
       "torso": {
@@ -186,29 +140,6 @@
         "y": 0.08,
         "z": 0.78,
         "flex": 72
-      }
-    },
-    {
-      "time": 0.483,
-      "ease": "easeIn",
-      "rightHand": {
-        "position": {
-          "x": 0.063,
-          "y": 1.161,
-          "z": 0.632
-        },
-        "rotation": {
-          "x": -55.9,
-          "y": -5.2,
-          "z": 0
-        }
-      },
-      "leftHand": {
-        "position": {
-          "x": 0.07,
-          "y": 1.045,
-          "z": 0.554
-        }
       }
     },
     {
@@ -233,29 +164,29 @@
     },
     {
       "time": 0.55,
-      "ease": "easeOut",
+      "ease": "easeInOut",
       "rightHand": {
         "position": {
-          "x": 0.056,
-          "y": 1.161,
-          "z": 0.603
+          "x": -0.18,
+          "y": 1.403,
+          "z": 0.654
         },
         "rotation": {
-          "x": -61.4,
-          "y": -6,
+          "x": -58.8,
+          "y": 16.6,
           "z": 0
         }
       },
       "leftHand": {
         "position": {
-          "x": 0.064,
-          "y": 1.039,
-          "z": 0.537
+          "x": -0.201,
+          "y": 1.283,
+          "z": 0.584
         }
       },
       "torso": {
-        "twist": -8,
-        "lean": 24
+        "twist": -7.3,
+        "lean": 21
       },
       "hip": {
         "x": 0.01,
@@ -311,31 +242,8 @@
       }
     },
     {
-      "time": 1.033,
-      "ease": "easeIn",
-      "rightHand": {
-        "position": {
-          "x": 0.195,
-          "y": 1.054,
-          "z": 0.31
-        },
-        "rotation": {
-          "x": -45.2,
-          "y": 73.2,
-          "z": -61.2
-        }
-      },
-      "leftHand": {
-        "position": {
-          "x": 0.101,
-          "y": 0.955,
-          "z": 0.281
-        }
-      }
-    },
-    {
       "time": 1.05,
-      "ease": "easeOut",
+      "ease": "easeInOut",
       "rightHand": "idle",
       "leftHand": "idle",
       "torso": "idle",

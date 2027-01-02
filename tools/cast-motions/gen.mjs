@@ -12,15 +12,21 @@
  * A Flèche is a Thrust cocked for longer, the body coiled lower, let go into the dash and held out through it (its Release), then recovered from. A Weapon with no
  * Thrust Motion of its own plays the default, the sword's. The Rapier's Overhead is a high thrust, no swing to slam from, so its Earthshaker is the sword's.
  *
+ * A two-handed Weapon's are then kept clear of the body it is swung by (tools/two-handed-motions/refine.mjs, which prints what it could not clear); one with an
+ * Earthshaker choreographed there (the Sledge Hammer) has it written by that script instead.
+ *
  * It overwrites those files: change this script and re-run rather than editing them by hand (or in the Editor).
  */
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { CHOREO } from '../two-handed-motions/choreo.mjs';
+import { refine } from '../two-handed-motions/refine.mjs';
 
 const DATA = resolve(dirname(fileURLToPath(import.meta.url)), '../../data');
 const read = (path) => JSON.parse(readFileSync(resolve(DATA, path), 'utf8'));
 const r3 = (n) => Math.round(n * 1000) / 1000;
+const r1 = (n) => Math.round(n * 10) / 10;
 const DEG = Math.PI / 180;
 
 /** The beats (s): raised, still raised as the slam begins (`windUpEnd`), on the ground (`releaseEnd`, the moment), still on it, back at the guard. */
@@ -96,6 +102,29 @@ function fleche(thrust) {
   };
 }
 
+/** Both hands on a Weapon they hold `along` apart, the off hand at `rear`, pointing `yaw` to the right and `pitch` down. */
+function held(rear, yaw, pitch, along) {
+  const out = along * Math.cos(pitch * DEG);
+  const hand = { x: r3(rear.x + out * Math.sin(yaw * DEG)), y: r3(rear.y - along * Math.sin(pitch * DEG)), z: r3(rear.z + out * Math.cos(yaw * DEG)) };
+  return { rightHand: { position: hand, rotation: { x: r1(pitch), y: yaw, z: 0 } }, leftHand: { position: rear } };
+}
+
+/**
+ * A two-handed Weapon's `slam`, made from its `overhead`: the chest turns away from the shaft as it comes down, so the butt passes beside the body, its rear hand
+ * low before the left hip and its tip on the ground; on the way up it goes by the Overhead's own way, and it is drawn up off to the right on the way back to the guard.
+ */
+function twoHanded(slam, overhead, weapon) {
+  const { along } = weapon.offHandGrip;
+  const low = { x: -0.33, y: 0.85, z: 0.28 };
+  const pitch = Math.asin((low.y - (TIP_CLEARANCE[weapon.look] ?? 0.02)) / (along + weapon.length)) / DEG;
+  const down = held(low, 14, pitch, along);
+  const way = overhead.poseKeys.find((k) => k.time > 0 && k.time < overhead.markers.windUpEnd && k.rightHand);
+  const keys = slam.poseKeys.map((k) => (k.time === MOMENT || k.time === HELD ? { ...k, ...down, torso: { twist: -30, lean: k.torso.lean + 4 } } : k));
+  if (way) keys.push({ time: 0.18, ease: 'easeIn', rightHand: way.rightHand, leftHand: way.leftHand, torso: way.torso });
+  keys.push({ time: 1.12, ease: 'easeInOut', ...held({ x: -0.12, y: 1.05, z: 0.4 }, 40, -25, along), torso: { twist: -8, lean: 15 } });
+  return { ...slam, poseKeys: keys.sort((a, b) => a.time - b.time) };
+}
+
 const write = (path, motion) => writeFileSync(resolve(DATA, 'motions', path), `${JSON.stringify(motion, null, 2)}\n`);
 const DEFAULT = 'arming-sword';
 const put = (path, motion) => {
@@ -107,14 +136,24 @@ for (const file of readdirSync(resolve(DATA, 'weapons'))) {
   const weapon = read(`weapons/${file}`);
   if (weapon.shield) continue;
   const has = (name) => existsSync(resolve(DATA, `motions/${stem}/${name}.json`));
+  /** A two-handed Weapon's `motion`, with its shaft and both arms out of the body. */
+  const clear = (motion) => {
+    if (!weapon.offHandGrip) return motion;
+    const guard = read(has('idle') ? `motions/${stem}/idle.json` : 'motions/idle.json').poseKeys[0];
+    return refine(`${stem}/${motion.name}`, motion, guard, { along: weapon.offHandGrip.along, length: weapon.length, gripLength: weapon.gripLength }, { fixed: (k) => motion.name === 'Earthshaker' && k.time === MOMENT });
+  };
+  const choreographed = CHOREO[weapon.name]?.motions.some((m) => m.name === 'Earthshaker');
   const own = weapon.look !== 'rapier' && has('overhead');
-  const shake = (from) => earthshaker(read(from), weapon.length, weapon.look, weapon.grip === 'dual');
+  const shake = (from) => {
+    const slam = earthshaker(read(from), weapon.length, weapon.look, weapon.grip === 'dual');
+    return weapon.offHandGrip ? twoHanded(slam, read(from), weapon) : slam;
+  };
   // The defaults come from the default Attacks, at the default Weapon's length; the Arming Sword's own casts from its own Attacks, as
   // every other Weapon's do.
   if (stem === DEFAULT) {
     put('earthshaker.json', shake('motions/overhead.json'));
     put('fleche.json', fleche(read('motions/thrust.json')));
   }
-  if (own || stem !== DEFAULT) put(`${stem}/earthshaker.json`, shake(own ? `motions/${stem}/overhead.json` : 'motions/overhead.json'));
-  if (has('thrust')) put(`${stem}/fleche.json`, fleche(read(`motions/${stem}/thrust.json`)));
+  if ((own || stem !== DEFAULT) && !choreographed) put(`${stem}/earthshaker.json`, clear(shake(own ? `motions/${stem}/overhead.json` : 'motions/overhead.json')));
+  if (has('thrust')) put(`${stem}/fleche.json`, clear(fleche(read(`motions/${stem}/thrust.json`))));
 }

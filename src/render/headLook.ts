@@ -1,7 +1,8 @@
 /**
  * A Fighter's head turning slowly toward the enemy it faces, as drawn only: the Simulation's head (and its Hit Zone) stays where the
  * Skeleton has it. The turn is kept from the chest's own forward, eased from frame to frame, and let go while the body
- * is `committed` (striking, reeling, thrown about): the head then goes with the torso, and settles back on the enemy after.
+ * is `committed` (kicking, hurt, thrown about): the head then goes with the torso, and settles back on the enemy after. Through a swing
+ * and the recoil off a Block it stays on the enemy, however far the torso has turned into the blow.
  *
  * Holding state, it is not a function of the Tick (as `FlailSwing` is not). A jump in Ticks (scrubbing, a new Duel) or in wall time
  * (a hidden tab) puts the head where it would have settled.
@@ -30,6 +31,8 @@ export const HEAD_TURN_RATE = 4;
 export const HEAD_RELEASE_RATE = 14;
 /** How fast (1/s) it snaps round to look back over its shoulder in a Rear Stab. */
 export const HEAD_GLANCE_RATE = 20;
+/** How fast (1/s) it makes up for the torso turning under it through a swing, and held turned where a Block stopped it. */
+export const HEAD_SWING_RATE = 30;
 /** An enemy within this far (m) and this angle either side of its facing is one it looks at. */
 export const LOOK_RANGE = 12;
 export const LOOK_CONE = 75 * DEG;
@@ -44,14 +47,17 @@ const rearStabs = (f: FighterState): boolean => f.action.kind === 'Attack' && f.
 
 /**
  * Whether its body carries its head along, so it looks at no one: fallen or thrown about (a Knockdown, a whole Whirlwind, a flip), reeling
- * (a Stagger), or striking (the Release of an Attack, a Kick, a Punch or a Throw). It looks through a Wind-up and again from the Recovery;
- * a Rear Stab looks back at whom it stabs through its Release too, and faces front again in its Recovery.
+ * from a blow (a Stagger, but not one from its own blow being met: `met`), or striking without a swing (the Release of a Kick, a Punch or a Throw). It looks all
+ * through an Attack; a Rear Stab looks back at whom it stabs, and faces front again in its Recovery.
  */
 export function committed(f: FighterState): boolean {
   const a = f.action;
   if (rearStabs(f)) return 'phase' in a && a.phase === 'Recovery';
-  return firstPersonBlocked(f) || a.kind === 'Stagger' || ('phase' in a && a.phase === 'Release');
+  return firstPersonBlocked(f) || (a.kind === 'Stagger' && !met(f)) || ('phase' in a && a.phase === 'Release' && a.kind !== 'Attack');
 }
+
+/** Whether it recoils from its own blow being Blocked or Chambered: its torso is held turned into the swing, but nothing struck it. */
+const met = ({ action: a }: FighterState): boolean => a.kind === 'Stagger' && (a.cause === 'Blocked' || a.cause === 'Chambered');
 
 /**
  * The enemy Fighter `i` looks at (its index), or -1: the nearest one standing that it faces (or, making a Rear Stab, has behind it) and no Wall hides. None while it is
@@ -139,7 +145,8 @@ export class HeadLook {
 /** How fast `f`'s head goes where it looks. */
 function lookRate(f: FighterState): number {
   if (committed(f)) return HEAD_RELEASE_RATE;
-  return rearStabs(f) ? HEAD_GLANCE_RATE : HEAD_TURN_RATE;
+  if (rearStabs(f)) return HEAD_GLANCE_RATE;
+  return met(f) || (f.action.kind === 'Attack' && f.action.phase === 'Release') ? HEAD_SWING_RATE : HEAD_TURN_RATE;
 }
 
 /** Every Fighter's head: the turns to draw this frame, by Fighter, for the `poses` drawn (absent: not drawn). */

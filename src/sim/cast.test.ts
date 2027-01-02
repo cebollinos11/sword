@@ -271,7 +271,7 @@ describe('a shock', () => {
 
   it('Trades: a blow that lands on its very Tick breaks the wielder off, and the shock is done all the same', () => {
     // The Tick an attacker's swing meets the caster, then the same with the cast begun so that its moment is that Tick.
-    const swing = (wait0: number) => scene({ others: [at(0, 1.5)], weapons: ['Sledge Hammer', 'Longsword'], tracks: [[...wait(wait0), ...press], [...wait(30), ...attack('Overhead')]], ticks: 120 });
+    const swing = (wait0: number) => scene({ others: [at(0, 1.6)], weapons: ['Sledge Hammer', 'Arming Sword'], tracks: [[...wait(wait0), ...press], [...wait(30), ...attack('Overhead')]], ticks: 120 });
     const hit = of(swing(119), 'Hit').find((e) => e.defender === 0)!.tick;
     const run = swing(hit - MOMENT);
     expect(of(run, 'Shockwave').map((e) => e.tick)).toEqual([hit]);

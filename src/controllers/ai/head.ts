@@ -18,14 +18,15 @@ export interface Band {
 
 /**
  * How far (m, at the standard Size) from a standing body the Head lands, per Direction: from `lo` beyond the shaft's end (nearer, the
- * shaft lands) to `hi` beyond the tip (further, it whiffs). The arms' reach and the body's depth, so the same for every Weapon, as
+ * shaft lands) to `hi` beyond the tip (further, it whiffs). A Thrust's `lo` is
+ * short of it: drawn back past the hip, its Head comes out from there. The arms' reach and the body's depth, so the same for every Weapon, as
  * `ai/head.test.ts` measures their swings.
  */
 const HEAD_LANDS: Readonly<Record<Direction, Band>> = {
-  Overhead: { lo: 0.7, hi: 0.7 },
-  Left: { lo: 0.42, hi: 0.6 },
+  Overhead: { lo: 0.57, hi: 0.72 },
+  Left: { lo: 0.37, hi: 0.55 },
   Right: { lo: 0.42, hi: 0.6 },
-  Thrust: { lo: 0.2, hi: 0.75 },
+  Thrust: { lo: -0.17, hi: 0.93 },
 };
 
 /** It walks in to its target through its own swing to this near (m), or `ai.retreatRange` and a little if that is further. */

@@ -26,7 +26,7 @@ describe('headBand: where the Head of a Weapon with a shaft lands', () => {
           const band = headBand(tuning, { weapon, size: size(height) }, direction)!;
           expect(lands(weapon, direction, height, (band.lo + band.hi) / 2), label).toBe('head');
           const at: number[] = [];
-          for (let d = 0.5; d < 3.2; d += 0.05) if (lands(weapon, direction, height, d) === 'head') at.push(d);
+          for (let d = 0.5; d < 3.7; d += 0.05) if (lands(weapon, direction, height, d) === 'head') at.push(d);
           expect(Math.abs(at[0]! - band.lo), `${label}: near end`).toBeLessThan(0.2);
           expect(Math.abs(at[at.length - 1]! - band.hi), `${label}: far end`).toBeLessThan(0.2);
         }
@@ -34,8 +34,8 @@ describe('headBand: where the Head of a Weapon with a shaft lands', () => {
     }
   }
 
-  it('at a metre a Halberd lands its shaft in every Direction', () => {
-    for (const direction of DIRECTIONS) expect(lands('Halberd', direction, 1, 1.0), direction).toBe('shaft');
+  it('at a metre a Halberd lands its shaft in every swing, and its Head in a Thrust, drawn back past the hip', () => {
+    for (const direction of DIRECTIONS) expect(lands('Halberd', direction, 1, 1.0), direction).toBe(direction === 'Thrust' ? 'head' : 'shaft');
   });
 
   it('is null for a Weapon whose whole length is its Head, and for the Flail (which has its own rule)', () => {

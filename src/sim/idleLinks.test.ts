@@ -5,7 +5,6 @@ import { motionTargets } from './motion';
 const tuning = loadTuningData();
 const SWORD = 'Arming Sword';
 const HAMMER = 'Sledge Hammer';
-/** A Weapon with no Idle of its own: it guards on the shared Idle. */
 const LONGSWORD = 'Longsword';
 
 /** `motion` with its first Pose Key's sword hand raised to `y`. */
@@ -14,6 +13,11 @@ function guardAt(motion: Motion, y: number): Motion {
   return { ...motion, poseKeys: [{ ...first!, rightHand: { ...first!.rightHand!, position: { ...first!.rightHand!.position, y } } }, ...rest] };
 }
 
+/** `t` with the Longsword guarding on the shared Idle, as a Weapon with none of its own does. */
+const sharedGuard = (t: TuningData): TuningData => {
+  const { Idle: _own, ...rest } = t.motionOverrides[LONGSWORD]!;
+  return { ...t, motionOverrides: { ...t.motionOverrides, [LONGSWORD]: rest } };
+};
 const withIdle = (t: TuningData, idle: Motion): TuningData => ({ ...t, motions: { ...t.motions, Idle: idle } });
 const withIdleOverride = (t: TuningData, weapon: string, idle: Motion): TuningData => ({
   ...t,
@@ -34,7 +38,7 @@ describe('Channels linked to the guard ("idle")', () => {
   });
 
   it('follow a changed Idle: every Motion that starts on guard moves with it', () => {
-    const raised = withIdle(tuning, guardAt(tuning.motions.Idle!, 1.3));
+    const raised = withIdle(sharedGuard(tuning), guardAt(tuning.motions.Idle!, 1.3));
     for (const name of ['Overhead', 'Thrust', 'Kick', 'Stagger', 'BlockLeft']) {
       expect(motionTargets(raised, LONGSWORD, name, 0).rightHand.position.y).toBe(1.3);
     }

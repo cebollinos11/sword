@@ -129,7 +129,7 @@ describe('Death: the cut', () => {
   });
 
   it('a Hit with the shaft behind the Head does not cut', () => {
-    const { hit, blow } = kill('Halberd', 'Overhead', [{ position: { x: 0, z: 0 }, facing: 0 }, { position: { x: -0.2, z: 1.1 }, facing: Math.PI }]);
+    const { hit, blow } = kill('Halberd', 'Overhead', [{ position: { x: 0, z: 0 }, facing: 0 }, { position: { x: 0.2, z: 1.1 }, facing: Math.PI }]);
     expect(hit.head).toBe(false);
     expect(blow).not.toHaveProperty('cut');
   });

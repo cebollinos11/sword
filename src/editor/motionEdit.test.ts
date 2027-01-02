@@ -92,8 +92,8 @@ describe('Pose Key editing', () => {
 
   it('refuses an Idle edit that drops a channel some Motion links to', () => {
     const session = new EditorSession(tuning);
-    setChannel(session.draft('Idle'), 0, 'rightHand', false, tuning.skeleton);
-    expect(() => session.commit('Idle')).toThrow(/linked to "idle"/);
-    expect(session.tuning.motions.Idle).toBe(tuning.motions.Idle);
+    setChannel(session.draft('Idle', 'Longsword'), 0, 'rightHand', false, tuning.skeleton);
+    expect(() => session.commit('Idle', 'Longsword')).toThrow(/linked to "idle"/);
+    expect(session.tuning.motionOverrides.Longsword!.Idle).toBe(tuning.motionOverrides.Longsword!.Idle);
   });
 });
